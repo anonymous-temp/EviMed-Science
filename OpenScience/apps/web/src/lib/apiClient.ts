@@ -11,8 +11,14 @@ export { WEB_SESSION_ENDED_EVENT, WEB_SESSION_STARTED_EVENT } from "./sessionLif
 import { formatDuration } from "./format";
 import { ERROR_DETAIL_FIELDS, knownErrorCodeMessage, personAvailability, safeAppReturnPath } from "@evimed/domain";
 import { rememberConversationTitles } from "./conversationTitles";
+import { canWarmRuntimeOnHost } from "./runtimeUiOrigins";
+import {
+  archiveShowcaseRecord, getShowcaseProfile, isMemoryShowcaseActive, searchShowcaseMemories, updateShowcaseRecord,
+} from "./memoryShowcase";
 
-const rawWebApiBase = import.meta.env.VITE_OPEN_SCIENCE_API_URL?.trim() ?? "";
+// The development server proxies the hosted API on the page's own origin.
+const rawWebApiBase = import.meta.env.VITE_OPEN_SCIENCE_API_URL?.trim()
+  ?? (import.meta.env.MODE === "development" ? "/api" : "");
 
 export const webApiBase = rawWebApiBase.replace(/\/+$/, "");
 const PROJECT_KEY = "openScience.projectId";
@@ -327,6 +333,7 @@ export interface WebErrorMessageOverrides {
 export function webErrorMessage(error: unknown, overrides: WebErrorMessageOverrides = {}): string {
   if (!(error instanceof WebApiError)) return overrides.fallback ?? "操作未完成，请重试。";
   const code = error.code ?? "";
+  if (code === "request_timeout") return "网络超时，请重试。";
   const head = error.details
     ? describeWebUsageBudget(error.details)
     : knownErrorCodeMessage(code)
@@ -863,6 +870,8 @@ export interface WebAgentRun {
   progress?: WebRunProgress | null;
   /** The finer code under `errorCode`, when the ledger recorded one. */
   errorSubCode?: string | null;
+  /** For a run whose analysis did not run: the engine's own word (`not_started_missing_input`, …). */
+  errorDetail?: string | null;
   /**
    * The data sources a finished run went without — nobody had configured them
    * for this researcher — as registry ids (`CONNECTOR_CREDENTIALS`). The run went
@@ -875,7 +884,7 @@ export interface WebAgentRun {
    * What the platform's own bookkeeping calls this run, when it is not the person's conversation (`runRoleOf` in the domain, derived by the
    * server from the route reason it wrote at dispatch): `verification` is the independent re-check of a scheduled task's claim,
    * `programme` a step a module's programme dispatched (虚拟临床研究, 循证 GEO). A list of conversations leaves such a run out
-   * (`isConversationRun`); the ledger, the task's page and the module's 「AI 运行」 record still hold it. Absent on an ordinary run.
+   * (`isConversationRun`); the ledger, the task's page and the module's 「后台步骤记录」 record still hold it. Absent on an ordinary run.
    */
   role?: "verification" | "programme";
   /** Put away by the researcher; the lists leave it out. */
@@ -1286,7 +1295,34 @@ export function getWebApiRequestHeaders(): Record<string, string> {
 
 const responseOwners = new WeakMap<Response, number>();
 
-export async function fetchWithWebAuth(input: RequestInfo | URL, init: RequestInit = {}, isCurrent?: () => boolean, silentUnauthorized = false): Promise<Response> {
+/**
+ * How long a request may wait for the control plane's answer (its status line and headers) before
+ * the person is told it timed out. A reading is quick (20 s); a write may take a moment longer (30 s);
+ * a body that is a file or a stream is an upload or a transfer and keeps its own pace. A call that
+ * knows better says so with `timeoutMs` (a number, or `null` for none). Once the answer has begun
+ * to arrive the deadline is over: a download or an event stream is not cut off by it.
+ */
+export const WEB_READ_TIMEOUT_MS = 20_000;
+export const WEB_WRITE_TIMEOUT_MS = 30_000;
+
+function defaultWebTimeoutMs(method: string, body: BodyInit | null | undefined): number | null {
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return WEB_READ_TIMEOUT_MS;
+  if (body === undefined || body === null || typeof body === "string" || body instanceof URLSearchParams) return WEB_WRITE_TIMEOUT_MS;
+  return null;
+}
+
+/** A named timeout the caller can show: `webErrorMessage` says 「网络超时，请重试。」. */
+export function webRequestTimeout(): WebApiError {
+  return new WebApiError("request_timeout", { status: 0, code: "request_timeout" });
+}
+
+export async function fetchWithWebAuth(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  isCurrent?: () => boolean,
+  silentUnauthorized = false,
+  options: { timeoutMs?: number | null } = {},
+): Promise<Response> {
   const owner = sessionGeneration();
   const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
@@ -1299,20 +1335,42 @@ export async function fetchWithWebAuth(input: RequestInfo | URL, init: RequestIn
     if (webCsrfToken && !headers.has(CSRF_HEADER)) headers.set(CSRF_HEADER, webCsrfToken);
   }
   if (isCurrent && !isCurrent()) throw new StaleSessionError();
+  const timeoutMs = options.timeoutMs === undefined ? defaultWebTimeoutMs(method, init.body) : options.timeoutMs;
+  // One controller ends the request on whichever comes first: the caller's own abort, or the deadline.
+  const controller = timeoutMs === null ? null : new AbortController();
+  let timedOut = false;
+  const timer = controller && timeoutMs !== null
+    ? setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs)
+    : null;
+  const forward = () => controller?.abort(init.signal?.reason);
+  if (controller && init.signal) {
+    if (init.signal.aborted) forward(); else init.signal.addEventListener("abort", forward, { once: true });
+  }
+  const signal = controller?.signal ?? init.signal ?? undefined;
   let response: Response;
   try {
     response = await fetch(input, {
       ...init,
       credentials: init.credentials ?? "include",
       headers,
+      ...(signal ? { signal } : {}),
     });
   } catch (error) {
     assertSessionGeneration(owner);
+    if (timedOut && !init.signal?.aborted) throw webRequestTimeout();
     throw error;
+  } finally {
+    // The deadline ends with the answer's head; the caller's abort stays wired, so it still stops a stream.
+    if (timer) clearTimeout(timer);
   }
   assertSessionGeneration(owner);
-  if (response.status === 401) { if (silentUnauthorized) clearWebSessionState(); else notifyWebSessionEnded(); }
-  else responseOwners.set(response, owner);
+  if (response.status === 401) {
+    const failure = await response.clone().json().catch(() => null) as { code?: unknown } | null;
+    assertSessionGeneration(owner);
+    if (failure?.code !== "invalid_credentials") {
+      if (silentUnauthorized) clearWebSessionState(); else notifyWebSessionEnded();
+    }
+  } else responseOwners.set(response, owner);
   return response;
 }
 
@@ -1403,13 +1461,13 @@ export async function loginWeb(username: string, password: string): Promise<void
 }
 
 /** Exchange the browser's existing EviMed cookie for the hosted session. */
-export async function loginEvimedWeb(): Promise<void> {
+export async function loginEvimedWeb(options: { reauthenticate?: boolean } = {}): Promise<void> {
   if (!hasWebApi) throw new BackendUnavailableError("auth.evimed.session");
   const res = await fetch(apiUrl("/auth/evimed/session"), {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({}),
+    body: JSON.stringify(options.reauthenticate ? { reauthenticate: true } : {}),
   });
   requireEvimedSession(await parseApiResponse<unknown>(res));
   notifyWebSessionStarted();
@@ -1512,7 +1570,7 @@ export async function logoutWeb(): Promise<void> {
 /**
  * The account's own password, changed by the account. Refused with
  * `invalid_credentials` when the current one is wrong, `weak_password` under
- * eight characters, and `auth_method_disabled` for an account that signs in
+ * six characters, and `auth_method_disabled` for an account that signs in
  * another way. The session making the change stays signed in.
  */
 export async function changeWebPassword(currentPassword: string, newPassword: string): Promise<void> {
@@ -1523,6 +1581,87 @@ export async function changeWebPassword(currentPassword: string, newPassword: st
     body: JSON.stringify({ currentPassword, newPassword }),
   });
   await parseApiResponse<boolean>(res);
+}
+
+export interface WebLoginSession {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
+  current: boolean;
+}
+
+export interface WebLoginSessionPage {
+  items: WebLoginSession[];
+  nextCursor: string | null;
+}
+
+export interface WebLoginSessionRevocation {
+  revoked: number;
+  current: boolean;
+}
+
+/** Account-scoped even when a tab still names a deleted project. */
+export async function listWebLoginSessions({ limit, cursor, signal }: { limit?: number; cursor?: string; signal?: AbortSignal } = {}): Promise<WebLoginSessionPage> {
+  if (!hasWebApi) throw new BackendUnavailableError("account.sessions");
+  const query = new URLSearchParams();
+  if (limit !== undefined) query.set("limit", String(limit));
+  if (cursor !== undefined) query.set("cursor", cursor);
+  return parseApiResponse<WebLoginSessionPage>(await fetchWithWebAuth(apiUrl(`/account/sessions${query.size ? `?${query}` : ""}`), { signal }));
+}
+
+export async function revokeWebLoginSession(id: string, signal?: AbortSignal): Promise<WebLoginSessionRevocation> {
+  if (!hasWebApi) throw new BackendUnavailableError("account.sessions.revoke");
+  // In particular, a dot-segment must never turn a DELETE into /api/account.
+  if (!/^login_[a-f0-9]{64}$/.test(id)) throw new Error("Invalid login-session reference.");
+  const result = await parseApiResponse<WebLoginSessionRevocation>(await fetchWithWebAuth(apiUrl(`/account/sessions/${id}`), { method: "DELETE", signal }));
+  if (result.current) notifyWebSessionEnded(true);
+  return result;
+}
+
+export async function revokeOtherWebLoginSessions(signal?: AbortSignal): Promise<WebLoginSessionRevocation> {
+  if (!hasWebApi) throw new BackendUnavailableError("account.sessions.revokeOthers");
+  return parseApiResponse<WebLoginSessionRevocation>(await fetchWithWebAuth(apiUrl("/account/sessions/revoke-others"), { method: "POST", signal }));
+}
+
+export interface WebKnowledgeSearchRequest {
+  query: string;
+  limit?: number;
+  sourceIds?: string[] | null;
+  sessionId?: string | null;
+}
+
+export interface WebKnowledgeSearchHit {
+  sourceId: string;
+  title: string;
+  snippet: string;
+  /** UTF-16 offsets in captured text, not PDF byte offsets. */
+  start: number;
+  end: number;
+  score: number;
+  origin: "project" | "library";
+  page?: number;
+  section?: string;
+  compiled?: boolean;
+}
+
+export interface WebKnowledgeSearchResult {
+  projectId: string;
+  mode: "empty" | "indexing" | "keyword" | "hybrid";
+  query: string;
+  library: { documents: number; searchable: number };
+  hits: WebKnowledgeSearchHit[];
+  waiting: Array<{ sourceId: string; title: string; status: string }>;
+  reranked?: boolean;
+}
+
+export async function searchWebKnowledgeBase(projectId: string, request: WebKnowledgeSearchRequest, signal?: AbortSignal): Promise<WebKnowledgeSearchResult> {
+  if (!hasWebApi) throw new BackendUnavailableError("kb.search");
+  const { query, limit, sourceIds, sessionId } = request;
+  return parseApiResponse<WebKnowledgeSearchResult>(await fetchWithWebAuth(apiUrl("/kb/search"), {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Open-Science-Project": projectId }, signal,
+    body: JSON.stringify({ query, ...(limit !== undefined ? { limit } : {}),
+      ...(sourceIds !== undefined ? { sourceIds } : {}), ...(sessionId !== undefined ? { sessionId } : {}) }),
+  }));
 }
 
 export async function fetchWebAuthMethods(): Promise<WebAuthMethods> {
@@ -1875,12 +2014,14 @@ export async function resetMemory(): Promise<{ methods: number; entries: number 
  * screen, so 「阿司匹林」 found nothing unless its row happened to be loaded.
  */
 export async function searchMemories(query: string): Promise<WebMemorySearch> {
+  if (isMemoryShowcaseActive()) return searchShowcaseMemories(query);
   if (!hasWebApi) throw new BackendUnavailableError("memory.search");
   const res = await fetchWithWebAuth(apiUrl(`/memory/search?q=${encodeURIComponent(query)}`));
   return parseApiResponse<WebMemorySearch>(res);
 }
 
 export async function fetchMemoryProfile(): Promise<WebMemoryProfile> {
+  if (isMemoryShowcaseActive()) return getShowcaseProfile();
   if (!hasWebApi) throw new BackendUnavailableError("memory.profile");
   const res = await fetchWithWebAuth(apiUrl("/memory/profile"));
   return parseApiResponse<WebMemoryProfile>(res);
@@ -1890,6 +2031,10 @@ export async function updateStructuredMemory(
   record: WebStructuredMemory,
   update: Partial<Pick<WebStructuredMemory, "value" | "summary" | "status" | "importance" | "sensitive">>,
 ): Promise<WebStructuredMemory> {
+  if (isMemoryShowcaseActive()) {
+    const next = updateShowcaseRecord(record.id, update);
+    if (next) return next;
+  }
   if (!hasWebApi) throw new BackendUnavailableError("memory.record.update");
   // A memory kept as a file has no summary and no importance of its own: the control plane refuses them by name, so they are not sent.
   const fields = { ...update };
@@ -1904,6 +2049,10 @@ export async function updateStructuredMemory(
 }
 
 export async function deleteStructuredMemory(id: string): Promise<void> {
+  if (isMemoryShowcaseActive()) {
+    archiveShowcaseRecord(id);
+    return;
+  }
   if (!hasWebApi) throw new BackendUnavailableError("memory.record.delete");
   const res = await fetchWithWebAuth(apiUrl(`/memory/records/${encodeURIComponent(id)}`), { method: "DELETE" });
   await parseApiResponse<boolean>(res);
@@ -1922,14 +2071,25 @@ export async function listWebResearchSessions(): Promise<WebResearchSession[]> {
   return parseApiResponse<WebResearchSession[]>(res);
 }
 
+/**
+ * One conversation's binding: the session, or null when it is bound to nothing yet. A failed read
+ * rejects — a conversation that could not be read is not an unbound one (UX-8).
+ */
+export async function getWebResearchSession(sessionId: string): Promise<WebResearchSession | null> {
+  if (!hasWebApi) throw new BackendUnavailableError("researchSessions.get");
+  const res = await fetchWithWebAuth(apiUrl(`/research-sessions/${encodeURIComponent(sessionId)}`));
+  return parseApiResponse<WebResearchSession | null>(res);
+}
+
 export async function putWebResearchSession(
   sessionId: string,
   selection: WebResearchSessionSelection,
+  projectId = getWebProjectId(),
 ): Promise<WebResearchSession> {
   if (!hasWebApi) throw new BackendUnavailableError("researchSessions.put");
   const res = await fetchWithWebAuth(apiUrl(`/research-sessions/${encodeURIComponent(sessionId)}`), {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Open-Science-Project": projectId },
     body: JSON.stringify(selection),
   });
   return parseApiResponse<WebResearchSession>(res);
@@ -1995,35 +2155,30 @@ export async function cancelWebAgentRun(runId: string): Promise<WebAgentRun> {
 }
 
 /**
+ * Put a whole conversation away, take it back, or remove it for good: one request for every run of the
+ * session, all or none on the control plane, so a failure in the middle can never leave it half done.
+ * Setting the same state twice is a no-op, which is what makes a retry safe. A put-away conversation is
+ * out of the lists and still in the ledger — what it spent and wrote stays readable by id; a deleted one
+ * is not undone, and a running turn is stopped first.
+ */
+export async function setWebConversationState(
+  sessionId: string,
+  change: { archived: boolean } | { deleted: true },
+): Promise<void> {
+  if (!hasWebApi) throw new BackendUnavailableError("agentRuns.conversation");
+  const res = await fetchWithWebAuth(apiUrl(`/agent-runs?${new URLSearchParams({ sessionId })}`), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(change),
+  });
+  await parseApiResponse<unknown>(res);
+}
+
+/**
  * Names a run by hand. The server records it as `titleSource: "user"`, and no
  * automatic title may overwrite it afterwards — the lesson of every product
  * whose auto-rename kept undoing its users (appendix C, A3).
  */
-/**
- * Put a conversation away, or take it back out. Out of the lists, still in
- * the ledger: what it spent and wrote stays readable by id.
- */
-export async function archiveWebAgentRun(runId: string, archived = true): Promise<WebAgentRun> {
-  if (!hasWebApi) throw new BackendUnavailableError("agentRuns.archive");
-  const res = await fetchWithWebAuth(apiUrl(`/agent-runs/${encodeURIComponent(runId)}`), {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ archived }),
-  });
-  return parseApiResponse<WebAgentRun>(res);
-}
-
-/** Remove a conversation from every list, for good. A running one is stopped first. */
-export async function deleteWebAgentRun(runId: string): Promise<WebAgentRun> {
-  if (!hasWebApi) throw new BackendUnavailableError("agentRuns.delete");
-  const res = await fetchWithWebAuth(apiUrl(`/agent-runs/${encodeURIComponent(runId)}`), {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ deleted: true }),
-  });
-  return parseApiResponse<WebAgentRun>(res);
-}
-
 export async function renameWebAgentRun(runId: string, title: string): Promise<WebAgentRun> {
   if (!hasWebApi) throw new BackendUnavailableError("agentRuns.rename");
   const res = await fetchWithWebAuth(apiUrl(`/agent-runs/${encodeURIComponent(runId)}`), {
@@ -2074,11 +2229,12 @@ export async function dispatchWebAgentRun(
   text: string,
   dispatchId: string,
   line?: string,
+  projectId = getWebProjectId(),
 ): Promise<WebAgentRun> {
   if (!hasWebApi) throw new BackendUnavailableError("agentRuns.dispatch");
   const res = await fetchWithWebAuth(apiUrl("/agent-runs/dispatch"), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Open-Science-Project": projectId },
     body: JSON.stringify({ sessionId, dispatchId, text, ...(line ? { line } : {}) }),
   });
   return parseApiResponse<WebAgentRun>(res);
@@ -2461,6 +2617,32 @@ export async function downloadWebFile(path: string, root?: WebFileRoot): Promise
   return res.blob();
 }
 
+/**
+ * A project's instructions: what every conversation of the project starts with. The kernel's own instruction row reads
+ * them from the runtime's home, where the server writes them; a save reaches the conversations that start after it.
+ */
+export interface WebProjectInstructions {
+  text: string;
+  updatedAt: string | null;
+  maxBytes: number;
+}
+
+export async function getWebProjectInstructions(projectId: string): Promise<WebProjectInstructions> {
+  if (!hasWebApi) throw new BackendUnavailableError("projects.instructions");
+  const res = await fetchWithWebAuth(apiUrl(`/projects/${encodeURIComponent(projectId)}/instructions`));
+  return parseApiResponse<WebProjectInstructions>(res);
+}
+
+export async function saveWebProjectInstructions(projectId: string, text: string): Promise<WebProjectInstructions> {
+  if (!hasWebApi) throw new BackendUnavailableError("projects.instructions");
+  const res = await fetchWithWebAuth(apiUrl(`/projects/${encodeURIComponent(projectId)}/instructions`), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  return parseApiResponse<WebProjectInstructions>(res);
+}
+
 export async function deleteWebProject(projectId: string): Promise<void> {
   if (!hasWebApi) throw new BackendUnavailableError("projects.delete");
   const res = await fetchWithWebAuth(apiUrl(`/projects/${encodeURIComponent(projectId)}`), {
@@ -2611,7 +2793,7 @@ const guessedAt = new Map<string, number>();
  * real switch.
  */
 export function warmWebRuntime(projectId: string = getWebProjectId(), { afterRelease = false, speculative = false }: { afterRelease?: boolean; speculative?: boolean } = {}): void {
-  if (!hasWebApi || !projectId) return;
+  if (!hasWebApi || !projectId || !canWarmRuntimeOnHost(runtimeProfile.uiOrigin)) return;
   const now = Date.now();
   const asked = speculative ? guessedAt : warmedAt;
   if (!afterRelease && now - (asked.get(projectId) ?? 0) < 60_000) return;
@@ -2647,9 +2829,9 @@ export interface WebRuntimeStartStatus {
  * refused into a frame is a page whose status the shell cannot read — so the
  * shell asks the control plane instead of inferring from a clock.
  */
-export async function fetchWebRuntimeStatus(): Promise<WebRuntimeStartStatus> {
+export async function fetchWebRuntimeStatus(projectId = getWebProjectId()): Promise<WebRuntimeStartStatus> {
   if (!hasWebApi) throw new BackendUnavailableError("runtime.status");
-  const value = await invokeWebCommand<Partial<WebRuntimeStartStatus> | null>("runtime_status");
+  const value = await invokeWebCommand<Partial<WebRuntimeStartStatus> | null>("runtime_status", undefined, projectId);
   return {
     running: value?.running === true,
     provider: typeof value?.provider === "string" ? value.provider : null,

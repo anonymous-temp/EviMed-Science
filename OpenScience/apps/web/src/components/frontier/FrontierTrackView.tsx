@@ -25,6 +25,8 @@ import { buttonClasses } from "@/components/ui/Button";
 import { Note, type NotePart, type NoteResult } from "@/components/ui/Note";
 import { Section } from "@/components/ui/Section";
 import { ShowMore } from "@/components/ui/ShowMore";
+import { FrontierEditorialImage } from "./FrontierEditorialImage";
+import { FrontierSourceAvatar } from "./FrontierSourceAvatar";
 import { Tag } from "@/components/ui/Tag";
 import type { ToolbarFilter } from "@/components/ui/Toolbar";
 import { FrontierSkeleton } from "./FrontierSkeleton";
@@ -170,7 +172,7 @@ export function trackControls({ segment, onSegment, agency, onAgency, approvals,
   guidelines: TrackListState<FrontierGuidelines>;
 }): ToolbarFilter[] {
   const filters: ToolbarFilter[] = [
-    { kind: "chips", label: "追踪类别", pinned: true, options: SEGMENT_OPTIONS, value: segment, onChange: (next) => onSegment(readTrackSegment(next)) },
+    { kind: "chips", label: "大事记类别", pinned: true, options: SEGMENT_OPTIONS, value: segment, onChange: (next) => onSegment(readTrackSegment(next)) },
   ];
   if (segment === "approvals" && approvals.kind === "ready" && approvals.page.agencies.length > 0) {
     filters.push({
@@ -246,6 +248,8 @@ function approvalsNote(page: FrontierApprovals, onAgency: (key: string) => void)
  * block link was a kind of control for every number of lines it wrapped to — 52, 74, 98 … px — on the release walk of
  * evimed-5ae53861dc26-1; the title's link is one look at any length.
  */
+const TRACK_CARD = "min-w-0 rounded-card border border-faint bg-surface transition-colors duration-fast hover:border-border focus-within:border-border";
+const TRACK_META = "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-caption text-text-3";
 const ROW_BOX = "group relative isolate min-w-0";
 const ROW_LINK = cn(
   "rounded outline-none transition-colors duration-fast group-hover:text-accent",
@@ -257,26 +261,38 @@ const ABOVE = "relative z-sticky";
 function ApprovalRow({ row }: { row: FrontierApprovalRow }) {
   const origin = useFrontierOrigin();
   return (
-    <li data-frontier-item={row.item.id} className="border-b border-border py-3">
-      <div className={cn(ROW_BOX, "flex flex-wrap items-baseline gap-x-3 gap-y-1")}>
-        <span className="w-12 shrink-0 text-caption tabular-nums text-text-3">{numericDay(row.at)}</span>
-        <span className="min-w-0 flex-1 basis-60">
-          <span data-row-title data-prose="" className="block text-body font-semibold text-text">
+    <li data-frontier-item={row.item.id} className="min-w-0">
+      <div data-frontier-glass-card="" className={cn(TRACK_CARD, ROW_BOX, "flex h-full items-start gap-3 rounded-panel px-4 py-4 sm:px-5")}>
+        <div className="min-w-0 flex-1">
+          <div className={TRACK_META}>
+            <time dateTime={row.at} className="font-semibold tabular-nums text-text-2">{numericDay(row.at)}</time>
+            <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
+              {row.agency && <><FrontierSourceAvatar source={{ name: row.agency.label }} /><span>{row.agency.label}</span><span aria-hidden="true">·</span></>}
+              <span>{row.approvalLabel}</span>
+            </span>
+          </div>
+          <p data-row-title data-prose="" className="mt-1.5 break-words text-body font-semibold leading-6 text-title-ink">
             <Link to={articlePath(row.item.id)} state={origin} onClick={rememberFrontierPosition} className={ROW_LINK}>{row.drug}</Link>
-          </span>
-          {row.indication && <span data-prose="" className="mt-0.5 block text-ui text-text-2">{row.indication}</span>}
-        </span>
-        <span className="flex shrink-0 items-center gap-1.5 text-caption text-text-3">
-          {row.agency && <span>{row.agency.label}</span>}
-          {row.agency && <span aria-hidden="true">·</span>}
-          <span>{row.approvalLabel}</span>
-        </span>
+          </p>
+          {row.indication && <p data-prose="" className="mt-1.5 break-words text-ui text-text-2">{row.indication}</p>}
+        </div>
+        <FrontierEditorialImage item={row.item} className="frontier-list-thumbnail shrink-0 self-start" />
       </div>
     </li>
   );
 }
 
-/** 审批: a line with the year's count, then the approvals grouped by month, newest first. */
+/**
+ * Anatomy: Supplied yearly counts, month headings and dated approval cards with an optional source thumbnail.
+ * Variants: All agencies or an agency-filtered chronological list.
+ * States: Idle, loading, absent route, error, empty, ready and pagination remain distinct.
+ * Hit area: An article link stretches across each rounded row; counts filter by agency.
+ * Keyboard: Native links and shared buttons keep a visible focus state.
+ * Long content: Drug and indication text wrap inside the flexible reading column.
+ * Theme: White surface cards, faint edges and original source imagery.
+ * Responsive: Two columns on wide screens, one on phones; metadata wraps inside each card.
+ * Verification: FrontierTrackView tests cover filters, counts, dates, navigation and pagination.
+ */
 export function ApprovalsBody({ paging, agency, onAgency }: { paging: TrackPaging<FrontierApprovals, FrontierApprovalRow>; agency: string; onAgency: (key: string) => void }) {
   const { state, rows } = paging;
   const months = useMemo(() => {
@@ -295,7 +311,7 @@ export function ApprovalsBody({ paging, agency, onAgency }: { paging: TrackPagin
   }
   const note = approvalsNote(state.page, onAgency);
   return (
-    <div data-frontier-list="track" className="contents">
+    <div data-frontier-list="track" className="space-y-6">
       {note && <Note result={note as NoteResult} />}
       {rows.length === 0 ? (
         <EmptyState icon={ClipboardCheck} title={agency ? "这个机构最近 90 天没有收录到审批" : "最近 90 天还没有收录到审批"}
@@ -303,7 +319,7 @@ export function ApprovalsBody({ paging, agency, onAgency }: { paging: TrackPagin
             : <Link to="/app/frontier?view=all&channel=official" className={buttonClasses({ variant: "secondary" })}>看官方来源的动态</Link>} />
       ) : months.map((group) => (
         <Section key={group.key} title={monthHeading(`${group.key}-01`)} count={`${group.rows.length} 项`}>
-          <ul aria-label={monthHeading(`${group.key}-01`)}>{group.rows.map((row) => <ApprovalRow key={row.item.id} row={row} />)}</ul>
+          <ul aria-label={monthHeading(`${group.key}-01`)} className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">{group.rows.map((row) => <ApprovalRow key={row.item.id} row={row} />)}</ul>
         </Section>
       ))}
       {paging.hasMore && <ShowMore remaining={null} unit="项" loading={paging.loadingMore} onMore={paging.loadMore} />}
@@ -327,34 +343,48 @@ function GuidelineRow({ row }: { row: FrontierGuidelineRow }) {
   const origin = useFrontierOrigin();
   const shown = row.recommendations.slice(0, 3);
   return (
-    <li data-frontier-item={row.item.id} className="border-b border-border py-3">
-      <div className={ROW_BOX}>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-text-3">
-          {row.body && <span data-prose="" className="max-w-full truncate">{row.body}</span>}
-          {row.body && <span aria-hidden="true">·</span>}
-          <span className="tabular-nums">{monthDay(row.at)}</span>
-          <PracticeMark item={row.item} />
-        </span>
-        <span data-row-title data-prose="" className="mt-0.5 block text-body font-semibold text-text">
-          <Link to={articlePath(row.item.id)} state={origin} onClick={rememberFrontierPosition} className={ROW_LINK}>{row.item.title}</Link>
-        </span>
-        {row.scope && shown.length === 0 && <span data-prose="" className="mt-0.5 block text-ui text-text-2">{row.scope}</span>}
+    <li data-frontier-item={row.item.id} className="min-w-0">
+      <div data-frontier-glass-card="" className={cn(TRACK_CARD, "flex h-full flex-col rounded-panel px-4 py-4 sm:px-5")}>
+        <div className={cn(ROW_BOX, "flex items-start gap-3")}>
+          <div className="min-w-0 flex-1">
+            <div className={TRACK_META}>
+              <time dateTime={row.at} className="font-semibold tabular-nums text-text-2">{monthDay(row.at)}</time>
+              {row.body && <span className="inline-flex min-w-0 items-center gap-1.5"><FrontierSourceAvatar source={{ name: row.body }} /><span data-prose="" className="truncate">{row.body}</span></span>}
+              <PracticeMark item={row.item} />
+            </div>
+            <p data-row-title data-prose="" className="mt-1 break-words text-body font-semibold leading-6 text-title-ink">
+              <Link to={articlePath(row.item.id)} state={origin} onClick={rememberFrontierPosition} className={ROW_LINK}>{row.item.title}</Link>
+            </p>
+            {row.scope && shown.length === 0 && <p data-prose="" className="mt-1 break-words text-ui text-text-2">{row.scope}</p>}
+          </div>
+          <FrontierEditorialImage item={row.item} className="frontier-list-thumbnail shrink-0 self-start" />
+        </div>
+        {shown.length > 0 && (
+          <ul aria-label="主要推荐" className="mt-3 list-disc space-y-1.5 border-t border-faint pl-4 pt-2 marker:text-text-3">
+            {shown.map((rec, index) => (
+              <li key={index} data-prose="" className="text-ui text-text-2">
+                {rec.text}
+                {rec.grade && <span className="ml-1.5 whitespace-nowrap text-caption text-text-3">{rec.grade}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-      {shown.length > 0 && (
-        <ul aria-label="主要推荐" className="mt-2 space-y-1.5 border-l-2 border-border pl-3">
-          {shown.map((rec, index) => (
-            <li key={index} data-prose="" className="text-ui text-text-2">
-              {rec.text}
-              {rec.grade && <span className="ml-1.5 whitespace-nowrap text-caption text-text-3">{rec.grade}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
     </li>
   );
 }
 
-/** 指南: the guideline updates, newest first; each with the issuing body, the date and up to three key recommendations. */
+/**
+ * Anatomy: Rounded guideline cards with an editorial thumbnail, issuer, date and supplied recommendations.
+ * Variants: All specialties or one specialty, with recommendations or a scope sentence.
+ * States: Loading, absent route, error, empty and ready preserve their recovery controls.
+ * Hit area: Headline links span the summary; the recommendations remain readable text.
+ * Keyboard: Native article links and shared filter/pagination controls.
+ * Long content: Titles and recommendation text wrap; issuer labels truncate with room for dates.
+ * Theme: Neutral surfaces and source identities; practice labels keep their existing meaning.
+ * Responsive: A supplied thumbnail sits beside the headline; recommendations wrap below on either width.
+ * Verification: FrontierTrackView tests retain source, recommendation, filter and article behavior.
+ */
 export function GuidelinesBody({ paging, specialty, onSpecialty }: { paging: TrackPaging<FrontierGuidelines, FrontierGuidelineRow>; specialty: string; onSpecialty: (key: string) => void }) {
   const { state, rows } = paging;
   if (state.kind === "idle" || state.kind === "loading") return <FrontierSkeleton />;
@@ -363,12 +393,12 @@ export function GuidelinesBody({ paging, specialty, onSpecialty }: { paging: Tra
     return <EmptyState icon={FileText} title="指南追踪还在准备" action={<Link to="/app/frontier?view=all&lane=guideline" className={buttonClasses({ variant: "secondary" })}>看指南类动态</Link>} />;
   }
   return (
-    <div data-frontier-list="track" className="contents">
+    <div data-frontier-list="track" className="space-y-6">
       {rows.length === 0 ? (
         <EmptyState icon={FileText} title={specialty ? "这个专科最近没有收录到指南更新" : "最近还没有收录到指南更新"}
           action={specialty ? <button type="button" className={buttonClasses({ variant: "secondary" })} onClick={() => onSpecialty("")}>看全部专科</button>
             : <Link to="/app/frontier?view=all" className={buttonClasses({ variant: "secondary" })}>看全部动态</Link>} />
-      ) : <ul aria-label="指南更新">{rows.map((row) => <GuidelineRow key={row.item.id} row={row} />)}</ul>}
+      ) : <ul aria-label="指南更新" className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">{rows.map((row) => <GuidelineRow key={row.item.id} row={row} />)}</ul>}
       {paging.hasMore && <ShowMore remaining={null} unit="项" loading={paging.loadingMore} onMore={paging.loadMore} />}
     </div>
   );
@@ -386,26 +416,62 @@ function CongressRow({ congress }: { congress: FrontierCongress }) {
   const origin = useFrontierOrigin();
   const today = feedToday();
   const until = congress.status === "upcoming" ? daysBetween(today, congress.start) : 0;
-  const meta = [congressDates(congress.start, congress.end), congress.city, congress.specialtyLabel].filter(Boolean).join(" · ");
+  const place = [congress.city, congress.specialtyLabel].filter(Boolean).join(" · ");
+  const countLabel = congress.itemCount > 0
+    ? `${congress.itemCount} 条`
+    : congress.status === "upcoming"
+      ? (until > 0 ? `${until} 天后开始` : "即将开始")
+      : "暂无报道";
   return (
-    <li className="border-b border-border">
-      <Link to={congressPath(congress.id)} state={origin} onClick={rememberFrontierPosition} className="group flex min-h-control min-w-0 items-center gap-3 rounded py-3">
+    <li className="min-w-0">
+      <Link
+        to={congressPath(congress.id)}
+        state={origin}
+        onClick={rememberFrontierPosition}
+        data-frontier-glass-card=""
+        data-frontier-congress-item=""
+        data-congress-status={congress.status}
+        className={cn(TRACK_CARD, "group flex h-full min-h-control items-center gap-3.5 rounded-panel px-4 py-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus sm:px-5")}
+      >
+        <span aria-hidden="true" className="frontier-congress-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-card">
+          <CalendarDays size={20} />
+        </span>
         <span className="min-w-0 flex-1">
-          <span data-row-title data-prose="" className="block text-body font-semibold text-text group-hover:text-accent">
+          <span className={TRACK_META}>
+            {congress.status === "ongoing" && (
+              <span className="frontier-live-pill inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-meta">
+                <span aria-hidden="true" className="frontier-live-dot h-1.5 w-1.5 rounded-full" />
+                <span>进行中</span>
+              </span>
+            )}
+            <span><span className="font-semibold tabular-nums text-text-2">{congressDates(congress.start, congress.end)}</span>{place && ` · ${place}`}</span>
+          </span>
+          <span data-row-title data-prose="" className="mt-1 block break-words text-body font-semibold leading-6 text-title-ink transition-colors duration-fast group-hover:text-accent">
             {congress.code}{congress.name && congress.name !== congress.code ? ` · ${congress.name}` : ""}
           </span>
-          <span className="mt-0.5 block text-caption text-text-3">{meta}</span>
+          <span className="mt-2 inline-flex items-center">
+            <span className="frontier-congress-stat-pill inline-flex items-center rounded-full px-2.5 py-0.5 text-caption tabular-nums">
+              {countLabel}
+            </span>
+          </span>
         </span>
-        <span className="shrink-0 text-caption tabular-nums text-text-3">
-          {congress.itemCount > 0 ? `${congress.itemCount} 条` : congress.status === "upcoming" ? (until > 0 ? `${until} 天后开始` : "即将开始") : "暂无报道"}
-        </span>
-        <ChevronRight size={16} className="shrink-0 text-text-3" aria-hidden="true" />
+        <ChevronRight size={16} className="shrink-0 text-text-3 transition-transform duration-fast group-hover:translate-x-0.5 group-hover:text-accent" aria-hidden="true" />
       </Link>
     </li>
   );
 }
 
-/** 会议: the congresses on now, coming in the next 60 days and over within the last 30. Each opens its hub. */
+/**
+ * Anatomy: Status headings and date-led calendar cards linking to each congress hub.
+ * Variants: Ongoing, upcoming and recently ended meetings keep their supplied status.
+ * States: Loading, error, unavailable, empty and ready preserve their existing actions.
+ * Hit area: One native link spans each rounded card.
+ * Keyboard: Links expose a full-card focus outline and retain the meeting's name.
+ * Long content: Meeting titles, dates, city and specialty wrap without losing facts.
+ * Theme: A neutral surface and a faint edge frame each calendar entry.
+ * Responsive: Two columns become one on phones in the same status order.
+ * Verification: FrontierTrackView tests cover grouping, dates, counts and hub destinations.
+ */
 export function CongressesBody({ state }: { state: CongressesState & { retry: () => void } }) {
   if (state.kind === "loading") return <FrontierSkeleton />;
   if (state.kind === "error") return <LoadError message={state.message} onRetry={state.retry} />;
@@ -414,13 +480,15 @@ export function CongressesBody({ state }: { state: CongressesState & { retry: ()
     return <EmptyState icon={CalendarDays} title="近期没有大型学术会议" description="未来 60 天和最近 30 天的日历里没有收录会议。" action={<Link to="/app/frontier?view=all" className={buttonClasses({ variant: "secondary" })}>看全部动态</Link>} />;
   }
   return (
-    <div className="contents">
+    <div data-frontier-list="track" className="space-y-6">
       {STATUS_GROUPS.map(({ status, title }) => {
         const rows = state.congresses.filter((congress) => congress.status === status);
         if (rows.length === 0) return null;
         return (
           <Section key={status} title={title} count={rows.length}>
-            <ul aria-label={title}>{rows.map((congress) => <CongressRow key={congress.id} congress={congress} />)}</ul>
+            {rows.length === 1
+              ? <ul aria-label={title} className="list-none space-y-3">{rows.map((congress) => <CongressRow key={congress.id} congress={congress} />)}</ul>
+              : <ul aria-label={title} className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">{rows.map((congress) => <CongressRow key={congress.id} congress={congress} />)}</ul>}
           </Section>
         );
       })}
@@ -434,23 +502,46 @@ export function CongressesBody({ state }: { state: CongressesState & { retry: ()
  * 「每日 AI 速递 · 收录 624 条」 (the day's AI summary and the congress's items; the number is the hub's own) — one line, wrapping on a
  * phone, the whole of it opening the hub. Nothing while none is on or none has an item, or where the route does not exist.
  */
-export function CongressNowLine() {
+export function CongressNowLine({ variant = "inline" }: { variant?: "inline" | "card" } = {}) {
   const state = useFrontierCongresses(true);
   const origin = useFrontierOrigin();
   if (state.kind !== "ready") return null;
   const now = state.congresses.filter((congress) => congress.status === "ongoing" && congress.itemCount > 0).sort((a, b) => b.itemCount - a.itemCount)[0];
   if (!now) return null;
   const title = now.name && now.name !== now.code ? `${now.code} · ${now.name}` : now.code;
+  const place = [now.city, now.specialtyLabel].filter(Boolean).join(" · ");
+  if (variant === "card") {
+    return (
+      <Link to={congressPath(now.id)} state={origin} onClick={rememberFrontierPosition} data-frontier-congress-card=""
+        className="group block rounded-panel border border-faint bg-surface p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus">
+        <span className="frontier-live-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-meta">
+          <span aria-hidden="true" className="frontier-live-dot h-1.5 w-1.5 rounded-full" />
+          <span>正在进行 · 学术会议</span>
+        </span>
+        <span className="mt-2.5 block break-words text-ui font-semibold leading-snug text-title-ink group-hover:text-accent">
+          {title}
+        </span>
+        <span className="mt-1.5 flex items-center justify-between gap-2 text-caption text-text-3">
+          <span className="min-w-0 truncate">
+            {place ? `${place} · ` : ""}每日 AI 速递 · 收录 <span className="tabular-nums">{now.itemCount}</span> 条
+          </span>
+          <ChevronRight size={16} className="shrink-0 text-accent" aria-hidden="true" />
+        </span>
+      </Link>
+    );
+  }
   return (
-    <Link to={congressPath(now.id)} state={origin} onClick={rememberFrontierPosition}
-      className="mb-6 flex min-h-control flex-wrap items-center gap-x-2 gap-y-0.5 rounded py-1 text-ui text-text hover:text-accent">
-      <CalendarDays size={16} className="shrink-0 text-text-3" aria-hidden="true" />
-      <span className="text-caption text-text-3">会议专题</span>
-      <span className="min-w-0 font-semibold">{title}</span>
-      <span>进行中</span>
-      <span className="inline-flex items-center gap-1 text-text-2">
+    <Link to={congressPath(now.id)} state={origin} onClick={rememberFrontierPosition} data-frontier-congress-inline=""
+      className="mb-6 flex w-fit max-w-full min-h-control flex-wrap items-center gap-x-2.5 gap-y-1 rounded-panel px-4 py-2 text-ui text-text hover:text-accent">
+      <span className="frontier-live-pill inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-semibold">
+        <span aria-hidden="true" className="frontier-live-dot h-1.5 w-1.5 rounded-full" />
+        <span className="text-caption text-text-3">会议专题</span>
+      </span>
+      <span className="min-w-0 font-semibold text-title-ink">{title}</span>
+      <span className="text-caption text-text-3">进行中</span>
+      <span className="inline-flex items-center gap-1 text-caption text-text-2">
         <span>每日 AI 速递 · 收录 <span className="tabular-nums">{now.itemCount}</span> 条</span>
-        <ChevronRight size={16} className="shrink-0 text-text-3" aria-hidden="true" />
+        <ChevronRight size={16} className="shrink-0 text-accent" aria-hidden="true" />
       </span>
     </Link>
   );

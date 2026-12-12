@@ -159,7 +159,7 @@
       "title": "Keep literature scenarios and sensitivity analysis usable without a model",
       "status": "reused",
       "evidence": [
-        "capabilities/vcr-analysis/SKILL.md",
+        "capability-skills/vcr-analysis/SKILL.md",
         "apps/server/src/vcrOrchestrator.mjs"
       ],
       "remaining": []
@@ -275,7 +275,7 @@
       "evidence": [
         "apps/server/src/vcrLongitudinal.mjs",
         "packages/domain/src/vcrScenarioSchemas.mjs",
-        "capabilities/vcr-analysis/SKILL.md"
+        "capability-skills/vcr-analysis/SKILL.md"
       ],
       "remaining": [
         "Actual patient-level binary/survival adjustment uses the existing externally supplied, prespecified score-column workflow. This adapter does not relabel a forecast as an observed trial outcome or claim EMA qualification. Real clinical use needs independent validation and trial-specific pre-randomization inputs."
@@ -288,7 +288,7 @@
       "evidence": [
         "apps/server/src/vcrMatching.mjs",
         "apps/server/src/vcrLongitudinal.mjs",
-        "capabilities/vcr-matching/SKILL.md"
+        "capability-skills/vcr-matching/SKILL.md"
       ],
       "remaining": []
     },
@@ -318,11 +318,11 @@
       "title": "Update all five DSH skills, existing tools and report number sources",
       "status": "implemented",
       "evidence": [
-        "capabilities/vcr-analysis/SKILL.md",
-        "capabilities/vcr-evidence/SKILL.md",
-        "capabilities/vcr-matching/SKILL.md",
-        "capabilities/vcr-package/SKILL.md",
-        "capabilities/vcr-protocol/SKILL.md",
+        "capability-skills/vcr-analysis/SKILL.md",
+        "capability-skills/vcr-evidence/SKILL.md",
+        "capability-skills/vcr-matching/SKILL.md",
+        "capability-skills/vcr-package/SKILL.md",
+        "capability-skills/vcr-protocol/SKILL.md",
         "apps/server/src/vcrService.mjs",
         "runtime/mcp/evimed-research/vcr_platform.py"
       ],

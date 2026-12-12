@@ -48,7 +48,6 @@ def test_the_contracts_other_modules_import_stay_exported() -> None:
         "ClaimSourceAlignmentReview",
         "CitationGroundingRevision",
         "ClinicalManuscriptReview",
-        "FinalManuscriptReadinessReview",
         "ManuscriptClaimItem",
         "ManuscriptClaimMap",
         "ManuscriptTitleCandidate",

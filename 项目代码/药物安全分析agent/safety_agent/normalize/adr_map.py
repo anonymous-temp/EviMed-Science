@@ -228,7 +228,7 @@ EN_ALIAS_TO_PT: dict[str, str] = {
     "rhabdo": "rhabdomyolysis",
     "ck elevation": "blood creatine phosphokinase increased",
     "cpk elevation": "blood creatine phosphokinase increased",
-    "liver injury": "drug-induced liver injury",
+    "liver injury": "liver injury",  # a MedDRA PT in its own right, not DILI (W2-4a)
     "dili": "drug-induced liver injury",
     "aki": "acute kidney injury",
     "kidney failure": "renal failure",

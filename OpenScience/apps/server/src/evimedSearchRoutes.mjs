@@ -11,7 +11,7 @@ export function createEvimedSearchRoutes({ store, service, maxJsonBytes, audit }
     if (url.pathname !== EVIMED_SEARCH_PATH && !url.pathname.startsWith(`${EVIMED_SEARCH_PATH}/`)) return false;
     res.setHeader("Cache-Control", "no-store");
     const parts = url.pathname.slice(EVIMED_SEARCH_PATH.length + 1).split("/");
-    if (parts.length !== 2 || !EVIMED_SEARCH_CATEGORIES.includes(parts[0]) || !["search", "detail", "facets", ...EVIMED_SEARCH_ACTIONS].includes(parts[1]) || url.search) {
+    if (parts.length !== 2 || !EVIMED_SEARCH_CATEGORIES.includes(parts[0]) || !["search", "detail", "facets", "collections", "library", ...EVIMED_SEARCH_ACTIONS].includes(parts[1]) || url.search) {
       throw new HttpError(404, "not_found", "The account search route was not found.");
     }
     if (req.method !== "POST") throw new HttpError(405, "method_not_allowed", "Account search requires POST.");
@@ -26,7 +26,15 @@ export function createEvimedSearchRoutes({ store, service, maxJsonBytes, audit }
       await audit?.(`evimed_search.${parts[0]}.${parts[1]}`, "failed", { code: error instanceof HttpError ? error.code : "internal_error", ...(detail ? { detail } : {}) });
       throw error;
     }
-    sendJson(res, 200, { data });
+    if (parts[1] === "fulltext-file") {
+      const exposed = res.getHeader("Access-Control-Expose-Headers");
+      res.writeHead(200, {
+        "Content-Type": "application/octet-stream", "Content-Length": data.bytes.length,
+        "X-EviMed-File-Ref": data.fileRef, "X-Content-Type-Options": "nosniff",
+        ...(exposed ? { "Access-Control-Expose-Headers": `${exposed}, X-EviMed-File-Ref` } : {}),
+      });
+      res.end(data.bytes);
+    } else sendJson(res, 200, { data });
     return true;
   };
 }

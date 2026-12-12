@@ -75,7 +75,9 @@ test("real app completion preserves account generation and charges the external 
   const completed = { ...persisted, status: "completed", finishedAt: new Date().toISOString() };
   await app.agentRuns.onRunFinished(project, completed);
   await app.agentRuns.onRunFinished(project, completed);
-  assert.equal(settlementInputs.length, 2);
+  // A run's finish is one journaled job keyed by the run (runFinishedJobs.mjs): a repeated finish finds the settlement step in the
+  // journal and does not reach the settlement again, and the wallet is charged once.
+  assert.equal(settlementInputs.length, 1, "a repeated finish must not settle the run a second time");
   assert.ok(settlementInputs.every(run => run.accountCreatedAt === project.accountCreatedAt), "composition must forward the persisted exact generation");
   assert.equal(deductions.length, 1);
   assert.equal(deductions[0].requestId, created.id);

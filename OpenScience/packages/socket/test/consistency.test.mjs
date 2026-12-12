@@ -302,11 +302,12 @@ test("a delegated child reads the child guidance instead of the root's, and no c
   const child = childSections[0].text;
   assert.match(child, /<evimed-delegated>/);
   assert.doesNotMatch(child, /evimed_plan|evimed_delegate|evimed_complete_run|专业工作流|ask_user_question/, "nothing about running a run the child cannot run");
-  // The rules of an evidence deliverable travel with the work they belong to:
-  // a child may be handed one, the root reads them in the method it loads.
-  for (const kept of ["## 注入的上下文怎么用", "## 证据类交付物", "网页只作线索，不作证据", "不要在正文里出现工具名、网关名、检索过程、产物路径或第一人称检索日记", "## 对用户说话", "evimed_capsule_recall"]) {
+  // The rules of an evidence deliverable travel with the work they belong to: the root reads them in the method it loads,
+  // and a child reads them as a section of its own only when its parent does evidence work (N12, the run policy).
+  for (const kept of ["## 注入的上下文怎么用", "## 对用户说话", "evimed_capsule_recall"]) {
     assert.ok(child.includes(kept), `the child keeps ${kept}`);
   }
+  assert.ok(!child.includes("## 证据类交付物"), "a child is not told the rules of one kind of work whatever it was handed");
   assert.ok(!orchestration.text.includes("## 证据类交付物"), "the root is not told the rules of one kind of work on every task");
   // The shared rules are the root's own text, not a second copy to drift.
   const voice = (/** @type {string} */ text) => text.slice(text.indexOf("## 对用户说话"), text.indexOf("## Where a skill's own files are"));
@@ -2187,6 +2188,13 @@ test("submission renders the numbering before it judges anything", async () => {
   assert.match(rewritten, /1\. Beta et al/, "and the reference list follows the body, not the other way round");
 });
 
+/** B1: a submission does not wait for its review; this waits for the stub to have answered `done` to the run's watcher
+ *  (its second poll) and for the watcher to have recorded it. @param {{ requests: { method: string }[] }} gateway */
+async function reviewArrived(gateway) {
+  for (let tick = 0; tick < 300 && gateway.requests.filter((request) => request.method === "GET").length < 2; tick += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  await new Promise((resolve) => setTimeout(resolve, 60));
+}
+
 /**
  * A stand-in for the control plane's review gateway (reviewGateway.mjs): it
  * records what the run asked, answers a start with an id, the first poll with
@@ -2259,22 +2267,23 @@ test("a submission brings back the gate's verdict and the independent review in 
 
     const submitted = await f.execute("evimed_submit_deliverable", { deliverableId: "d1" });
     assert.equal(submitted.value.ok, true, JSON.stringify(submitted.value));
-    const review = submitted.value.data.review;
-    assert.equal(review.status, "done");
-    assert.equal(review.findings, 2);
-    assert.deepEqual(review.answerRequired, ["F01"]);
-    assert.equal(review.byKind["与来源矛盾"], 1);
-    assert.match(review.how, /responses/);
-    const lines = submitted.value.issues.map((/** @type {any} */ issue) => [issue.code, issue.severity]);
-    assert.deepEqual(lines, [
-      ["review_contradiction", "advisory"],
-      ["review_wording", "advisory"],
-      ["review_missing_item", "advisory"],
-      ["review_missing_item", "advisory"],
-    ], "a judgment is advice, however it is phrased");
-    assert.match(submitted.value.issues[0].message, /^\[F01\]（需回应） 与来源矛盾（CLM-001）/);
-    assert.match(submitted.value.issues[2].message, /E4/);
-    assert.match(submitted.value.issues[3].message, /A2/);
+    // B1: the answer carries the gate's verdict and the review's id, not its findings.
+    assert.equal(submitted.value.data.review.status, "pending");
+    assert.match(submitted.value.data.review.reason, /后台开始/);
+    assert.deepEqual((submitted.value.issues ?? []).filter((/** @type {any} */ issue) => String(issue.code).startsWith("review_")), []);
+    // The findings are offered to the run at its next step, once, all of them, as advice.
+    await reviewArrived(gateway);
+    await f.step(2);
+    const offered = f.injected.map((/** @type {any} */ message) => message?.content?.[0]?.text ?? "").filter((/** @type {string} */ text) => text.includes("独立审查读完了"));
+    assert.equal(offered.length, 1);
+    assert.match(offered[0], /「d1」，有 4 条发现，其中 1 条需回应（F01）/);
+    assert.match(offered[0], /\[F01\]（需回应） 与来源矛盾（CLM-001）/);
+    assert.match(offered[0], /\[F02\] 措辞/);
+    assert.match(offered[0], /E4/);
+    assert.match(offered[0], /A2/);
+    assert.match(offered[0], /responses/);
+    await f.step(3);
+    assert.equal(f.injected.map((/** @type {any} */ message) => message?.content?.[0]?.text ?? "").filter((/** @type {string} */ text) => text.includes("独立审查读完了")).length, 1, "offered once");
 
     // What the run sent: its own deliverable, the session it works in, the
     // plan's acceptance items — and the workload token, never a key.
@@ -2322,13 +2331,14 @@ test("a passed submission says nothing more is required, and the editor reads a 
 
     const first = await f.execute("evimed_submit_deliverable", { deliverableId: "d1" });
     assert.equal(first.value.ok, true, JSON.stringify(first.value));
-    assert.deepEqual(first.value.data.review.answerRequired, []);
+    assert.equal(first.value.data.review.status, "pending", "B1: not waited for");
     assert.match(first.value.data.next, /没有必须修的问题，交付物成立/);
     assert.match(first.value.data.next, /不需要为它们重新提交/);
     assert.equal(starts().length, 1);
     assert.equal("editor" in starts()[0].body, false, "the first read is the editor's");
 
     // The same bytes again: the finished review comes back at once and nothing is started.
+    await reviewArrived(gateway);
     const same = await f.execute("evimed_submit_deliverable", { deliverableId: "d1" });
     assert.equal(same.value.ok, true);
     assert.equal(starts().length, 1, "no second review of the same bytes");
@@ -2395,6 +2405,45 @@ test("a review still running when the wait ends is recorded as pending, the subm
   }
 });
 
+test("B1: a review that fails or outlasts its bound is recorded as unavailable — the next submission gets the full read again, never the code's checks a clean review earns", async () => {
+  for (const [label, answer] of [["still running at the bound", { reviewId: "rv_0123456789abcdef01234567", status: "running" }], ["failed", { reviewId: "rv_0123456789abcdef01234567", status: "failed", code: "review_interrupted" }]]) {
+    /** @type {any[]} */
+    const requests = [];
+    const server = (await import("node:http")).createServer((req, res) => {
+      /** @type {Buffer[]} */
+      const chunks = [];
+      req.on("data", (chunk) => chunks.push(chunk));
+      req.on("end", () => {
+        const text = Buffer.concat(chunks).toString("utf8");
+        requests.push({ method: String(req.method), path: String(req.url), body: text ? JSON.parse(text) : null });
+        res.writeHead(req.method === "POST" ? 202 : 200, { "content-type": "application/json" });
+        res.end(JSON.stringify(req.method === "POST" ? { reviewId: "rv_0123456789abcdef01234567", status: "running" } : answer));
+      });
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(undefined)));
+    const address = server.address();
+    const f = await nativePolicyFixture({ briefId: `review-unavailable-${label.length}`, reviewEnabled: true, reviewWaitMs: 100,
+      revisionAuthorizeUrl: `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}/internal/revisions/v1/authorize` });
+    const starts = () => requests.filter((request) => request.method === "POST");
+    try {
+      await f.step(1);
+      await f.execute("evimed_plan", { action: "write", clarifications: ["x"], deliverables: [{ id: "d1", contractKind: "research-brief", capability: "research-brief", title: "Report", dependsOn: [] }] });
+      f.files.set("/workspace/deliverables/d1/brief.md", "# Report\nA synthetic summary.\n");
+      const first = await f.execute("evimed_submit_deliverable", { deliverableId: "d1" });
+      assert.equal(first.value.data.review.status, "pending", String(label));
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      f.files.set("/workspace/deliverables/d1/brief.md", "# Report\nA second summary.\n");
+      await f.execute("evimed_submit_deliverable", { deliverableId: "d1" });
+      assert.equal(starts().length, 2, `${label}: nothing is looked at that is gone; a fresh review starts`);
+      assert.equal("editor" in starts()[1].body, false, `${label}: unavailable is not "reviewed clean": the editor reads again`);
+      await f.step(2);
+      assert.deepEqual(f.injected.map((/** @type {any} */ message) => message?.content?.[0]?.text ?? "").filter((/** @type {string} */ text) => text.includes("独立审查读完了")), [], `${label}: no "no findings" offer was invented`);
+    } finally {
+      await new Promise((resolve) => server.close(() => resolve(undefined)));
+    }
+  }
+});
+
 test("a turn that would end with review findings unanswered is reminded once, and can still answer past the ceiling", async () => {
   // 2026-09-27, the missed-dialysis topic run: its last submission came back
   // accepted with review findings, the run declined them in revision-notes.md
@@ -2416,7 +2465,8 @@ test("a turn that would end with review findings unanswered is reminded once, an
     f.files.set("/workspace/deliverables/d1/brief.md", "# Report\nA synthetic summary.\n");
     const submitted = await f.execute("evimed_submit_deliverable", { deliverableId: "d1" });
     assert.equal(submitted.value.ok, true, JSON.stringify(submitted.value));
-    assert.deepEqual(submitted.value.data.review.answerRequired, ["F01"]);
+    assert.equal(submitted.value.data.review.status, "pending");
+    await reviewArrived(gateway);
 
     await stopping();
     assert.equal(steered.length, 1, "an accepted package with owed answers does not end silently");
@@ -2467,6 +2517,7 @@ test("a delegated child that got the review is the one reminded to answer it, fo
     f.files.set("/workspace/deliverables/d1/brief.md", "# Report\nA child-owned summary.\n");
     const submitted = await f.ctx.tools.execute({ agent: child, name: "evimed_submit_deliverable", callId: "child-submit", arguments: { deliverableId: "d1" }, signal: AbortSignal.timeout(3000) });
     assert.equal(submitted.value?.ok, true, JSON.stringify(submitted));
+    await reviewArrived(gateway);
 
     await childStopping();
     assert.equal(childSteers.length, 1, "the child is told before its turn closes");
@@ -2585,6 +2636,7 @@ test("the review is asked with the study type the plan declared, and a revised p
     ] });
     f.files.set("/workspace/deliverables/d1/brief.md", "# Model\nA synthetic summary.\n");
     assert.equal((await f.execute("evimed_submit_deliverable", { deliverableId: "d1" })).value.ok, true);
+    await reviewArrived(gateway);
     const starts = () => gateway.requests.filter((request) => request.method === "POST" && request.path === "/internal/review/v1/deliverables");
     assert.equal(starts()[0].body.studyType, "prediction-model", "the control plane attaches TRIPOD+AI from this, never from the prose");
     assert.deepEqual(starts()[0].body.acceptance, ["写明结局与时间范围"]);

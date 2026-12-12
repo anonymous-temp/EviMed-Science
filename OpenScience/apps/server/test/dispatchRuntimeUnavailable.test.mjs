@@ -107,43 +107,57 @@ async function dispatch(base, sessionId, dispatchId = `turn_${sessionId}`) {
   return { response, body: await response.json() };
 }
 
-test("a dispatch whose runtime drops the connection before the prompt is sent answers 503 runtime_unavailable, and the run says so", async () => {
+/** The run of a session once `settled` holds for it: the dispatch is answered before its runtime is up (R-PERF A1), so what became of the
+ * start is read from the run. @param {string} base @param {string} sessionId @param {(run: any) => boolean} settled */
+async function runWhen(base, sessionId, settled) {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    const listed = await (await fetch(`${base}/api/agent-runs`, { headers })).json();
+    const run = listed.data.find((/** @type {any} */ item) => item.sessionId === sessionId);
+    if (run && settled(run)) return run;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.fail(`the run of ${sessionId} never reached the state the test waits for`);
+}
+
+test("a dispatch whose runtime drops the connection before the prompt is sent is answered at once, and the run fails with runtime_unavailable", async () => {
   await withApp(async ({ base, failing }) => {
     failing.set("session/create", "reset");
     const { response, body } = await dispatch(base, "ses_reset_create");
-    assert.equal(response.status, 503, JSON.stringify(body));
-    assert.equal(body.code, "runtime_unavailable");
-    assert.equal(response.headers.get("retry-after"), "5");
-
-    const listed = await (await fetch(`${base}/api/agent-runs`, { headers })).json();
-    const run = listed.data.find((/** @type {any} */ item) => item.sessionId === "ses_reset_create");
-    assert.ok(run, "the dispatch left a run behind");
+    assert.equal(response.status, 202, JSON.stringify(body));
+    assert.equal(body.data.status, "running", "answered once the run is recorded, before the runtime is up");
+    const run = await runWhen(base, "ses_reset_create", (item) => item.status !== "running");
     assert.equal(run.status, "failed");
     assert.equal(run.errorCode, "runtime_unavailable", "the run carries our code, not the socket's (ECONNRESET)");
   });
 });
 
-test("a dispatch whose connection drops after the prompt was sent is the same 503, and asking again with its id finds the run it began", async () => {
+test("a dispatch whose connection drops after the prompt was sent is handed to the monitor, and asking again with its id finds the run it began", async () => {
   await withApp(async ({ base, failing }) => {
     failing.set("session/prompt", "reset");
     const first = await dispatch(base, "ses_reset_prompt", "turn_reset_prompt");
-    assert.equal(first.response.status, 503, JSON.stringify(first.body));
-    assert.equal(first.body.code, "runtime_unavailable");
+    assert.equal(first.response.status, 202, JSON.stringify(first.body));
+    // The prompt may have gone out: not failed, no longer starting - the monitor reads what the kernel did.
+    await runWhen(base, "ses_reset_prompt", (item) => item.dispatchStatus !== "dispatching");
 
     failing.clear();
     const again = await dispatch(base, "ses_reset_prompt", "turn_reset_prompt");
     assert.equal(again.response.status, 202, JSON.stringify(again.body));
+    assert.equal(again.body.data.id, first.body.data.id, "the same run, not a second prompt");
     const listed = await (await fetch(`${base}/api/agent-runs`, { headers })).json();
     assert.equal(listed.data.filter((/** @type {any} */ item) => item.sessionId === "ses_reset_prompt").length, 1, "one run, not two prompts");
   });
 });
 
-test("a defect inside the dispatch is still an internal error: only a lost connection is an outage", async () => {
+test("a defect inside the dispatch is no outage: the run is handed to the monitor, not failed as runtime_unavailable", async () => {
   await withApp(async ({ base, failing }) => {
     failing.set("session/create", () => new TypeError("a bug in our own code"));
     const { response, body } = await dispatch(base, "ses_defect");
-    assert.equal(response.status, 500, JSON.stringify(body));
-    assert.equal(body.code, "internal_error");
+    assert.equal(response.status, 202, JSON.stringify(body));
+    // The prompt may have gone out as far as the run can tell: it is no longer starting, and the monitor owns it (a run whose prompt the kernel never
+    // shows is settled by `unseenDispatchGraceMs`, tested on the store).
+    const run = await runWhen(base, "ses_defect", (item) => item.dispatchStatus !== "dispatching");
+    assert.equal(run.dispatchStatus, "unknown");
+    assert.notEqual(run.errorCode, "runtime_unavailable", "a defect is not dressed up as an outage");
   });
 });
 

@@ -18,7 +18,7 @@ export class ExtensionGenerationWorker{
   /** @param {any} job */
   canHandle(job){return job?.kind==='plugin-apply'&&job.payload?.variant===EXTENSION_GENERATION_JOB_VARIANT;}
   /** @param {any} job */
-  defer(job){return this.jobs.withLease(job.userId,job.id,job.leaseToken,client=>client.query("UPDATE evimed_product.jobs SET status='queued',attempts=GREATEST(0,attempts-1),lease_token=NULL,lease_expires_at=NULL,run_after=clock_timestamp()+interval '5 seconds' WHERE id=$1",[job.id]));}
+  defer(job){return this.jobs.fail(job.userId,job.id,job.leaseToken,{code:'plugin_runtime_busy',message:'Waiting for the project to be free.'},{retry:true,refundAttempt:true,delayMs:5000});}
   /** A terminal pre-apply refusal may preserve only the observed unchanged runtime, never the rejected desired authority.
    * @param {any} job @param {any} error */
   failTerminal(job,error){return this.jobs.withLease(job.userId,job.id,job.leaseToken,client=>this.database.withTransactionClient(client,async()=>{

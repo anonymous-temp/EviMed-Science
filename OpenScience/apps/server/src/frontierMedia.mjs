@@ -40,7 +40,7 @@ export const FRONTIER_MEDIA_TYPES = Object.freeze(["image/jpeg", "image/png", "i
 export function frontierMediaList(media) {
   const size = (/** @type {unknown} */ value) => (Number.isSafeInteger(value) && Number(value) > 0 && Number(value) <= 20_000 ? Number(value) : null);
   return (Array.isArray(media) ? media : [])
-    .filter((entry) => entry && typeof entry === "object" && FRONTIER_MEDIA_ID.test(String(entry.id ?? ""))
+    .filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string" && FRONTIER_MEDIA_ID.test(entry.id)
       && (entry.kind === undefined || entry.kind === "image" || entry.kind === "video-poster"))
     .slice(0, 8)
     .map((entry) => ({ id: entry.id, url: `/api/frontier/media/${entry.id}`, width: size(entry.width), height: size(entry.height),

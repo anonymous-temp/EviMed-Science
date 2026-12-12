@@ -196,21 +196,27 @@ def test_an_unattended_synthesis_leaves_out_a_result_nobody_verified(tmp_path: P
     assert len(warnings) == 1 and list(warnings[0]["context"]["results"]) == ["result:30000001:0"]
 
 
-@pytest.mark.parametrize("name,matches", [
+@pytest.mark.parametrize("name,typed_without_judgement", [
     ("Total perioperative blood loss (mL)", True),
-    ("Total perioperative blood loss at postoperative day 3 (Gross formula)", True),
     ("Total Perioperative Blood-Loss", True),
+    ("Total perioperative blood loss at postoperative day 3 (Gross formula)", False),
     ("Blood loss (intraoperative)", False),
     ("Maximum postoperative decrease in hemoglobin (g/dL)", False),
 ])
-def test_a_row_names_the_primary_outcome_without_its_bracketed_definition(name, matches):
-    """ma-001 run 8 (2026-09-28): the protocol's primary outcome carried its
-    definition in brackets and the trial's row its unit; the only trial with
-    poolable arm summaries was never typed for synthesis."""
-    from new_meta.core.rct_design_reconciliation import _matches_primary_outcome
+def test_a_row_names_the_primary_outcome_by_the_extractors_judgement_not_by_word_overlap(name, typed_without_judgement):
+    """ma-001 run 8 (2026-09-28): the protocol's primary outcome carried its definition in brackets and the
+    trial's row its unit. A row is the primary outcome when the extractor says so (any wording); without
+    that judgement only an identical name (brackets aside) counts, and nothing is guessed from word overlap."""
+    from new_meta.core.rct_design_reconciliation import is_primary_outcome_row
+    from new_meta.schemas.protocol import PICO, ResearchProtocol
+    from new_meta.schemas.study import OutcomeData
     primary = ("Total perioperative blood loss (calculated total blood loss or hemoglobin/drain-based "
                "measured blood loss, in mL or g/dL as reported)")
-    assert _matches_primary_outcome(name, primary) is matches
+    protocol = ResearchProtocol(research_question="q", pico=PICO(
+        population="adults", intervention="TXA", comparator="placebo", outcome_primary=primary))
+    assert is_primary_outcome_row(OutcomeData(outcome_name=name), protocol) is typed_without_judgement
+    assert is_primary_outcome_row(OutcomeData(outcome_name=name, protocol_outcome_ref="primary"), protocol) is True
+    assert is_primary_outcome_row(OutcomeData(outcome_name=name, protocol_outcome_ref="other"), protocol) is False
 
 
 def test_a_row_the_extractor_calls_primary_is_typed_across_languages():

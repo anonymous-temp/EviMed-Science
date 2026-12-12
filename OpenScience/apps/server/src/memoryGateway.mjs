@@ -526,7 +526,7 @@ export function createMemoryGatewayHandler({ config, runtimeManager, store, sess
   const peopleEnabled = config.memoryPersonMergeEnabled === true && typeof memoryTool?.people === 'function' && personMessages !== null;
   const enabled = config.memoryEngineEnabled === true && config.memoryEnabled !== false && Boolean(sessions?.configured);
   const maxBodyBytes = Math.max(1_024, Number(config.memoryGatewayMaxBodyBytes) || 1_048_576);
-  const ratePerMinute = Math.max(0, Number(config.memoryGatewayRatePerMinute ?? 600) || 0);
+  const ratePerMinute = config.businessRateLimitsEnabled === false ? 0 : Math.max(0, Number(config.memoryGatewayRatePerMinute ?? 600) || 0);
   const commitsPerHour = Math.max(0, Number(config.memoryGatewayCommitsPerHour ?? 120) || 0);
   const capsuleWaitMs = Math.max(250, Number(config.memoryGatewayTimeoutMs) || 4_000);
   /** @type {Map<string, { until: number, count: number }>} */

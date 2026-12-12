@@ -4,7 +4,10 @@ import path from 'node:path'
 import { canonicalJson, extensionGenerationIdentity, personalSkillName, canonicalPersonalSkillResourcePath } from '@evimed/domain'
 import { ProductDocuments, ProductJobs } from './productStore.mjs'
 import { selectPersonalSkillMounts } from './personalSkillMount.mjs'
-import { HttpError, openScopedDirectoryNoFollow, openScopedFileNoFollow, readStableFileHandle, writeFileExclusiveNoFollow, assertProjectCapacity, directorySize } from './security.mjs'
+import { HttpError, openScopedDirectoryNoFollow, openScopedFileNoFollow, readStableFileHandle, writeFileExclusiveNoFollow, assertProjectCapacity, directorySize, DEFAULT_SCAN_ENTRIES } from './security.mjs'
+
+/** The configured project scan bound, or its default when the configuration holds none. @param {unknown} value @returns {number} */
+const scanBound = (value) => (Number.isSafeInteger(value) && Number(value) > 0 ? Number(value) : DEFAULT_SCAN_ENTRIES)
 import { normalizeDisabledPlatformSkills, normalizeDisabledBuiltinPlugins, platformSkillRequirement } from '@evimed/domain/platform-skill-policy'
 
 export const PERSONAL_SKILLS_RUNTIME_DIR = '/opt/evimed/personal-skills'
@@ -288,7 +291,10 @@ export class PersonalSkillGenerationService {
     const publishImmutable = async (relative, bytes) => {
       const target = path.join(root, filePath(relative, relative.startsWith('skills/')))
       const mode = relative.startsWith('skills/') ? 0o444 : 0o400
-      const write = () => this.database.transaction(client => this.database.withTransactionClient(client, async () => {
+      // Only the advisory lock is a database effect here. Rolling back this
+      // savepoint releases it as soon as the quota-checked bytes are on disk,
+      // even when project admission will stay open through kernel startup.
+      const write = () => this.database.transaction(async client => {
         await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", ['evimed-personal-skill-storage'])
         // Reusing an immutable generation consumes no new bytes, even at capacity.
         let existing
@@ -302,7 +308,7 @@ export class PersonalSkillGenerationService {
           finally { await existing.handle.close() }
           return
         }
-        await assertProjectCapacity({ baseDir: ownerRoot, maxBytes: 256 * 1024 * 1024 }, target, bytes.length, { maxProjectUsageScanEntries: 20000 })
+        await assertProjectCapacity({ baseDir: ownerRoot, maxBytes: 256 * 1024 * 1024 }, target, bytes.length, { maxProjectUsageScanEntries: scanBound(this.config?.maxProjectUsageScanEntries) })
         const globalRoot = path.dirname(ownerRoot)
         const extensionRoot = path.join(this.config.dataDir, '.openscience', 'extension-generations')
         let extensionBytes = 0
@@ -323,7 +329,7 @@ export class PersonalSkillGenerationService {
         const written = await openScopedFileNoFollow(this.config.dataDir, target)
         try { await written.handle.chmod(mode) }
         finally { await written.handle.close() }
-      }))
+      }, { rollbackOnly: true })
       try { await write() }
       catch (error) {
         if (error.code !== 'EEXIST') throw error

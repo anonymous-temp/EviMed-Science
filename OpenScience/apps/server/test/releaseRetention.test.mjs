@@ -131,6 +131,69 @@ test("the release `current` points at is kept even when it is neither newest nor
   assert.deepEqual(result.remove, ["evimed-20260902-bbbbbbb", "evimed-20260903-ccccccc"]);
 });
 
+test("the release `previous` names is kept even when its tree carries no manifest and sorts oldest (2026-12-11)", async () => {
+  // The release serving before the unified release of 2026-12-11 was a tree another line cut by hand: no manifest, so the build-time
+  // order put it first, and the weekly timer (keep 2) would have deleted the one release a rollback goes back to.
+  const { writeFile } = await import("node:fs/promises");
+  const ids = ["2d0ce012d547", "7e069ece61a7", "8841e072c8b6", "55dd7e4731ab"];
+  const dir = await releasesDir(ids);
+  const built = { "7e069ece61a7": "2026-12-07T10:00:00.000Z", "8841e072c8b6": "2026-12-11T14:00:00.000Z", "55dd7e4731ab": "2026-12-11T17:04:24.000Z" };
+  for (const [id, createdAt] of Object.entries(built)) {
+    await mkdir(path.join(dir, id, "OpenScience/deploy/web"), { recursive: true });
+    await writeFile(path.join(dir, id, "OpenScience/deploy/web/release-manifest.json"), JSON.stringify({ source: { createdAt } }));
+  }
+  await symlink(path.join(dir, "55dd7e4731ab"), path.join(path.dirname(dir), "current"));
+  await symlink(path.join(dir, "2d0ce012d547"), path.join(path.dirname(dir), "previous"));
+  const result = await plan(dir, 2, async () => new Set());
+  assert.equal(result.releases[0], "2d0ce012d547", "a tree without a manifest still sorts oldest");
+  assert.equal(result.keep.get("2d0ce012d547"), "previous");
+  assert.equal(result.keep.get("55dd7e4731ab"), "newest+current");
+  assert.deepEqual(result.remove, ["7e069ece61a7"]);
+});
+
+test("PROP-release-retention: whatever the trees, links and mounts, the plan removes exactly what no rule keeps", async () => {
+  const fc = (await import("fast-check")).default;
+  const { writeFile } = await import("node:fs/promises");
+  const hex = fc.stringMatching(/^[0-9a-f]{12}$/);
+  await fc.assert(fc.asyncProperty(
+    fc.uniqueArray(fc.record({
+      id: hex,
+      // A manifest's build time, or none (a tree cut outside the release scripts).
+      createdAt: fc.option(fc.integer({ min: Date.UTC(2026, 0, 1), max: Date.UTC(2027, 0, 1) }).map((ms) => new Date(ms).toISOString()), { nil: null }),
+    }), { minLength: 1, maxLength: 7, selector: (release) => release.id }),
+    fc.nat(), fc.option(fc.nat(), { nil: null }), fc.integer({ min: 1, max: 4 }), fc.array(fc.nat(), { maxLength: 3 }),
+    async (trees, currentPick, previousPick, keep, mountedPicks) => {
+      const dir = await releasesDir(trees.map((tree) => tree.id));
+      try {
+        for (const tree of trees) {
+          if (!tree.createdAt) continue;
+          await mkdir(path.join(dir, tree.id, "OpenScience/deploy/web"), { recursive: true });
+          await writeFile(path.join(dir, tree.id, "OpenScience/deploy/web/release-manifest.json"), JSON.stringify({ source: { createdAt: tree.createdAt } }));
+        }
+        const current = trees[currentPick % trees.length].id;
+        const previous = previousPick === null ? null : trees[previousPick % trees.length].id;
+        await symlink(path.join(dir, current), path.join(path.dirname(dir), "current"));
+        if (previous) await symlink(path.join(dir, previous), path.join(path.dirname(dir), "previous"));
+        const mounted = new Set(mountedPicks.map((pick) => trees[pick % trees.length].id));
+        const result = await plan(dir, keep, async () => mounted);
+        const newest = new Set(result.releases.slice(-keep));
+        const expected = new Set(trees.map((tree) => tree.id).filter((id) => newest.has(id) || mounted.has(id) || id === current || id === previous));
+        assert.deepEqual(new Set(result.keep.keys()), expected);
+        assert.deepEqual(new Set(result.remove), new Set(trees.map((tree) => tree.id).filter((id) => !expected.has(id))));
+        assert.ok(!result.remove.includes(current) && !(previous && result.remove.includes(previous)));
+        // Build time orders the trees that have one; a tree without one never sorts after a tree with one.
+        const times = result.releases.map((id) => trees.find((tree) => tree.id === id).createdAt);
+        const firstTimed = times.findIndex(Boolean);
+        if (firstTimed >= 0) assert.ok(times.slice(firstTimed).every(Boolean), "an undated tree sorted after a dated one");
+        const dated = times.filter(Boolean);
+        assert.deepEqual(dated, [...dated].sort(), "dated trees are in build order");
+      } finally {
+        await rm(path.dirname(dir), { recursive: true, force: true });
+      }
+    },
+  ), { numRuns: 60 });
+});
+
 test("a release is held by the compose directory a container was created from, not only by its mounts", () => {
   // 2026-09-17, on the host: PostgreSQL and the engines mount nothing from a
   // release, so `releases/39111b6b4821` — the compose files and `.env` they were

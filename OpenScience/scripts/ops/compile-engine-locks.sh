@@ -40,7 +40,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$ROOT"
-INDEX_URL="${EVIMED_LOCK_INDEX_URL:-https://mirrors.cloud.tencent.com/pypi/simple}"
+INDEX_URL="${EVIMED_LOCK_INDEX_URL:-https://${EVIMED_MIRROR_HOST:-mirrors.aliyun.com}/pypi/simple}"
 # The images are Debian bookworm (glibc 2.36) on x86_64.
 PLATFORM=x86_64-manylinux_2_36
 ADAPTER=OpenScience/deploy/specialist-adapter/requirements.txt

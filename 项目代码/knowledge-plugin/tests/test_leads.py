@@ -477,20 +477,29 @@ async def test_an_identifier_is_read_from_its_index_and_a_trial_from_the_registr
     assert lines == {"issn:2222-2222": "lead"}, "a journal no source covers is a candidate; ClinicalTrials.gov is not"
 
 
-async def test_a_wechat_article_is_bought_within_the_shared_cap_never_read_as_a_page(registry_file, pool):
+async def test_a_wechat_article_is_bought_within_the_shared_cap_never_read_as_a_page(registry_file, pool, tmp_path):
+    import io
+
+    from PIL import Image
+
+    registry_file = replace(registry_file, media_dir=str(tmp_path / "media"))
     await synced(pool, registry_file)
     link = "https://mp.weixin.qq.com/s?__biz=MzA5&mid=2247&idx=1&sn=abc"
     await queue(pool, registry_file, link)
     detail = {"code": 0, "title": "NEJM 重磅：新药降低心血管事件", "nick_name": "医学界", "user_name": "gh_x", "alias": "yxj", "biz": "MzA5",
-              "desc": "导语", "pubtime": "2026-10-23 20:00", "content_multi_text": "<p>第一段。</p><p>第二段。</p>"}
+              "desc": "导语", "pubtime": "2026-10-23 20:00", "content_multi_text":
+              '<p>第一段。</p><img data-src="https://mmbiz.qpic.cn/lead/640"><p>第二段。</p>'}
     collector = FakeCollector(detail)
-    web = Web({})
+    picture = io.BytesIO()
+    Image.new("RGB", (80, 60), (90, 30, 40)).save(picture, format="PNG")
+    web = Web({"https://mmbiz.qpic.cn/lead/640": (picture.getvalue(), "image/png")})
     report = await LeadReader(registry_file, pool, web, collector=collector, clock=lambda: NOW, data={"exclude_hosts": []}).tick()
-    assert report["read"] == 1 and web.calls == [], "mp.weixin.qq.com is never fetched as a page"
+    assert report["read"] == 1 and web.calls == [("https://mmbiz.qpic.cn/lead/640", True)], "only the supplied image is fetched"
     assert collector.dajiala.calls == [link]
     [entry] = await entries(pool)
     assert (entry["platform"], entry["channel"], entry["identity_key"]) == ("wechat", "wechat", "wx:MzA5:2247:1")
     assert entry["body_text"] == "第一段。\n\n第二段。"
+    assert entry["media"][0]["original_url"] == "https://mmbiz.qpic.cn/lead/640"
     async with pool.connection() as conn:
         source = await (await conn.execute("SELECT name, owner_entity, access FROM evimed_knowledge.sources WHERE id = %s", (entry["source_id"],))).fetchone()
         candidate = await (await conn.execute("SELECT line, key, evidence FROM evimed_knowledge.source_candidates")).fetchone()

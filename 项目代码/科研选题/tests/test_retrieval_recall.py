@@ -35,6 +35,7 @@ from models.schemas import (
 )
 from services.llm_service import LLMService, llm_service
 from services.pubmed_service import PubMedSearchResult, SubQueryOutcome
+from services import task_service
 from services.task_service import TaskService
 
 
@@ -61,28 +62,32 @@ def _text(record):
 # -- (a) the relevance filter reads the model's concept groups ---------------
 
 
-def test_per_entity_filter_is_what_kept_three_of_688():
-    """The recorded incident, reproduced on the recorded records."""
+def test_CL_11_the_incident_records_are_all_kept_when_no_judge_calls_them_unrelated():
+    """The 2026-09-27 incident (688 retrieved, 3 kept by a phrase gate): no phrase decides any more."""
     kept = TaskService._filter_relevant_records(
         RECORDS, RECORDED["legacy_query_structure"], raw_query=RECORDED["direction"]
     )
     assert RECORDED["retrieved_total"] == 688
-    assert RECORDED["legacy_kept_total"] == 3
-    assert len(kept) == 3
+    assert kept == RECORDS
 
 
-def test_declared_concept_groups_decide_what_a_relevant_record_is():
+def test_CL_11_the_judge_decides_and_every_exclusion_is_listed(monkeypatch):
     structure = {**RECORDED["legacy_query_structure"], "concept_groups": RECORDED["concept_groups"]}
-    kept = TaskService._filter_relevant_records(RECORDS, structure, raw_query=RECORDED["direction"])
-
-    assert len(kept) == 33
     groups = TaskService._required_concept_groups(structure)
     assert len(groups) == 2
-    for record in kept:
-        text = f" {_text(record)} "
-        assert all(any(f" {form} " in text for form in group) for group in groups)
-    # The filter still filters: records addressing neither concept stay out.
-    assert len(kept) < len(RECORDS)
+
+    def judge(site, state):
+        # A stand-in judge that reads the record as the old phrase gate did.
+        text = f" {TaskService._normalized_evidence_text(state['title'] + ' ' + state['abstract'])} "
+        covered = all(any(f" {form} " in text for form in group) for group in groups)
+        return {"relation": "related" if covered else "unrelated"}
+
+    monkeypatch.setattr(task_service, "judge_ask", judge)
+    screen = TaskService._screen_records(RECORDS, structure, raw_query=RECORDED["direction"])
+
+    assert len(screen.kept) + len(screen.excluded) == len(RECORDS)
+    assert {item["reason"] for item in screen.excluded} == {"judged_unrelated"}
+    assert 0 < len(screen.kept) < len(RECORDS)
 
 
 def test_groups_drop_generic_words_and_malformed_entries():
@@ -159,12 +164,11 @@ def test_diagnosis_distinguishes_retrieval_from_filtering():
     thin = service._diagnose_search_results(RECORDS[:3], [], structure, retrieved_count=688)
     assert thin.status == "low_recall" and thin.can_proceed
     assert "检索到688篇" in thin.diagnosis and "仅纳入3篇" in thin.diagnosis
-    assert "「hemodialysis」" in thin.diagnosis
     assert "简化分析" not in thin.diagnosis and "仅检索到" not in thin.diagnosis
 
     none = service._diagnose_search_results([], [], structure, retrieved_count=688)
     assert none.status == "no_results" and not none.can_proceed
-    assert "检索到688篇" in none.diagnosis and "没有文献同时涉及全部核心概念" in none.diagnosis
+    assert "检索到688篇" in none.diagnosis and "没有保留任何文献" in none.diagnosis
 
 
 # -- (b) a thin evidence base delivers a marked report -----------------------
@@ -237,6 +241,7 @@ def test_a_job_with_no_relevant_record_fails_naming_the_filter(monkeypatch):
     unrelated = [
         LiteratureRecord(id="x", pmid="1", title="Fluid infusion in postpartum hemorrhage"),
     ]
+    monkeypatch.setattr(task_service, "judge_ask", lambda *args: {"relation": "unrelated"})
     service = _stubbed_service(monkeypatch, unrelated)
 
     task = _run(service)
@@ -244,7 +249,7 @@ def test_a_job_with_no_relevant_record_fails_naming_the_filter(monkeypatch):
     assert task.status == TaskStatus.FAILED
     assert task.report is None
     assert "检索到1篇" in task.error_message
-    assert "没有文献同时涉及全部核心概念" in task.error_message
+    assert "没有保留任何文献" in task.error_message
 
 
 def test_the_cover_marks_a_thin_evidence_base_and_only_then():

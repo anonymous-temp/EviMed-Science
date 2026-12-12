@@ -14,9 +14,9 @@ import { once } from 'node:events'
 import test from 'node:test'
 
 import {
+  REVIEW_BACKGROUND_WAIT_MS,
   REVIEW_EXPLICIT_WAIT_MS,
-  REVIEW_REPEAT_WAIT_MS,
-  REVIEW_WAIT_MS,
+  awaitReview,
   nextStanding,
   owedFindings,
   reviewForSubmission,
@@ -72,14 +72,20 @@ async function gateway(t, script = {}) {
 
 const request = { runId: 'run_1', sessionId: 's1', deliverableId: 'd1', contractKind: 'statistical-analysis-package', capability: 'statistical-analysis', attempt: 1, pollMs: 10 }
 
-test('a first submission gets the full read, and waits for it as long as the editor may take', async (t) => {
+test('B1: a first submission starts the full read and returns at once; the findings are looked for afterwards', async (t) => {
   const g = await gateway(t, { states: { rv_1: [{ reviewId: 'rv_1', status: 'running' }, done([finding('F01', 'wording')], 'rv_1')] } })
   const outcome = await reviewForSubmission(ctx, g.config, { ...request, digest: 'aaa' }, undefined)
-  assert.equal(outcome.ok, true)
-  assert.equal('review' in outcome && outcome.review.reviewId, 'rv_1')
+  assert.equal(outcome.ok, false, 'the submission is not given the review: it is given its id')
+  assert.equal(!outcome.ok && outcome.pending, true)
+  assert.equal(!outcome.ok && outcome.started, true, 'this call began it, so the caller owes it a watcher')
+  assert.equal(!outcome.ok && outcome.reviewId, 'rv_1')
   assert.equal(g.posts.length, 1)
+  assert.equal(g.gets.length, 0, 'not one poll inside the submission')
   assert.equal('editor' in g.posts[0], false, 'the editor is not switched off for the first read')
-  assert.ok(REVIEW_WAIT_MS >= 5 * 60_000 && REVIEW_WAIT_MS < 15 * 60_000, 'above what was measured (5.2 min), below the editor timeout (15 min)')
+  // The watcher finds it.
+  const arrived = await awaitReview(ctx, g.config, 'rv_1', { pollMs: 10, waitMs: 2000 })
+  assert.equal(arrived.ok && 'review' in arrived && arrived.review.findings.length, 1)
+  assert.ok(REVIEW_BACKGROUND_WAIT_MS >= 5 * 60_000 && REVIEW_BACKGROUND_WAIT_MS <= 16 * 60_000, 'above what was measured (5.2 min), at the control plane\'s editor bound')
 })
 
 test('the very bytes read before are not read again: the finished review is handed back and nothing is started', async (t) => {
@@ -105,7 +111,7 @@ test('changed bytes after a read that owed nothing get the code\'s checks, not a
   const standing = reviewStanding(/** @type {any} */ (done([finding('F01', 'wording'), finding('F02', 'structure')], 'rv_0')), 'aaa')
   assert.equal(standing.required, 0, 'advisory findings are not owed')
   const outcome = await reviewForSubmission(ctx, g.config, { ...request, attempt: 2, digest: 'bbb' }, standing)
-  assert.equal(outcome.ok, true)
+  assert.equal(!outcome.ok && outcome.started, true, 'started, and not waited for')
   assert.equal(g.posts.length, 1)
   assert.equal(g.posts[0].editor, false)
 })
@@ -125,8 +131,7 @@ test('a read the writer asked for is always the full one, whatever was read befo
   await reviewForSubmission(ctx, g.config, { ...request, digest: '', explicit: true }, standing)
   assert.equal(g.posts.length, 1)
   assert.equal('editor' in g.posts[0], false)
-  assert.ok(REVIEW_EXPLICIT_WAIT_MS > REVIEW_WAIT_MS)
-  assert.ok(REVIEW_REPEAT_WAIT_MS < 60_000, 'a repeat is code checks: seconds, not minutes')
+  assert.ok(REVIEW_EXPLICIT_WAIT_MS >= REVIEW_BACKGROUND_WAIT_MS, 'the writer chose to listen: as long as the editor may think')
 })
 
 test('a read still running when the wait ends is a pending review with its id, not a failure', async (t) => {

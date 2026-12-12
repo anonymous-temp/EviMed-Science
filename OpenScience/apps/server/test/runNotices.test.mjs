@@ -104,6 +104,7 @@ test("the run side's degraded lines are titled by the template they were written
   const cases = [
     ["root research-tool narrowing failed: tools.restrict is not a function", "run_root_tools_unnarrowed", "根任务未能收窄研究工具"],
     ["root research-tool narrowing found no research tools registered at session start", "run_root_tools_unnarrowed", "根任务未能收窄研究工具"],
+    ["research tools absent at the first root step: the research server registered no tools", "run_research_tools_absent", "科研工具本次没有加载"],
     ["root claim-tool narrowing failed: boom", "run_root_claim_tools_unnarrowed", "根任务未能收窄结论工具"],
     ["method section clinical-evidence-synthesis/appraisal not registered: duplicate", "run_method_sections_unregistered", "方法说明未注册，改读技能文件"],
     ["method sections for d1 were not registered; the child can read them from the skill files", "run_method_sections_unregistered", "方法说明未注册，改读技能文件"],
@@ -185,4 +186,17 @@ test("concurrent artifact ambiguity is plainly titled for the reader", () => {
   const [notice] = describedQualityNotices([runNotice("run_concurrent_attribution_uncertain", sentence, { detail: sentence })]);
   assert.equal(notice.title, "并发任务的文件归属待核对");
   assert.equal(notice.detail, sentence);
+});
+
+test("N8: a run that ended saying its research tools were absent is counted once, by code, when its end is written", async () => {
+  const { countTerminalNotices, terminalNoticeMetricFamily, runSideDegradedNotice } = await import("../src/runNotices.mjs");
+  const value = (code) => terminalNoticeMetricFamily().series.find((row) => row.labels.code === code)?.value ?? 0;
+  const before = value("run_research_tools_absent");
+  assert.ok(terminalNoticeMetricFamily().series.some((row) => row.labels.code === "run_research_tools_absent"), "the series exists at zero, so its first increase is seen");
+  const absent = runSideDegradedNotice("research tools absent at the first root step: the research server registered no tools");
+  // One run, the notice twice (the projection read twice): counted once.
+  countTerminalNotices([absent, absent, runNotice("run_compaction_forced", "x")]);
+  countTerminalNotices([{ code: "Not A Code" }, { code: 42 }, null]);
+  assert.equal(value("run_research_tools_absent") - before, 1);
+  assert.equal(terminalNoticeMetricFamily().series.some((row) => row.labels.code === "Not A Code"), false, "the label set stays the platform's own codes");
 });

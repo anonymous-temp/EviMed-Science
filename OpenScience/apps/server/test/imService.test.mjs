@@ -8,11 +8,13 @@ test("a finished run's card is coloured by the word it says, never ⚠️ beside
   const safety = { code: "clinical_evidence_issue", check: "clinical-safety-rules", severity: "safety", text: "SAFETY — x" };
   const cases = [
     [{ status: "succeeded", artifacts: ["r.md"] }, "delivered"],
-    // Its bookkeeping unproven, nothing marked for the reader: 已完成, so green.
-    [{ status: "succeeded", verification: "unchecked", artifacts: ["r.md"] }, "delivered"],
+    // Its checks not run (UX-5): 待核对 on every surface, so orange - it read 已完成, and green, until the inbox and the sidebar shared one word.
+    [{ status: "succeeded", verification: "unchecked", artifacts: ["r.md"] }, "qualified"],
     [{ status: "succeeded", verification: "unverified", artifacts: ["r.md"], qualityNotices: [quote] }, "qualified"],
     [{ status: "succeeded", verification: "unverified", artifacts: ["r.md"], qualityNotices: [safety] }, "qualified"],
-    [{ status: "failed", errorCode: "runtime_monitor_timeout" }, "stopped"],
+    // Failed in the ledger reads 未完成 whatever ended it; 已停止 is a cancel.
+    [{ status: "failed", errorCode: "runtime_monitor_timeout" }, "failed"],
+    [{ status: "canceled", errorCode: "runtime_canceled", canceledBy: "user" }, "stopped"],
     [{ status: "failed", errorCode: "specialist_deliverable_not_accepted" }, "failed"],
     [{ status: "failed", errorCode: "credits_exhausted" }, "failed"],
   ];

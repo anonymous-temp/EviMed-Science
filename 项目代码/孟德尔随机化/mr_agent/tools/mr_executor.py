@@ -33,7 +33,12 @@ from mr_agent.tools.mr_replay import (
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_PVAL_THRESHOLDS = [5e-8, 5e-6, 5e-5]
+# Genome-wide significance first, then 5e-6: the widest relaxation the field
+# tolerates for instrument selection. 5e-5 was dropped (2026-12-10): at that
+# threshold the instruments are weak (winner's-curse-inflated F) and the
+# estimate leans toward the null or toward confounding under sample overlap.
+# A relaxed threshold is recorded (`instrument_threshold_relaxed`) and stated.
+DEFAULT_PVAL_THRESHOLDS = [5e-8, 5e-6]
 
 
 class MRSourceError(RuntimeError):
@@ -63,6 +68,7 @@ ANALYSIS_ERROR_CODES = frozenset({
     "no_instruments",
     "no_outcome_data",
     "insufficient_harmonised_snps",
+    "mr_input_effect_underivable",
 })
 
 # Per-pair R script timeout (seconds). OpenGWAS API calls from China to UK can be
@@ -73,10 +79,10 @@ _r_env_cache: tuple[bool, str] | None = None
 _r_env_lock = threading.Lock()
 
 # Every R package the analysis templates call. The readiness check used to name
-# four of these, so an environment missing MVMR or MRlap reported healthy and the
-# multivariable and sample-overlap templates failed only once a run reached R.
-# test_r_environment.py holds this to what the templates actually reference and
-# to what install_r_packages.R installs, so the three cannot drift apart again.
+# four of these, so an environment missing one reported healthy and the template
+# that needed it failed only once a run reached R. test_r_environment.py holds
+# this to what the templates actually reference and to what install_r_packages.R
+# installs, so the three cannot drift apart again.
 REQUIRED_R_PACKAGES = (
     "TwoSampleMR",
     "ieugwasr",
@@ -84,8 +90,6 @@ REQUIRED_R_PACKAGES = (
     "MRPRESSO",
     "RadialMR",
     "MendelianRandomization",
-    "MVMR",
-    "MRlap",
     "ggplot2",
     "data.table",
 )
@@ -196,25 +200,62 @@ def _r_path(p: Path | str) -> str:
     return json.dumps(str(p).replace("\\", "/"), ensure_ascii=False)[1:-1]
 
 
+def r_string_body(text: str) -> str:
+    """The body of a double-quoted R string literal that holds ``text``, for every Python string.
+
+    A JSON string body was used for this and is not one: R has no NUL in a string, so "\\u0000" is a parse error
+    ("nul character not allowed") and one label carrying it took the whole generated script with it; and a lone
+    surrogate is not a character. Both are written as U+FFFD, so a reader sees that something was there. Everything
+    outside printable ASCII is an escape of fixed width (\\uXXXX, \\UXXXXXXXX), so what follows it is never read
+    as part of it.
+    """
+    body = []
+    for character in text:
+        point = ord(character)
+        if point == 0 or 0xD800 <= point <= 0xDFFF:
+            body.append("\\ufffd")
+        elif character in ('"', "\\"):
+            body.append("\\" + character)
+        elif 0x20 <= point < 0x7F:
+            body.append(character)
+        elif point <= 0xFFFF:
+            body.append(f"\\u{point:04x}")
+        else:
+            body.append(f"\\U{point:08x}")
+    return "".join(body)
+
+
 def run_mr_analysis(
     exposure_id: str,
     outcome_id: str,
     output_dir: Path,
     gwas_token: str = "",
     pval_thresholds: list[float] | None = None,
+    outcome_effect_type: str = "unknown",
+    exposure_effect_type: str = "unknown",
+    exposure_population: str | None = None,
 ) -> MRAnalysisResult:
-    """Execute standard MR analysis via R."""
+    """Execute standard MR analysis via R.
+
+    ``outcome_effect_type`` is the outcome dataset's scale from its metadata;
+    only "binary" yields odds-ratio columns. ``exposure_population`` is the
+    exposure GWAS's recorded population, which selects the LD panel.
+    """
     output_dir.mkdir(parents=True, exist_ok=True)
     if pval_thresholds is None:
         pval_thresholds = DEFAULT_PVAL_THRESHOLDS
     r_script = _build_standard_script(
-        exposure_id, outcome_id, output_dir, gwas_token, pval_thresholds
+        exposure_id, outcome_id, output_dir, gwas_token, pval_thresholds,
+        outcome_effect_type, exposure_effect_type, exposure_population,
     )
     previous = _fence_previous_outputs(output_dir)
     success = _execute_r_script(r_script, output_dir)
     # A classified failure exits non-zero on purpose, so the error file must be
     # read before the exit code is treated as "nothing to parse".
     result = _parse_results(exposure_id, outcome_id, output_dir, previous=previous)
+    result.outcome_effect_type = outcome_effect_type
+    result.exposure_effect_type = exposure_effect_type
+    _drop_ratio_scale(result)
     if not result.mr_results and not any(name in _output_identities(output_dir) and _output_identities(output_dir)[name] != previous.get(name) for name in ("selected-source-rows.csv", "harmonised-rows.csv")):
         raise_for_source_failure(output_dir, previous=previous)
     if not success:
@@ -223,19 +264,35 @@ def run_mr_analysis(
     return result
 
 
+def _ld_format_args(population: str | None) -> dict[str, str]:
+    """Template fields naming the LD panel an OpenGWAS exposure is clumped on."""
+    from mr_agent.tools.ld_reference import clumping_panel
+    choice = clumping_panel(population)
+    return {
+        "ld_panel": choice["panel"], "ld_status": choice["status"],
+        "ld_label": r_string_body(choice["label"][:200]),
+    }
+
+
 def _build_standard_script(
     exposure_id: str, outcome_id: str, output_dir: Path,
     gwas_token: str, pval_thresholds: list[float],
+    outcome_effect_type: str = "unknown",
+    exposure_effect_type: str = "unknown",
+    exposure_population: str | None = None,
 ) -> str:
     """Build R script from template for standard MR."""
-    from r_scripts.templates import MR_STANDARD_TEMPLATE
+    from r_scripts.templates import MR_STANDARD_TEMPLATE, effect_format_args
     token_line = _token_line(gwas_token)
     thresholds = ", ".join(str(t) for t in pval_thresholds)
     out = _r_path(output_dir)
     return MR_STANDARD_TEMPLATE.format(
         token_line=token_line, output_dir=out,
         exposure_id=exposure_id, outcome_id=outcome_id,
+        exposure_label=exposure_id, outcome_label=outcome_id,
         thresholds=thresholds,
+        **_ld_format_args(exposure_population),
+        **effect_format_args(outcome_effect_type, exposure_effect_type),
     )
 
 
@@ -365,6 +422,9 @@ def run_mr_local(
         result.analysis_error_code = str(read_error_file(parsed_dir, previous=previous).get("code") or "analysis_failed")
     result.exposure_source_type = exposure_source.source_type
     result.outcome_source_type = outcome_source.source_type
+    result.outcome_effect_type = outcome_source.effect_type
+    result.exposure_effect_type = exposure_source.effect_type
+    _drop_ratio_scale(result)
     for label, source in (("exposure", exposure_source), ("outcome", outcome_source)):
         setattr(result, f"{label}_scale", source.effect_scale)
         if source.is_local():
@@ -377,6 +437,17 @@ def run_mr_local(
             if source.sample_size is not None:
                 setattr(result, f"sample_size_{label}", source.sample_size)
     return result
+
+
+def _drop_ratio_scale(result: MRAnalysisResult) -> None:
+    """Odds ratios belong to a binary outcome only; never carry exp(beta) otherwise."""
+    if result.outcome_effect_type == "binary":
+        return
+    for item in result.mr_results:
+        item.or_value = item.ci_lower = item.ci_upper = None
+    if result.presso_correction is not None:
+        result.presso_correction.or_value = None
+        result.presso_correction.ci_lower = result.presso_correction.ci_upper = None
 
 
 def _select_local_template(
@@ -395,16 +466,6 @@ def _select_local_template(
         )
     return _build_local_outcome_script(
         exp_src, out_src, output_dir, gwas_token, pval_thresholds,
-    )
-
-
-def _empty_local_result(exp_src: DataSource, out_src: DataSource) -> MRAnalysisResult:
-    """Create empty result for failed local MR analysis."""
-    return MRAnalysisResult(
-        exposure_id=exp_src.display_id(),
-        outcome_id=out_src.display_id(),
-        exposure_source_type=exp_src.source_type,
-        outcome_source_type=out_src.source_type,
     )
 
 
@@ -497,7 +558,9 @@ def _parse_summary(result: MRAnalysisResult, output_dir: Path) -> None:
     data = json.loads(summary_file.read_text())
     result.n_instruments = data.get("n_instruments", 0)
     result.f_statistic_mean = data.get("mean_f_statistic")
+    result.i2_gx = safe_float(data.get("i2_gx"))
     result.pval_threshold = data.get("pval_threshold", 5e-8)
+    result.instrument_threshold_relaxed = data.get("pval_threshold_relaxed") is True
     # Parse sample sizes if available
     n_exp = safe_int(data.get("sample_size_exposure"))
     n_out = safe_int(data.get("sample_size_outcome"))
@@ -600,6 +663,7 @@ def _row_to_mr_result(row) -> MRResult:
     or_val = safe_float(row.get("or")) if "or" in row else None
     ci_lo = safe_float(row.get("ci_lower")) if "ci_lower" in row else None
     ci_hi = safe_float(row.get("ci_upper")) if "ci_upper" in row else None
+    distribution = str(row.get("ci_dist", "unknown")) if "ci_dist" in row else "unknown"
     pval_raw = safe_float(row.get("pval"))
     pval = pval_raw if pval_raw is not None else 1.0
     return MRResult(
@@ -611,6 +675,10 @@ def _row_to_mr_result(row) -> MRResult:
         or_value=or_val,
         ci_lower=ci_lo,
         ci_upper=ci_hi,
+        beta_ci_lower=safe_float(row.get("lo_ci")) if "lo_ci" in row else None,
+        beta_ci_upper=safe_float(row.get("up_ci")) if "up_ci" in row else None,
+        ci_distribution=distribution if distribution in ("z", "t") else "unknown",
+        ci_df=safe_float(row.get("ci_df")) if "ci_df" in row else None,
     )
 
 
@@ -666,6 +734,8 @@ def _parse_steiger_csv(result: MRAnalysisResult, output_dir: Path) -> None:
         result.steiger_status = status
         reason = str(row.get("reason", "") or "").strip()
         result.steiger_reason = "" if reason == "NA" else reason
+        scale = str(row.get("scale", "") or "").strip()
+        result.steiger_scale = scale if scale in ("quantitative", "liability") else None
     raw = row.get("correct_causal_direction")
     if isinstance(raw, (bool,)) or str(raw).upper() in {"TRUE", "FALSE"}:
         result.steiger_correct = str(raw).upper() == "TRUE"
@@ -716,6 +786,8 @@ def _parse_presso_csv(result: MRAnalysisResult, output_dir: Path) -> None:
         or_value=safe_float(row.get("corrected_or")),
         ci_lower=safe_float(row.get("corrected_ci_lower")),
         ci_upper=safe_float(row.get("corrected_ci_upper")),
+        beta_ci_lower=safe_float(row.get("corrected_lo_ci")),
+        beta_ci_upper=safe_float(row.get("corrected_up_ci")),
         distortion_coefficient=safe_float(row.get("distortion_coefficient")),
         distortion_pval=distortion_p,
         distortion_pval_relation=distortion_relation,
@@ -788,24 +860,28 @@ def _build_local_clumping(source: DataSource) -> str:
             'instrument_selection$method))\n'
         )
     elif source.instruments_preclumped:
-        provenance = json.dumps(source.clumping_provenance, ensure_ascii=True)
+        provenance = '"' + r_string_body(str(source.clumping_provenance or "")) + '"'
         block = (
             'instrument_selection <- list(mode="provided_preclumped", '
             f'provenance={provenance}, ld_rechecked=FALSE)\n'
             'cat("Using provided clumped instruments; LD was not independently rechecked.\\n")\n'
         )
     else:
+        # clump_data() clumps on the European panel unless told a population;
+        # the exposure GWAS's own ancestry picks it (ld_reference.clumping_panel).
+        ld = _ld_format_args(source.population)
         block = '''tryCatch({
-    exposure_dat <- clump_data(exposure_dat, clump_r2=0.001, clump_kb=10000)
+    exposure_dat <- clump_data(exposure_dat, clump_r2=0.001, clump_kb=10000, pop="%(ld_panel)s")
 }, error=function(e) {
     # A refused token reaches this handler too; reporting it as a clumping
     # failure sends the researcher to the wrong problem.
     guard_auth_failure("LD clumping failed", e$message)
     mr_fail("ld_clumping_failed",
-        sprintf("LD clumping failed; no unselected instruments were analyzed: %s", e$message))
+        sprintf("LD clumping failed; no unselected instruments were analyzed: %%s", e$message))
 })
-instrument_selection <- list(mode="opengwas", r2=0.001, kb=10000, ld_rechecked=TRUE)
-'''
+instrument_selection <- list(mode="opengwas", r2=0.001, kb=10000, ld_rechecked=TRUE,
+    reference="%(ld_panel)s", reference_status="%(ld_status)s", exposure_population="%(ld_label)s")
+''' % ld
     return block + (
         'write(toJSON(instrument_selection, auto_unbox=TRUE), '
         'file.path(output_dir,"instrument-selection.json"))\n'
@@ -846,6 +922,8 @@ def _build_zscore_block(mapping: ColumnMapping, data_var: str = "raw_exp") -> st
         z_col=mapping.z_score_column,
         col_beta=mapping.beta,
         col_se=mapping.se,
+        col_eaf=mapping.eaf,
+        n_col=mapping.samplesize or "",
         data_var=data_var,
     )
 
@@ -867,7 +945,7 @@ def _build_local_exposure_script(
     output_dir: Path, gwas_token: str, pval_thresholds: list[float],
 ) -> str:
     """Build R script: local exposure + remote outcome."""
-    from r_scripts.templates import MR_LOCAL_EXPOSURE_TEMPLATE
+    from r_scripts.templates import MR_LOCAL_EXPOSURE_TEMPLATE, effect_format_args
     mapping = exp_src.column_mapping or ColumnMapping()
     exp_args = _column_mapping_to_r_args(mapping)
     out = _r_path(output_dir)
@@ -889,6 +967,7 @@ def _build_local_exposure_script(
         zscore_block=_build_zscore_block(mapping),
         log10p_block=_build_log10p_block(mapping),
         clumping_block=_build_local_clumping(exp_src),
+        **effect_format_args(out_src.effect_type, exp_src.effect_type),
         **exp_args,
     )
 
@@ -899,7 +978,7 @@ def _build_local_outcome_script(
     pval_thresholds: list[float],
 ) -> str:
     """Build R script: remote exposure + local outcome."""
-    from r_scripts.templates import MR_LOCAL_OUTCOME_TEMPLATE
+    from r_scripts.templates import MR_LOCAL_OUTCOME_TEMPLATE, effect_format_args
     mapping = out_src.column_mapping or ColumnMapping()
     out_args = _column_mapping_to_r_args(mapping, prefix="out_")
     out = _r_path(output_dir)
@@ -922,6 +1001,8 @@ def _build_local_outcome_script(
         outcome_label=out_src.display_id(),
         out_zscore_block=_build_zscore_block(mapping, "raw_out"),
         out_log10p_block=_build_log10p_block(mapping, "raw_out"),
+        **_ld_format_args(exp_src.population),
+        **effect_format_args(out_src.effect_type, exp_src.effect_type),
         **out_args,
     )
 
@@ -931,7 +1012,7 @@ def _build_local_both_script(
     output_dir: Path, gwas_token: str, pval_thresholds: list[float],
 ) -> str:
     """Build R script: both local exposure and outcome."""
-    from r_scripts.templates import MR_LOCAL_BOTH_TEMPLATE
+    from r_scripts.templates import MR_LOCAL_BOTH_TEMPLATE, effect_format_args
     exp_mapping = exp_src.column_mapping or ColumnMapping()
     out_mapping = out_src.column_mapping or ColumnMapping()
     exp_args = _column_mapping_to_r_args(exp_mapping)
@@ -952,42 +1033,9 @@ def _build_local_both_script(
         clumping_block=_build_local_clumping(exp_src),
         out_zscore_block=_build_zscore_block(out_mapping, "raw_out"),
         out_log10p_block=_build_log10p_block(out_mapping, "raw_out"),
+        **effect_format_args(out_src.effect_type, exp_src.effect_type),
         **exp_args,
         **out_args,
-    )
-
-
-# --- New method executors ---
-
-
-def run_mr_mvmr(
-    exposure_ids: list[str], outcome_id: str,
-    output_dir: Path, gwas_token: str = "",
-) -> MRAnalysisResult:
-    """Execute multivariable MR (MVMR) analysis."""
-    output_dir.mkdir(parents=True, exist_ok=True)
-    r_script = _build_mvmr_script(
-        exposure_ids, outcome_id, output_dir, gwas_token,
-    )
-    success = _execute_r_script(r_script, output_dir)
-    raise_for_source_failure(output_dir)
-    exp_label = "+".join(exposure_ids)
-    if not success:
-        return MRAnalysisResult(exposure_id=exp_label, outcome_id=outcome_id)
-    return _parse_results(exp_label, outcome_id, output_dir)
-
-
-def _build_mvmr_script(
-    exposure_ids: list[str], outcome_id: str,
-    output_dir: Path, gwas_token: str,
-) -> str:
-    """Build R script for MVMR."""
-    from r_scripts.templates import MR_MVMR_TEMPLATE
-    out = _r_path(output_dir)
-    ids_str = ", ".join(f'"{eid}"' for eid in exposure_ids)
-    return MR_MVMR_TEMPLATE.format(
-        token_line=_token_line(gwas_token), output_dir=out,
-        exposure_ids=ids_str, outcome_id=outcome_id,
     )
 
 
@@ -1038,6 +1086,7 @@ def run_summary_forest(
     """Generate summary forest plot across all MR results."""
     csv_paths = []
     labels = []
+    kinds = []
     for r in results:
         if not r.raw_data_path:
             continue
@@ -1045,13 +1094,15 @@ def run_summary_forest(
         if csv_file.exists():
             csv_paths.append(_r_path(csv_file))
             labels.append(f"{r.exposure_name} → {r.outcome_name}")
+            kinds.append(r.outcome_effect_type)
     if len(csv_paths) < 2:
         return False
-    from r_scripts.templates import MR_FOREST_SUMMARY_TEMPLATE
+    from r_scripts.templates import MR_FOREST_SUMMARY_TEMPLATE, forest_format_args
     paths_str = ", ".join(f'"{p}"' for p in csv_paths)
     labels_str = ", ".join(f'"{label}"' for label in labels)
     out = _r_path(output_dir)
     script = MR_FOREST_SUMMARY_TEMPLATE.format(
         output_dir=out, result_csv_paths=paths_str, pair_labels=labels_str,
+        **forest_format_args(kinds),
     )
     return _execute_r_script(script, output_dir)

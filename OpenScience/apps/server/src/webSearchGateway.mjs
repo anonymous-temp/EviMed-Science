@@ -584,7 +584,7 @@ export function createWebSearch(config, { fetchImpl = fetch, usageLedger = null,
 export function createWebSearchGatewayHandler(config, runtimeManager, { service = null, ...options } = {}) {
   const search = service ?? createWebSearch(config, options);
   // Searches in one minute from one project's runtime: the engines' rate and DeepSeek's price are shared and per request.
-  const projectLimit = createProjectGatewayLimit({ gateway: "search", ratePerMinute: Number(config.webSearchProjectRatePerMinute ?? 300) });
+  const projectLimit = createProjectGatewayLimit({ gateway: "search", ratePerMinute: config.businessRateLimitsEnabled === false ? 0 : Number(config.webSearchProjectRatePerMinute ?? 300) });
   return async function webSearchGatewayHandler(req, res, onFailure) {
     if (req.method !== "POST" || new URL(req.url ?? "/", "http://localhost").pathname !== gatewayPath) {
       sendError(res, gatewayError(404, "not_found", "Not found."), onFailure);

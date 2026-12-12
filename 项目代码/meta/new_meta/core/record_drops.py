@@ -232,13 +232,6 @@ def write_step(project, step: str, entries: Iterable[dict]) -> dict:
     return _write(project, {"entries": kept + list(entries)})
 
 
-def write_stage(project, new_entry: dict) -> dict:
-    """Replace the entry of one stage (idempotent on re-run)."""
-    ledger = load_ledger(project)
-    kept = [item for item in ledger.get("entries") or [] if item.get("stage") != new_entry.get("stage")]
-    return _write(project, {"entries": kept + [new_entry]})
-
-
 class SearchAccount:
     """Records identified per source, and every drop, for one search run.
 

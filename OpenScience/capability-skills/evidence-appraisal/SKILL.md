@@ -23,6 +23,15 @@ nobody can check.
 
 ---
 
+## Show results as they come
+
+This work takes many minutes; the person sees its shape and its first findings early, not only at the end.
+
+1. Open with a short step list (`todo_write`, five to eight steps in the person's language) and tick each step off as it finishes.
+2. As soon as there is something worth reading — what is already known about the question, the first sources read — say it in a few plain sentences, and say that it is a first look and the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
+3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply.
+4. The full result replaces the first look; where they differ, say what changed.
+
 ## The studies are given, and they stay given
 
 Every study handed to you appears in `appraisal-table.json`. All of them. A
@@ -42,6 +51,14 @@ same error — it double-counts a single study into an apparent consistency.
 Check with `mcp__evimed__evidence_deduplicate` and, where a registry number is
 available, with `mcp__evimed__clinical_trial_search`; companion publications
 share one row and name both papers in the citation.
+
+Find the studies where the person put them before looking elsewhere: the
+knowledge base first (`mcp__evimed__kb_browse`, `mcp__evimed__kb_search`) for
+uploaded papers, then `mcp__evimed__open_access_full_text` for a listed PMID or
+DOI. A study with no full text anywhere is `appraised: false` with that reason.
+If no study could be appraised, say so in `delivery-summary.md`'s first lines
+and in the reply, list the rows with their reasons, and write no body of
+evidence.
 
 ## One row per study
 
@@ -107,12 +124,16 @@ Ratings: `low` · `moderate` · `serious` · `critical` · `unclear`
 say what was not reported, not that you are unsure.
 
 **A rating with no reason cannot be disagreed with, which is the only thing an
-appraisal is for.** The reason is the deliverable; the word is its index.
+appraisal is for.** The reason is the deliverable; the word is its index. A
+reason about the study's conduct rests on the paper's own words: add `quote`
+(one contiguous passage, verbatim) and `artifactPath` (the preserved source) to
+the domain, and where the paper is silent write "未报告" rather than a judgement
+the text does not carry.
 
 ### If you used a real instrument, record it as itself
 
-Applying RoB 2, ROBINS-I, ROBINS-E, QUADAS-2, AMSTAR 2, AGREE II,
-Newcastle-Ottawa, Jadad or MINORS is a legitimate way to do this work. Where you
+Applying RoB 2, ROBINS-I, ROBINS-E, QUADAS-2, QUIPS, PROBAST, AMSTAR 2,
+AGREE II, Newcastle-Ottawa, Jadad or MINORS is a legitimate way to do this work. Where you
 did, put the instrument in `instrument` and **its own verbatim level** in
 `instrumentRating` — `some concerns`, `serious`, `7/9`, whatever the instrument
 says — alongside the rating above.
@@ -129,10 +150,31 @@ One body per outcome. Each names the study ids it rolls up, and lands on one of
 
 It gets there by counting:
 
-1. **`startingCertainty`** — `high` for a body of randomized trials, `low` for a
-   body of observational studies. That is the whole rule. If a randomized body
-   deserves less, take the step in the domain that earns it, so the reason is on
-   the record instead of buried in where you chose to start.
+1. **`startingCertainty`** — decided by the kind of question and the instrument
+   (GRADE), and written with that reason:
+   - a body of randomized trials starts `high`;
+   - a body of non-randomized studies of an intervention or exposure starts
+     `low`. When its risk of bias was appraised with ROBINS-I or ROBINS-E it
+     starts `high` and takes the downgrade the instrument implies in the
+     `riskOfBias` domain (by the usual mapping, serious is two steps and critical
+     three; Schünemann et al., 2019), so confounding is counted once;
+   - a body of diagnostic-accuracy studies (cross-sectional or cohort, consecutive
+     or random sampling of the patients the test is meant for) starts `high`
+     (GRADE for diagnostic tests; Schünemann et al., BMJ 2008), its risk of bias
+     is judged with QUADAS-2, and a diagnostic case–control (two-gate) design is a
+     risk-of-bias downgrade; indirectness to the patient-important outcome is the
+     domain that usually moves it;
+   - a body of prognostic studies (a factor's association with an outcome, or
+     event rates in a defined group) starts `high` because the cohort is the
+     design the question calls for (Iorio et al., BMJ 2015; Foroutan et al.,
+     2020); risk of bias is judged with QUIPS, or PROBAST for prediction models.
+   - a mixed outcome is split into a randomized body and a non-randomized body,
+     each rated by its own rule; the overall statement rests on the
+     higher-certainty body unless the lower one changes the conclusion, and says
+     so.
+   If a body deserves less than its start, take the step in the domain that
+   earns it, so the reason is on the record instead of buried in where you chose
+   to start.
 2. **`downgrades`** — each names a domain from `riskOfBias`, `inconsistency`,
    `indirectness`, `imprecision`, `publicationBias`, with `steps` and a reason.
    `inconsistency` and `publicationBias` are the two you can only see here:
@@ -213,13 +255,17 @@ Both run on the finished package, in this order, every time. They are steps of
 this capability, not options the run weighs — a pass that happens only when the
 model remembers it is a pass that happens on the easy runs and not the hard ones.
 
-1. **`traceability-review`** — every citation resolves, every study id in the
-   table appears in the CSV and the ledger, and every certainty equals its own
-   arithmetic. Repair findings before the next step: polishing the prose around
-   a certainty that does not follow only makes the error read better.
-2. **`manuscript-humanize`** — register cleanup over the prose, with every
-   quotation, number, citation index, rating word and certainty level
-   byte-identical. It is the last thing that touches the document.
+1. **`traceability-review`** — run by a fresh reviewer, never the writer: every
+   citation resolves, every study id in the table appears in the CSV and the
+   ledger, and every certainty equals its own arithmetic. The reviewer returns
+   the flagged sentences; the writer repairs each as an edit of that sentence,
+   and the report is not re-emitted. Repair findings before the next step:
+   polishing the prose around a certainty that does not follow only makes the
+   error read better.
+2. **`manuscript-humanize`** — register cleanup as edits of the flagged spans
+   only, with every quotation, number, citation index, rating word and
+   certainty level byte-identical. It is the last thing that touches the
+   document.
 
 Write what changed and why to `revision-notes.md` in this deliverable's
 directory — revision notes, replies to a rejection, and process description all

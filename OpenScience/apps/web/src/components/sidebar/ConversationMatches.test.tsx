@@ -48,4 +48,13 @@ describe("conversation matches under the task search", () => {
     await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
+
+  // UX-search-highlight: the words searched for are marked in each match, as the knowledge base marks its passages.
+  it("marks the searched words in the title and the snippet", async () => {
+    offer(vi.fn<FrameSessionSearch>().mockResolvedValue({ ok: true, hasMore: false, items: [{ sessionId: "sess-a", title: "阿司匹林一级预防", snippet: "ASPREE 研究显示…" }] }));
+    const { container } = render(<MemoryRouter><ConversationMatches query="aspree 阿司匹林" shownSessionIds={new Set()} /></MemoryRouter>);
+    await waitFor(() => expect(container.querySelectorAll("mark").length).toBe(2), { timeout: 3_000 });
+    expect(screen.getByRole("link").textContent).toContain("阿司匹林一级预防");
+    expect([...container.querySelectorAll("mark")].map((mark) => mark.textContent)).toEqual(["阿司匹林", "ASPREE"]);
+  });
 });

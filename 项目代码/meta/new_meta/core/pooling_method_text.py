@@ -39,6 +39,9 @@ def describe_pooling_method(method, *, zh: bool = False) -> str:
     elif method.fallback_reason == "reml_optimizer_failed":
         text += ("REML优化失败，保留DL回退结果；不声称REML已收敛。" if zh else
                  " REML optimization failed, so the DL fallback was retained; REML convergence is not claimed.")
+    if method.prediction_interval_withheld == "fewer_than_three_studies":
+        text += ("贡献研究少于3项，未计算预测区间（至少需要3项研究）。" if zh else
+                 " With fewer than three studies no prediction interval was computed (it needs at least three).")
     return text
 
 

@@ -103,6 +103,7 @@ import { PluginApplyWorker } from "./pluginApplyWorker.mjs";
 import { createPluginRoutes } from "./pluginRoutes.mjs";
 import { createInventoryRoutes } from "./inventoryRoutes.mjs";
 import { createSearchTopicsRoutes } from './searchTopicsRoutes.mjs';
+import { SearchTopicsUnavailable } from './searchTopicsRuntime.mjs';
 import { SearchTopicsRecommendations } from './searchTopicsRecommendations.mjs';
 import { ExtensionAccess } from "./extensionAccess.mjs";
 import { ExtensionService } from "./extensionService.mjs";
@@ -126,10 +127,10 @@ import { ExtensionConnections } from "./extensionConnections.mjs";
 import { PersonalSkillGenerationService } from "./personalSkillGenerationService.mjs";
 import { PersonalSkillGenerationWorker } from "./personalSkillGenerationWorker.mjs";
 import { personalSkillRuntimeIdentity } from "./personalSkillRuntimeIdentity.mjs";
-import { removePrivateExtensionFiles } from "./extensionPrivateCleanup.mjs";
+import { removePrivateExtensionFiles, removeProjectGenerationFiles } from "./extensionPrivateCleanup.mjs";
 import { createServer } from "node:http";
 import { spawnSync } from "node:child_process";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -140,7 +141,7 @@ import { createGzip } from "node:zlib";
 import { postgresBackupReadiness } from "./postgresBackupReadiness.mjs";
 import { vcrBackupReadiness } from "./vcrBackupReadiness.mjs";
 import { openVikingBackupReadiness } from "./openVikingBackupReadiness.mjs";
-import { EVIDENCE_PROJECT_ID, EVOLUTION_PROJECT_ID, LEARNING_PROJECT_ID, assertClientProject, ensureEvidenceProject, ensureOpenVikingProject, isEvolutionProject, isInternalProjectOf, isReservedProjectId } from "./internalProjects.mjs";
+import { EVIDENCE_PROJECT_ID, EVOLUTION_PROJECT_ID, LEARNING_PROJECT_ID, assertClientProject, ensureEvidenceProject, ensureLibraryProject, ensureOpenVikingProject, isEvolutionProject, isInternalProjectOf, isReservedProjectId } from "./internalProjects.mjs";
 import { createEvidenceBudget, evidenceBudgetMetricFamilies } from "./evidenceBudget.mjs";
 import { PROMOTION_CLASSES, createOfficialPromotion, officialPromotionMetricFamilies, projectFactsReader, promotionJudgeMessages } from "./officialPromotion.mjs";
 import { retireHandbookArm } from "./handbookArmRetirement.mjs";
@@ -150,7 +151,7 @@ import { accountStanding, guestMarkedRuns } from "./capsuleShareTrust.mjs";
 import { createCalculationReceiptReader } from "./evidenceCalculationReceipts.mjs";
 import { createPredictionRegistry, predictionRegistryMetricFamilies } from "./predictionRegistry.mjs";
 import { evidenceCardMetricFamilies } from "./evidenceCardMetrics.mjs";
-import { assertNotPlatformAccount } from "./platformAccount.mjs";
+import { assertNotPlatformAccount, isPlatformAccount } from "./platformAccount.mjs";
 import { loadAgentRegistry } from "./agentRegistry.mjs";
 import { AgentRunStore, readRunStateProjection, readDeliveryReceipt,runHistory } from "./agentRuns.mjs";
 import { PreStopTranscripts, collectRunTranscripts, persistRunTranscript, pruneRunTranscripts, readRunTranscript, runsToReadBeforeStop } from "./runTranscripts.mjs";
@@ -195,18 +196,24 @@ import {
 } from "./specialistRouting.mjs";
 import { SpecialistClassifier } from "./specialistClassifier.mjs";
 import { ROUTING_DECISION_PATH, createRoutingDecisionRoutes } from "./routingDecision.mjs";
-import { RunTitleScheduler, RunTitler } from "./runTitles.mjs";
+import { kernelRunTitle } from "./kernelRunTitle.mjs";
+import { PROJECT_INSTRUCTIONS_MAX_BYTES, readProjectInstructions, saveProjectInstructions } from "./projectInstructions.mjs";
+import { terminalNoticeMetricFamily } from "./runNotices.mjs";
+import { consistencyMetricFamilies } from "./consistencyMetrics.mjs";
+import { createPgTargetLeases } from "./knowledgeTargetLeases.mjs";
 import { runEstimate } from "./runRoute.mjs";
 import { BUNDLED_EXAMPLES, createCommandRegistry } from "./commands.mjs";
 import { loadConfig } from "./config.mjs";
 import { assertDockerVolumeName } from "./dockerMounts.mjs";
-import { callModelForControlPlane, createModelGatewayHandler, isModelGatewayPath, issueModelGatewayBudgetMarker, modelGatewayFilesRefusals, supportedDeepSeekModels } from "./modelGateway.mjs";
+import { callModelForControlPlane, createModelGatewayHandler, isModelGatewayPath, issueModelGatewayBudgetMarker, modelGatewayFilesRefusals, modelStreamEndingMetricFamily, supportedDeepSeekModels } from "./modelGateway.mjs";
 import { createRuntimeGatewayEntry } from "./runtimeGatewayEntry.mjs";
 import { assertSpendWithinLimits, readUsageEvents, summarizeUsage } from "./usageMetering.mjs";
 import { UsageLedger, usageUncertainMetricFamily } from "./usageLedger.mjs";
 import { createLateUsageAttribution } from "./lateUsageAttribution.mjs";
+import { RunFinishedJobs, RunFinishedJournal, runLifecycleMetricFamilies } from "./runFinishedJobs.mjs";
+import { keyedMutexMetricFamilies } from "./keyedMutex.mjs";
 import { accountUsageRuns } from "./accountUsageRuns.mjs";
-import { MEMORY_IMPORT_INVITATION, NotificationService, runFinishedInboxItem, runFinishedReachesInbox } from "./notificationService.mjs";
+import { MEMORY_IMPORT_INVITATION, NotificationService, questionWaitingInboxItem, questionWaitingKey, runFinishedInboxItem, runFinishedReachesInbox } from "./notificationService.mjs";
 import { createNotificationRoutes } from "./notificationRoutes.mjs";
 import { withdrawProjectDerivedMemory } from "./derivedMemory.mjs";
 import { createLearningRoutes } from "./learningRoutes.mjs";
@@ -228,19 +235,27 @@ import { createNativeMemorySource } from "./memoryMapSources/nativeMemory.mjs";
 import { createNativeRecordLinks } from "./memoryMapSources/recordLinks.mjs";
 import { createTopicsSource } from "./memoryMapSources/topics.mjs";
 import { AgentApiKeyStore } from "./agentApiKeys.mjs";
+import { ServiceAccess } from "./serviceAccess.mjs";
+import { ServiceAuditLog } from "./serviceAudit.mjs";
+import { CONTROL_PLANE_AUDIT_SERVICE, createServiceAccessRoutes, serviceAccessRoutePattern } from "./serviceAccessRoutes.mjs";
 import { DataAnalysisService, createDataAnalysisSession, assertNotDataAnalysisProject, isDataAnalysisProject } from "./dataAnalysisService.mjs";
 import { createDataAnalysisDispatchLock } from "./dataAnalysisAdmission.mjs";
 import { removeAnalysisSnapshots } from "./dataAnalysisArtifacts.mjs";
-import { createDataAnalysisRoutes } from "./dataAnalysisRoutes.mjs";
+import { createDataAnalysisRoutes, DATA_ANALYSIS_PATH } from "./dataAnalysisRoutes.mjs";
+import { createRequestAgentKeyResolver } from "./requestAgentKeyResolver.mjs";
 import { visibleWorkSignal } from './agentMemoryHost.mjs';
-import { createAgentMemoryRoutes } from "./agentMemoryRoutes.mjs";
+import { createAgentMemoryRoutes, AGENT_MEMORY_PATH } from "./agentMemoryRoutes.mjs";
 import { createAgentKeyRoutes } from "./agentKeyRoutes.mjs";
+import { UserFeedbackService } from "./userFeedbackService.mjs";
+import { UserFeedbackMailer } from "./userFeedbackMailer.mjs";
+import { createUserFeedbackRoutes, userFeedbackRoutePattern } from "./userFeedbackRoutes.mjs";
 import { deleteSubjectAccounts, migrateAgentApiKeys } from "./agentApiKeys.mjs";
 import { AgentObservations, HabitWriter } from "./agentMemoryObservations.mjs";
 import { createResearchHandoffRoutes } from "./researchHandoff.mjs";
 import {
   createPublicSourceGatewayHandler,
   PUBLIC_SOURCE_GATEWAY_PATH,
+  publicSourceCacheMetricFamilies,
   publicSourceCredentialMissingMetricFamily,
   publicSourceCredentialReadiness,
 } from "./publicSourceGateway.mjs";
@@ -259,6 +274,8 @@ import { MemoryRerank } from "./memoryRerank.mjs";
 import { createRecallDecision } from "./nativeMemoryRecallDecision.mjs";
 import { OpenVikingClient } from "./openVikingClient.mjs";
 import { ProductDocuments, ProductJobs } from "./productStore.mjs";
+import { productJobTerminalCounts } from "./productJobRetry.mjs";
+import { noteIsolatedFailure, processCounterFamilies } from "./isolatedFailure.mjs";
 import { FeedbackEvents, deliverableSubjectId } from "./feedbackEvents.mjs";
 import { withAccountExportSnapshot, appendAccountStateArchiveEntry, accountMemoryProjection } from "./accountExport.mjs";
 import { migrateProductStore } from "./productPersistence.mjs";
@@ -307,6 +324,8 @@ import { assertOrdinaryProject } from "./libraryScope.mjs";
 import { KbEmbedder } from "./kbEmbedding.mjs";
 import { nativeInputText } from "@evimed/harness-port";
 import { KB_SEARCH_GATEWAY_PATH, createKbSearchGatewayHandler } from "./kbSearchGateway.mjs";
+import { createKbSearchService } from "./kbSearchService.mjs";
+import { KB_SEARCH_API_PATH, createKbSearchRoutes } from "./kbSearchRoutes.mjs";
 // The knowledge base as a tree, for the runtime's `kb_browse` tool: the engine's documents, wiki and graph (2026-10-13).
 import { KB_BROWSE_GATEWAY_PATH, createKbBrowseGatewayHandler } from "./kbBrowseGateway.mjs";
 // 「前沿动态」 search for the runtime's `frontier_search` tool (2026-09-22).
@@ -378,7 +397,7 @@ import { FrontierTagStore } from "./frontierTags.mjs";
 import { FrontierTagUpkeep } from "./frontierTagUpkeep.mjs";
 import { FrontierService, frontierAudienceAllows, frontierDomainVocabulary, frontierMetricFamilies, frontierMetricsSnapshot,
   frontierReadiness } from "./frontierService.mjs";
-import { createFrontierRoutes, frontierEventsBeacon, frontierRoutePattern } from "./frontierRoutes.mjs";
+import { createFrontierRoutes, frontierEventsBeacon, frontierRoutePattern, isFrontierItemsPath, isFrontierItemDetailPath, MOBILE_FRONTIER_ITEMS_PREFIX } from "./frontierRoutes.mjs";
 import { FrontierInteractions } from "./frontierInteractions.mjs";
 import { createFrontierReadingMetrics } from "./frontierReadingMetrics.mjs";
 import { createEvidenceSourceReader } from "./evidenceSourceReader.mjs";
@@ -392,8 +411,20 @@ import { setEvidencePublicBase } from "./evidencePublicPaths.mjs";
 import { createEvidencePublicRoutes, evidencePublicMetricFamilies } from "./evidencePublicRoutes.mjs";
 import { platformContentCitedMetricFamilies } from "./evidenceCitationMetrics.mjs";
 import { createEvidenceZoneRoutes } from "./evidenceZoneRoutes.mjs";
+import { createEvidenceZoneWorkspace } from "./evidenceZoneWorkspace.mjs";
+import { createEvidenceZoneTrials } from "./evidenceZoneTrials.mjs";
+import { createEvidenceZonePackages } from "./evidenceZonePackages.mjs";
+import { createEvidenceZonePackageDraft } from "./evidenceZonePackageDraft.mjs";
+import { createTrialRegistryClient } from "./trialRegistryClient.mjs";
 import { createEvidenceZoneReads } from "./evidenceZoneReads.mjs";
 import { createEvidenceZoneCards } from "./evidenceZoneCards.mjs";
+import { createEvidenceMysqlProvider } from "./evidenceMysqlProvider.mjs";
+import { createEvidenceCardRelevance } from "./evidenceCardRelevance.mjs";
+import { createEvidenceZoneSyncStore } from "./evidenceZoneSyncStore.mjs";
+import { createEvidenceZoneDedup } from "./evidenceZoneDedup.mjs";
+import { createEvidenceZoneDedupRoutes } from "./evidenceZoneDedupRoutes.mjs";
+import { createEvidenceZoneSyncClient } from "./evidenceZoneSyncClient.mjs";
+import { createEvidenceZoneSyncWorker } from "./evidenceZoneSyncWorker.mjs";
 import { createEvidenceZoneDraft } from "./evidenceZoneDraft.mjs";
 import { createEvidenceZonePlanner } from "./evidenceZonePlanner.mjs";
 import { createEvidenceZoneWrites } from "./evidenceZoneWrites.mjs";
@@ -532,6 +563,16 @@ import { EvimedAccountService, isEvimedAccountPath, validateEvimedAccountSetting
 import { createEvimedAuthRoutes, evimedAuthRoutePattern } from "./evimedAuthRoutes.mjs";
 import { EvimedSearchService } from "./evimedSearchService.mjs";
 import { createEvimedSearchRoutes, EVIMED_SEARCH_PATH } from "./evimedSearchRoutes.mjs";
+import { EvimedEvidenceZoneService } from "./evimedEvidenceZoneService.mjs";
+import { createEvimedEvidenceZoneRoutes, EVIMED_EVIDENCE_ZONE_PATH } from "./evimedEvidenceZoneRoutes.mjs";
+import { EvimedEvidenceCardsService } from "./evimedEvidenceCardsService.mjs";
+import { createEvimedEvidenceCardsRoutes } from "./evimedEvidenceCardsRoutes.mjs";
+import { EvimedMembershipService } from "./evimedMembershipService.mjs";
+import { createEvimedMembershipRoutes, EVIMED_MEMBERSHIP_PATH } from "./evimedMembershipRoutes.mjs";
+import { EvidenceZoneLinks } from "./evidenceZoneLinks.mjs";
+import { createEvidenceZoneLinkRoutes } from "./evidenceZoneLinkRoutes.mjs";
+import { EvidenceZoneCreation } from "./evidenceZoneCreation.mjs";
+import { createEvidenceZoneCreationRoutes } from "./evidenceZoneCreationRoutes.mjs";
 import { runtimeReleasePolicyError } from "./releaseManifest.mjs";
 import {
   RUNTIME_CAPABILITY_SKILLS_DIR,
@@ -542,12 +583,15 @@ import {
   runtimeNetworkUsesHostOrContainer,
   validateEviMedAdapterConfig,
 } from "./runtimeManager.mjs";
-import { createStore, projectDisplayName, projectIdFromName } from "./store.mjs";
+import { createStore, projectDisplayName, projectIdFromName, requestSessionReference } from "./store.mjs";
+import { DEVICE_REQUEST, deviceTokenRouteAllowed } from "./channels/deviceTokens.mjs";
+import { AUTH_SESSIONS_PATH, authSessionRoutePattern, createAuthSessionRoutes } from "./authSessionRoutes.mjs";
 import { readinessSaasProfile } from "./saasProfile.mjs";
 import { TaskManager } from "./taskManager.mjs";
 import { RunEventHub, attachRunStream, resumePosition } from "./runEventStream.mjs";
 import { RuntimeEventPump } from "./dshEventPump.mjs";
 import { createRuntimeUiServer } from "./runtimeUiServer.mjs";
+import { UploadOwnership, reportUploadOwnershipFailure } from "./uploadOwnership.mjs";
 import { createManagedBrowserService } from "./managedBrowserService.mjs";
 import { assertRuntimeUiFrameConfiguration, issueRuntimeUiFrame, releaseRuntimeUiFrameCookie, renewRuntimeUiFrame } from "./runtimeUiFrames.mjs";
 import { DEEPSEEK_RECEIPT_RENEWAL_COMMAND, deepSeekReleaseReceiptFreshness, readDeepSeekReleaseReceiptFile } from "../../../scripts/ops/deepseek-kernel-release-gate.mjs";
@@ -666,6 +710,7 @@ function applySecurityHeaders(res, config) {
       "script-src 'self' 'unsafe-eval'",
       "object-src 'none'",
       "base-uri 'none'",
+      "form-action 'self' https://openapi.alipay.com",
       "frame-ancestors 'none'",
       // `'self'` is the file preview: a PDF or a page is shown in a frame of
       // `/api/files/preview/…` on this origin. Without it every preview drawer
@@ -732,7 +777,9 @@ function requestIdFor(req) {
 }
 
 function routePattern(pathname) {
-  if (pathname === "/api/health" || pathname === "/api/ready" || pathname === "/api/me") return pathname;
+  const serviceAccessPattern = serviceAccessRoutePattern(pathname);
+  if (serviceAccessPattern) return serviceAccessPattern;
+  if (pathname === "/api/health" || pathname === "/api/ready" || pathname === "/api/me" || pathname === KB_SEARCH_API_PATH) return pathname;
   if (pathname.startsWith(`${CAPSULE_GATEWAY_PATH}/`)) return `${CAPSULE_GATEWAY_PATH}/:action`;
   if (pathname.startsWith(`${MEMORY_GATEWAY_PATH}/`)) return memoryGatewayRoutePattern(pathname);
   if (pathname === "/api/document-exports") return pathname;
@@ -742,6 +789,7 @@ function routePattern(pathname) {
   if (pathname === "/api/inbox") return pathname;
   if (pathname.startsWith("/api/inbox/")) return "/api/inbox/:id/:action";
   if (pathname === "/api/auth/register") return pathname;
+  if (pathname === AUTH_SESSIONS_PATH || pathname.startsWith(`${AUTH_SESSIONS_PATH}/`)) return authSessionRoutePattern(pathname);
   if (pathname === "/api/account" || pathname === "/api/account/export" || pathname === "/api/account/usage" || pathname === "/api/account/usage/runs") return pathname;
   if (pathname === "/api/account/allowance" || pathname.startsWith("/api/account/allowance/")) return researchAllowanceRoutePattern(pathname);
   if (pathname === "/api/connectors") return pathname;
@@ -757,6 +805,8 @@ function routePattern(pathname) {
   if (pathname.startsWith("/api/auth/oidc/")) return "/api/auth/oidc/:action";
   if (pathname.startsWith("/api/auth/evimed")) return evimedAuthRoutePattern(pathname);
   if (pathname === EVIMED_SEARCH_PATH || pathname.startsWith(`${EVIMED_SEARCH_PATH}/`)) return `${EVIMED_SEARCH_PATH}/:category/:action`;
+  if (pathname === EVIMED_EVIDENCE_ZONE_PATH || pathname.startsWith(`${EVIMED_EVIDENCE_ZONE_PATH}/`)) return `${EVIMED_EVIDENCE_ZONE_PATH}/:operation`;
+  if (pathname === EVIMED_MEMBERSHIP_PATH || pathname.startsWith(`${EVIMED_MEMBERSHIP_PATH}/`)) return `${EVIMED_MEMBERSHIP_PATH}/:operation`;
   if (
     pathname === "/api/auth/login" ||
     pathname === "/api/auth/logout" ||
@@ -772,6 +822,8 @@ function routePattern(pathname) {
   if (pathname.startsWith("/api/tasks/")) return "/api/tasks/:taskId";
   if (pathname.startsWith("/api/logs/")) return "/api/logs/:kind";
   if (pathname === "/api/feedback/events") return pathname;
+  const userFeedbackPattern = userFeedbackRoutePattern(pathname);
+  if (userFeedbackPattern) return userFeedbackPattern;
   // Its own label: the composer asks on every pause in typing, so it must be
   // readable on the dashboard rather than folded into the `/api/:route` bucket.
   if (pathname === ROUTING_DECISION_PATH) return pathname;
@@ -1087,13 +1139,32 @@ function normalizeClientAddress(value) {
   return candidate.toLowerCase();
 }
 
+/**
+ * The address the API's rate limits and audit records are keyed on.
+ *
+ * Behind a trusted proxy this is the entry of `X-Forwarded-For` our own
+ * proxies wrote: the right-most one with one proxy, the second from the right
+ * with two (`OPEN_SCIENCE_TRUSTED_PROXY_HOPS`). The left-most entry is whatever
+ * the browser sent. The bundled Caddy replaces the header, so the two agree there, but the
+ * production nginx site (`deploy/web/nginx`, `$proxy_add_x_forwarded_for`)
+ * appended to the client's chain, and reading the first entry let any caller
+ * pick a fresh rate-limit bucket (login attempts included) per request by
+ * sending a made-up `X-Forwarded-For`.
+ * @param {any} req @param {Record<string, any>} config
+ */
 function clientAddress(req, config) {
   const direct = normalizeClientAddress(req.socket.remoteAddress) ?? "unknown";
   if (config.trustProxy) {
     const forwarded = req.headers["x-forwarded-for"];
-    const value = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-    const first = normalizeClientAddress(value?.split(",")[0]);
-    if (first) return first;
+    const value = Array.isArray(forwarded) ? forwarded.join(",") : forwarded;
+    if (typeof value === "string") {
+      const chain = value.split(",");
+      // A short chain does not establish the configured trust boundary; fall
+      // back to the direct peer rather than accepting a caller-controlled hop.
+      const hops = Number.isSafeInteger(config.trustedProxyHops) && config.trustedProxyHops > 0 ? config.trustedProxyHops : 1;
+      const client = chain.length >= hops ? normalizeClientAddress(chain[chain.length - hops]) : null;
+      if (client) return client;
+    }
   }
   return direct;
 }
@@ -1125,9 +1196,33 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   // the person's account for their own data). Not `internalFor`: an analysis's runs are the person's, charged and counted like any other.
   const hiddenFor = (/** @type {unknown} */ userId, /** @type {unknown} */ projectId) => internalFor(userId, projectId) || isDataAnalysisProject(String(projectId));
   const managedBrowser = overrides.managedBrowserService ?? createManagedBrowserService(config);
-  const agentRegistry = loadAgentRegistry({ packageDirs: config.agentPackageDirs, capabilityDirs: config.capabilityDirs });
+  const agentRegistry = loadAgentRegistry({ packageDirs: config.agentPackageDirs, capabilityDirs: config.capabilityDirs, capabilitySkillsDir: config.capabilitySkillsDir });
   const store = createStore(config, { databasePool: overrides.databasePool });
   const productDatabase = "database" in store ? store.database : null;
+  // One sign-in, one token, one permission policy and one audit trail for the
+  // platform's services (serviceAccess.mjs, serviceAudit.mjs).
+  const serviceAccess = overrides.serviceAccess ?? new ServiceAccess({
+    ...config.serviceAuth,
+    operatorUsers: config.operatorUsers,
+    store,
+  });
+  const serviceAuditLog = overrides.serviceAuditLog ?? new ServiceAuditLog({
+    database: productDatabase,
+    retentionDays: config.serviceAuth?.auditRetentionDays,
+  });
+  for (const problem of serviceAccess.problems) process.stderr.write(`service access: ${problem}\n`);
+  // What `audit()` writes to a project's own ledger is also the person's
+  // history in the central trail, so one place answers "who did what".
+  centralAuditSinks.set(config, (/** @type {Record<string, any>} */ event) => serviceAuditLog.record(CONTROL_PLANE_AUDIT_SERVICE, event));
+  const serviceAccessRoutes = createServiceAccessRoutes({
+    store,
+    access: serviceAccess,
+    auditLog: serviceAuditLog,
+    clientAddress: (req) => clientAddress(req, config),
+    requestId: (req) => requestIdFor(req),
+    sessionReferenceOf: (req) => requestSessionReference(config, req),
+    log: (message, fields) => process.stderr.write(`${message} ${JSON.stringify(fields)}\n`),
+  });
   // A researcher's own connector credentials. Postgres-backed and keyed under
   // the gateway signing secret; a file-store deployment has neither the table
   // nor a reason to hold personal keys, and answers 503 by name.
@@ -1168,6 +1263,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   let officialPacks = null;
   const maintenanceMutation = (operation) => maintenanceService ? maintenanceService.withMutation(operation) : operation();
   const productDocuments = productDatabase ? new ProductDocuments(productDatabase) : null;
+  const uploadOwnership = overrides.uploadOwnership ?? (productDatabase ? new UploadOwnership(productDatabase) : null);
   // The project floor survives GEO disable/removal and is reused by native context composition.
   const sharedContextPolicies = productDatabase && productDocuments ? new GeoSharedContext({ database: productDatabase, documents: productDocuments, runtimeLockIsolation: config.memoryRuntimeLockIsolationEnabled }) : null;
   let sharedKnowledgeContext = null;
@@ -1205,13 +1301,13 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const pluginService = productDatabase ? new PluginService(productDatabase, { jobs: productJobs, maxTimeoutMs: config.publicSourceGatewayTimeoutMs,
     runtimeLockIsolation: config.memoryRuntimeLockIsolationEnabled === true, databasePoolMax: config.databasePoolMax }) : null;
   const pluginRoutes = createPluginRoutes({ store, service: pluginService, maxJsonBytes: config.maxJsonBytes });
-  const inventoryRoutes = createInventoryRoutes({ store, pluginService, config, builtinSettings: (user, project) => skillLibraryService?.projectBuiltins(user, project) ?? null,
-    searchTopicsAvailable: (_user, project) => runtimeManager.searchTopicsAvailable(project) });
   /** @type {SearchTopicsRecommendations | null} */
   let searchTopicsRecommendations = null;
+  const inventoryRoutes = createInventoryRoutes({ store, pluginService, config, builtinSettings: (user, project) => skillLibraryService?.projectBuiltins(user, project) ?? null,
+    searchTopicsAvailable: (_user, project) => runtimeManager.searchTopicsInstalled(project, searchTopicsRecommendations?.file) });
   const searchTopicsRoutes = createSearchTopicsRoutes({ store, runtimeManager: { searchTopicsFor: (project, query) => runtimeManager.searchTopicsFor(project, query) },
     ensureCurrent: async () => {
-      if (!searchTopicsRecommendations) throw new HttpError(503, 'evimed_search_topics_unavailable', 'Search topic recommendations are temporarily unavailable.');
+      if (!searchTopicsRecommendations) throw new SearchTopicsUnavailable(config.searchTopicsEnabled ? 'topics_publisher_not_configured' : 'topics_disabled');
       return searchTopicsRecommendations.ensureCurrent();
     } });
   const extensionAccess = new ExtensionAccess({ store, studyAccess: async (user, projectId, { client }) => {
@@ -1385,7 +1481,10 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     : null);
   // The Resources and Compile half of the engine (`openVikingResources.mjs`): a project's documents as the files a compile
   // reads, and the wiki and the graph it writes. Built on the same client, so it exists exactly when the engine does.
-  const openVikingResources = overrides.openVikingResources ?? new OpenVikingResources({ client: openVikingClient });
+  // A compile and a write-back on one target share a lease (C-11); in PostgreSQL when there is one, so it outlives a restart
+  // and binds every process of the deployment.
+  const openVikingResources = overrides.openVikingResources ?? new OpenVikingResources({ client: openVikingClient,
+    leases: productDatabase ? createPgTargetLeases(productDatabase) : null, compileLeaseMs: config.knowledgeCompileLeaseMs });
   const sharedKnowledgeCompileExecution = new OpenVikingCompileExecution({ client: openVikingClient, controller: new RuntimeControllerClient(config),
     documents: productDocuments, ensureOwner: () => ensureOpenVikingProject(store) });
   // The engine's own model calls, as a caller of the model gateway (`openVikingModelCaller.mjs`).
@@ -1398,7 +1497,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   // transaction and drained by the index worker (`memoryIndexWithdrawals.mjs`):
   // deleting a project, resetting memory or erasing an account never waits on
   // the index answering. Exists exactly when the index does.
-  const memoryWithdrawals = memoryIndexActive ? new MemoryIndexWithdrawals({ database: productDatabase, openViking: openVikingClient }) : null;
+  const memoryWithdrawals = memoryIndexActive ? new MemoryIndexWithdrawals({ database: productDatabase, openViking: openVikingClient, maxAttempts: config.memoryIndexWithdrawalMaxAttempts }) : null;
   const memorySettings = overrides.memorySettings ?? new MemorySettingsStore(config, { database: productDatabase });
   // Memory on OpenViking's engine: the calls the control plane makes of it, with the gateway's short deadlines, and the overlay of
   // what the engine has no place for. Both exist whenever their dependency does; whether memory is on at all is whether the engine
@@ -1894,6 +1993,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     },
   });
   const agentApiKeys = productDatabase ? new AgentApiKeyStore(productDatabase) : null;
+  const resolveAgentKey = createRequestAgentKeyResolver(agentApiKeys);
   /** The accounts an integration key of `ownerId` made for the people behind
    *  it — all of them, or `only` one — deleted the way an account is
    *  (`deleteSubjectAccounts`).
@@ -1902,6 +2002,20 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     { apiKeys: agentApiKeys, store, memoryIndexing, capsuleTransfers: capsuleTransferService,
       nativeMemory: { erase: async (/** @type {string} */ userId) => { await memoryHistory?.eraseAccount(userId); if (await nativeMemoryHeldBy(userId)) await nativeMemory.eraseAccount(userId); } } }, ownerId, { only });
   const agentKeyRoutes = createAgentKeyRoutes({ config, apiKeys: agentApiKeys, context, audit, usageLedger });
+  const userFeedbackMailer = new UserFeedbackMailer(config.userFeedbackEmail);
+  const userFeedbackService = new UserFeedbackService({
+    dataDir: config.dataDir,
+    database: productDatabase,
+    mailer: userFeedbackMailer,
+  });
+  const userFeedbackRoutes = createUserFeedbackRoutes({
+    service: userFeedbackService,
+    businessRateLimitsEnabled: config.businessRateLimitsEnabled,
+    context,
+    isOperator: (user) => config.operatorUsers.includes(user.id),
+    audit,
+    maxJsonBytes: config.maxJsonBytes,
+  });
   // 「知识页」 (knowledgePageService.mjs): composed further down, once the run ledger and the runtime exist. The hooks below reach it
   // through these, so a deployment without it (or with it switched off) behaves as it always did.
   /** @type {KnowledgePageService | null} */
@@ -2424,8 +2538,10 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
    *   evidenceZones: EvidenceZoneService, evidenceUpkeep?: any, composer: FrontierComposer, actions: FrontierActions, profiles: FrontierProfiles,
    *   weekly: FrontierWeekly, notifications: FrontierNotifications, usage?: ReturnType<typeof createFrontierUsage>, interactions: FrontierInteractions,
    *   reading?: ReturnType<typeof createFrontierReadingMetrics>, topics?: FrontierTopics, zoneMembership?: EvidenceZoneMembership,
-   *   tagStore?: FrontierTagStore, budget?: (() => Promise<{ state: string }>) | null,
-   *   zoneDraft?: ReturnType<typeof createEvidenceZoneDraft>, zoneWrites?: ReturnType<typeof createEvidenceZoneWrites>, zonePlanner?: ReturnType<typeof createEvidenceZonePlanner> } | null} */
+   *   tagStore?: FrontierTagStore, budget?: (() => Promise<{ state: string }>) | null, embedder?: any,
+   *   zoneDraft?: ReturnType<typeof createEvidenceZoneDraft>, zoneWrites?: ReturnType<typeof createEvidenceZoneWrites>, zonePlanner?: ReturnType<typeof createEvidenceZonePlanner>,
+   *   zoneSyncStore?: ReturnType<typeof createEvidenceZoneSyncStore>, zoneDedup?: ReturnType<typeof createEvidenceZoneDedup> | null,
+   *   zoneSyncWorker?: ReturnType<typeof createEvidenceZoneSyncWorker> | null } | null} */
   let frontier = null;
   // The gateway's search (composed with the gateways below), which the feed's lead triggers call in-process.
   /** @type {{ service: ReturnType<typeof createWebSearch> | null }} */
@@ -2525,12 +2641,14 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         return owner;
       },
       pollMs: config.frontierPollMs, leaseMs: config.frontierLeaseMs, pluginPollMs: config.knowledgePluginPollMs,
+      zoneSyncMs: config.evidenceZoneSyncIntervalMs,
       concurrency: config.frontierProcessConcurrency,
       canRun: () => !maintenanceService || maintenanceService.claimingAllowed(),
       report: (loop, code) => process.stderr.write(`frontier ${loop}: ${code}\n`),
     });
+    const zoneSyncStore = createEvidenceZoneSyncStore({ database: productDatabase });
     frontier = { evidenceZones,client, ingest, editor, pipeline, service, worker, composer, actions, profiles, weekly, notifications: frontierNotifications,
-      interactions, topics, zoneMembership, tagStore, budget };
+      interactions, topics, zoneMembership, tagStore, budget, embedder, zoneSyncStore };
   }
   // The operators' figures for the feed (frontierUsage.mjs): readers, reads, notices, sources, discovery, providers and the model's spend per day.
   // They ride the module's switch and read tables it already has; the plugin's own blocks come from the ingest's last health read.
@@ -2548,8 +2666,27 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const frontierRoutes = createFrontierRoutes({ store, service: frontier?.service ?? null, config, maxJsonBytes: config.maxJsonBytes,
     audit: (event, status, details) => securityAudit(config, event, status, details) });
   // The topic zones' read side (ez-api-read): the directory, a zone's detail, overview, 「动态」 and cards; the cards come through the card
-  // port (none until the team's interface exists). The membership module (ez-membership) tells an item's page which zones it stands in.
-  const evidenceZoneCards = createEvidenceZoneCards({ config });
+  // port. The optional source reader and subject judge preserve source identity; membership tells an item's page its zones.
+  const evidenceMysql = createEvidenceMysqlProvider(config);
+  if (evidenceMysql.error) process.stderr.write(`evidence cards: ${evidenceMysql.error}\n`);
+  const evidenceZoneDedup = frontier && productDatabase && frontier.zoneSyncStore
+    ? createEvidenceZoneDedup({
+      database: productDatabase,
+      syncStore: frontier.zoneSyncStore,
+      mysqlAdapter: evidenceMysql.adapter,
+      embedder: frontier.embedder ?? null,
+    })
+    : null;
+  if (frontier) frontier.zoneDedup = evidenceZoneDedup;
+  const evidenceZoneDedupRoutes = createEvidenceZoneDedupRoutes({
+    dedup: evidenceZoneDedup,
+    token: config.evidenceZoneSyncInternalToken,
+    maxJsonBytes: config.maxJsonBytes,
+  });
+  const matchedEvidenceCards = evidenceMysql.adapter && frontier && productDatabase
+    ? createEvidenceCardRelevance({ adapter: evidenceMysql.adapter, editor: frontier.editor, budget: frontier.budget,
+      database: productDatabase, syncStore: frontier.zoneSyncStore }) : null;
+  const evidenceZoneCards = createEvidenceZoneCards({ config, external: matchedEvidenceCards });
   const zoneMembership = /** @type {any} */ (frontier)?.zoneMembership ?? null;
   // One switch composes the whole of the topic zones: the reads below, the write side and the planner after them. With it off no route
   // writes a zone, the planner makes none (and spends nothing), the membership stands down (it reads the same switch) and a typed follow is
@@ -2557,7 +2694,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const zoneTopicsOn = Boolean(frontier && productDatabase && config.evidenceZoneTopicsEnabled !== false);
   const evidenceZoneReads = zoneTopicsOn && frontier && productDatabase
     ? createEvidenceZoneReads({ database: productDatabase, service: frontier.service, zones: frontier.evidenceZones, membership: zoneMembership,
-      cards: evidenceZoneCards, config }) : null;
+      cards: evidenceZoneCards, tags: frontier.tagStore, config }) : null;
   if (frontier && evidenceZoneReads && zoneMembership?.zonesForItem) {
     frontier.service.zonesForItem = (/** @type {string} */ rowId, /** @type {string} */ userId) => zoneMembership.zonesForItem(rowId, userId);
   }
@@ -2576,11 +2713,32 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     frontier.zoneDraft = zoneDraft;
     frontier.zoneWrites = zoneWrites;
     frontier.zonePlanner = createEvidenceZonePlanner({ database: productDatabase, editor: frontier.editor, membership: zoneMembership, zones: frontier.evidenceZones,
-      budget: frontier.budget, config, publisherUserId: PLATFORM_PUBLISHER_USER_ID });
+      budget: frontier.budget, config, publisherUserId: PLATFORM_PUBLISHER_USER_ID, dedup: evidenceZoneDedup, syncStore: frontier.zoneSyncStore ?? null });
     frontier.worker.zonePlanner = frontier.zonePlanner;
+    if (config.evidenceZoneSyncEnabled && productDatabase && evidenceMysql.adapter && evidenceZoneDedup && frontier.zoneSyncStore) {
+      const javaSyncClient = createEvidenceZoneSyncClient({ config });
+      if (javaSyncClient.error) process.stderr.write(`evidence zone sync: ${javaSyncClient.error}\n`);
+      const zoneSyncWorker = createEvidenceZoneSyncWorker({
+        database: productDatabase,
+        syncStore: frontier.zoneSyncStore,
+        mysqlAdapter: evidenceMysql.adapter,
+        javaClient: javaSyncClient,
+        dedup: evidenceZoneDedup,
+        zoneDraft,
+        zones: frontier.evidenceZones,
+        membership: zoneMembership,
+        publisherUserId: PLATFORM_PUBLISHER_USER_ID,
+      });
+      frontier.zoneSyncWorker = zoneSyncWorker;
+      frontier.worker.zoneSync = zoneSyncWorker;
+    }
   }
+  const evidenceZoneWorkspace = evidenceZoneReads ? createEvidenceZoneWorkspace({ reads: evidenceZoneReads,
+    trials: createEvidenceZoneTrials({ client: createTrialRegistryClient({ timeoutMs: 8000, maxAttempts: 2, paceMs: 200 }) }),
+    packages: productDocuments ? createEvidenceZonePackages({ documents: productDocuments }) : null,
+    draftPackage: createEvidenceZonePackageDraft({ config, store, usageLedger }) }) : null;
   const evidenceZoneRoutes = createEvidenceZoneRoutes({store,service:frontier?.evidenceZones??null,
-    frontier:frontier?.service??null,config,maxJsonBytes:config.maxJsonBytes,reads:evidenceZoneReads,writes:zoneWrites});
+    frontier:frontier?.service??null,config,maxJsonBytes:config.maxJsonBytes,reads:evidenceZoneReads,writes:zoneWrites,workspace:evidenceZoneWorkspace});
   if (config.searchTopicsEnabled && frontier && productDatabase) searchTopicsRecommendations = new SearchTopicsRecommendations({ database: productDatabase, config, tags: frontier.service.tags });
   // What the platform's own evidence offers the frontier (flywheel F09): a public feed the knowledge-source plugin reads like
   // any other publisher's. It reads cards, so it exists only where the evidence tables do; off, its two paths answer by name.
@@ -2787,6 +2945,10 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     await removeGeoScreenshotFiles(config.dataDir, geoScreenshots, (code) => process.stderr.write(`geo screenshot cleanup: ${code}\n`));
     await removeVcrArtifacts({ dataPlaneDir: config.vcrDataPlaneDir, artifacts: vcrArtifacts, engineRemove: vcr?.removeEngineJob ?? null,
       report: (code) => process.stderr.write(`vcr deletion cleanup: ${code}\n`) });
+    // One extracted package copy per generation lived on in the data volume after the project was gone; the rows are gone, so a
+    // failure here is only reported and never undoes the deletion.
+    await removeProjectGenerationFiles(config.dataDir, user.id, projectId)
+      .catch((/** @type {any} */ error) => process.stderr.write(`project generation cleanup: ${error?.code ?? "failed"}\n`));
     taskManager.purgeProject(project);
     return data;
   }
@@ -3662,9 +3824,41 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const oidcService = new OidcService(config, store);
   const evimedAuth = new EvimedAuthService(config, store, { fetchImpl: overrides.evimedIntrospectFetch });
   const evimedAccount = new EvimedAccountService(config, evimedAuth, { fetchImpl: overrides.evimedAccountFetch });
-  const evimedSearch = new EvimedSearchService(config, store, { fetchImpl: overrides.evimedSearchFetch });
+  const evimedSearch = new EvimedSearchService(config, store, { fetchImpl: overrides.evimedSearchFetch,
+    addLibraryNote: knowledgeEntries && libraryService ? async ({ user, title, body, stableKey }) => {
+      const project = await ensureLibraryProject(store, user);
+      const registered = await knowledgeEntries.addNote({ user, project, title, body, stableKey });
+      // This click is an explicit retention request, including for a previously unshared snapshot.
+      await libraryService.addCurrent(user.id, registered.source.id, { personal: true });
+      return { source: projectSourceManifestRecord(registered.source), reused: registered.duplicate === true, changed: registered.duplicate !== true };
+    } : null });
   const evimedSearchRoutes = createEvimedSearchRoutes({ store, service: evimedSearch, maxJsonBytes: config.maxJsonBytes,
     audit: (action, status, details) => securityAudit(config, action, status, details) });
+  const evimedEvidenceZone = new EvimedEvidenceZoneService(evimedSearch);
+  const evimedEvidenceZoneRoutes = createEvimedEvidenceZoneRoutes({ store, service: evimedEvidenceZone, maxJsonBytes: config.maxJsonBytes,
+    audit: (action, status, details) => securityAudit(config, action, status, details) });
+  const evimedEvidenceCards = new EvimedEvidenceCardsService(evimedSearch);
+  const evimedEvidenceCardsRoutes = createEvimedEvidenceCardsRoutes({ store, service: evimedEvidenceCards, maxJsonBytes: config.maxJsonBytes,
+    audit: (action, status, details) => securityAudit(config, action, status, details) });
+  const evimedMembership = new EvimedMembershipService(evimedSearch);
+  const evimedMembershipRoutes = createEvimedMembershipRoutes({ store, service: evimedMembership, maxJsonBytes: config.maxJsonBytes,
+    audit: (action, status, details) => securityAudit(config, action, status, details) });
+  const evidenceZoneLinks = productDocuments && evidenceZoneReads ? new EvidenceZoneLinks({ documents: productDocuments, zones: evidenceZoneReads, external: evimedEvidenceZone }) : null;
+  const evidenceZoneLinkRoutes = createEvidenceZoneLinkRoutes({ store,
+    service: evidenceZoneLinks,
+    allows: user => Boolean(frontier?.service.allows(user)), maxJsonBytes: config.maxJsonBytes });
+  const evidenceZoneCreationRoutes = createEvidenceZoneCreationRoutes({ store,
+    service: productDocuments && zoneWrites && evidenceZoneReads && evidenceZoneLinks
+      ? new EvidenceZoneCreation({
+        documents: productDocuments,
+        writes: zoneWrites,
+        reads: evidenceZoneReads,
+        external: evimedEvidenceZone,
+        links: evidenceZoneLinks,
+        syncStore: frontier?.zoneSyncStore ?? null,
+        dedup: evidenceZoneDedup,
+      }) : null,
+    allows: user => Boolean(frontier?.service.allows(user)), maxJsonBytes: config.maxJsonBytes });
   const evimedAuthRoutes = createEvimedAuthRoutes({
     store,
     service: evimedAuth,
@@ -3673,11 +3867,18 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     audit: (event, status, details) => securityAudit(config, event, status, details),
     onSignIn: (userId) => warmAfterSignIn(userId),
   });
+  const authSessionRoutes = createAuthSessionRoutes({ store, cookieName: config.sessionCookieName,
+    audit: (event, status, details) => securityAudit(config, event, status, details),
+    onCurrentRevoked: userId => managedBrowser.closeOwner(userId).catch(async () => {
+      await securityAudit(config, "browser.cleanup", "pending", { userId });
+    }),
+  });
   // The external agent-memory API (`/api/agent-memory/v1`): reads and acts on an account's memory through the store the memory page
   // uses, and stages an episode as a pending candidate that the owner confirms (`agentMemoryRoutes.mjs`).
   const memoryBilling = createMemoryBilling({ config, ledger: usageLedger, store, wallet: () => credits?.service });
   nativeMemory.agentBilling = memoryBilling;
   const agentMemoryRoutes = createAgentMemoryRoutes({
+    resolveAgentKey,
     meter: memoryBilling,
     workEvidence: () => learningEvidence?.judge?.available && feedbackEvents ? { judge: learningEvidence.judge, feedback: feedbackEvents } : null,
     shareServices: capsuleTransferService ? { service: capsuleService, sharing: capsuleSharing, transfers: capsuleTransferService, links: capsuleShareLinks } : null,
@@ -3801,12 +4002,6 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     if (runPurposes.size > 5_000) runPurposes.delete(runPurposes.keys().next().value);
     return purpose;
   };
-  // What a run is called (C3): one metered flash call per new run, off the
-  // critical path, never over a title the researcher gave it.
-  const runTitles = new RunTitleScheduler({
-    titler: new RunTitler(config, { usageLedger, fetchImpl: overrides.runTitleFetch ?? globalThis.fetch }),
-    recordTitle: (project, runId, title) => agentRuns.recordRunLabels(project, runId, { title, titleSource: "auto" }),
-  });
   // One fan-out per live run. The browser subscribes here, never to a kernel.
   const runEvents = new RunEventHub();
   // The kernel's own live stream, decoded onto the same fan-out. The flag is
@@ -3817,6 +4012,9 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const runtimeEventPump = new RuntimeEventPump({
     runEvents,
     isDshKernel: true,
+    maxListBytes: config.maxJsonBytes,
+    reconnectMaxDelayMs: config.runtimeDownlinkReconnectMaxMs, restartBaseMs: config.runtimeEventPumpRestartBaseMs,
+    restartMaxMs: config.runtimeEventPumpRestartMaxMs, callTimeoutMs: config.runtimeCallTimeoutMs,
     // Sessions the runtime's own browser application creates. `agentRuns` is
     // assigned just below, so this reads it at call time rather than closing
     // over the binding before it exists.
@@ -3874,6 +4072,12 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     onRunEvent: (project, runId, observed) => {
       agentRuns?.noteRunEvent(project, runId, observed);
       observeResult(project, runId, observed);
+      // What a run is called (C3): the kernel's own title for the conversation, never over the researcher's (N6).
+      const title = kernelRunTitle(observed);
+      if (title) {
+        void agentRuns?.recordRunLabels(project, runId, { title, titleSource: "auto" })
+          .catch((error) => noteIsolatedFailure("evimed_run_title_record_failures_total", error));
+      }
     },
     // Recorded, not merely published: the browser shows a compaction card and
     // forgets it, while "does compaction ever fire, and what does it cost"
@@ -3900,6 +4104,9 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   // the two halves are a handoff, and a Map owned by one of them would read as
   // that one's private state.
   const preStopTranscripts = new PreStopTranscripts();
+  /** Waking a stopped runtime when a scheduled task falls due (`scheduleWake.mjs`); composed further down. @type {ScheduleWakes | null} */
+  let scheduleWakes = null;
+  let appClosing = false;
   const runtimeManager = runtimeManagerFactory(config, {
     // The read fence releases its admission lock before a boot while keeping
     // an enclosing plugin transaction and its owned connection intact.
@@ -3924,7 +4131,21 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     // timeout the capture is abandoned and the run records `history_unavailable`
     // exactly as it did before — the failure mode is the old behaviour, never a
     // stuck stop.
-    onRuntimeStopping: async (project, { by = null } = {}) => {
+    onRuntimeStopping: async (project, { by = null, event = null } = {}) => {
+      // Snapshot active schedule wake due times while the container is still answering, so idle stops
+      // or project switches before the 60s background poll do not leave the wake ledger stale.
+      if (scheduleWakes && !appClosing && event !== "schedule_rest") {
+        /** @type {ReturnType<typeof setTimeout> | null} */
+        let wakeTimer = null;
+        try {
+          await Promise.race([
+            scheduleWakes.observe(project).catch(() => {}),
+            new Promise((resolve) => { wakeTimer = setTimeout(resolve, 1500); wakeTimer.unref?.(); }),
+          ]);
+        } finally {
+          if (wakeTimer) clearTimeout(wakeTimer);
+        }
+      }
       if (!agentRuns) return;
       // First, before any pre-read: whatever the container's exit is read as, a stop the user asked for is theirs.
       await agentRuns.noteRuntimeStop(project, { by });
@@ -4243,6 +4464,12 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         return vcr.service.replyCheckFacts({...identity,run});
       } : null,
       config, database: productDatabase, jobs: productJobs, usageLedger, judgeService, runtimeManager, store, agentRegistry,
+      // The run's own notices carry the review's findings once it has landed (it is usually still running when the run finishes).
+      onLanded: async ({ userId, projectId, runId }) => {
+        const notices = await review?.service.reviewNoticesForRun(userId, projectId, runId);
+        if (!notices?.length) return;
+        await agentRuns.appendQualityNotices(await sourceProject({ userId, projectId }), runId, notices);
+      },
       attributeRun: (input) => attributeRun(input),
       assertModelAccess: (caller, body) => assertVcrCloudAccess?.(caller, body) ?? Promise.resolve(),
       notifications: notificationService,
@@ -4356,12 +4583,12 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   /** @type {{ origins: EvidenceOrigins, publisher: EvidenceCardFromResult | null, continuation: EvidenceContinuation, authors: EvidenceAuthors,
    *   verification: ReturnType<typeof createEvidenceSourceVerification> } | null} */
   let evidencePublish = null;
-  /** Waking a stopped runtime when a scheduled task falls due (`scheduleWake.mjs`); composed further down. @type {ScheduleWakes | null} */
-  let scheduleWakes = null;
   /** 主动科研's long research goals (`researchGoalService.mjs`); composed further down, once what it acts through exists. @type {ResearchGoals | null} */
   let researchGoals = null;
   /** 「虚拟课题组」 (`researchTeamService.mjs`); composed with the goals, below. @type {ResearchTeams | null} */
   let researchTeams = null;
+  /** The durable finish of runs (`runFinishedJobs.mjs`), composed just after the run store. @type {RunFinishedJobs | null} */
+  let runFinished = null;
   agentRuns = new AgentRunStore(researchSessions, {
     ledgerRotationEnabled: config.agentRunLedgerRotationEnabled,
     onLedgerRotation: (project, segments) => securityAudit(config, "run_ledger.rotate", "completed", {
@@ -4391,7 +4618,20 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     // passed, so the stall threshold silently meant a different amount of time
     // than its name suggested.
     monitorIntervalMs: AGENT_RUN_MONITOR_INTERVAL_MS,
+    dispatchStepTimeoutMs: config.agentRunDispatchStepTimeoutMs,
+    unseenDispatchGraceMs: config.agentRunUnseenDispatchGraceMs,
+    // A run cancelled while its prompt was in flight: the turn the prompt began is stopped (the cancel route cannot reach what had not started).
+    stopKernelTurn: (project, sessionId) => runtimeManager.cancelRuntimeSession(project, sessionId),
     monitorMaxPolls: Math.max(1, Math.ceil(config.agentRunMonitorTimeoutMs / AGENT_RUN_MONITOR_INTERVAL_MS)),
+    // The same bound as a wall-clock deadline stored in each run (E2-liveness-1): the poll count above restarts with a restart.
+    runDeadlineMs: config.agentRunMonitorTimeoutMs,
+    // A question the run waits on the person for: one inbox item while it waits, settled when it is answered or the run ends.
+    onQuestionPending: (project, run, question) => {
+      if (!notificationService || internalFor(project.userId, project.id) || automatedRun(run)) return Promise.resolve();
+      return question.waiting
+        ? notificationService.create(project.userId, questionWaitingInboxItem(project, run, question.callId))
+        : notificationService.settleQuestion(project.userId, questionWaitingKey(run.id, question.callId));
+    },
     monitorStallPolls: Math.max(
       0,
       Math.ceil(Number(config.agentRunMonitorStallMs) / AGENT_RUN_MONITOR_INTERVAL_MS) || 0,
@@ -4417,6 +4657,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     // The independent reviewer's findings, first in a finished run's notices.
     ...(review ? { reviewNotices: (project, runId) => review.service.reviewNoticesForRun(project.userId, project.id, runId) } : {}),
     runtimeGeneration: (project) => runtimeManager.runtimeGeneration(project),
+    runtimeStartDegraded: (project) => runtimeManager.runtimeStartDegraded(project),
     runtimeStartupId: (project, observation) => runtimeManager.runtimeStartupId(project, observation),
     runtimeMethodReceipt: config.learningEnabled && config.methodTaskOutcomesEnabled ? async (project, sessionId, startedAt = null) => {
       const offered = runtimeManager.methodReceiptFor(project, sessionId, startedAt);
@@ -4465,7 +4706,6 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // a fresh run's session becomes routable the moment the ledger knows
       // it, and a finished run's stops being routed at all.
       runtimeEventPump.noteRun(project, run);
-      if (usagePurposeOfRun(run) !== "evolution") independentProductWork(() => runTitles.consider(project, run));
       // A run started or ended: which one a model request belongs to may
       // have changed.
       runAttribution.delete(`${project.userId}\0${project.id}`);
@@ -4491,7 +4731,28 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         userId: project.userId, runId: run.id, capabilityId: run.effectiveAgentId ?? run.agentId ?? null, startedAt: run.startedAt ?? run.createdAt ?? null,
       });
     },
-    onRunFinished: async (project, run) => {
+    // The finish of a run is a durable job (`runFinishedJobs.mjs`, C-02): this hook is its fast path, and a process that dies
+    // mid-way leaves the job to a worker that runs only the steps not yet attempted. Without a product database, as before.
+    onRunFinished: (project, run) => (runFinished ? runFinished.runNow(project, run) : completeFinishedRun(project, run, new RunFinishedJournal())),
+    onRunFinishedError: async (error, project, run) => {
+      await securityAudit(config, "run.finished_hook", "failed", {
+        userId: project.userId,
+        projectId: project.id,
+        runId: run.id,
+        runStatus: run.status,
+        code: typeof error?.code === "string" ? error.code : "memory_unavailable",
+        // The code alone says a call was rejected, not which one. Six different
+        // requests reach this handler under one code, so without the message
+        // the only way to find the failing endpoint is to probe each by hand.
+        detail: String(error?.message ?? "").slice(0, 300),
+      });
+    },
+  });
+  /**
+   * The finishing steps of one run (the run ledger's `onRunFinished`), each journaled in `journal` so none runs twice.
+   * @param {any} project @param {any} run @param {RunFinishedJournal} journal
+   */
+  async function completeFinishedRun(project, run, journal) {
       // 灵豆 settlement (§9.6): one charge per finished run, in EviMed's currency, from the CNY this run already
       // has recorded against it. It is idempotent on the run id and it never throws, so it can be asked for twice:
       // where it falls in the completion below, and in the `finally` that ends it. The platform's own background
@@ -4528,7 +4789,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // themselves: a throw in any other went to `onRunFinishedError`, one audit line, and the run's transcript, memory
       // and lessons were skipped without a word (2026-10-10 review M-17). Each failure is audited under the step's name;
       // the credit settlement is still the `finally`'s.
-      const step = async (/** @type {string} */ name, /** @type {() => unknown} */ work) => {
+      const stepOnce = async (/** @type {string} */ name, /** @type {() => unknown} */ work) => {
         try {
           return await work();
         } catch (error) {
@@ -4541,6 +4802,10 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           return undefined;
         }
       };
+      // Each effect is a step of the run's finish job (`runFinishedJobs.mjs`, C-02): journaled once attempted, so a process that takes
+      // the job over after a crash runs only what had not been attempted. A read that only decides (`clinical.context`) is not an
+      // effect and is asked again (`stepOnce`).
+      const step = (/** @type {string} */ name, /** @type {() => unknown} */ work) => journal.once(name, () => stepOnce(name, work));
       // The person's turn is over: the conversation's engine session is committed once its quiet has passed, so a short
       // conversation reaches extraction while the runtime lives. Arms a timer and is not waited for (it never throws, and
       // its one settings read is not a reason for the rest of this completion to wait).
@@ -4556,7 +4821,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       }
       if (resultProvenance) {
         await step("results.drain", () => resultCaptureQueue.drain());
-        try {
+        await step("results.capture", async () => { try {
           // Every deliverable file the run left gets a version, receipt or not
           // (2026-10-04): the receipt labels what was graded, and the files a
           // researcher was handed are theirs to inspect, revise, replay and
@@ -4571,15 +4836,15 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         } catch (error) {
           await securityAudit(config, "result.capture", "failed", { userId: project.userId, projectId: project.id,
             runId: run.id, code: error?.code ?? "result_capture_failed" });
-        }
+        } });
       }
       // Import business metadata only after immutable bytes exist; even a cached import replays the idempotent result join.
       if (geo && !internalFor(project.userId, project.id)) await step("geo.import", () => geo.importDelivery(project, run));
       // The run's files, bindings and business links are captured: settle the corrections now.
       if (resultProvenance) {
-        try { await resultCorrections?.settle(project, run); } catch { /* the revision record stays as it was */ }
+        await step("results.corrections", async () => { try { await resultCorrections?.settle(project, run); } catch { /* the revision record stays as it was */ } });
       }
-      await attributeLateCalls(project, run);
+      await step("usage.late_attribution", () => attributeLateCalls(project, run));
       await step("run.events", () => {
         runEvents.publish(run.id, "run/state", {
           state: run.status,
@@ -4590,33 +4855,34 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         });
         runtimeEventPump.noteRun(project, run);
       });
-      await observeRunMetrics(project, run);
+      await step("run.metrics", () => observeRunMetrics(project, run));
       // Join the run to what it used and produced, off the path: one job per run, never throws.
       await step("availability", () => availability.collector?.enqueueRun(project, run));
-      if (sourceUnderstandingRuntime) {
-        await sourceUnderstandingRuntime.complete(project, run).catch(async error => {
+      if (sourceUnderstandingRuntime) await step("source.runtime.release", async () => {
+        await sourceUnderstandingRuntime?.complete(project, run).catch(async error => {
           await securityAudit(config, "source.runtime.release", "failed", {
             userId: project.userId, projectId: project.id, runId: run.id,
             code: typeof error?.code === "string" ? error.code : "runtime_stop_failed",
           });
         });
-      }
+      });
       // A finished learning step lets go of the runtime it held. `complete`
       // existed and nothing called it, so a distillation's bounded scope
       // outlived its run and the project answered 423 until someone stopped
       // the container by hand (2026-09-21, the first live distillations).
-      if (learningRuntime) {
-        await learningRuntime.complete(project, run).catch(async (error) => {
+      if (learningRuntime) await step("learning.runtime.release", async () => {
+        await learningRuntime?.complete(project, run).catch(async (error) => {
           await securityAudit(config, "learning.runtime.release", "failed", {
             userId: project.userId, projectId: project.id, runId: run.id,
             code: typeof error?.code === "string" ? error.code : "runtime_stop_failed",
           });
         });
-      }
+      });
       // A 虚拟临床研究 run (dispatch id `vcr-…`): its bounded runtime is let go,
       // then the orchestrator folds it into the study's steps — the same order
       // a GEO run takes below. Released whether or not the orchestrator is
       // composed: the reservation belongs to the dispatch, not to the module.
+      await step("vcr.complete", async () => {
       if (String(run.dispatchId ?? "").startsWith("vcr-")) {
         if (runtimeManager.boundedRuntimeScope(project)?.runId === run.dispatchId) {
           await runtimeManager.endBoundedRuntime(project, run.dispatchId).catch(error => securityAudit(config, "vcr.runtime.release", "failed", {
@@ -4645,9 +4911,11 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           userId: project.userId, projectId: project.id, runId: run.id, code: error?.code ?? "vcr_run_completion_failed",
         }));
       }
+      });
       // A GEO run (dispatch id `geo-…`): its bounded runtime is let go, then
       // the orchestrator folds it into the program's steps.
-      if (geo?.orchestrator && String(run.dispatchId ?? "").startsWith("geo-")) {
+      if (geo?.orchestrator && String(run.dispatchId ?? "").startsWith("geo-")) await step("geo.complete", async () => {
+        if (!geo?.orchestrator) return;
         if (runtimeManager.boundedRuntimeScope(project)?.runId === run.dispatchId) {
           await runtimeManager.endBoundedRuntime(project, run.dispatchId).catch(error => securityAudit(config, "geo.runtime.release", "failed", {
             userId: project.userId, projectId: project.id, runId: run.id,
@@ -4658,7 +4926,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           userId: project.userId, projectId: project.id, runId: run.id,
           code: typeof error?.code === "string" ? error.code : "geo_run_completion_failed",
         }));
-      }
+      });
       await step("credits.settle", () => settleCharge());
       // Background work is not a person's research: a lesson, a source being
       // read and an evaluation cell run in the account's internal projects,
@@ -4669,13 +4937,14 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // leaves no item either, not even a quiet one (plan 2026-09-23 §5.8):
       // an evaluation harness says so at dispatch (`automated`).
       // A goal's round: a person's stop, and the guard over rounds without progress and over the goal's spend. Never throws.
-      await researchGoals?.observeRound(project, run);
+      await step("goals.round", () => researchGoals?.observeRound(project, run));
       // A 课题's round: its notebook decides the next one. Never throws.
-      await researchTeams?.observeRound(project, run);
+      await step("teams.round", () => researchTeams?.observeRound(project, run));
       if (notificationService && runFinishedReachesInbox(run, {
         internalProject: internalFor(project.userId, project.id),
         automated: automatedRun(run),
-      })) {
+      })) await step("inbox.run_finished", async () => {
+        if (!notificationService) return;
         try {
           // Say what happened, in the notice itself. The mapping lives in
           // `notificationService.runFinishedInboxItem` so it is a tested pure
@@ -4689,7 +4958,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
             code: typeof error?.code === "string" ? error.code : "notification_unavailable",
           });
         }
-      }
+      });
       // Write the run down before anything else can decide not to.
       //
       // This is the only moment the conversation is still readable: the
@@ -4708,8 +4977,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // `.catch(() => false)`: the run's evolution outcome, handbook observations, graph evidence and memory extraction were
       // skipped with no audit line and no number (2026-10-10 review D7). It is a step now, so the failure is audited under its
       // name and counted, and the run's own completion goes on.
-      const reusableClinicalContext = (await step("clinical.context", () => canReuseRun(project, run))) === true;
-      await trackLearningWrite((async () => {
+      const reusableClinicalContext = (await stepOnce("clinical.context", () => canReuseRun(project, run))) === true;
+      await step("run.transcript", () => trackLearningWrite((async () => {
         try {
           // A stop already read this one while its container was alive. That
           // snapshot is the whole conversation; a live read here would answer
@@ -4792,7 +5061,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
             code: typeof error?.code === "string" ? error.code : "run_transcript_unavailable",
           });
         }
-      })());
+      })()));
       // The platform's own projects (an evaluation harness's among them) must not
       // recursively distil benchmark answers or seed the researcher's memory.
       if (internalFor(project.userId, project.id)) { learningMetrics.observeTriggerRefused("internal_project"); return; }
@@ -4810,7 +5079,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // It runs for a conversation that read a patient record too (2026-10-10, OpenMed review E-16): those are the answers that
       // report counts from that record, and the check is a notice that holds nothing back. What such a conversation must not do is
       // seed memory and lessons, which is the return below; the reviewer calls ask the privacy hook like every other provider path.
-      if (review && run.status === "succeeded") {
+      if (review && run.status === "succeeded") await step("review.reply", () => {
+        if (!review) return;
         void (async () => {
           const stored = await readRunTranscript(project, run.id);
           const reply = stored ? replyOfRun(stored.messages.filter((/** @type {any} */ message) => message.sessionId === run.sessionId), run) : null;
@@ -4819,31 +5089,33 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           const study=scopedStudy && await vcrReplyUsesStudy({selectRunHistory:runHistory,store:vcr.store,userId:project.userId,projectId:project.id,run,studyId:scopedStudy.id,transcript:stored,replySeq:reply.turnSeq,children:await agentRuns.childSessionsOf(project,run).catch(()=>[])}) ? scopedStudy : null;
           if (reply) await review.service.considerReply({ userId: project.userId, projectId: project.id }, run, reply, { studyId: study?.id ?? null });
         })().catch((error) => process.stderr.write(`review reply check not queued: ${typeof error?.code === "string" ? error.code : error?.name ?? "error"}\n`));
-      }
+      });
       // A conversation that read a clinical source seeds neither research memory nor lessons: its text is the study's, not the account's.
       // Counted, like every other refusal of the loop: a gate nobody counts looks like a loop with nothing to learn.
       if (!reusableClinicalContext) { learningMetrics.observeTriggerRefused("clinical_context"); return; }
       // Queue the lessons this run is evidence for — a finished delivery, a correction, a repeated routine (learningTriggers.mjs).
       // What the researcher said about how they work is the memory engine's to keep, from the turn's commit after it ends
       // (`nativeTurnCommit.mjs`); the learning loop reads its own evidence (`learningEvidence.mjs`) and does not wait for it.
-      if (learningWorker && learningTriggers) await learningTriggers.afterRun(project, run).catch(() => null);
+      if (learningWorker && learningTriggers) await step("learning.triggers", () => learningTriggers?.afterRun(project, run).catch(() => null));
       } finally {
-        await settleCharge();
+        await step("credits.settle", () => settleCharge());
       }
+  }
+  // The durable finish (C-02): the job ledger's `run-finished` jobs, their worker, and the sweep that finds terminal chargeable runs
+  // a dead process left without a settlement.
+  runFinished = new RunFinishedJobs({
+    jobs: productJobs,
+    complete: completeFinishedRun,
+    resolveProject: async (userId, projectId) => {
+      const owner = await store.userById(userId);
+      return owner ? store.requireProject(owner, projectId).catch(() => null) : null;
     },
-    onRunFinishedError: async (error, project, run) => {
-      await securityAudit(config, "run.finished_hook", "failed", {
-        userId: project.userId,
-        projectId: project.id,
-        runId: run.id,
-        runStatus: run.status,
-        code: typeof error?.code === "string" ? error.code : "memory_unavailable",
-        // The code alone says a call was rejected, not which one. Six different
-        // requests reach this handler under one code, so without the message
-        // the only way to find the failing endpoint is to probe each by hand.
-        detail: String(error?.message ?? "").slice(0, 300),
-      });
-    },
+    readRuns: (project) => agentRuns.list(project),
+    chargeable: (project, run) => !internalFor(project.userId, project.id) && isChargeableResearchRun(run),
+    // Asked at each sweep: a settlement row is evidence only while the credits service is settling (it answers null otherwise).
+    unsettledRunIds: credits ? (userId, runIds) => /** @type {any} */ (credits).service.unsettledRunIds(userId, runIds) : null,
+    sweepWindowMs: config.runFinishedSweepWindowMs,
+    report: (code) => process.stderr.write(`run finished: ${code}\n`),
   });
   const resultCaptureRepairRoutes = createResultCaptureRepairRoutes({ store, runs: agentRuns, config, maxJsonBytes: config.maxJsonBytes,
     refreshAndReconcile: geo && geoPlanContexts ? createGeoArtifactRefresh({ runs: agentRuns, results: resultProvenance, geo, contexts: geoPlanContexts }) : null,
@@ -5270,8 +5542,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
                   userId: user.id, projectId: project.id, code: `removed:${removed.length}`,
                 });
               }
-            } catch {
-              // isolated: evimed_run_transcript_prune_failed_total
+            } catch (error) {
+              noteIsolatedFailure("evimed_run_transcript_prune_failed_total", error);
             }
           }
         }
@@ -5588,6 +5860,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     report: (line) => process.stderr.write(`${line}\n`),
   });
   const capsuleGatewayHandler = createCapsuleGatewayHandler({ sourceBound: config.memorySourceEnvelopeEnabled === true, contextPolicies: sharedContextPolicies, contextItems, runtimeManager, store, service: capsuleService,
+    businessRateLimitsEnabled: config.businessRateLimitsEnabled,
     nativeRoutes: nativeInputRoute,
     // The recall tool answers with at most this many (review M6): five unless the model asks, and never more than the most.
     recallLimit: config.memoryRecallToolLimit, recallMaxLimit: config.memoryRecallToolMaxLimit,
@@ -5664,7 +5937,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const revisionGatewayHandler = createRevisionGatewayHandler({ runtimeManager, store, agentRuns });
   const resultGatewayHandler = createResultGateway({ runtimeManager, store, service: resultReplays, agentRuns, lineage: resultLineage,
     resolveSession: (project, sessionId) => runtimeEventPump.sessionOwner(project, sessionId) });
-  const dataSemanticsGatewayHandler = createDataSemanticsGateway({ config, runtimeManager, store, service: dataSemantics });
+  // The run ledger lets a conversation's `researcher_confirmed` stand only on the researcher's own words (C-07).
+  const dataSemanticsGatewayHandler = createDataSemanticsGateway({ config, runtimeManager, store, service: dataSemantics, agentRuns });
   const toolUniverseGatewayHandler = createToolUniverseGateway({ config, runtimeManager, store });
   const assertVcrCloudAccess = vcrPrivacyStore ? createVcrCloudEgress({ store: vcrPrivacyStore, destinations: () => vcrCloudDestinations(config),
     resolveSession: createVcrSessionResolver({ sourceProject, agentRuns }),
@@ -5796,12 +6070,14 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     const project = await store.requireProject(user, identity.projectId);
     return resolveConversationSourceScope(researchSessions, project, sessionId);
   };
-  const kbSearchGatewayHandler = createKbSearchGatewayHandler(config, runtimeManager, { index: kbIndex,
+  const knowledgeSearch = createKbSearchService(config, { index: kbIndex,
     goalStatus: async (identity, sessionId, query, limit) =>
       (await goalStatus(identity.userId,identity.projectId,sessionId,query,limit)).map(item => item.record),
     ...(sharedKnowledgeContext ? { contextFor: identity => sharedKnowledgeContext.forWorkload(identity) } : {}),
     sourceScope: conversationSourceScope,
   });
+  const kbSearchGatewayHandler = createKbSearchGatewayHandler(config, runtimeManager, { index: kbIndex, search: knowledgeSearch });
+  const kbSearchRoutes = createKbSearchRoutes({ store, search: knowledgeSearch });
   const kbBrowseGatewayHandler = createKbBrowseGatewayHandler(config, runtimeManager, { resources: openVikingResources,
     ...(sharedKnowledgeContext ? { contextFor: identity => sharedKnowledgeContext.forWorkload(identity) } : {}),
     sources: sourceService, library: libraryService, titleOf: (source) => projectSourceManifestRecord(source).display.title,
@@ -6135,6 +6411,12 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       queueExport: documentExportService && vcrDocumentAdapter ? (user, study, row) => vcrDocumentAdapter.queue(documentExportService, user, study, row) : null,
       queueReviews: (studyId, options) => vcr.review?.queue(studyId, options) ?? Promise.resolve([]),
       dispatchRun: overrides.vcrDispatchRun ?? dispatchVcrRun,
+      // The ledger's run: every pass folds the study's running marks against it (C-01), as GEO's does.
+      runStatus: async ({ userId, projectId, runId }) => {
+        const owner = await store.userById(userId);
+        if (!owner) return null;
+        return (await agentRuns.list(await store.requireProject(owner, projectId))).find((entry) => entry.id === runId) ?? null;
+      },
       report: (code) => process.stderr.write(`vcr orchestrator: ${code}\n`),
     });
     vcr.orchestrator = orchestrator;
@@ -6337,12 +6619,15 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       });
       return { runId: run.id, sessionId: session.id, status: run.status, placement };
     } catch (error) {
-      const recorded = (await agentRuns.list(project).catch(() => [])).find((run) => run.dispatchId === dispatchId);
+      // Three states, not two (C-06): a ledger that could not be read is "unknown", never "no run", and the runtime a run may be
+      // working in is not ended on it - the bounded runtime's own idle sweep lets it go if nothing is.
+      const lookup = await agentRuns.findByDispatchId(project, dispatchId);
+      const recorded = lookup.state === "found" ? lookup.run : null;
       if (recorded?.status === "running") return { runId: recorded.id, sessionId: recorded.sessionId ?? session.id, status: recorded.status, placement };
       // The run did not start, so nothing will ever finish it and release the
       // bounded runtime reserved for it: let it go here, as a GEO step does,
       // or the project's one runtime slot stays held until the idle sweep.
-      if (!interactive) await runtimeManager.endBoundedRuntime(project, dispatchId).catch(() => {});
+      if (!interactive && lookup.state === "absent") await runtimeManager.endBoundedRuntime(project, dispatchId).catch(() => {});
       if (recorded) return { runId: recorded.id, sessionId: recorded.sessionId ?? session.id, status: recorded.status, placement };
       throw error;
     }
@@ -6435,9 +6720,11 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       });
       return { runId: run.id, sessionId: session.id, status: run.status };
     } catch (error) {
-      const recorded = (await agentRuns.list(project).catch(() => [])).find((run) => run.dispatchId === dispatchId);
+      // Three states (C-06): an unreadable ledger never ends the runtime a run may be working in.
+      const lookup = await agentRuns.findByDispatchId(project, dispatchId);
+      const recorded = lookup.state === "found" ? lookup.run : null;
       if (recorded?.status === "running") return { runId: recorded.id, sessionId: recorded.sessionId ?? session.id, status: recorded.status };
-      if (!interactive) await runtimeManager.endBoundedRuntime(project, dispatchId).catch(() => {});
+      if (!interactive && lookup.state === "absent") await runtimeManager.endBoundedRuntime(project, dispatchId).catch(() => {});
       if (recorded) return { runId: recorded.id, sessionId: recorded.sessionId ?? session.id, status: recorded.status };
       throw error;
     }
@@ -6700,8 +6987,10 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   function readDispatchedTurn(project, { sessionId, dispatchId, text }) {
     if (!learningEvidence || !dispatchId) return;
     void (async () => {
-      const known = (await agentRuns.list(project).catch(() => [])).some((/** @type {any} */ run) => run?.dispatchId === dispatchId);
-      if (!known) await learningEvidence?.onNewTurn(project, { sessionId, text, requestId: dispatchId, dispatchId });
+      // Only a ledger that was read and holds no run of this dispatch makes it a new turn of the person's (C-06): an unreadable one
+      // is unknown, and reading a platform turn as the person's would teach the loop something nobody said.
+      const lookup = await agentRuns.findByDispatchId(project, dispatchId);
+      if (lookup.state === "absent") await learningEvidence?.onNewTurn(project, { sessionId, text, requestId: dispatchId, dispatchId });
     })().catch(() => null);
   }
 
@@ -6913,7 +7202,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     listRuns: project => agentRuns.list(project),
     cancel: stopRunForUser,
   }) : null;
-  const dataAnalysisRoutes = createDataAnalysisRoutes({ config, apiKeys: agentApiKeys, store, service: dataAnalysisService, mutation: maintenanceMutation });
+  const dataAnalysisRoutes = createDataAnalysisRoutes({ config, apiKeys: agentApiKeys, store, service: dataAnalysisService, mutation: maintenanceMutation, resolveAgentKey });
 
   async function context(req, res) {
     const user = await store.ensureUser(req, res);
@@ -6926,6 +7215,11 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     // rt: a public gateway request is answered here or rewritten to the
     // internal gateway path the dispatch below knows (plan §3.1 #5).
     if (runtimeGatewayEntry.matches(req) && await runtimeGatewayEntry.handle(req, res)) return;
+    if (req.method === "GET" && req.url?.startsWith(`${MOBILE_FRONTIER_ITEMS_PREFIX}/`)
+        && (isFrontierItemsPath(routePath(req).slice(MOBILE_FRONTIER_ITEMS_PREFIX.length))
+          || isFrontierItemDetailPath(routePath(req).slice(MOBILE_FRONTIER_ITEMS_PREFIX.length)))) {
+      req.url = req.url.slice(MOBILE_FRONTIER_ITEMS_PREFIX.length);
+    }
     const requestId = requestIdFor(req);
     const pathname = routePath(req);
     const operation = operationalMetrics.start(req, pathname);
@@ -7034,7 +7328,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       return;
     }
     try {
-      enforceRequestRateLimits(req, pathname);
+      await enforceRequestRateLimits(req, pathname);
       if (pathname === "/api/ops/maintenance" && ["GET", "POST"].includes(req.method)) {
         if (!maintenanceService) throw new HttpError(404, "not_found", "Route not found.");
         assertMaintenanceAccess(req, config);
@@ -7083,9 +7377,14 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       if (await evidenceFeedRoutes(req, res)) return;
       // The public evidence pages and their API: no session either, and nothing of them runs while their switch is off.
       if (await evidencePublicRoutes(req, res)) return;
+      // Service access without a cookie: the public key set, and a service's own
+      // calls (token introspection, audit delivery) under /internal/.
+      if (await serviceAccessRoutes.gateway(req, res)) return;
+      // Internal cross-DB evidence zone deduplication endpoint for the legacy Java service (Bearer token authenticated, no cookie/CSRF).
+      if (await evidenceZoneDedupRoutes(req, res)) return;
       // A device token (own-app reservation, off by default) is read here, so
       // the store's session and CSRF checks below recognise the request.
-      await im.authenticateDevice(req, pathname);
+      if (!req[DEVICE_REQUEST]) await im.authenticateDevice(req, pathname);
       // A closing page's beacon of frontier events cannot set the CSRF header: its token rides in the body and is moved into the
       // header here, before the one CSRF check (frontierRoutes.mjs `frontierEventsBeacon`). Every other request is untouched.
       await frontierEventsBeacon(req);
@@ -7093,9 +7392,16 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       if (maintenanceService && requestStartsMutation(req, pathname)) {
         releaseMutation = await maintenanceService.admitMutation();
       }
-      if (await evimedAuthRoutes(req, res)) return;
+      if (await evimedAuthRoutes(req, res, operation.startedAt)) return;
       if (await evimedSearchRoutes(req, res)) return;
+      if (await evimedEvidenceZoneRoutes(req, res)) return;
+      if (await evimedEvidenceCardsRoutes(req, res)) return;
+      if (await evimedMembershipRoutes(req, res)) return;
+      if (await evidenceZoneLinkRoutes(req, res)) return;
+      if (await evidenceZoneCreationRoutes(req, res)) return;
       if (await searchTopicsRoutes(req, res)) return;
+      if (await authSessionRoutes(req, res)) return;
+      if (await serviceAccessRoutes.routes(req, res)) return;
       if (await personalSkillTransferRoutes(req, res)) return;
       if (await skillLibraryRoutes(req, res)) return;
       if (await pluginRoutes(req, res)) return;
@@ -7104,6 +7410,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       if (await capsuleRoutes(req, res)) return;
       if (await notificationRoutes(req, res)) return;
       if (await learningRoutes(req, res)) return;
+      if (await kbSearchRoutes(req, res)) return;
       if (await sourceRoutes(req, res)) return;
       if (knowledgePageRoutes && await knowledgePageRoutes(req, res)) return;
       if (await personalLibraryRoutes(req, res)) return;
@@ -7205,6 +7512,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           officialPromotion,
           officialPacks,
           researchDb: researchDbRoutes,
+          runLifecycle: { runs: agentRuns, finished: runFinished },
         });
         return;
       }
@@ -7485,7 +7793,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
             // configured AND a storage under its tenant root, from the probe
             // readiness uses. The last known answer is served at once and
             // refreshed behind it; an OpenList that cannot say is `false`.
-            features: { frontier: Boolean(frontier) && frontierAudienceAllows(config, user), review: Boolean(review),
+            features: { loginSessions: session.device !== true, knowledgeSearch: Boolean(kbIndex), frontier: Boolean(frontier) && frontierAudienceAllows(config, user), review: Boolean(review),
               evimedSearch: evimedSearch.enabled,
               // 「知识页」: the compile is on for this deployment (the pages that exist are readable either way).
               knowledgePages: Boolean(knowledgePages?.enabled),
@@ -7599,6 +7907,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       if (await sourceDeletionRoutes(req, res)) return;
       if (await memoryRoutes(req, res)) return;
       if (await agentKeyRoutes(req, res)) return;
+      if (await userFeedbackRoutes(req, res)) return;
 
       if (pathname === "/api/feedback/events" && req.method === "GET") {
         const ctx = await context(req, res);
@@ -7772,6 +8081,64 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         return;
       }
 
+      // One conversation's binding (UX-8): `{ data: session }`, or `{ data: null }` for a conversation that is not bound. A request
+      // that could not be answered is an error status, never a `null`: "not bound" and "could not read" are different facts, and the
+      // page used to draw the second as the first when it read the whole list to find one row.
+      const sessionRoute = /^\/api\/research-sessions\/([^/]+)$/.exec(pathname);
+      if (sessionRoute && req.method === "GET") {
+        const ctx = await context(req, res);
+        const sessionId = decodeRouteComponent(sessionRoute[1], "research session id");
+        sendJson(res, 200, { data: (await researchSessions.get(ctx.project, sessionId)) ?? null });
+        return;
+      }
+
+      // One run by its id (UX-11): the run, or a named 404 `agent_run_not_found` - a run that is not in this project is an answer,
+      // not an empty list a page has to guess the meaning of. A ledger that cannot be read is the 5xx it already raises.
+      const runRoute = /^\/api\/agent-runs\/([^/]+)$/.exec(pathname);
+      if (runRoute && req.method === "GET") {
+        const ctx = await context(req, res);
+        const runId = decodeRouteComponent(runRoute[1], "agent run id");
+        const run = (await agentRuns.list(ctx.project)).find((item) => item.id === runId && !item.deleted);
+        if (!run) throw new HttpError(404, "agent_run_not_found", "The run is unavailable.");
+        const role = runRoleOf(run);
+        sendJson(res, 200, { data: role ? { ...run, role } : run });
+        return;
+      }
+
+      // A researcher renames, shelves or removes a whole conversation in one request (UX-14): the same one-field body as the run
+      // route below, applied to every run of the session. Idempotent - setting a label that is already set is a no-op - so a retry
+      // after a failure in the middle finishes the rest.
+      //   PATCH /api/agent-runs?sessionId=<id>   { title } | { archived } | { deleted: true }
+      //   200 { data: { sessionId, runs: [run...] } } · 404 agent_run_not_found (no run in that conversation) · 400 invalid_payload
+      if (pathname === "/api/agent-runs" && req.method === "PATCH") {
+        const ctx = await context(req, res);
+        const sessionId = new URL(req.url ?? "/", "http://localhost").searchParams.get("sessionId");
+        if (!sessionId) throw new HttpError(400, "invalid_payload", "sessionId is required.");
+        const body = assertObject(await readJson(req, config.maxJsonBytes), "conversation update");
+        const fields = Object.keys(body);
+        if (fields.length !== 1 || !["title", "archived", "deleted"].includes(fields[0])) {
+          throw new HttpError(400, "invalid_payload", "One of title, archived or deleted per update.");
+        }
+        /** @type {{ title?: string, titleSource?: "user", archived?: boolean, deleted?: true }} */
+        let labels;
+        if ("title" in body) {
+          if (typeof body.title !== "string") throw new HttpError(400, "invalid_payload", "title must be a string.");
+          labels = { title: body.title, titleSource: "user" };
+        } else if ("archived" in body) {
+          if (typeof body.archived !== "boolean") throw new HttpError(400, "invalid_payload", "archived must be a boolean.");
+          labels = { archived: body.archived };
+        } else {
+          if (body.deleted !== true) throw new HttpError(400, "invalid_payload", "deleted can only be set to true.");
+          labels = { deleted: true };
+        }
+        const inSession = (await agentRuns.list(ctx.project)).filter((run) => run.sessionId === sessionId);
+        if (inSession.length === 0) throw new HttpError(404, "agent_run_not_found", "No run of this conversation is available.");
+        // A conversation still working is stopped first, as for one run: a hidden run that keeps spending is the one thing a reader could never find again.
+        if (labels.deleted) for (const run of inSession) if (run.status === "running") await stopRunForUser(ctx.project, run);
+        sendJson(res, 200, { data: { sessionId, runs: await agentRuns.recordSessionLabels(ctx.project, sessionId, labels) } });
+        return;
+      }
+
       if (pathname === "/api/agent-runs" && req.method === "GET") {
         const ctx = await context(req, res);
         let runs = await agentRuns.withPlanProgress(ctx.project, await agentRuns.recover(ctx.project));
@@ -7887,7 +8254,11 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       //
       //   POST /api/agent-runs/dispatch
       //     { sessionId, dispatchId?, text, automated?: boolean, line?: "answer" | "<capability id>", timeBudgetMinutes?: integer }
-      //   202 { data: run }   run.estimatedMinutes says how long it usually takes (C3); where it went is the ledger's machine reason
+      //   202 { data: run }   run.estimatedMinutes says how long it usually takes (C3); where it went is the ledger's machine reason.
+      //       Answered once the run is recorded (R-PERF A1, 2026-12-10): `status: "running"`, `dispatchStatus: "dispatching"` - the runtime
+      //       is not necessarily up and the prompt not yet sent. What becomes of the start is read from the run (`dispatchStatus` leaves
+      //       `dispatching`; a start that fails settles the run `failed` with its code: `runtime_capacity_full`, `runtime_unavailable`,
+      //       `dispatch_timeout`, ...). A repeat of a known `dispatchId` is answered with the same run, before routing and any check.
       //   400 invalid_agent_run — an unknown field; a `line` that is neither `answer` nor a public
       //       capability id; a `line` on a conversation already bound to a capability; a `timeBudgetMinutes`
       //       that is not a whole number of minutes from 1 to 1440
@@ -7926,6 +8297,9 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         const automated = body.automated === true || automatedRequest(req);
         const text = assertString(body.text, "text", { max: config.maxJsonBytes });
         if (!text.trim()) throw new HttpError(400, "invalid_payload", "text must not be empty.");
+        // A repeat of a request that already started is answered with the run that exists, before anything is decided again (UX-19).
+        const replayed = await agentRuns.replayDispatch(ctx.project, body);
+        if (replayed) { sendJson(res, 202, { data: replayed }); return; }
         const registry = await agentRegistry;
         const boundSession = await researchSessions.get(ctx.project, body.sessionId);
         await assertPublicSessionPrompt(ctx.project, body.sessionId, boundSession);
@@ -8032,34 +8406,31 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           const promptText = typeof repairText === "string" && repairText.trim()
             ? `${repairText}\n\n<evimed-repair>${dispatchedRun.id}</evimed-repair>`
             : text;
-          let resident;
-          try {
-            resident = await residentProfiles.forDispatch(ctx.user.id, {
-              projectId: ctx.project.id,
-              sessionId: session.sessionId,
-              // The project's card is for a turn a person is in; a probe, an audit or an evaluation harness is watched by nobody.
-              attended: !automated,
-            });
-          } catch (error) {
-            // A read that throws is the authoritative store being unreachable — it
-            // is a schema of the control-plane database, so the run could not be
-            // recorded anyway — and not a footnote to put in the prompt. A
-            // deployment with no store at all never arrives here: an unconfigured
-            // store has no profile to give instead of failing, which is why there
-            // is no "answer anyway" branch left. (Until 2026-10-10 this was a
-            // recall of the question's memories, which could also fail on the
-            // operator's `OPEN_SCIENCE_MEMORY_INDEX_STRICT`; the profile is read
-            // from the store alone, and the index is the recall tool's.)
-            throw memoryRecallRejection(error);
-          }
+          // The profile read and the context's own reads (the library view, the source context) are independent, so they run
+          // together (R-PERF B14); the context waits for the profile only where it uses it.
+          const residentRead = Promise.resolve().then(() => residentProfiles.forDispatch(ctx.user.id, {
+            projectId: ctx.project.id,
+            sessionId: session.sessionId,
+            // The project's card is for a turn a person is in; a probe, an audit or an evaluation harness is watched by nobody.
+            attended: !automated,
+          }));
+          // One derived promise, whose failure is the refusal the run is settled with; observed here so that when preparation fails first
+          // its rejection is not an unhandled one.
+          const residentOrRefusal = residentRead.catch((error) => { throw memoryRecallRejection(error); });
+          residentOrRefusal.catch(() => {});
+          /** What a failed preparation step is told to be: nothing was sent yet, so the run is settled failed with the step's code. */
+          const beforeSend = async (/** @type {() => Promise<any>} */ step) => {
+            try { return await step(); } catch (error) { if (error && typeof error === "object") /** @type {any} */ (error).definitivelyRejected = true; throw error; }
+          };
           const contextSpecialist = routedSpecialist
             ? registry.get(routedSpecialist.agentId)
             : session.mode === "specialist"
               ? registry.get(session.agentId)
               : null;
-          const prepared = await prepareOwnedResearchContext(ctx.project, session, {
+          const prepared = await beforeSend(() => prepareOwnedResearchContext(ctx.project, session, {
             query: text,
-            resident,
+            // A promise: the context awaits it after its own reads (`createResearchDispatchContext`).
+            resident: residentOrRefusal,
             specialists: session.mode === "open-domain" ? routableAgents : [],
             // A dispatch a person sent is a conversation they are in; one a probe,
             // an audit or an evaluation harness sent (`automated`) is watched by nobody.
@@ -8073,18 +8444,25 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
                   companionSkills: contextSpecialist.companionSkills,
                 }
               : routedSpecialist,
-          }, dispatchedRun);
+          }, dispatchedRun));
+          // A read that throws is the authoritative store being unreachable — it
+          // is a schema of the control-plane database, so the run could not be
+          // recorded anyway — and not a footnote to put in the prompt. A
+          // deployment with no store at all never arrives here: an unconfigured
+          // store has no profile to give instead of failing, which is why there
+          // is no "answer anyway" branch left.
+          const resident = await residentOrRefusal;
           // Before the prompt goes out, like the brief: a mount the ledger has
           // not recorded cannot be told apart from one that never happened.
           // The same rule for what was recalled: a memory this dispatch used
           // and the ledger never named is one the researcher cannot audit.
           if (prepared.mountedSkills.length > 0 || prepared.memories.length > 0) {
-            await agentRuns.recordLearning(ctx.project, dispatchedRun.id, {
+            await beforeSend(() => agentRuns.recordLearning(ctx.project, dispatchedRun.id, {
               ...(prepared.mountedSkills.length > 0 ? { mountedSkills: prepared.mountedSkills } : {}),
               ...(prepared.memories.length > 0 ? { recalledMemories: prepared.memories } : {}),
-            });
+            }));
           }
-          await runtimeManager.startWhenRoom(ctx.project);
+          await beforeSend(() => runtimeManager.startWhenRoom(ctx.project));
           await runtimeManager.dispatchPrompt(ctx.project, session.sessionId, {
             recordPromptActor: request => recordExtensionPromptActor(ctx.user, ctx.project, request),
             text: promptText,
@@ -8108,7 +8486,12 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           // The profile is the conversation's from here: the next dispatch finds it there (`ResidentProfiles`).
           await acknowledgeResident(ctx.project, dispatchedRun, resident);
         }, { memoryInput: !automated && ctx.user.id === ctx.project.userId && (config.memoryHumanSegmentsEnabled || config.memoryClinicalSegmentsEnabled || config.memoryAccountPresentationEnabled || config.frontierSourcedInterestsEnabled)
-          ? humanInputReceipt(text) : null });
+          ? humanInputReceipt(text) : null,
+          background: true,
+          admit: pluginService ? (work) => pluginService.withDetachedAdmission(ctx.project, work) : null });
+        // Answered once the run is recorded (R-PERF A1): the runtime's wake, the profile, the context and the prompt go on in the
+        // run's own task - under the plugin admission the whole call used to hold - and are reported through the run. A person who
+        // is told 「已开始」 is told something true; a start that then fails settles the run failed with its code.
         const run = pluginService ? await pluginService.withAdmission(ctx.project, dispatch) : await dispatch();
         sendJson(res, 202, { data: run });
         return;
@@ -8484,6 +8867,28 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           sendJson(res, 200, { data: await withProjectActivity(user, data) });
           return;
         }
+        // The project's instructions (owner, 2026-12-11): read and saved here, handed to the kernel's own instruction row
+        // through the runtime's DSH home (projectInstructions.mjs). A save reaches the conversations that start after it.
+        if (action === "instructions" && (req.method === "GET" || req.method === "PUT")) {
+          const user = await store.ensureUser(req, res);
+          const project = await store.requireProject(user, projectId);
+          if (req.method === "GET") {
+            sendJson(res, 200, { data: { ...(await readProjectInstructions(project)), maxBytes: PROJECT_INSTRUCTIONS_MAX_BYTES } });
+            return;
+          }
+          const body = assertObject(await readJson(req, config.maxJsonBytes), "project instructions");
+          const unknown = Object.keys(body).filter((field) => field !== "text");
+          if (unknown.length > 0) throw new HttpError(400, "invalid_payload", `Unknown project instructions field(s): ${unknown.sort().join(", ")}.`);
+          const saved = await saveProjectInstructions(project, body.text);
+          // The running runtime's copy; a failure leaves the saved text, which the next bootstrap writes.
+          const applied = await Promise.resolve(runtimeManager.refreshProjectInstructions?.(project) ?? "not_bootstrapped").catch((error) => {
+            noteIsolatedFailure("evimed_project_instructions_runtime_sync_failures_total", error);
+            return "deferred";
+          });
+          await audit({ config, user, project }, "project.instructions", "completed", { target: projectId });
+          sendJson(res, 200, { data: { ...saved, maxBytes: PROJECT_INSTRUCTIONS_MAX_BYTES, applied } });
+          return;
+        }
         // Archived rather than deleted: out of the way, still whole and
         // exportable, and back with `{ archived: false }` (C4).
         if (action === "archive" && req.method === "POST") {
@@ -8528,7 +8933,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         const commandKey = commands.has(command) ? command : "unknown";
         const ctx = await context(req, res);
         const args = await readJson(req, commandJsonLimit(config, command));
-        commandRateLimiter.check(`command:${ctx.user.id}:${ctx.project.id}:${commandKey}`, {
+        if (config.businessRateLimitsEnabled !== false) commandRateLimiter.check(`command:${ctx.user.id}:${ctx.project.id}:${commandKey}`, {
           max: config.commandRateLimitMaxRequests,
           windowMs: config.commandRateLimitWindowMs,
           code: "command_rate_limited",
@@ -8829,13 +9234,23 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         const encoding = args.encoding === "base64" ? "base64" : "utf8";
         const buffer = encoding === "base64" ? Buffer.from(data, "base64") : Buffer.from(data, "utf8");
         const registered = await writeProjectUpload(ctx, { root, rel, buffer });
+        // This index is best effort: an unavailable ledger cannot undo a file the workspace already stored.
+        // The id is returned only once its server-created binding is durable; it is not a file-access grant.
+        let fileId, ownershipWarning;
+        if (!registered && uploadOwnership) {
+          try { fileId = await uploadOwnership.recordWorkspace(ctx.project, { root, path: rel, bytes: buffer }); }
+          catch (error) {
+            ownershipWarning = { code: "upload_ownership_unavailable", message: "File uploaded but ownership registration is temporarily unavailable." };
+            await reportUploadOwnershipFailure(() => audit(ctx, "file.upload_ownership", "failed", { error: error?.code ?? "upload_ownership_unavailable" }));
+          }
+        }
         let vcrInputWarning;
         const vcrInput = !registered ? await vcrUploadReceipts?.record(ctx.project, { name: rel, bytes: buffer, cloneFrom: resolveScopedPath(root === "base" ? ctx.project.baseDir : ctx.project.workspaceDir, rel) }).catch(async error => {
           vcrInputWarning = { code: 'vcr_upload_original_unavailable', message: 'The file was uploaded. Virtual clinical research could not retain its original; upload it again to retry.' };
           await audit(ctx, 'vcr.upload_original.record', 'failed', { error: error?.code ?? vcrInputWarning.code }).catch(() => {});
           return null;
         }) : null;
-        sendJson(res, 200, { data: { path: rel, ...(vcrInput ? { vcrInput } : {}), ...(vcrInputWarning ? { vcrInputWarning } : {}), ...(registered
+        sendJson(res, 200, { data: { path: rel, ...(fileId ? { fileId } : {}), ...(ownershipWarning ? { ownershipWarning } : {}), ...(vcrInput ? { vcrInput } : {}), ...(vcrInputWarning ? { vcrInputWarning } : {}), ...(registered
           ? { ...registered, source: projectSourceManifestRecord(registered.source) } : {}) } });
         return;
       }
@@ -8877,16 +9292,17 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     }
   }
 
-  function enforceRequestRateLimits(req, pathname) {
+  async function enforceRequestRateLimits(req, pathname) {
     if (!pathname.startsWith("/api/") || pathname === "/api/health" || pathname === "/api/ready") return;
+    if (config.businessRateLimitsEnabled === false && req.method === "GET" && (isFrontierItemsPath(pathname) || isFrontierItemDetailPath(pathname))) return;
     const ip = clientAddress(req, config);
-    rateLimiter.check(`ip:${ip}`, {
+    const checkIp = () => rateLimiter.check(`ip:${ip}`, {
       max: config.rateLimitMaxRequests,
       windowMs: config.rateLimitWindowMs,
       code: "rate_limited",
       label: "API requests",
     });
-    if (
+    const authPath = (
       (pathname === "/api/auth/login" && req.method === "POST") ||
       // Registration is the other way an anonymous caller reaches the account
       // store, and the cheaper one to abuse: a login attempt costs a hash, a
@@ -8901,7 +9317,36 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // share the same auth budget, captcha's request included.
       isEvimedAccountPath(pathname) ||
       (pathname.startsWith("/api/auth/oidc/") && req.method === "GET")
-    ) {
+    );
+    // Operator and integration APIs use their own credentials. An unrelated browser
+    // cookie must not exempt requests to those authentication boundaries.
+    const integrationApi = pathname === DATA_ANALYSIS_PATH || pathname.startsWith(`${DATA_ANALYSIS_PATH}/`) ||
+      pathname === AGENT_MEMORY_PATH || pathname.startsWith(`${AGENT_MEMORY_PATH}/`);
+    if (config.businessRateLimitsEnabled !== false || authPath || pathname.startsWith("/api/ops/")) {
+      checkIp();
+    } else if (integrationApi) {
+      // A browser session must not authenticate an unrelated integration key. The route reuses this request's verified key,
+      // then independently checks the account and scope. Invalid or unavailable credentials retain the anonymous IP guard.
+      let verified = false;
+      try {
+        const token = /^Bearer ([^\s]+)$/.exec(String(req.headers.authorization ?? ""))?.[1];
+        if (token?.startsWith("evk_") && token.length >= 20 && token.length <= 200 && agentApiKeys) {
+          const identity = await resolveAgentKey(req, token);
+          const user = await store.userById(identity.userId);
+          verified = Boolean(user && !isPlatformAccount(user));
+        }
+      } catch { /* The route returns the credential error; its IP remains limited. */ }
+      if (!verified) checkIp();
+    } else {
+      // Device credentials are accepted only on their own routes. A forged credential
+      // or an expired session still consumes the anonymous IP budget.
+      if (config.appApiEnabled && req.headers.authorization && deviceTokenRouteAllowed(req.method, pathname)) {
+        try { await im.authenticateDevice(req, pathname); }
+        catch (error) { checkIp(); throw error; }
+      }
+      if (!await store.hasAuthenticatedHttpSession(req)) checkIp();
+    }
+    if (authPath) {
       authRateLimiter.check(`auth:${ip}`, {
         max: config.authRateLimitMaxRequests,
         windowMs: config.authRateLimitWindowMs,
@@ -8936,6 +9381,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const geoNativeSelectionRequests = new WeakSet();
   const runtimeUi = createRuntimeUiServer({
     pasteRangeIndex,
+    // What each tool can do for this account, as a label on its card (UX-3); asked per bootstrap, under a deadline.
+    capabilityStates: (user) => availability.service.capabilityStates(user),
     onGoalBarAction: (project, sessionId, op) => researchGoals?.noteBarAction(project, sessionId, op) ?? Promise.resolve(),
     resolveDelegatedFrame: (user, delegation, options) => resolveGeoFrame(user, { kind: "geo", geoProjectId: delegation.geoProjectId, sessionId: delegation.rootSessionId }, delegation, options),
     createDelegatedPolicy: async ({ user, project, claims }) => new GeoNativeFramePolicy({ authority: geoNativeAuthority,
@@ -8969,6 +9416,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     sourceDeletion,
     authorizeOpenSession: authorizeOwnedNativeSession,
     recordUploadSuccess: vcrUploadReceipts ? (project, upload) => vcrUploadReceipts.record(project, upload) : null,
+    recordUploadOwnership: uploadOwnership ? (project, upload) => uploadOwnership.record(project, upload) : null,
     recordUploadAttempt: productDocuments ? (project) => recordNativeUploadAttempt(productDocuments, project) : null,
     // A file the researcher opens in the kernel's own file panel is a use of the run that delivered it (`LearningEvidence.noteFileUse`).
     noteFileRead: (project, opened) => learningEvidence?.noteFileUse(project, opened) ?? null,
@@ -9163,6 +9611,26 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   let usageReconcileTimer = null;
   let idleRuntimeSweepTimer = null;
   let runtimeCleanupTimer = null;
+  /** The run lifecycle sweep's timer (E2-liveness-1, C-02, C-05, C-24). @type {ReturnType<typeof setInterval> | null} */
+  let runLifecycleTimer = null;
+  /** @type {Promise<void> | null} */
+  let runLifecycleRun = null;
+  let runFinishedSweptAt = 0;
+  // Every project's running runs against their stored deadline, monitors for the runs that have none, unreadable ledgers read
+  // again; and, less often, terminal chargeable runs with no settlement given their finish job. Independent of any monitor, so a
+  // restart cannot reset what it enforces. One pass at a time.
+  const sweepRunLifecycle = () => {
+    if (runLifecycleRun) return runLifecycleRun;
+    runLifecycleRun = (async () => {
+      const projects = await store.listStoredProjects();
+      await agentRuns.sweepLifecycle(projects);
+      if (runFinished && Date.now() - runFinishedSweptAt >= config.runFinishedSweepMs) {
+        runFinishedSweptAt = Date.now();
+        await runFinished.sweep(projects);
+      }
+    })().catch(() => { agentRuns.lifecycle.sweepFailures += 1; }).finally(() => { runLifecycleRun = null; });
+    return runLifecycleRun;
+  };
   let usageReconcileRun = null;
   // A reservation whose settlement never arrived would otherwise stay 'reserved'
   // forever: nothing else in the system reads reservation_expires_at, so the row
@@ -9219,7 +9687,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       process.stderr.write("managed browser pause: cleanup remains unconfirmed\n");
     });
     for (const worker of [patientMatchingLifecycleWorker, patientMatchingContinuation, pluginApplyWorker, personalSkillWorker, hostedExtensions?.preparation, hostedExtensions?.worker, memoryIndexWorker, nativeMemoryWorker, sourceDeletion, sourceWorker, knowledgePagesWorker, sourceSyncWorker, learningWorker, im.worker, kbIndex, frontier?.worker, review?.worker,
-      geo?.worker, vcr?.worker, credits?.worker, documentExportWorker, resultReplayWorker, availability.worker]) {
+      geo?.worker, vcr?.worker, credits?.worker, documentExportWorker, resultReplayWorker, availability.worker, runFinished]) {
       if (worker?.timer) clearInterval(worker.timer);
       if (worker) worker.timer = null;
     }
@@ -9235,6 +9703,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     if (sessionPurgeTimer) clearInterval(sessionPurgeTimer);
     if (idleRuntimeSweepTimer) clearInterval(idleRuntimeSweepTimer);
     if (runtimeCleanupTimer) clearInterval(runtimeCleanupTimer);
+    if (runLifecycleTimer) clearInterval(runLifecycleTimer);
+    runLifecycleTimer = null;
     capsuleCleanupTimer = null;
     consolidationScheduleTimer = null;
     notificationTimer = null;
@@ -9489,6 +9959,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       resultReplayWorker?.start();
       availability.start();
       credits?.worker.start();
+      runFinished?.start();
       await retryCapsuleCleanup();
       if (maintenanceService && !maintenanceService.claimingAllowed()) { pauseRecurringWork(); return; }
       if (capsuleTransferService && !capsuleCleanupTimer) {
@@ -9541,6 +10012,11 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         runtimeCleanupTimer = setInterval(() => { void runtimeManager.reconcileFailedStops().catch(() => {}); },
           Math.max(1_000, Math.min(60_000, Number(config.runtimeCleanupRetryMs) || 15_000)));
         runtimeCleanupTimer.unref();
+      }
+      if (!runLifecycleTimer) {
+        runLifecycleTimer = setInterval(() => { void sweepRunLifecycle(); }, config.agentRunLifecycleSweepMs);
+        runLifecycleTimer.unref();
+        void sweepRunLifecycle();
       }
     } catch (error) {
       recurringWorkStarted = false;
@@ -9711,6 +10187,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       return address;
     },
     async close({ modelCallDrainTimeoutMs = 0 } = {}) {
+      appClosing = true;
       // First, so a job the shutdown ends is handed back as a restart and not
       // counted against its three attempts.
       learningWorker?.interrupt();
@@ -9745,6 +10222,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       await rsiOnline?.worker.close();
       await im.worker?.close();
       await frontier?.worker.close();
+      if (matchedEvidenceCards) await matchedEvidenceCards.close();
+      else await evidenceMysql.adapter?.close();
       await review?.worker.close();
       await judgeService.close();
       jevTransport.close();
@@ -9754,6 +10233,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       await documentExportWorker?.close();
       await resultReplayWorker?.close();
       await availability.close();
+      await runFinished?.close();
       await resultCaptureQueue.drain();
       await credits?.worker.close();
       if (consolidationScheduleTimer) clearInterval(consolidationScheduleTimer);
@@ -9764,6 +10244,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       if (sessionPurgeTimer) clearInterval(sessionPurgeTimer);
       if (idleRuntimeSweepTimer) clearInterval(idleRuntimeSweepTimer);
       if (runtimeCleanupTimer) clearInterval(runtimeCleanupTimer);
+      if (runLifecycleTimer) clearInterval(runLifecycleTimer);
+      await runLifecycleRun;
       await usageReconcileRun;
       await sessionPurgeRun;
       await runtimeUi.close();
@@ -9771,7 +10253,6 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // Before the runtimes, because stopping a runtime the pump is still
       // following makes it reconnect to a kernel that is going away.
       await runtimeEventPump.closeAll();
-      await runTitles.settle();
       await agentRuns.closeAll();
       // After the run store, before the runtimes — and that order is the whole
       // point rather than a detail.
@@ -10294,6 +10775,32 @@ function safeDownloadFilename(name) {
   return cleaned || "download";
 }
 
+/**
+ * Where a deployment's central audit trail takes the events `audit()` writes to
+ * a project's ledger, keyed by the config object of the app that set it so two
+ * apps in one process (the test suites) never write into each other's trail.
+ * @type {WeakMap<object, (event: Record<string, any>) => Promise<unknown>>}
+ */
+const centralAuditSinks = new WeakMap();
+
+/** @param {string} status */
+function centralAuditOutcome(status) {
+  if (/^(ok|completed|success|succeeded|started|allowed)$/i.test(status)) return "success";
+  if (/^(denied|forbidden|refused|rejected|unauthorized)$/i.test(status)) return "denied";
+  return "failed";
+}
+
+/** @param {string} action */
+function centralAuditAction(action) {
+  const segments = String(action).toLowerCase().split(".")
+    .map((segment) => segment.replace(/[^a-z0-9_-]+/g, "-").replace(/^[^a-z]+/, "").slice(0, 40))
+    .filter(Boolean);
+  if (segments.length < 2) segments.unshift("project");
+  if (segments.length === 1) segments.push("event");
+  const [first, ...rest] = segments.slice(0, 5);
+  return [first.replace(/_/g, "-"), ...rest].join(".").slice(0, 96);
+}
+
 async function audit(ctx, action, status, details = {}) {
   const record = {
     createdAt: new Date().toISOString(),
@@ -10316,6 +10823,20 @@ async function audit(ctx, action, status, details = {}) {
     appendJsonLineNoFollow(ctx.project.rootDir, file, record, { maxBytes: ctx.config.maxLogFileBytes })
       .catch((error) => recordLedgerWriteFailure("audit", error)),
   );
+  const sink = centralAuditSinks.get(ctx.config);
+  if (sink) {
+    await trackLedgerWrite(Promise.resolve().then(() => sink({
+      id: randomUUID(),
+      occurredAt: record.createdAt,
+      action: centralAuditAction(action),
+      outcome: centralAuditOutcome(String(status)),
+      actorKind: "user",
+      userId: ctx.user.id,
+      resourceType: "project",
+      resourceId: String(ctx.project.id).slice(0, 200),
+      detail: { status: String(status).slice(0, 40), command: record.command, target: typeof record.target === "string" ? record.target.slice(0, 200) : null, error: typeof record.error === "string" ? record.error.slice(0, 200) : null },
+    })).catch((error) => recordLedgerWriteFailure("central_audit", error)));
+  }
 }
 
 async function auditRuntimeLifecycle(ctx, command, status, err = null) {
@@ -10343,7 +10864,7 @@ async function auditRuntimeLifecycle(ctx, command, status, err = null) {
 // a lost EACCES, a rotation that did not complete — the request succeeded, and
 // the one failure the audit chain cannot record is its own. Count them and put
 // the count where an operator already looks.
-const ledgerWriteFailures = { audit: 0, security: 0, errors: 0 };
+const ledgerWriteFailures = { audit: 0, security: 0, errors: 0, central_audit: 0 };
 // A ledger append can outlive the request it describes -- a download is
 // audited on what actually left, which is known only after the response ends.
 // Shutdown must wait for those, or the last thing that happened is the one
@@ -10397,6 +10918,8 @@ async function securityAudit(config, action, status, details = {}) {
     username: details.username ?? null,
     userId: details.userId ?? null,
     code: details.code ?? null,
+    ...(action.startsWith("auth.sessions.") && Number.isSafeInteger(details.revoked) && details.revoked >= 0
+      ? { revoked: details.revoked, current: details.current === true } : {}),
     ...(details.keyId ? { keyId: safeLogId(details.keyId) } : {}),
     ...(details.subjectAccountId ? { subjectAccountId: safeLogId(details.subjectAccountId) } : {}),
     ...(action === "agent-memory.request" ? { operation: details.operation } : {}),
@@ -10456,7 +10979,7 @@ async function appendErrorRecord(config, req, pathname, { status, code, requestI
       ? { upstream: { host: upstream.host.toLowerCase(), status: upstream.status } } : {}),
     ...(modelUpstream ? { modelUpstream } : {}),
     ...(modelActivity ? { modelActivity } : {}),
-    // What an unclassified failure was underneath (`errorCause`): only a code, never a message.
+    // An error code or a fixed search-topics stage, never a message.
     ...(cause ? { cause } : {}),
   };
   const file = path.join(config.dataDir, ".openscience", "errors.jsonl");
@@ -10492,7 +11015,7 @@ async function errorAudit(config, req, pathname, err, details = {}) {
     status: classified ? err.status : 500,
     code: classified ? err.code : "internal_error",
     requestId: details.requestId ?? null,
-    cause,
+    cause: err instanceof SearchTopicsUnavailable ? err.stage : cause,
   });
 }
 
@@ -10633,7 +11156,7 @@ function addHistogramMetric(lines, name, help, series) {
   }
 }
 
-async function operatorMetricsText({ webVitals = null, judgeService = null, recallDecision = null, openViking = null, config, store, taskManager, runtimeManager, memorySettings, memoryIndexWorker, usageLedger, notificationService, documentParser, openList, productDatabase, operationalMetrics, activeCommands, memoryIndexProvider = null, runMetrics = null, imMetrics = null, webReader = null, deepseekTools = null, sourceUpdates = null, sourceChanges = null, frontier = null, review = null, geo = null, vcr = null, credits = null, learning = null, alertReceiver = null, availability = null, eventPump = null, evolutionSignals = null, evolutionRetention = null, evidenceBudget = null, entityVocabulary = null, evidencePublish = null, evidenceUpkeep = null, evidenceFeed = null, evidencePublic = null, predictionRegistry = null, evidenceFlywheel = null, evidenceOutcomes = null, officialPromotion = null, capsuleService = null, officialPacks = null, researchDb = null }) {
+async function operatorMetricsText({ webVitals = null, judgeService = null, recallDecision = null, openViking = null, config, store, taskManager, runtimeManager, memorySettings, memoryIndexWorker, usageLedger, notificationService, documentParser, openList, productDatabase, operationalMetrics, activeCommands, memoryIndexProvider = null, runMetrics = null, imMetrics = null, webReader = null, deepseekTools = null, sourceUpdates = null, sourceChanges = null, frontier = null, review = null, geo = null, vcr = null, credits = null, learning = null, alertReceiver = null, availability = null, eventPump = null, evolutionSignals = null, evolutionRetention = null, evidenceBudget = null, entityVocabulary = null, evidencePublish = null, evidenceUpkeep = null, evidenceFeed = null, evidencePublic = null, predictionRegistry = null, evidenceFlywheel = null, evidenceOutcomes = null, officialPromotion = null, capsuleService = null, officialPacks = null, researchDb = null, runLifecycle = null }) {
   const readiness = await readinessStatus(config, store, runtimeManager, memorySettings, memoryIndexWorker, usageLedger, notificationService, documentParser, openList, productDatabase, memoryIndexProvider, frontier, review, geo, vcr, credits, judgeService, capsuleService, openViking, researchDb);
   const memory = process.memoryUsage();
   const cpu = process.resourceUsage();
@@ -10682,6 +11205,8 @@ async function operatorMetricsText({ webVitals = null, judgeService = null, reca
       "gauge", { value: withdrawals.pending });
     addMetric(lines, "open_science_memory_index_withdrawals_oldest_seconds",
       "How long the oldest owed withdrawal has waited.", "gauge", { value: Math.round(withdrawals.oldestSeconds) });
+    addMetric(lines, "open_science_memory_index_withdrawals_stalled",
+      "Owed withdrawals that reached their attempt cap and are no longer tried: deleted memory still in the index.", "gauge", { value: withdrawals.stalled ?? 0 });
     addMetric(lines, "open_science_memory_index_withdrawals_most_attempts",
       "The most times one owed withdrawal has been tried and refused.", "gauge", { value: withdrawals.mostAttempts });
   }
@@ -10967,6 +11492,20 @@ async function operatorMetricsText({ webVitals = null, judgeService = null, reca
     "counter",
     { value: usageLedger?.lateAttribution?.calls ?? 0 },
   );
+  addMetric(lines, "open_science_usage_late_unattributed_calls_total",
+    "Model calls a session made after its run had ended and before another began, left unattributed instead of charged to the next run.", "counter",
+    { value: usageLedger?.lateAttribution?.outside ?? 0 });
+  // Process counters: the isolated failures (isolatedFailure.mjs), event pump restarts, database lock and statement time-outs.
+  for (const family of processCounterFamilies()) addMetric(lines, family.name, family.help, family.type, family.samples);
+  addMetric(lines, "open_science_product_job_terminal_total",
+    "Product jobs that ended failed since this process started, by kind and code (the retry bound and the terminal codes of productJobRetry.mjs).", "counter",
+    productJobTerminalCounts().map(({ kind, code, count }) => ({ value: count, labels: { kind, code } })));
+  addMetric(lines, "open_science_usage_overrun_calls_total",
+    "Model settlements that cost more than the reservation they were admitted on.", "counter",
+    { value: usageLedger?.overruns?.calls ?? 0 });
+  addMetric(lines, "open_science_usage_overrun_cny_total",
+    "CNY by which model settlements exceeded their reservations.", "counter",
+    { value: usageLedger?.overruns?.cost ?? 0 });
   addMetric(lines, "open_science_runtime_starting", "Runtime start operations currently in flight.", "gauge", {
     value: runtimeStats.starting,
   });
@@ -11272,12 +11811,25 @@ async function operatorMetricsText({ webVitals = null, judgeService = null, reca
   // pages (providerRefusals.mjs, alert ModelProviderBalanceExhausted).
   const refusals = providerRefusalMetricFamily();
   addMetric(lines, refusals.name, refusals.help, refusals.type, refusals.series);
+  // How each answered model stream ended, by what it carried: reasoning only with a normal finish is a turn with no
+  // answer and no tool call (modelGateway.mjs, N5 — measured before any retry is built on it).
+  const streamEndings = modelStreamEndingMetricFamily();
+  addMetric(lines, streamEndings.name, streamEndings.help, streamEndings.type, streamEndings.series);
+  // Runs that ended carrying a notice, by code, once per run (runNotices.mjs): among them a session that started without
+  // the research tools (N8).
+  const terminalNotices = terminalNoticeMetricFamily();
+  addMetric(lines, terminalNotices.name, terminalNotices.help, terminalNotices.type, terminalNotices.series);
+  // The consistency register's counters and gauges: the oldest unknown GEO order, refused moves, the knowledge leases
+  // (consistencyMetrics.mjs).
+  for (const family of consistencyMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   // Public-source requests refused for a missing credential, by source and
   // whether the deployment's configured one could not be read
   // (publicSourceGateway.mjs; alerts PublicSourceCredentialUnusable,
   // EvimedEvidenceRefused).
   const credentialMissing = publicSourceCredentialMissingMetricFamily();
   addMetric(lines, credentialMissing.name, credentialMissing.help, credentialMissing.type, credentialMissing.series);
+  // The cross-run public evidence cache: hits, misses, stores, bypasses, evictions and its size (publicSourceGateway.mjs).
+  for (const family of publicSourceCacheMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   // What the per-project limits of the public-source and web-search gateways held back: requests over a project's minute, and
   // buffered requests queued or refused behind its in-flight cap (projectGatewayLimit.mjs).
   const projectLimits = projectGatewayLimitMetricFamily();
@@ -11292,6 +11844,8 @@ async function operatorMetricsText({ webVitals = null, judgeService = null, reca
   // What the control plane did about long research goals, by event (researchGoalMetrics.mjs).
   for (const family of researchGoalMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   for (const family of researchTeamMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
+  for (const family of runLifecycleMetricFamilies(runLifecycle?.runs ?? null, runLifecycle?.finished ?? null)) addMetric(lines, family.name, family.help, family.type, family.series);
+  for (const family of keyedMutexMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   for (const family of scheduleWakeMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   for (const family of schedulerRetirementMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   // Model requests booked uncertain, by why (usageLedger.mjs): a burst is a
@@ -12163,8 +12717,7 @@ function readinessResources(config) {
     "runtimeQuotaCheckIntervalMs",
     "maxRuntimeProxyConnections",
     "maxRuntimeProxyConnectionsPerProject",
-    "maxRunningRuntimes",
-    "maxRunningRuntimesPerUser",
+    ...(config.runtimeCapacityMode === "adaptive" ? [] : ["maxRunningRuntimes", "maxRunningRuntimesPerUser"]),
   ];
   const values = Object.fromEntries(positiveIntegerFields.map((field) => [field, assertPositiveIntegerLimit(config, field)]));
 
@@ -12180,7 +12733,7 @@ function readinessResources(config) {
       maximum: "maxRuntimeProxyConnections",
     });
   }
-  if (values.maxRunningRuntimesPerUser > values.maxRunningRuntimes) {
+  if (config.runtimeCapacityMode !== "adaptive" && values.maxRunningRuntimesPerUser > values.maxRunningRuntimes) {
     throw readinessFailure("resource_limit_inconsistent", { field: "maxRunningRuntimesPerUser", maximum: "maxRunningRuntimes" });
   }
 
@@ -12242,7 +12795,13 @@ export async function readinessBackup(config, database = null) {
   if (mode === "external") {
     if (!config.backupExternalAck) throw readinessFailure("backup_external_unconfirmed");
     if (!config.restoreDrillAck) throw readinessFailure("restore_drill_unconfirmed");
-    return { ...summary, external: true, postgres: await postgresBackupReadiness(config, database),
+    // The two acknowledgements say where the backups go; they are not evidence that one happened (E2 D4, 2026-12-11: this mode
+    // was green on two flags). Where the data is in PostgreSQL, its host receipt is that evidence — the last successful backup
+    // and the last restore drill, each within the allowed age, verified by postgresBackupReadiness — and an external deployment
+    // without one is not known to be backed up.
+    const postgres = await postgresBackupReadiness(config, database);
+    if (postgres.required && postgres.configured === false) throw readinessFailure("backup_external_unverified");
+    return { ...summary, external: true, postgres,
       ...(config.vcrEnabled ? { vcr: await vcrBackupReadiness(config) } : {}),
       ...(await openVikingBackupNotice(config)) };
   }
@@ -12515,12 +13074,16 @@ async function readinessRuntime(config, runtimeManager) {
       throw readinessFailure(String(controllerRelease.code ?? "release_manifest_missing"));
     }
     const controlPlane = runtimeManager.usesRuntimeController() ? "controller_socket" : "direct_override";
+    const capacity = config.runtimeCapacityMode === "adaptive"
+      ? { capacityMode: "adaptive", hostCapacity: runtimeManager.controllerHostCapacity }
+      : {};
     if (config.runtimeRequireImageLocal) {
       const image = await inspectRuntimeImage(config, runtimeManager);
       return {
         mode: "kernel",
         sandboxMode: "docker",
         controlPlane,
+        ...capacity,
         transport,
         dataMount: config.runtimeDataVolume ? "volume" : "bind",
         ...kernel,
@@ -12532,6 +13095,7 @@ async function readinessRuntime(config, runtimeManager) {
       mode: "kernel",
       sandboxMode: "docker",
       controlPlane,
+      ...capacity,
       transport,
       dataMount: config.runtimeDataVolume ? "volume" : "bind",
       imageLocal: false,

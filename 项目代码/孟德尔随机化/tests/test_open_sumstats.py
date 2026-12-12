@@ -19,8 +19,8 @@ import pytest
 from mr_agent.tools import open_sumstats as osm
 
 
-@pytest.mark.parametrize("count", [0, 1, 2])
-def test_low_candidate_count_preserves_only_observed_rows_and_selection_scope(catalogue, monkeypatch, count):
+@pytest.mark.parametrize("count", [0])
+def test_no_candidate_preserves_only_observed_rows_and_selection_scope(catalogue, monkeypatch, count):
     original = osm._scan_significant
     def sparse(*args, **kwargs):
         rows, record = original(*args, **kwargs)
@@ -35,6 +35,22 @@ def test_low_candidate_count_preserves_only_observed_rows_and_selection_scope(ca
     assert partial.record["instrumentSelection"]["stage"] == "candidates_before_clumping"
     assert partial.record["instrumentSelection"]["ldChecked"] is False
     assert partial.record["analysisStatus"] == "not_computed"
+
+
+@pytest.mark.parametrize("count", [1, 2])
+def test_MR2_4_one_or_two_candidates_are_analysed_not_refused(catalogue, monkeypatch, count):
+    """One instrument gives a Wald ratio and two the IVW estimate; only none is refused."""
+    original = osm._scan_significant
+
+    def sparse(*args, **kwargs):
+        rows, record = original(*args, **kwargs)
+        return rows[:count], record
+
+    monkeypatch.setattr(osm, "_scan_significant", sparse)
+    pair = osm.build_pair({"type": "gwas_catalog", "accession": "GCST000001"},
+                          {"type": "gwas_catalog", "pubmedId": "222"}, http=osm._Http(opener=catalogue))
+    assert 1 <= len(pair.exposure_rows) <= count
+    assert pair.record["instrumentSelection"]["afterClumping"] == len(pair.exposure_rows)
 
 API = osm.CATALOG_API
 FTP = "https://ftp.example/pub/GCST000002"

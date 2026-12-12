@@ -1,6 +1,6 @@
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from "vitest";
 import { WebApiError } from "@/lib/apiClient";
 import type {
@@ -16,8 +16,8 @@ import { useToastStore } from "@/lib/toast";
 import { Toaster } from "@/components/ui/Toaster";
 import { frontierItem } from "@/components/frontier/__fixtures__/frontierItems";
 import { topicDirectory, topicZone } from "@/components/frontier/__fixtures__/zoneDirectory";
-import { FrontierWorkspaceNav } from "@/components/frontier/FrontierWorkspaceNav";
 import { FrontierPage } from "./FrontierPage";
+import { SidebarSlotProvider, SidebarSlotOutlet } from "@/components/sidebar/SidebarSlot";
 import { expectComposed } from "@/test/expectComposed";
 
 const client = vi.hoisted(() => ({
@@ -27,6 +27,7 @@ const client = vi.hoisted(() => ({
   listFrontierItems: vi.fn(),
   fetchFrontierForYou: vi.fn(),
   fetchFrontierHotBoard: vi.fn(),
+  fetchFrontierTopics: vi.fn(),
   listFrontierDailies: vi.fn(),
   fetchFrontierDaily: vi.fn(),
   fetchFrontierItem: vi.fn(),
@@ -64,6 +65,9 @@ vi.mock("@/lib/evidenceTopicClient", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/evidenceTopicClient")>()),
   ...topics,
 }));
+const sourceZones = vi.hoisted(() => ({ request: vi.fn(), links: vi.fn() }));
+vi.mock("@/lib/evimedEvidenceZoneClient", async original => ({ ...await original<typeof import("@/lib/evimedEvidenceZoneClient")>(), evidenceZoneRequest: sourceZones.request }));
+vi.mock("@/lib/evidenceZoneLinkClient", async original => ({ ...await original<typeof import("@/lib/evidenceZoneLinkClient")>(), fetchEvidenceZoneLinks: sourceZones.links }));
 // The onboarding answer 关注 reads: answered unless a test says otherwise.
 const prefs = vi.hoisted(() => ({ fetchFrontierPrefs: vi.fn(), saveFrontierPrefs: vi.fn() }));
 vi.mock("@/lib/frontierPrefs", () => prefs);
@@ -127,6 +131,32 @@ let alerts: () => Promise<FrontierItemsPage>;
 const feedQueries = () => client.listFrontierItems.mock.calls.map(([query]) => query as FrontierItemsQuery).filter((query) => !query.safety);
 const lastFeedQuery = () => feedQueries().at(-1);
 
+/** Drive only the feed marker; impressions and sticky headings keep their separate observers. */
+class FeedObserver {
+  static instances: FeedObserver[] = [];
+  targets = new Set<Element>();
+  constructor(readonly callback: IntersectionObserverCallback, readonly options?: IntersectionObserverInit) { FeedObserver.instances.push(this); }
+  observe = (element: Element) => { this.targets.add(element); };
+  unobserve = (element: Element) => { this.targets.delete(element); };
+  disconnect = () => { this.targets.clear(); };
+}
+
+async function reachFeedEnd(repeat = 1) {
+  let observer: FeedObserver | undefined;
+  let marker: Element | null = null;
+  await waitFor(() => {
+    marker = document.querySelector("[data-frontier-page-end]");
+    observer = FeedObserver.instances.find(candidate => marker && candidate.targets.has(marker));
+    expect(observer).toBeDefined();
+  });
+  await act(async () => {
+    for (let index = 0; index < repeat; index++) {
+      observer!.callback([{ target: marker, isIntersecting: true } as IntersectionObserverEntry], observer as unknown as IntersectionObserver);
+    }
+  });
+  return observer!;
+}
+
 function Probe() {
   const location = useLocation();
   return <p data-testid="location">{`${location.pathname}${location.search}`}</p>;
@@ -135,11 +165,14 @@ function Probe() {
 function renderPage(path = "/app/frontier") {
   return render(
     <MemoryRouter initialEntries={[path]}>
+      <SidebarSlotProvider>
+      <aside data-testid="frontier-sidebar"><SidebarSlotOutlet name="frontier" /></aside>
       <Routes>
-        <Route path="/app/frontier" element={<><FrontierWorkspaceNav /><FrontierPage /><Probe /></>} />
+        <Route path="/app/frontier" element={<><FrontierPage /><Probe /></>} />
         <Route path="*" element={<Probe />} />
       </Routes>
       <Toaster />
+      </SidebarSlotProvider>
     </MemoryRouter>,
   );
 }
@@ -147,6 +180,8 @@ function renderPage(path = "/app/frontier") {
 const location = () => screen.getByTestId("location").textContent ?? "";
 
 beforeEach(() => {
+  FeedObserver.instances = [];
+  vi.stubGlobal("IntersectionObserver", FeedObserver);
   Object.values(client).forEach((mock) => mock.mockReset());
   client.markFrontierFollowSeen.mockResolvedValue(undefined);
   useToastStore.setState({ toasts: [] });
@@ -155,12 +190,15 @@ beforeEach(() => {
   Object.values(zones).forEach((mock) => mock.mockReset());
   topics.fetchZoneDirectory.mockImplementation(async (view: "recommended" | "mine" | "community") => topicDirectory(view, [followedZone]));
   zones.listFollowedEvidence.mockResolvedValue({ items: [], nextCursor: null });
+  sourceZones.request.mockImplementation(async operation => operation === "create-permission" ? 0 : operation === "recommend" ? [{ id: "source-af", title: "房颤循证专区" }] : []);
+  sourceZones.links.mockResolvedValue({ links: [] });
   client.fetchFrontierStatus.mockResolvedValue(status());
   feed = async () => page([today, yesterday]);
   alerts = async () => page([alert, alert2, oldAlert]);
   client.listFrontierItems.mockImplementation(async (query: FrontierItemsQuery) => (query.safety ? alerts() : feed(query)));
   client.fetchFrontierForYou.mockResolvedValue(null);
   client.fetchFrontierHotBoard.mockResolvedValue(null);
+  client.fetchFrontierTopics.mockResolvedValue([]);
   client.listFrontierDailies.mockResolvedValue(null);
   client.fetchFrontierDaily.mockResolvedValue(null);
   client.starFrontierItem.mockResolvedValue({ starred: true, hidden: false, read: false });
@@ -179,6 +217,8 @@ beforeEach(() => {
   prefs.saveFrontierPrefs.mockReset().mockResolvedValue(answered);
 });
 
+afterEach(() => { vi.unstubAllGlobals(); });
+
 describe("where the module is not offered", () => {
   it("says one sentence and reads nothing", async () => {
     client.useFrontierFeature.mockReturnValue("off");
@@ -195,43 +235,111 @@ describe("where the module is not offered", () => {
   });
 });
 
-/** The sidebar's nested directory of the seven views (2026-11-08): links, not tabs. */
-const viewTabs = () => within(screen.getByRole("navigation", { name: "前沿动态视图" }));
-/** The page's toolbar: one row — the views, the open view's controls, what is applied, 「筛选」 and the search. */
-const controlRow = () => screen.getByRole("group", { name: "动态筛选与搜索" });
-/** A phone's line under the row, while something narrows the list (never on a wide screen). */
-const secondRow = () => controlRow().querySelector<HTMLElement>("[data-toolbar-row]");
-/** The open 「筛选」 panel (a card under the button on a wide screen). */
-const filtersPanel = () => screen.getByRole("dialog", { name: "筛选" });
-const filterGroup = (name: string) => within(filtersPanel()).getByRole("group", { name });
-async function openFilters() {
-  await userEvent.click(within(controlRow()).getByRole("button", { name: /^筛选/ }));
-  return filtersPanel();
+/** Every viewport exposes the same top navigation. */
+const pageNavigation = () => screen.getByRole("complementary", { name: "前沿动态分类", hidden: Boolean(screen.queryByRole("dialog", { name: "筛选动态" })) });
+/** Close a staged filter dialog before navigating to another destination. */
+const viewNavigation = () => {
+  const dialog = screen.queryByRole("dialog", { name: "筛选动态" });
+  if (dialog) fireEvent.click(within(dialog).getByRole("button", { name: "关闭" }));
+  return within(within(pageNavigation()).getByRole("navigation", { name: "动态视图" }));
+};
+/** Filter fields remain in one owned dialog; secondary destinations stay in the top navigation. */
+const classificationControls = () => {
+  const existing = screen.queryByRole("dialog", { name: "筛选动态" });
+  if (existing) return existing;
+  const sidebar = pageNavigation();
+  const trigger = within(sidebar).queryByRole("button", { name: /^分类筛选/ });
+  if (trigger) fireEvent.click(trigger);
+  return screen.queryByRole("dialog", { name: "筛选动态" }) ?? sidebar;
+};
+const secondRow = () => pageNavigation().querySelector<HTMLElement>("[data-toolbar-row]");
+const filtersPanel = () => screen.getByRole("dialog", { name: "筛选动态" });
+async function openFilters() { return classificationControls(); }
+async function applyFilters() { await userEvent.click(within(filtersPanel()).getByRole("button", { name: "查看结果" })); }
+async function showSpecialties(panel = classificationControls()) {
+  const toggle = within(panel).getByRole("button", { name: /^专科/ });
+  if (toggle.getAttribute("aria-expanded") !== "true") await userEvent.click(toggle);
+  return panel;
+}
+const filterField = (name: string, scope = classificationControls()) => within(scope).getByRole("button", { name: new RegExp(`^${name}：`) });
+async function filterChoices(name: string) {
+  const existing = screen.queryByRole("menu", { name });
+  if (existing) return within(existing);
+  const navigation = within(pageNavigation()).queryByRole("button", { name: new RegExp(`^${name}(?:：|$)`) });
+  await userEvent.click(navigation ?? filterField(name));
+  return within(screen.getByRole("menu", { name }));
+}
+async function chooseFilter(name: string, choice: string, apply = true) {
+  const options = await filterChoices(name);
+  await userEvent.click(options.getByRole("menuitemradio", { name: choice }));
+  if (apply && screen.queryByRole("dialog", { name: "筛选动态" })) await applyFilters();
 }
 
 describe("the page and its views", () => {
-  it("opens on 精选 under a one-line header — the title and a link to the evidence zones — with the search in the toolbar of the sticky band, no sentence under it", async () => {
+  it("opens on 精选 with horizontal classifications and search in the sticky band below the title", async () => {
     renderPage();
-    const title = screen.getByRole("heading", { level: 1, name: "前沿动态" });
-    const header = title.closest("header")!;
-    expect(within(header).queryByRole("link", { name: "证据专区" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "证据专区" })).toBeInTheDocument();
-    // The views, the filters and the search are one toolbar, in the band the shell keeps at the top of the page (R19, audit D C1d).
-    const toolbar = screen.getByRole("group", { name: "动态筛选与搜索" });
-    expect(toolbar).toContainElement(screen.getByRole("combobox", { name: "搜索" }));
-    expect(screen.queryByRole("tablist")).toBeNull();
-    expect(toolbar.closest("[data-page-chrome]")).toHaveClass("sticky", "top-0");
-    expect(header).not.toContainElement(screen.getByRole("combobox", { name: "搜索" }));
+    const header = screen.getByRole("heading", { level: 1, name: "前沿动态" }).closest("header")!;
+    const sidebar = pageNavigation();
+    expect(sidebar).toHaveAttribute("data-frontier-page-navigation");
+    expect(within(sidebar).queryByRole("link", { name: "专区匹配演示" })).not.toBeInTheDocument();
+    expect(document.querySelector("[data-page-chrome]")).toContainElement(sidebar);
+    expect(document.querySelector("[data-page-chrome]")).toContainElement(screen.getByRole("combobox", { name: "搜索" }));
+    expect(sidebar).toContainElement(within(sidebar).getByRole("navigation", { name: "动态视图" }));
+    expect(within(screen.getByTestId("frontier-sidebar")).queryByRole("button", { name: /^分类筛选/ })).not.toBeInTheDocument();
+    expect(sidebar).not.toContainElement(screen.getByRole("combobox", { name: "搜索" }));
+    expect(within(sidebar).getByRole("button", { name: "分类筛选" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(sidebar).queryByRole("button", { name: "重置筛选" })).not.toBeInTheDocument();
+    expect(within(sidebar).queryByRole("button", { name: "栏目" })).not.toBeInTheDocument();
+    expect(document.querySelectorAll("[data-page-chrome]")).toHaveLength(1);
+    expect(document.querySelector("[data-toolbar]")).toBeNull();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "版面与筛选" })).not.toBeInTheDocument();
     await screen.findByText("今天的一条 RCT");
     expect(screen.queryByText(/每天替你读/)).not.toBeInTheDocument();
     expect(header.querySelector("p")).toBeNull();
-    // The old second navigation row and the pill row of views are gone: the tabs are the one switch.
-    expect(screen.queryByRole("navigation", { name: "前沿动态" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "动态视图" })).not.toBeInTheDocument();
-    // Six views: the three lists of items first, then the ranking, the issues and the zones (owner, 2026-10-25).
-    expect(viewTabs().getAllByRole("link").map((tab) => tab.textContent)).toEqual(["精选", "全部", "关注", "热榜", "追踪", "简报", "证据专区"]);
-    expect(viewTabs().getByRole("link", { name: "精选" })).toHaveAttribute("aria-current", "page");
-    expect(lastFeedQuery()).toMatchObject({ view: "selected", q: null, lane: null, starred: false });
+    expect(viewNavigation().getAllByRole("link").map(link => link.textContent)).toEqual(["精选", "全部", "关注", "热榜", "大事记", "简报", "证据专区"]);
+    expect(viewNavigation().getByRole("link", { name: "精选" })).toHaveAttribute("aria-current", "page");
+    expect(lastFeedQuery()).toMatchObject({ view: "selected", q: null, lane: null, starred: false, sort: "time" });
+  });
+
+  it.each(["absent", "disabled", "enabled"])("keeps narrow controls reachable with the %s sidebar provider", async provider => {
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+      matches: query === "(max-width: 639px)", media: query, onchange: null,
+      addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
+    }) as unknown as MediaQueryList);
+    onTestFinished(() => media.mockRestore());
+    const page = <Routes><Route path="/app/frontier" element={<><FrontierPage /><Probe /></>} /></Routes>;
+    render(<MemoryRouter initialEntries={["/app/frontier"]}>{provider === "absent" ? page
+      : <SidebarSlotProvider disabled={provider === "disabled"}>{page}</SidebarSlotProvider>}</MemoryRouter>);
+    await screen.findByText("今天的一条 RCT");
+    const navigation = pageNavigation();
+    expect(within(navigation).getByRole("navigation", { name: "动态视图" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "版面与筛选" })).not.toBeInTheDocument();
+    const entry = within(navigation).getByRole("button", { name: "分类筛选" });
+    await userEvent.click(entry);
+    await chooseFilter("省份", "江苏", false);
+    expect(lastFeedQuery()).toMatchObject({ province: null });
+    expect(filterField("省份")).toHaveAccessibleName("省份：江苏");
+    await applyFilters();
+    await waitFor(() => expect(lastFeedQuery()).toMatchObject({ province: "JS" }));
+    expect(entry).toHaveFocus();
+    await userEvent.click(within(navigation).getByRole("link", { name: "全部" }));
+    expect(location()).toBe("/app/frontier?province=JS&view=all");
+  });
+
+  it("keeps top navigation and a focus-restoring filter dialog below 768px", async () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(736);
+    onTestFinished(() => width.mockRestore());
+    renderPage();
+    await screen.findByText("今天的一条 RCT");
+    const navigation = pageNavigation();
+    expect(within(navigation).getByRole("navigation", { name: "动态视图" })).toHaveClass("overflow-x-auto");
+    const entry = within(navigation).getByRole("button", { name: "分类筛选" });
+    await userEvent.click(entry);
+    expect(screen.getByRole("dialog", { name: "筛选动态" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "筛选动态" })).not.toBeInTheDocument();
+    expect(entry).toHaveFocus();
   });
 
   it("shows no update time under the title, even when the plugin stopped being read", async () => {
@@ -243,17 +351,29 @@ describe("the page and its views", () => {
     expect(screen.getByRole("heading", { level: 1 }).parentElement).toHaveTextContent(/^前沿动态$/);
   });
 
-  it("switches views through the tabs and keeps them in the address", async () => {
+  it("switches views through sidebar links and keeps them in the address", async () => {
     renderPage();
-    await userEvent.click(viewTabs().getByRole("link", { name: "热榜" }));
+    await userEvent.click(viewNavigation().getByRole("link", { name: "热榜" }));
     expect(location()).toBe("/app/frontier?view=hot");
-    expect(viewTabs().getByRole("link", { name: "热榜" })).toHaveAttribute("aria-current", "page");
-    await userEvent.click(viewTabs().getByRole("link", { name: "关注" }));
+    expect(viewNavigation().getByRole("link", { name: "热榜" })).toHaveAttribute("aria-current", "page");
+    await userEvent.click(viewNavigation().getByRole("link", { name: "关注" }));
     expect(location()).toBe("/app/frontier?view=following");
-    await userEvent.click(viewTabs().getByRole("link", { name: "简报" }));
+    await userEvent.click(viewNavigation().getByRole("link", { name: "简报" }));
     expect(location()).toBe("/app/frontier?view=daily");
-    await userEvent.click(viewTabs().getByRole("link", { name: "精选" }));
+    await userEvent.click(viewNavigation().getByRole("link", { name: "精选" }));
     expect(location()).toBe("/app/frontier");
+  });
+
+  it("uses native links for keyboard and modified-click navigation", async () => {
+    renderPage();
+    const all = viewNavigation().getByRole("link", { name: "全部" });
+    expect(all).toHaveAttribute("href", "/app/frontier?view=all");
+    viewNavigation().getByRole("link", { name: "精选" }).focus();
+    await userEvent.tab();
+    expect(all).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(location()).toBe("/app/frontier?view=all");
+    expect(all).toHaveAttribute("aria-current", "page");
   });
 
   it.each([
@@ -267,9 +387,10 @@ describe("the page and its views", () => {
     ["/app/frontier?view=unknown", "精选"],
   ])("lands %s — an address older pages and notifications carry — on %s", async (path, tab) => {
     renderPage(path);
-    expect(viewTabs().getByRole("link", { name: tab })).toHaveAttribute("aria-current", "page");
+    expect(viewNavigation().getByRole("link", { name: tab })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
     // The view's own read settles before the page goes away.
-    await waitFor(() => expect(document.querySelector("[data-page-body]")!.querySelector(".animate-pulse")).toBeNull());
+    await waitFor(() => expect(document.querySelector("[data-page-body]")?.querySelector(".animate-pulse")).toBeNull());
     await waitFor(() => expect(client.fetchFrontierStatus).toHaveBeenCalled());
   });
 
@@ -277,97 +398,174 @@ describe("the page and its views", () => {
     renderPage("/app/frontier?view=foryou");
     await waitFor(() => expect(location()).toBe("/app/frontier?view=following&follow=foryou"));
     await waitFor(() => expect(client.fetchFrontierForYou).toHaveBeenCalled());
-    expect(viewTabs().getByRole("link", { name: "关注" })).toHaveAttribute("aria-current", "page");
+    expect(viewNavigation().getByRole("link", { name: "关注" })).toHaveAttribute("aria-current", "page");
   });
 });
 
-describe("the control row", () => {
-  it("is one row on every view: the views at the left, 「筛选」 and the search at its right, and no chip row of 栏目", async () => {
-    renderPage();
+describe("the sidebar controls", () => {
+  it("hides the outside reset when only a search is active", async () => {
+    renderPage("/app/frontier?view=all&q=diabetes");
     await screen.findByText("今天的一条 RCT");
-    const tabsRow = controlRow();
-    expect(tabsRow).toContainElement(screen.getByRole("combobox", { name: "搜索" }));
-    expect(tabsRow).toContainElement(within(controlRow()).getByRole("button", { name: "筛选" }));
-    expect(secondRow()).toBeNull();
-    expect(within(controlRow()).getByRole("button", { name: "筛选" })).toHaveAttribute("aria-haspopup", "dialog");
-    for (const gone of ["专科", "更多筛选", "全部栏目", "管理关注"]) expect(within(controlRow()).queryByRole("button", { name: gone })).not.toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "栏目" })).not.toBeInTheDocument();
-    for (const path of ["/app/frontier?view=all", "/app/frontier?view=hot", "/app/frontier?view=daily", "/app/frontier?view=following&follow=all", "/app/frontier?view=zones"]) {
-      const view = renderPage(path);
-      expect(view.container.querySelector("[data-toolbar-row]"), path).toBeNull();
-      view.unmount();
+    expect(within(pageNavigation()).queryByRole("button", { name: "重置筛选" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "筛选动态" })).not.toBeInTheDocument();
+  });
+
+  it.each([false, true])("clears applied filters outside the dialog and keeps search and view (phone=%s)", async (phone) => {
+    if (phone) {
+      const media = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+        matches: query === "(max-width: 639px)", media: query, onchange: null,
+        addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
+      }) as unknown as MediaQueryList);
+      onTestFinished(() => media.mockRestore());
     }
+    renderPage("/app/frontier?view=all&q=diabetes&province=JS&specialty=oncology&evidence=rct&starred=1");
+    await screen.findByText("今天的一条 RCT");
+    await waitFor(() => expect(lastFeedQuery()).toMatchObject({ q: "diabetes", province: "JS", specialties: ["oncology"], evidence: "rct", starred: true }));
+    expect(screen.queryByRole("dialog", { name: "筛选动态" })).not.toBeInTheDocument();
+    await userEvent.click(within(pageNavigation()).getByRole("button", { name: "重置筛选" }));
+    expect(screen.queryByRole("dialog", { name: "筛选动态" })).not.toBeInTheDocument();
+    await waitFor(() => expect(lastFeedQuery()).toMatchObject({ view: "all", q: "diabetes", province: null, specialties: [], evidence: null, starred: false }));
+    expect(location()).toBe("/app/frontier?view=all&q=diabetes");
+    expect(screen.getByRole("combobox", { name: "搜索" })).toHaveValue("diabetes");
+    expect(within(pageNavigation()).queryByRole("button", { name: "重置筛选" })).not.toBeInTheDocument();
   });
 
-  it("opens 「筛选」 on 栏目, 专科, 来源, 证据类型 and 只看收藏, in that order — and 只看未读 is not one of them", async () => {
-    renderPage();
+  it.each([false, true])("keeps named fields visible and stages reset until confirmation (phone=%s)", async (phone) => {
+    if (phone) {
+      const media = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+        matches: query === "(max-width: 639px)", media: query, onchange: null,
+        addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
+      }) as unknown as MediaQueryList);
+      onTestFinished(() => media.mockRestore());
+    }
+    renderPage("/app/frontier?view=all&province=JS&specialty=oncology&evidence=rct");
     await screen.findByText("今天的一条 RCT");
-    const panel = await openFilters();
-    expect(within(panel).getAllByRole("group").map((group) => group.getAttribute("aria-label") ?? group.querySelector("p")?.textContent)
-      .filter((name) => ["栏目", "专科", "来源", "证据类型", "时间"].includes(name ?? ""))).toEqual(["栏目", "专科", "来源", "证据类型"]);
-    expect(within(filterGroup("栏目")).getAllByRole("button").map((chip) => chip.textContent)).toEqual(["全部", "临床证据", "指南共识", "药物安全", "审批监管", "研发产业", "公共卫生", "科研与基金", "AI 与医学"]);
-    expect(within(panel).getByRole("switch", { name: "只看收藏" })).toBeInTheDocument();
-    expect(within(panel).queryByRole("switch", { name: "只看未读" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    const before = feedQueries().length;
+    const controls = within(classificationControls());
+    for (const name of ["栏目", "来源", "省份", "行业动态", "证据类型", "时间"]) expect(filterField(name, filtersPanel())).toBeInTheDocument();
+    expect(controls.getByRole("button", { name: /^专科/ })).toHaveAttribute("aria-expanded", "false");
+    await showSpecialties();
+    expect(controls.getByRole("button", { name: "肿瘤" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(controls.getByRole("button", { name: "重置" }));
+    expect(filterField("省份")).toHaveAccessibleName("省份：不限");
+    expect(controls.getByRole("button", { name: "肿瘤" })).toHaveAttribute("aria-pressed", "false");
+    expect(feedQueries()).toHaveLength(before);
+    expect(location()).toBe("/app/frontier?view=all&province=JS&specialty=oncology&evidence=rct");
+    await applyFilters();
+    await waitFor(() => expect(lastFeedQuery()).toMatchObject({ province: null, evidence: null, specialties: [] }));
+    expect(feedQueries()).toHaveLength(before + 1);
+    expect(location()).toBe("/app/frontier?view=all");
   });
 
-  it("narrows by 栏目 at once, keeps it in the address, says it as a token on the row, and lets go of it with the token", async () => {
-    renderPage();
+  it.each(["Escape", "关闭"])("discards unconfirmed choices on %s and reopens the applied values", async dismissal => {
+    renderPage("/app/frontier?view=all&province=JS&starred=1");
     await screen.findByText("今天的一条 RCT");
-    await openFilters();
-    await userEvent.click(within(filterGroup("栏目")).getByRole("button", { name: "药物安全" }));
+    const before = feedQueries().length;
+    const initial = location();
+    const controls = within(classificationControls());
+    await chooseFilter("省份", "北京", false);
+    await chooseFilter("证据类型", "RCT", false);
+    await userEvent.click(controls.getByRole("switch", { name: "只看收藏" }));
+    expect(location()).toBe(initial);
+    expect(feedQueries()).toHaveLength(before);
+    const trigger = within(pageNavigation()).getByRole("button", { name: /^分类筛选/ });
+    const returnFocus = vi.spyOn(trigger, "focus");
+    if (dismissal === "Escape") await userEvent.keyboard("{Escape}");
+    else await userEvent.click(controls.getByRole("button", { name: "关闭" }));
+    expect(screen.queryByRole("dialog", { name: "筛选动态" })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(returnFocus).toHaveBeenLastCalledWith({ preventScroll: true });
+    const reopened = within(classificationControls());
+    expect(reopened.getByRole("button", { name: "省份：江苏" })).toBeInTheDocument();
+    expect(reopened.getByRole("button", { name: "证据类型：不限" })).toBeInTheDocument();
+    expect(reopened.getByRole("switch", { name: "只看收藏" })).toHaveAttribute("aria-checked", "true");
+    expect(location()).toBe(initial);
+    expect(feedQueries()).toHaveLength(before);
+  });
+
+  it("keeps filter dimensions in one owned dialog without a second content row", async () => {
+    renderPage(); await screen.findByText("今天的一条 RCT");
+    const sidebar = pageNavigation();
+    const trigger = within(sidebar).getByRole("button", { name: "分类筛选" });
+    const controls = classificationControls();
+    const filter = filterField("栏目", controls);
+    expect(controls).toContainElement(filter);
+    expect(sidebar).not.toContainElement(filter);
+    expect(controls.closest("[data-frontier-filter-dialog]")).toBeInTheDocument();
+    expect(controls.closest("[data-sidebar-overlay]")).toBeNull();
+    expect(document.querySelector("[data-page-body]")).not.toContainElement(filter);
+    expect(secondRow()).toBeNull();
+    await userEvent.click(within(controls).getByRole("button", { name: "查看结果" }));
+    expect(screen.queryByRole("dialog", { name: "筛选动态" })).not.toBeInTheDocument();
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("shows labelled fields and specialty choices while leaving unread on the list", async () => {
+    renderPage(); await screen.findByText("今天的一条 RCT");
+    for (const name of ["栏目", "来源", "省份", "行业动态", "证据类型"]) expect(filterField(name)).toBeInTheDocument();
+    expect(within(classificationControls()).getByRole("button", { name: /^专科/ })).toBeInTheDocument();
+    expect((await filterChoices("栏目")).getAllByRole("menuitemradio").map(option => option.textContent)).toEqual(["不限", "临床证据", "指南共识", "药物安全", "审批监管", "研发产业", "公共卫生", "科研与基金", "AI 与医学"]);
+    expect(within(classificationControls()).getByRole("switch", { name: "只看收藏" })).toBeInTheDocument();
+    expect(within(classificationControls()).queryByRole("button", { name: "只看未读" })).not.toBeInTheDocument();
+  });
+
+  it("narrows by 栏目 on confirmation and clears its unrestricted choice", async () => {
+    renderPage(); await screen.findByText("今天的一条 RCT");
+    await chooseFilter("栏目", "药物安全");
     await waitFor(() => expect(lastFeedQuery()).toMatchObject({ lane: "safety" }));
     expect(location()).toBe("/app/frontier?lane=safety");
-    expect(within(filterGroup("栏目")).getByRole("button", { name: "药物安全" })).toHaveAttribute("aria-pressed", "true");
-    await userEvent.keyboard("{Escape}");
-    expect(within(controlRow()).getByRole("button", { name: /^筛选/ })).toHaveTextContent("筛选 · 1");
-    await userEvent.click(within(controlRow()).getByRole("button", { name: "移除筛选：药物安全" }));
+    expect(filterField("栏目")).toHaveAccessibleName("栏目：药物安全");
+    await chooseFilter("栏目", "不限");
     await waitFor(() => expect(lastFeedQuery()?.lane).toBeNull());
-    expect(within(controlRow()).getByRole("button", { name: "筛选" })).toBeInTheDocument();
   });
 
-  it("narrows by several specialties from their groups, follows one of them from the panel, then narrows by one of their popular tags", async () => {
+  it("stages multiple specialties without reading related tags, then confirms specialties and a popular tag", async () => {
     client.listFrontierTags.mockResolvedValue([{ slug: "hcc", name: "肝细胞癌", count: 34, specialties: [] }, { slug: "af", name: "心房颤动", count: 20, specialties: [] }]);
     renderPage();
     await screen.findByText("今天的一条 RCT");
-    const panel = await openFilters();
-    // The thirty, under 内科 / 外科 / 妇儿 / 五官与皮肤 / 医技与其他.
-    expect(within(panel).getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual(expect.arrayContaining(["内科", "外科", "妇儿", "五官与皮肤", "医技与其他"]));
-    expect(within(within(panel).getByRole("group", { name: "外科" })).getAllByRole("button").map((chip) => chip.textContent)).toEqual(["普通外科", "骨科", "心胸外科", "神经外科", "泌尿外科"]);
-    expect(within(panel).queryByRole("group", { name: "热门标签" })).not.toBeInTheDocument();
+    const before = feedQueries().length;
+    const tagReads = client.listFrontierTags.mock.calls.length;
+    const panel = await showSpecialties(await openFilters());
+    expect(within(panel).getAllByRole("group").map(group => group.getAttribute("aria-label"))).toEqual(expect.arrayContaining(["内科", "外科", "妇儿", "五官与皮肤", "医技与其他"]));
+    expect(within(within(panel).getByRole("group", { name: "外科" })).getAllByRole("button").map(chip => chip.textContent)).toEqual(["普通外科", "骨科", "心胸外科", "神经外科", "泌尿外科"]);
     await userEvent.click(within(panel).getByRole("button", { name: "肿瘤" }));
-    await waitFor(() => expect(lastFeedQuery()).toMatchObject({ specialties: ["oncology"] }));
-    await userEvent.click(within(filtersPanel()).getByRole("button", { name: "心血管" }));
+    await userEvent.click(within(panel).getByRole("button", { name: "心血管" }));
+    expect(feedQueries()).toHaveLength(before);
+    expect(client.listFrontierTags).toHaveBeenCalledTimes(tagReads);
+    expect(location()).toBe("/app/frontier");
+    expect(within(panel).queryByRole("group", { name: "热门标签" })).not.toBeInTheDocument();
+    await applyFilters();
     await waitFor(() => expect(lastFeedQuery()).toMatchObject({ specialties: ["oncology", "cardiology"] }));
-    expect(new URLSearchParams(location().split("?")[1]).get("specialty")).toBe("oncology,cardiology");
-    // Each chosen specialty has its 「关注」 in the panel.
-    await userEvent.click(await within(filtersPanel()).findByRole("button", { name: "关注：肿瘤" }));
-    expect(client.addFrontierFollow).toHaveBeenCalledWith({ kind: "specialty", key: "oncology", label: "肿瘤" });
-    expect(await within(filtersPanel()).findByRole("button", { name: "已关注：肿瘤" })).toBeDisabled();
-    // Their popular tags, the second level of 专科.
+    expect(feedQueries()).toHaveLength(before + 1);
     await waitFor(() => expect(client.listFrontierTags).toHaveBeenLastCalledWith({ specialties: ["oncology", "cardiology"], limit: 24 }));
-    const hot = within(filtersPanel()).getByRole("group", { name: "热门标签" });
+    const applied = await showSpecialties();
+    await userEvent.click(await within(applied).findByRole("button", { name: "关注：肿瘤" }));
+    expect(client.addFrontierFollow).toHaveBeenCalledWith({ kind: "specialty", key: "oncology", label: "肿瘤" });
+    expect(await within(applied).findByRole("button", { name: "已关注：肿瘤" })).toBeDisabled();
+    const hot = within(applied).getByRole("group", { name: "热门标签" });
     await userEvent.click(within(hot).getByRole("button", { name: "#肝细胞癌" }));
+    expect(lastFeedQuery()).toMatchObject({ specialties: ["oncology", "cardiology"], tag: null });
+    await applyFilters();
     await waitFor(() => expect(lastFeedQuery()).toMatchObject({ specialties: ["oncology", "cardiology"], tag: "hcc" }));
-    await userEvent.keyboard("{Escape}");
-    // The tag and the specialties are tokens on the row; the tag counts once.
-    expect(within(controlRow()).getByRole("button", { name: "移除筛选：#肝细胞癌" })).toBeInTheDocument();
-    expect(within(controlRow()).getByRole("button", { name: "移除筛选：肿瘤 等 2 个" })).toBeInTheDocument();
-    expect(within(controlRow()).getByRole("button", { name: /^筛选，已选/ })).toBeInTheDocument();
-    // 「清除」 lets go of all of them.
-    await userEvent.click(within(controlRow()).getByRole("button", { name: "清除筛选" }));
+    const chosen = await showSpecialties();
+    expect(within(chosen).getByRole("button", { name: "移除筛选：#肝细胞癌" })).toBeInTheDocument();
+    expect(within(chosen).getByRole("button", { name: "肿瘤" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(chosen).getByRole("button", { name: "重置" }));
+    await applyFilters();
     await waitFor(() => expect(lastFeedQuery()).toMatchObject({ specialties: [], tag: null }));
   });
 
   it("follows the chosen tag from beside its token, and lets go of the tag with a press on the token", async () => {
     client.fetchFrontierTag.mockResolvedValue({ slug: "hcc", name: "肝细胞癌", nameEn: null, specialties: [], broader: null, narrower: [], count30d: 34, mergedFrom: null });
     renderPage("/app/frontier?tag=hcc");
-    const token = await within(controlRow()).findByRole("button", { name: "移除筛选：#肝细胞癌" });
+    const token = await within(classificationControls()).findByRole("button", { name: "移除筛选：#肝细胞癌" });
     expect(lastFeedQuery()).toMatchObject({ tag: "hcc" });
-    await userEvent.click(await within(controlRow()).findByRole("button", { name: "关注：#肝细胞癌" }));
+    await userEvent.click(await within(classificationControls()).findByRole("button", { name: "关注：#肝细胞癌" }));
     expect(client.addFrontierFollow).toHaveBeenCalledWith({ kind: "tag", key: "hcc", label: "肝细胞癌" });
-    expect(await within(controlRow()).findByRole("button", { name: "已关注：#肝细胞癌" })).toBeDisabled();
+    expect(await within(classificationControls()).findByRole("button", { name: "已关注：#肝细胞癌" })).toBeDisabled();
     await userEvent.click(token);
+    expect(lastFeedQuery()).toMatchObject({ tag: "hcc" });
+    await applyFilters();
     await waitFor(() => expect(lastFeedQuery()?.tag).toBeNull());
     expect(location()).not.toContain("tag=");
   });
@@ -376,58 +574,117 @@ describe("the control row", () => {
     client.listFrontierFollows.mockResolvedValue([{ id: "8", kind: "tag", key: "hcc", label: "肝细胞癌", muted: false }]);
     renderPage("/app/frontier?view=all&tag=hcc");
     // The tag's name is the slug until it is known (and known for the rest of the visit once another test read it).
-    expect(await within(controlRow()).findByRole("button", { name: /^已关注：#(hcc|肝细胞癌)$/ })).toBeDisabled();
+    expect(await within(classificationControls()).findByRole("button", { name: /^已关注：#(hcc|肝细胞癌)$/ })).toBeDisabled();
   });
 
   it("reads a tag merged into another as that one, and puts it in the address", async () => {
     client.fetchFrontierTag.mockResolvedValue({ slug: "hcc", name: "肝细胞癌", nameEn: null, specialties: [], broader: null, narrower: [], count30d: 34, mergedFrom: "liver-cell-cancer" });
     renderPage("/app/frontier?view=all&tag=liver-cell-cancer");
     await waitFor(() => expect(location()).toBe("/app/frontier?view=all&tag=hcc"));
-    expect(await within(controlRow()).findByRole("button", { name: "移除筛选：#肝细胞癌" })).toBeInTheDocument();
+    expect(await within(classificationControls()).findByRole("button", { name: "移除筛选：#肝细胞癌" })).toBeInTheDocument();
   });
 
-  it("narrows by source, evidence type, time and stars from 「筛选」, one token each since the row no longer holds the views, and lets go of all of them with 「清除」", async () => {
-    renderPage("/app/frontier?view=all");
-    await screen.findByText("今天的一条 RCT");
-    const panel = await openFilters();
-    const group = (name: string) => within(filterGroup(name));
-    expect(group("来源").getAllByRole("button").map((chip) => chip.textContent)).toEqual(["全部", "文献", "资讯", "社媒", "官方"]);
-    expect(group("证据类型").getAllByRole("button")[0]).toHaveTextContent("全部");
-    expect(group("时间").getAllByRole("button").map((chip) => chip.textContent)).toEqual(["不限", "24 小时", "3 天", "7 天", "30 天"]);
-    await userEvent.click(group("来源").getByRole("button", { name: "社媒" }));
-    await userEvent.click(group("证据类型").getByRole("button", { name: "RCT" }));
-    await userEvent.click(group("时间").getByRole("button", { name: "7 天" }));
-    await userEvent.click(within(panel).getByRole("switch", { name: "只看收藏" }));
-    await waitFor(() => expect(lastFeedQuery()).toMatchObject({ channel: "social", evidence: "rct", window: "7d", starred: true }));
-    for (const part of ["channel=social", "evidence=rct", "window=7d", "starred=1"]) expect(location()).toContain(part);
+  it("combines source, evidence, time and stars through visible controls and clears them together", async () => {
+    renderPage("/app/frontier?view=all"); await screen.findByText("今天的一条 RCT");
+    expect((await filterChoices("来源")).getAllByRole("menuitemradio").map(option => option.textContent)).toEqual(["不限", "文献", "资讯", "社媒", "官方"]);
     await userEvent.keyboard("{Escape}");
-    expect(within(controlRow()).getByRole("button", { name: /^筛选，已选/ })).toBeInTheDocument();
-    expect(within(controlRow()).getAllByRole("button", { name: /^移除筛选：/ }).map((token) => token.textContent)).toEqual(["社媒", "RCT", "7 天", "只看收藏"]);
-    await userEvent.click(within(controlRow()).getByRole("button", { name: "清除筛选" }));
+    expect((await filterChoices("时间")).getAllByRole("menuitemradio").map(option => option.textContent)).toEqual(["不限", "24 小时", "3 天", "7 天", "30 天"]);
+    await userEvent.keyboard("{Escape}");
+    const before = feedQueries().length;
+    await chooseFilter("来源", "社媒", false); await chooseFilter("证据类型", "RCT", false); await chooseFilter("时间", "7 天", false);
+    await chooseFilter("省份", "北京", false);
+    await userEvent.click(within(classificationControls()).getByRole("switch", { name: "只看收藏" }));
+    expect(location()).toBe("/app/frontier?view=all");
+    expect(feedQueries()).toHaveLength(before);
+    await applyFilters();
+    await waitFor(() => expect(lastFeedQuery()).toMatchObject({ channel: "social", evidence: "rct", window: "7d", starred: true, province: "BJ" }));
+    expect(feedQueries()).toHaveLength(before + 1);
+    for (const part of ["channel=social", "evidence=rct", "window=7d", "starred=1"]) expect(location()).toContain(part);
+    await userEvent.click(within(classificationControls()).getByRole("button", { name: "重置" }));
+    await applyFilters();
     await waitFor(() => expect(lastFeedQuery()).toMatchObject({ channel: null, evidence: null, window: null, starred: false, unread: false }));
     expect(location()).toBe("/app/frontier?view=all");
   });
 
-  it("narrows 行业动态 by kind from 「筛选」 (c5-biz): one choice, in the address, a token on the row that lets go of it", async () => {
-    renderPage("/app/frontier?view=all");
-    await screen.findByText("今天的一条 RCT");
-    const panel = await openFilters();
-    const kinds = within(within(panel).getByRole("group", { name: "行业动态" }));
-    expect(kinds.getAllByRole("button").map((chip) => chip.textContent)).toEqual(["全部", "交易与授权", "融资与上市", "人事与组织", "公司经营", "研发管线"]);
-    await userEvent.click(kinds.getByRole("button", { name: "融资与上市" }));
+  it("narrows 行业动态 by its visible menu and clears only that dimension", async () => {
+    renderPage("/app/frontier?view=all"); await screen.findByText("今天的一条 RCT");
+    const kinds = await filterChoices("行业动态");
+    expect(kinds.getAllByRole("menuitemradio").map(option => option.textContent)).toEqual(["不限", "交易与授权", "融资与上市", "人事与组织", "公司经营", "研发管线"]);
+    await chooseFilter("行业动态", "融资与上市");
     await waitFor(() => expect(lastFeedQuery()).toMatchObject({ industryKind: "financing" }));
     expect(location()).toContain("kind=financing");
-    await userEvent.keyboard("{Escape}");
-    await userEvent.click(within(controlRow()).getByRole("button", { name: "移除筛选：行业动态 · 融资与上市" }));
+    await chooseFilter("行业动态", "不限");
     await waitFor(() => expect(lastFeedQuery()).toMatchObject({ industryKind: null }));
     expect(location()).toBe("/app/frontier?view=all");
+  });
+
+  it("narrows by publisher province in its menu and clears only that choice", async () => {
+    renderPage("/app/frontier?view=all&starred=1");
+    await screen.findByText("今天的一条 RCT");
+    const provinces = await filterChoices("省份");
+    expect(provinces.getAllByRole("menuitemradio")).toHaveLength(33);
+    expect(provinces.getByRole("menuitemradio", { name: "新疆生产建设兵团" })).toBeInTheDocument();
+    await chooseFilter("省份", "江苏");
+    await waitFor(() => expect(lastFeedQuery()).toMatchObject({ province: "JS", starred: true }));
+    expect(location()).toContain("province=JS");
+    await userEvent.keyboard("{Escape}");
+    await chooseFilter("省份", "不限");
+    await waitFor(() => expect(lastFeedQuery()).toMatchObject({ province: null, starred: true }));
+    expect(location()).toBe("/app/frontier?view=all&starred=1");
+  });
+
+  it("keeps province on pagination and view restoration, isolates late reads, and resets it with the other filters", async () => {
+    let resolveJiangsu: (result: FrontierItemsPage) => void = () => {};
+    feed = async query => query.province === "JS" ? new Promise(resolve => { resolveJiangsu = resolve; })
+      : query.province === "ZJ" ? page([yesterday], { nextCursor: query.cursor ? null : "zhejiang-next" }) : page([today]);
+    renderPage("/app/frontier?view=all&province=JS");
+    await waitFor(() => expect(lastFeedQuery()).toMatchObject({ province: "JS" }));
+    await chooseFilter("省份", "浙江");
+    await screen.findByText("昨天的一条指南");
+    await act(async () => resolveJiangsu(page([today])));
+    expect(screen.queryByText("今天的一条 RCT")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await reachFeedEnd();
+    await waitFor(() => expect(lastFeedQuery()).toMatchObject({ province: "ZJ", cursor: "zhejiang-next" }));
+    await userEvent.click(viewNavigation().getByRole("link", { name: "热榜" }));
+    expect(location()).toContain("province=ZJ");
+    await userEvent.click(viewNavigation().getByRole("link", { name: "全部" }));
+    await waitFor(() => expect(lastFeedQuery()).toMatchObject({ province: "ZJ", view: "all" }));
+    await userEvent.click(within(classificationControls()).getByRole("button", { name: "重置" }));
+    await applyFilters();
+    await waitFor(() => expect(lastFeedQuery()).toMatchObject({ province: null }));
+    expect(location()).toBe("/app/frontier?view=all");
+    expect(await screen.findByText("今天的一条 RCT")).toBeInTheDocument();
+  });
+
+  it("keeps the province on the new-items refresh and retains explicit search ordering", async () => {
+    let calls = 0;
+    feed = async () => ++calls === 1 ? page([today], { version: "1" }) : page([newer, today], { version: "2" });
+    client.fetchFrontierStatus.mockResolvedValue(status({ versions: { content: "2", hot: null, daily: null } }));
+    const first = renderPage("/app/frontier?view=all&province=JS");
+    await userEvent.click(await screen.findByRole("button", { name: "有 1 条新的" }));
+    expect(await screen.findByText("刚发布的一条")).toBeInTheDocument();
+    expect(feedQueries().every(query => query.province === "JS")).toBe(true);
+    first.unmount();
+    renderPage("/app/frontier?view=all&province=JS&q=通知&sort=time");
+    await waitFor(() => expect(lastFeedQuery()).toMatchObject({ province: "JS", q: "通知", sort: "time" }));
+  });
+
+  it("opens legacy image-only bookmarks with all stories and preserves the other filters", async () => {
+    renderPage("/app/frontier?view=all&hasImage=1&province=JS&unread=1");
+    expect(await screen.findByText(today.title)).toBeInTheDocument();
+    expect(location()).toBe("/app/frontier?view=all&province=JS&unread=1");
+    expect(lastFeedQuery()).toMatchObject({ view: "all", province: "JS", unread: true });
+    expect(feedQueries()).toHaveLength(1);
+    expect(lastFeedQuery()).not.toHaveProperty("hasImage");
+    expect(screen.queryByRole("button", { name: "只看有图" })).toBeNull();
+    expect(screen.getByRole("button", { name: "只看未读", pressed: true })).toBeInTheDocument();
   });
 
   it("offers the time range in 全部 only", async () => {
     renderPage();
     await screen.findByText("今天的一条 RCT");
-    const panel = await openFilters();
-    expect(within(panel).queryByRole("group", { name: "时间" })).not.toBeInTheDocument();
+    expect(within(classificationControls()).queryByRole("button", { name: "时间" })).not.toBeInTheDocument();
   });
 
   it("puts 只看未读 at the right end of the list's first day heading, and keeps it above a list it emptied", async () => {
@@ -458,6 +715,10 @@ describe("the control row", () => {
     ["/app/frontier?view=all&channel=podcast&evidence=anecdote", { channel: null, evidence: null }],
     ["/app/frontier?view=all&kind=people&lane=pipeline", { industryKind: "people", lane: "pipeline" }],
     ["/app/frontier?view=all&kind=merger", { industryKind: null }],
+    ["/app/frontier?view=all&province=JS", { province: "JS" }],
+    ["/app/frontier?view=all&province=BT", { province: "BT" }],
+    ["/app/frontier?view=all&province=unknown", { province: null }],
+    ["/app/frontier?view=all&province=js", { province: null }],
     ["/app/frontier?lane=pipeline&specialty=oncology&starred=1", { lane: "pipeline", specialties: ["oncology"], starred: true }],
     ["/app/frontier?specialty=oncology,cardiology", { specialties: ["oncology", "cardiology"] }],
     // A retired specialty reads as its successor, or as nothing.
@@ -469,10 +730,10 @@ describe("the control row", () => {
     expect(lastFeedQuery()).toMatchObject(expected);
   });
 
-  it("says the chosen specialty as a token from an older address", async () => {
+  it("shows the chosen specialty in its dropdown from an older address", async () => {
     renderPage("/app/frontier?specialty=surgery-anesthesia");
     await screen.findByText("今天的一条 RCT");
-    expect(within(controlRow()).getByRole("button", { name: "移除筛选：普通外科" })).toHaveTextContent("普通外科");
+    expect(within(await showSpecialties()).getByRole("button", { name: "普通外科" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("narrows by a card's tag in place, and from 与我相关 opens 全部 with it", async () => {
@@ -481,7 +742,7 @@ describe("the control row", () => {
     await userEvent.click(await screen.findByRole("button", { name: "#心力衰竭" }));
     await waitFor(() => expect(location()).toBe("/app/frontier?tag=heart-failure"));
     expect(lastFeedQuery()).toMatchObject({ view: "selected", tag: "heart-failure" });
-    expect(within(controlRow()).getByRole("button", { name: "移除筛选：#心力衰竭" })).toBeInTheDocument();
+    expect(within(classificationControls()).getByRole("button", { name: "移除筛选：#心力衰竭" })).toBeInTheDocument();
   });
 
   it("opens 全部 with a tag chosen in 与我相关, which no filter narrows", async () => {
@@ -493,31 +754,29 @@ describe("the control row", () => {
     await waitFor(() => expect(location()).toBe("/app/frontier?view=all&tag=heart-failure"));
   });
 
-  it("puts the hot list's time range and the briefing's period on the views' own row", async () => {
+  it("puts the hot time range and briefing period in the sidebar", async () => {
     client.fetchFrontierHotBoard.mockResolvedValue(board([hotEvent(1)]));
     renderPage("/app/frontier?view=hot");
-    const range = await screen.findByRole("group", { name: "时间范围" });
-    const tabsRow = () => controlRow();
-    expect(tabsRow()).toContainElement(range);
-    expect(within(range).getAllByRole("button").map((chip) => chip.textContent)).toEqual(["当前", "本周", "本月"]);
-    expect(within(controlRow()).queryByRole("button", { name: "筛选" })).not.toBeInTheDocument();
-    await userEvent.click(viewTabs().getByRole("link", { name: "简报" }));
+    await screen.findByText("热点事件 1");
+    const options = await filterChoices("时间范围");
+    expect(options.getAllByRole("menuitemradio").map(item => item.textContent)).toEqual(["当前", "本周", "本月"]);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(viewNavigation().getByRole("link", { name: "简报" }));
     const period = await screen.findByRole("group", { name: "简报周期" });
-    expect(tabsRow()).toContainElement(period);
+    expect(pageNavigation()).toContainElement(period);
     expect(within(period).getByRole("button", { name: "日报" })).toHaveAttribute("aria-pressed", "true");
-    // Pressing the tab again on the weekly stays on it; the chip is the way between the two.
     await userEvent.click(within(period).getByRole("button", { name: "周报" }));
     expect(location()).toBe("/app/frontier?view=weekly");
-    expect(viewTabs().getByRole("link", { name: "简报" })).toHaveAttribute("aria-current", "page");
-    await userEvent.click(viewTabs().getByRole("link", { name: "简报" }));
+    expect(viewNavigation().getByRole("link", { name: "简报" })).toHaveAttribute("aria-current", "page");
+    await userEvent.click(viewNavigation().getByRole("link", { name: "简报" }));
     expect(location()).toBe("/app/frontier?view=weekly");
   });
 
   it("has no 「筛选」 on 与我相关, which the server ranks and no filter narrows", async () => {
     renderPage("/app/frontier?view=following");
     await waitFor(() => expect(client.fetchFrontierForYou).toHaveBeenCalled());
-    expect(within(controlRow()).queryByRole("button", { name: /^筛选/ })).not.toBeInTheDocument();
-    expect(controlRow()).toContainElement(screen.getByRole("combobox", { name: "搜索" }));
+    expect(within(classificationControls()).queryByRole("button", { name: /^筛选/ })).not.toBeInTheDocument();
+    expect(classificationControls()).not.toContainElement(screen.getByRole("combobox", { name: "搜索" }));
   });
 
   describe("on a phone", () => {
@@ -529,45 +788,64 @@ describe("the control row", () => {
     });
     afterEach(() => { vi.restoreAllMocks(); });
 
-    it("is 「筛选」 and the search on one row, the narrowing as tokens, and one sheet", async () => {
-      const first = renderPage("/app/frontier?view=all");
-      await screen.findByText("今天的一条 RCT");
-      expect(within(controlRow()).queryAllByRole("button", { name: /^移除筛选：/ })).toHaveLength(0);
-      first.unmount();
+    it("keeps selected dimensions in the sidebar and clears them on a phone", async () => {
       renderPage("/app/frontier?view=all&specialty=oncology&starred=1");
       await screen.findByText("今天的一条 RCT");
-      expect(screen.queryByRole("group", { name: "栏目" })).not.toBeInTheDocument();
-      expect(within(controlRow()).getAllByRole("button", { name: /^移除筛选：/ }).map((token) => token.textContent)).toEqual(["肿瘤", "只看收藏"]);
-      await userEvent.click(within(controlRow()).getByRole("button", { name: /^筛选，已选/ }));
-      const sheet = screen.getByRole("dialog", { name: "筛选" });
-      for (const name of ["栏目", "内科", "外科", "热门标签", "来源", "证据类型", "时间"]) expect(within(sheet).getByRole("group", { name })).toBeInTheDocument();
-      expect(within(sheet).getByRole("switch", { name: "只看收藏" })).toHaveAttribute("aria-checked", "true");
-      expect(within(sheet).queryByRole("switch", { name: "只看未读" })).not.toBeInTheDocument();
-      // 「重置」 lets go of the filters at once and leaves the search alone.
-      await userEvent.click(within(sheet).getByRole("button", { name: "重置" }));
+      const controls = await showSpecialties();
+      expect(controls).not.toContainElement(screen.getByRole("combobox", { name: "搜索" }));
+      expect(controls).toContainElement(within(classificationControls()).getByRole("button", { name: "肿瘤" }));
+      expect(pageNavigation()).toContainElement(within(pageNavigation()).getByRole("navigation", { name: "动态视图" }));
+      expect(within(classificationControls()).getByRole("switch", { name: "只看收藏" })).toHaveAttribute("aria-checked", "true");
+      await userEvent.click(within(classificationControls()).getByRole("button", { name: "重置" }));
+      await applyFilters();
       await waitFor(() => expect(lastFeedQuery()).toMatchObject({ specialties: [], starred: false }));
       expect(location()).toBe("/app/frontier?view=all");
     });
 
-    it("keeps 热榜's window in sight on the row", async () => {
+    it("keeps the hot time range in the sidebar on a phone", async () => {
       client.fetchFrontierHotBoard.mockResolvedValue(board([hotEvent(1)]));
       renderPage("/app/frontier?view=hot");
-      const range = await screen.findByRole("group", { name: "时间范围" });
-      expect(controlRow()).toContainElement(range);
+      await screen.findByText("热点事件 1");
+      await chooseFilter("时间范围", "本周");
+      expect(location()).toBe("/app/frontier?view=hot&window=week");
     });
 
-    it("puts the followed things first in 关注's sheet, and says the one the list is narrowed to as a token", async () => {
+    it.each(["remove", "reset"])("stages the narrowed follow %s until confirmation and restores it after cancellation", async action => {
       renderPage("/app/frontier?view=following&follow=7");
       await screen.findByText("今天的一条 RCT");
-      expect(screen.queryByRole("navigation", { name: "我的关注" })).not.toBeInTheDocument();
-      expect(within(controlRow()).getByRole("button", { name: "移除筛选：只看：肥胖研究" })).toBeInTheDocument();
-      await userEvent.click(within(controlRow()).getByRole("button", { name: /^筛选/ }));
-      const sheet = screen.getByRole("dialog", { name: "筛选" });
-      const list = within(sheet).getByRole("navigation", { name: "我的关注" });
-      expect(list.compareDocumentPosition(within(sheet).getByRole("group", { name: "栏目" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      await waitFor(() => expect(lastFeedQuery()).toMatchObject({ follow: "7" }));
+      const before = feedQueries().length;
+      const initial = location();
+      const tokenName = "移除筛选：只看：肥胖研究";
+      const stage = async () => {
+        const controls = within(classificationControls());
+        await userEvent.click(controls.getByRole("button", { name: action === "reset" ? "重置" : tokenName }));
+        expect(controls.queryByRole("button", { name: tokenName })).not.toBeInTheDocument();
+      };
+      await stage();
+      expect(location()).toBe(initial);
+      expect(feedQueries()).toHaveLength(before);
+      await userEvent.keyboard("{Escape}");
+      expect(within(classificationControls()).getByRole("button", { name: tokenName })).toBeInTheDocument();
+      expect(lastFeedQuery()).toMatchObject({ follow: "7" });
+      await stage();
+      await applyFilters();
+      await waitFor(() => expect(lastFeedQuery()).toMatchObject({ follow: "all" }));
+      expect(feedQueries()).toHaveLength(before + 1);
+      expect(location()).toBe("/app/frontier?view=following&follow=all");
+    });
+
+    it("opens followed things from the top row and retains the current follow token", async () => {
+      renderPage("/app/frontier?view=following&follow=7");
+      await screen.findByText("今天的一条 RCT");
+      const controls = classificationControls();
+      expect(within(controls).getByRole("button", { name: "移除筛选：只看：肥胖研究" })).toBeInTheDocument();
+      expect(within(controls).queryByRole("navigation", { name: "我的关注" })).not.toBeInTheDocument();
+      await userEvent.keyboard("{Escape}");
+      const list = within(pageNavigation()).getByRole("navigation", { name: "我的关注" });
       await userEvent.click(within(list).getByRole("link", { name: "全部关注" }));
       expect(location()).toBe("/app/frontier?view=following&follow=all");
-      expect(screen.queryByRole("dialog", { name: "筛选" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "筛选动态" })).not.toBeInTheDocument();
     });
   });
 });
@@ -582,11 +860,12 @@ describe("search", () => {
     expect(within(results).getAllByRole("article")).toHaveLength(2);
     // 精选 is the dot and words for a screen reader, not a chip.
     expect(within(results).getAllByText("精选")[0]).toHaveClass("sr-only");
-    await userEvent.click(within(controlRow()).getByRole("button", { name: "按时间" }));
+    await userEvent.click(within(classificationControls()).getByRole("switch", { name: "按时间" }));
+    await applyFilters();
     await waitFor(() => expect(lastFeedQuery()).toMatchObject({ q: "司美格鲁肽", sort: "time" }));
     await userEvent.clear(screen.getByRole("combobox", { name: "搜索" }));
     await waitFor(() => expect(location()).toBe("/app/frontier"));
-    expect(viewTabs().getByRole("link", { name: "精选" })).toHaveAttribute("aria-current", "page");
+    expect(viewNavigation().getByRole("link", { name: "精选" })).toHaveAttribute("aria-current", "page");
   });
 
   it("says once, above the results, that a search found words nowhere and these are the nearest by meaning", async () => {
@@ -638,7 +917,7 @@ describe("search", () => {
     await waitFor(() => expect(location()).toBe("/app/frontier?tag=hcc"));
     expect(box).toHaveValue("");
     expect(lastFeedQuery()).toMatchObject({ view: "selected", tag: "hcc", q: null });
-    expect(within(controlRow()).getByRole("button", { name: "移除筛选：#肝细胞癌" })).toBeInTheDocument();
+    expect(within(classificationControls()).getByRole("button", { name: "移除筛选：#肝细胞癌" })).toBeInTheDocument();
     await userEvent.type(box, "肝癌{Enter}");
     await waitFor(() => expect(lastFeedQuery()).toMatchObject({ view: "all", q: "肝癌", tag: "hcc" }));
   });
@@ -656,7 +935,7 @@ describe("精选's safety strip", () => {
     expect(client.listFrontierItems).toHaveBeenCalledWith({ view: "all", safety: true, window: "3d", limit: 50 });
     expect(strip).not.toHaveTextContent("三天前的召回");
     expect(strip).not.toHaveTextContent("氯巴占");
-    await userEvent.click(within(strip).getByRole("button", { name: "全部 ›" }));
+    await userEvent.click(within(strip).getByRole("button", { name: "全部" }));
     expect(within(strip).getByRole("link", { name: /氯巴占口服混悬液条形码错误/ })).toHaveTextContent("英国 MHRA");
     // It stands above the filters' reach and above the hot list.
     const hot = screen.queryByRole("heading", { name: "当前热点" });
@@ -709,7 +988,7 @@ describe("精选's title-only safety alerts (owner, 2026-10-27)", () => {
     expect(heading).toHaveTextContent("· 1 条");
     const strip = await screen.findByRole("region", { name: "安全警示" });
     expect(strip).toHaveTextContent("安全警示 3");
-    await userEvent.click(within(strip).getByRole("button", { name: "全部 ›" }));
+    await userEvent.click(within(strip).getByRole("button", { name: "全部" }));
     expect(within(strip).getByRole("link", { name: /日本PMDA 修订他克莫司水合物软膏的注意事项/ })).toBeInTheDocument();
   });
 
@@ -728,16 +1007,29 @@ describe("精选's title-only safety alerts (owner, 2026-10-27)", () => {
     expect(screen.getByRole("heading", { level: 3, name: /他克莫司水合物软膏/ })).toBeInTheDocument();
   });
 
-  it("is not a page with nothing on it when the rest of the page's items are all alerts: there is another page, and 「加载更多」 is its way on", async () => {
-    feed = async () => page([pmda1, pmda2], { nextCursor: "c2" });
+  it.each(["omitted", "empty"])("continues an %s page automatically when a cursor remains", async kind => {
+    feed = async query => query.cursor ? page([today]) : page(kind === "omitted" ? [pmda1, pmda2] : [], { nextCursor: "c2" });
     renderPage();
-    expect(await screen.findByRole("button", { name: "加载更多" })).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector("[data-frontier-page-end]")).not.toBeNull());
     expect(screen.queryByText("暂无精选")).not.toBeInTheDocument();
+    await reachFeedEnd();
+    expect(await screen.findByText("今天的一条 RCT")).toBeInTheDocument();
+    expect(lastFeedQuery()).toMatchObject({ cursor: "c2" });
   });
 });
 
 describe("当前热点", () => {
-  it("shows the three hottest with their heat and how they moved, and opens the whole list", async () => {
+  it("keeps active search topics discoverable when the current ranking is empty", async () => {
+    client.fetchFrontierHotBoard.mockResolvedValue(board([]));
+    client.fetchFrontierTopics.mockResolvedValue([{ id: "topic1", title: "真实的健康问题", question: "如何预防？", peg: null,
+      domain: "health-claim", domainLabel: "健康说法", surge: false, firstSeenAt: null, acceptedAt: null, status: "active", itemCount: 0, overview: null }]);
+    renderPage();
+    const panel = await screen.findByRole("region", { name: "热搜里的健康问题" });
+    expect(within(panel).getByRole("link", { name: "真实的健康问题" })).toHaveAttribute("href", "/app/frontier/topics/topic1");
+    expect(screen.getAllByRole("button", { name: "热搜里的健康问题" })).toHaveLength(2);
+    expect(within(panel).queryByText("实时医学热点")).not.toBeInTheDocument();
+  });
+  it("shows the three hottest and opens the full ranking from the heading", async () => {
     client.fetchFrontierHotBoard.mockResolvedValue(board([
       hotEvent(1, { title: "不饱和磷脂脂质体实现亲水药物超缓释", heat: 38, rankChange: 2 }),
       hotEvent(2, { heat: 31, rankChange: -1 }),
@@ -745,29 +1037,28 @@ describe("当前热点", () => {
       hotEvent(4), hotEvent(5), hotEvent(6), hotEvent(7),
     ]));
     renderPage();
-    const card = (await screen.findByRole("heading", { name: "当前热点" })).closest("section")!;
+    const card = await screen.findByRole("region", { name: "当前热点" });
     expect(client.fetchFrontierHotBoard).toHaveBeenCalledWith("current");
     const rows = within(card).getAllByRole("link");
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveAttribute("href", "/app/frontier/events/ev1");
-    expect(rows[0]).toHaveTextContent("1不饱和磷脂脂质体实现亲水药物超缓释38 热度↑2");
-    // A fall is not said; a first appearance is.
-    expect(rows[1]).toHaveTextContent(/31 热度$/);
-    expect(rows[2]).toHaveTextContent(/27 热度新$/);
+    expect(rows[0]).toHaveTextContent("1不饱和磷脂脂质体实现亲水药物超缓释38 热度");
+    expect(rows[1]).toHaveTextContent("31 热度");
+    expect(rows[2]).toHaveTextContent("27 热度");
     expect(within(card).queryByText("热点事件 4")).not.toBeInTheDocument();
-    await userEvent.click(within(card).getByRole("button", { name: "完整热榜 ›" }));
+    expect(within(card).queryByRole("button", { name: /完整热榜/ })).not.toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: "当前热点" }));
     expect(location()).toBe("/app/frontier?view=hot");
   });
 
   it("is not there without hot events, nor while the feed is narrowed", async () => {
     renderPage();
     await screen.findByText("今天的一条 RCT");
-    expect(screen.queryByRole("heading", { name: "当前热点" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "当前热点" })).not.toBeInTheDocument();
     client.fetchFrontierHotBoard.mockResolvedValue(board([hotEvent(1)]));
-    await openFilters();
-    await userEvent.click(within(filterGroup("栏目")).getByRole("button", { name: "临床证据" }));
+    await chooseFilter("栏目", "临床证据");
     await waitFor(() => expect(lastFeedQuery()).toMatchObject({ lane: "evidence" }));
-    expect(screen.queryByRole("heading", { name: "当前热点" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "当前热点" })).not.toBeInTheDocument();
   });
 });
 
@@ -784,8 +1075,28 @@ describe("the feed", () => {
     expect(headings[0].parentElement).toHaveClass("sticky", "top-[var(--page-chrome-h,0px)]");
     const lists = headings.map((heading) => heading.closest("section")!.querySelector("ul")!);
     expect(within(lists[0]).getByRole("heading", { level: 3 })).toHaveAttribute("data-row-title");
-    // A day group's card has its clock in its own column.
-    expect(within(lists[0]).getByRole("listitem").querySelector(".w-14 time")).not.toBeNull();
+    // Stories share a dated timeline regardless of whether they have a photo.
+    expect(lists[0]).toHaveClass("frontier-timeline");
+    expect(within(lists[0]).getByRole("listitem").querySelector("time")).toHaveAttribute("datetime", today.timelineAt);
+    expect(within(lists[0]).getByRole("listitem").querySelector("[data-timeline-node]")).toBeInTheDocument();
+  });
+
+  it("keeps stories together within their day when photos are absent or fail", async () => {
+    const photo = (id: string, letter: string) => frontierItem({ id, title: id, timelineAt: today.timelineAt,
+      thumb: { id: letter.repeat(64), kind: "photo", width: 1600, height: 900 } });
+    const a = photo("photo-a", "a");
+    const b = photo("photo-b", "b");
+    feed = async () => page([today, a, b, yesterday]);
+    renderPage();
+    const photos = (await screen.findByRole("link", { name: today.title })).closest("ul")!;
+    const ids = (list: HTMLElement) => within(list).getAllByRole("listitem").map(node => node.getAttribute("data-frontier-item"));
+    expect(ids(photos)).toEqual([today.id, a.id, b.id]);
+    expect(within(photos.closest("section")!).getByRole("heading", { level: 2 })).toHaveTextContent("3 条");
+    await act(async () => { fireEvent.error(photos.querySelector(".frontier-list-thumbnail")!); });
+    expect(ids(photos)).toEqual([today.id, a.id, b.id]);
+    const failedCard = within(photos).getByRole("article", { name: a.title });
+    expect(failedCard.querySelector(".frontier-list-thumbnail")).toBeNull();
+    expect(within(failedCard).getByRole("link", { name: a.title })).toHaveAttribute("href", `/app/frontier/items/${a.id}`);
   });
 
   it("restarts from page one, quietly, when the list changed under a stale cursor", async () => {
@@ -793,7 +1104,7 @@ describe("the feed", () => {
       ? page([newer, today], { restarted: true, version: "2" })
       : page([today, yesterday], { nextCursor: "c1" }));
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "加载更多" }));
+    await reachFeedEnd();
     expect(await screen.findByText("刚发布的一条")).toBeInTheDocument();
     expect(screen.queryByText("昨天的一条指南")).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
@@ -801,12 +1112,62 @@ describe("the feed", () => {
 
   it("appends the next page when the cursor still holds", async () => {
     const older = frontierItem({ id: "older-1", title: "三天前的一条", timelineAt: beforeMidnight(60) });
-    feed = async (query) => (query.cursor ? page([older]) : page([today], { nextCursor: "c1" }));
+    feed = async (query) => (query.cursor ? page([today, older]) : page([today], { nextCursor: "c1" }));
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "加载更多" }));
+    await screen.findByText("今天的一条 RCT");
+    expect(screen.queryByRole("button", { name: "加载更多" })).not.toBeInTheDocument();
+    expect(feedQueries()).toHaveLength(1);
+    const observer = await reachFeedEnd();
+    expect(observer.options?.root).toBe(document.querySelector("[data-page-scroll]"));
     expect(await screen.findByText("三天前的一条")).toBeInTheDocument();
+    expect(screen.getAllByText("今天的一条 RCT")).toHaveLength(1);
+    expect(lastFeedQuery()).toMatchObject({ cursor: "c1", sort: "time" });
+    expect(document.querySelector("[data-frontier-page-end]")).toBeNull();
+  });
+
+  it("requests one page at a time even when the marker reports repeated intersections", async () => {
+    let finish!: (value: FrontierItemsPage) => void;
+    feed = query => query.cursor ? new Promise(resolve => { finish = resolve; }) : Promise.resolve(page([today], { nextCursor: "c1" }));
+    renderPage();
+    await reachFeedEnd(3);
+    expect(feedQueries().filter(query => query.cursor)).toHaveLength(1);
+    expect(screen.getByRole("status")).toHaveTextContent("正在读取动态");
     expect(screen.getByText("今天的一条 RCT")).toBeInTheDocument();
-    expect(lastFeedQuery()).toMatchObject({ cursor: "c1" });
+    await act(async () => finish(page([yesterday])));
+    expect(await screen.findByText("昨天的一条指南")).toBeInTheDocument();
+    expect(document.querySelector("[data-frontier-page-end]")).toBeNull();
+  });
+
+  it("re-arms the marker across an empty middle page without declaring the feed empty", async () => {
+    feed = async query => !query.cursor ? page([today], { nextCursor: "c1" })
+      : query.cursor === "c1" ? page([], { nextCursor: "c2" }) : page([yesterday]);
+    renderPage();
+    await reachFeedEnd();
+    expect(screen.getByText("今天的一条 RCT")).toBeInTheDocument();
+    await reachFeedEnd();
+    expect(await screen.findByText("昨天的一条指南")).toBeInTheDocument();
+    expect(feedQueries().map(query => query.cursor).filter(Boolean)).toEqual(["c1", "c2"]);
+    expect(document.querySelector("[data-frontier-page-end]")).toBeNull();
+  });
+
+  it("keeps existing items after a page failure and retries only on request", async () => {
+    let attempts = 0;
+    feed = async query => {
+      if (!query.cursor) return page([today], { nextCursor: "c1" });
+      if (++attempts === 1) throw new WebApiError("unavailable", { status: 503 });
+      return page([yesterday]);
+    };
+    renderPage();
+    const observer = await reachFeedEnd();
+    const retry = await screen.findByRole("button", { name: "重试" });
+    expect(screen.getByText("今天的一条 RCT")).toBeInTheDocument();
+    await act(async () => observer.callback([{ isIntersecting: true } as IntersectionObserverEntry], observer as unknown as IntersectionObserver));
+    expect(attempts).toBe(1);
+    expect(FeedObserver.instances.some(candidate => [...candidate.targets].some(element => element.hasAttribute("data-frontier-page-end")))).toBe(false);
+    await userEvent.click(retry);
+    expect(await screen.findByText("昨天的一条指南")).toBeInTheDocument();
+    expect(attempts).toBe(2);
+    expect(document.querySelector("[data-frontier-page-end]")).toBeNull();
   });
 
   it("says how many new items arrived above the list when the content version moves", async () => {
@@ -825,6 +1186,37 @@ describe("the feed", () => {
 
 describe("the new-items hint", () => {
   const publishedNow = (id: string, title: string, timelineAt: string) => frontierItem({ id, title, timelineAt, visibleAt: new Date().toISOString() });
+
+  it("refreshes an existing card's image without moving loaded pages or reverting an optimistic save", async () => {
+    let resolveStatus!: (answer: FrontierStatus) => void;
+    client.fetchFrontierStatus.mockReturnValue(new Promise<FrontierStatus>(resolve => { resolveStatus = resolve; }));
+    client.starFrontierItem.mockReturnValue(new Promise(() => {}));
+    const readToday = { ...today, state: { ...today.state, read: true } };
+    const pictured = { ...today, thumb: frontierItem({ thumb: { id: "c".repeat(64), width: 900, height: 600 } }).thumb };
+    let refresh = false;
+    feed = async query => {
+      if (query.cursor === "older") return page([yesterday], { nextCursor: "page-three" });
+      if (query.cursor) return page([]);
+      return refresh ? page([newer, pictured], { version: "2", nextCursor: "replacement-cursor" }) : page([readToday], { nextCursor: "older" });
+    };
+    renderPage();
+    const card = await screen.findByRole("article", { name: today.title });
+    await reachFeedEnd();
+    await screen.findByRole("article", { name: yesterday.title });
+    fireEvent.click(within(card).getByRole("button", { name: "收藏" }));
+    refresh = true;
+    await act(async () => resolveStatus(status({ versions: { content: "2", hot: null, daily: null } })));
+    const gallery = (await screen.findByRole("link", { name: today.title })).closest("ul")!;
+    const refreshedCard = within(gallery).getByRole("article", { name: today.title });
+    await waitFor(() => expect(refreshedCard.querySelector(".frontier-list-thumbnail")).toHaveAttribute("src", pictured.thumb!.url));
+    expect([...document.querySelectorAll("[data-frontier-item]")].map(row => row.getAttribute("data-frontier-item"))).toEqual([today.id, yesterday.id]);
+    expect(within(refreshedCard).getByRole("button", { name: "收藏" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(refreshedCard).getByRole("link", { name: today.title })).toHaveClass("text-text-2");
+    expect(screen.queryByText(newer.title)).toBeNull();
+    expect(screen.getByRole("button", { name: "有 1 条新的" })).toBeInTheDocument();
+    await reachFeedEnd();
+    await waitFor(() => expect(lastFeedQuery()?.cursor).toBe("page-three"));
+  });
 
   it("counts an item that arrives with an older timeline instant (a source's own time) by when it was published", async () => {
     const late = publishedNow("late-1", "来源自己的时间更早的一条", beforeMidnight(30));
@@ -878,11 +1270,11 @@ describe("the four states", () => {
   it("shows the feed's skeleton after 300ms while the first page is on its way", async () => {
     feed = () => new Promise(() => {});
     const { container } = renderPage();
-    expect(container.querySelector(".animate-pulse")).toBeNull();
-    await waitFor(() => expect(container.querySelector(".animate-pulse")).not.toBeNull());
+    expect(container.querySelector("[data-frontier-skeleton]")).toBeNull();
+    await waitFor(() => expect(container.querySelector("[data-frontier-skeleton]")).not.toBeNull());
     // Everything around the list still arrives; the list alone is waiting.
     expect(await screen.findByRole("region", { name: "安全警示" })).toBeInTheDocument();
-    expect(container.querySelector(".animate-pulse")).not.toBeNull();
+    expect(container.querySelector("[data-frontier-skeleton]")).not.toBeNull();
   });
 
   it.each([
@@ -918,9 +1310,9 @@ describe("the four states", () => {
     };
     renderPage();
     await screen.findByText("今天的一条 RCT");
-    await userEvent.click(viewTabs().getByRole("link", { name: "全部" }));
+    await userEvent.click(viewNavigation().getByRole("link", { name: "全部" }));
     await waitFor(() => expect(calls).toBe(2));
-    await userEvent.click(viewTabs().getByRole("link", { name: "精选" }));
+    await userEvent.click(viewNavigation().getByRole("link", { name: "精选" }));
     expect(await screen.findByText("未能刷新")).toBeInTheDocument();
     expect(screen.getByText("今天的一条 RCT")).toBeInTheDocument();
   });
@@ -933,9 +1325,13 @@ describe("the actions on a card", () => {
     await userEvent.click(within(card).getByRole("button", { name: "收藏" }));
     expect(client.starFrontierItem).toHaveBeenCalledWith("today-1");
     expect(within(card).getByRole("button", { name: "收藏" })).toHaveAttribute("aria-pressed", "true");
-    client.unstarFrontierItem.mockRejectedValue(new WebApiError("down", { status: 503, code: null }));
+    client.unstarFrontierItem.mockRejectedValue(new WebApiError("refused", { status: 409, code: null }));
     await userEvent.click(within(card).getByRole("button", { name: "收藏" }));
     await waitFor(() => expect(within(card).getByRole("button", { name: "收藏" })).toHaveAttribute("aria-pressed", "true"));
+    // UX-frontier-star-one-behaviour: an answer that never came keeps what the reader asked for; it may have been applied.
+    client.unstarFrontierItem.mockRejectedValue(new WebApiError("request_timeout", { status: 0, code: "request_timeout" }));
+    await userEvent.click(within(card).getByRole("button", { name: "收藏" }));
+    await waitFor(() => expect(within(card).getByRole("button", { name: "收藏" })).toHaveAttribute("aria-pressed", "false"));
   });
 
   /** 不感兴趣 on the first card, as a reader presses it. */
@@ -1067,7 +1463,6 @@ describe("the actions on a card", () => {
     // other part of the card for leakage of the fixture's private score fields.
     const scoreContent = card.cloneNode(true) as HTMLElement;
     scoreContent.querySelectorAll("time, [data-row-title]").forEach((element) => element.remove());
-    within(scoreContent).getByText("17:23").remove();
     within(scoreContent).getByText(summary).remove();
     for (const number of ["87", "29", "17", "13"]) expect(scoreContent.textContent).not.toContain(number);
   });
@@ -1097,6 +1492,7 @@ describe("热榜", () => {
     expect(within(rows[3]).getByText("升温")).toHaveClass("bg-surface-2", "text-text-2");
     // One title edge: every row's title link carries the marker the release walk measures.
     for (const row of rows) expect(row.querySelector("[data-row-title]")).not.toBeNull();
+    classificationControls();
     expect(screen.getByText("近 72 小时 · 22:40 更新（北京时间）")).toBeInTheDocument();
     // The number is shown; the page does not explain the system (2026-10-07: 「热度怎么算」 is gone).
     expect(screen.queryByText("热度怎么算")).not.toBeInTheDocument();
@@ -1104,7 +1500,7 @@ describe("热榜", () => {
     expect(document.body.textContent).not.toContain("爆");
   });
 
-  it("reads this week's ranking when asked, with each row's own count, and keeps the chips while it reads", async () => {
+  it("reads this week's ranking with each row's own count and keeps the range selector while loading", async () => {
     let release: () => void = () => {};
     const week = new Promise<void>((resolve) => { release = resolve; });
     client.fetchFrontierHotBoard.mockImplementation(async (window: string) => {
@@ -1114,11 +1510,12 @@ describe("热榜", () => {
     });
     renderPage("/app/frontier?view=hot");
     await screen.findByRole("list", { name: "热榜" });
-    expect(within(controlRow()).getByRole("button", { name: "当前" })).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(within(controlRow()).getByRole("button", { name: "本周" }));
+    const windows = await filterChoices("时间范围");
+    expect(windows.getByRole("menuitemradio", { name: "当前" })).toHaveAttribute("aria-checked", "true");
+    await chooseFilter("时间范围", "本周");
     await waitFor(() => expect(client.fetchFrontierHotBoard).toHaveBeenLastCalledWith("week"));
     expect(location()).toBe("/app/frontier?view=hot&window=week");
-    expect(within(controlRow()).getByRole("button", { name: "本周" })).toHaveAttribute("aria-pressed", "true");
+    expect(filterField("时间范围")).toHaveAccessibleName("时间范围：本周");
     release();
     expect(await screen.findByText("9 家机构报道 · 含官方公告 · 在榜 31 小时 · 最高第 2 名")).toBeInTheDocument();
     expect(screen.getByText(/^近 7 天 · \d{2}:\d{2} 更新（北京时间）$/)).toBeInTheDocument();
@@ -1166,9 +1563,11 @@ describe("日报", () => {
 
   it("opens the issue a notification names: the day, its size and reading time, the lead and its event", async () => {
     renderPage("/app/frontier?view=daily&day=2026-09-20");
-    const header = await screen.findByRole("heading", { level: 2, name: "9月20日 周日" });
+    const header = await screen.findByText("2026年9月20日 周日", { selector: "time" });
     expect(client.fetchFrontierDaily).toHaveBeenCalledWith("2026-09-20");
-    expect(header.parentElement).toHaveTextContent("52 条 · 约 9 分钟");
+    expect(header.closest("h2")).toHaveClass("sr-only");
+    expect(within(pageNavigation()).getByRole("button", { name: "选择日期：2026年9月20日 周日" })).toBeInTheDocument();
+    expect(header.closest("header")).toHaveTextContent("52 条 · 约 9 分钟");
     // The lead stands first among the three things the issue is read for first, with the way to its event.
     const things = screen.getByRole("list", { name: "先看三件事" });
     expect(within(things).getAllByRole("listitem")[0]).toHaveTextContent("FDA 发布新方法学（NAMs）专题");
@@ -1182,47 +1581,53 @@ describe("日报", () => {
     const sections = screen.getAllByRole("list").filter((list) => list.tagName === "OL");
     expect(sections[0]).toBe(screen.getByRole("list", { name: "先看三件事" }));
     expect(sections[1]).toBe(safety);
-    expect(within(safety).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+    expect(within(safety).getAllByRole("listitem").map((row) => { const content = row.cloneNode(true) as HTMLElement; content.querySelectorAll("[aria-hidden=true]").forEach(node => node.remove()); return content.textContent; })).toEqual([
       expect.stringMatching(/^01I 级召回：葡萄糖注射液含不锈钢颗粒FDA详情$/),
       expect.stringMatching(/^02氯巴占口服混悬液条形码错误英国 MHRA详情$/),
     ]);
     expect(document.body.textContent).not.toMatch(/API|openFDA/);
     for (const list of sections) {
       for (const row of within(list).getAllByRole("listitem")) {
-        // A fixed number column, then the title first in its own column: nothing of variable width before it.
-        const [number, column] = [...row.children];
-        expect(number).toHaveClass("w-8", "tabular-nums");
-        expect(column.firstElementChild).toHaveAttribute("data-row-title");
+        // Ranked entries retain an explicit number and a dedicated title link.
+        expect(row.querySelector(".tabular-nums")).toHaveTextContent(/^\d{2}$/);
+        expect(row.querySelector("[data-row-title] a")).toHaveAttribute("href");
       }
     }
   });
 
-  it("copies the issue, and moves by 往期 and by 前一日 / 后一日", async () => {
+  it("copies the issue and navigates by calendar and adjacent issues", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
     renderPage("/app/frontier?view=daily&day=2026-09-20");
-    await screen.findByRole("heading", { level: 2, name: "9月20日 周日" });
+    await screen.findByText("2026年9月20日 周日", { selector: "time" });
     await userEvent.click(screen.getByRole("button", { name: "复制" }));
     expect(writeText).toHaveBeenCalledWith("# EviMed 医学前沿日报 2026-09-20");
     expect(await screen.findByText("已复制")).toBeInTheDocument();
-    // 往期 is the column beside the issue, not a menu in the toolbar.
-    expect(screen.queryByRole("button", { name: "往期" })).not.toBeInTheDocument();
-    await userEvent.click(within(screen.getByRole("navigation", { name: "往期日报" })).getByRole("button", { name: /^9月21日 周一/ }));
+    const pager = screen.getByRole("navigation", { name: "日报翻页" });
+    expect(within(pager).getByRole("button", { name: /^上一期/ })).toHaveTextContent("9月19日");
+    expect(within(pager).getByRole("button", { name: /^下一期/ })).toHaveTextContent("9月21日");
+    await userEvent.click(screen.getByRole("button", { name: "选择日期：2026年9月20日 周日" }));
+    const calendar = await screen.findByRole("dialog", { name: "选择简报日期" });
+    expect(within(calendar).getByRole("button", { name: "2026年9月20日 周日，9 条" })).toHaveAttribute("aria-current", "date");
+    await userEvent.click(within(calendar).getByRole("button", { name: "2026年9月21日 周一，18 条" }));
     await waitFor(() => expect(client.fetchFrontierDaily).toHaveBeenLastCalledWith("2026-09-21"));
-    // From the archive's neighbours, where the server names none.
-    await userEvent.click(await screen.findByRole("button", { name: "‹ 前一日" }));
+    expect(location()).toBe("/app/frontier?view=daily&day=2026-09-21");
+    expect(await within(pageNavigation()).findByRole("button", { name: "选择日期：2026年9月21日 周一" })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: /^上一期/ }));
     await waitFor(() => expect(client.fetchFrontierDaily).toHaveBeenLastCalledWith("2026-09-20"));
-    await userEvent.click(await screen.findByRole("button", { name: "‹ 前一日" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^上一期/ }));
     await waitFor(() => expect(client.fetchFrontierDaily).toHaveBeenLastCalledWith("2026-09-19"));
     expect(location()).toBe("/app/frontier?view=daily&day=2026-09-19");
+    await userEvent.click(await screen.findByRole("button", { name: /^下一期/ }));
+    await waitFor(() => expect(client.fetchFrontierDaily).toHaveBeenLastCalledWith("2026-09-20"));
   });
 
   it("leaves out the reading time a server has not counted", async () => {
     client.fetchFrontierDaily.mockImplementation(async (day: string) => issue(day, { readingMinutes: 0 }));
     renderPage("/app/frontier?view=daily&day=2026-09-20");
-    const header = await screen.findByRole("heading", { level: 2, name: "9月20日 周日" });
-    expect(header.parentElement).toHaveTextContent("52 条");
-    expect(header.parentElement).not.toHaveTextContent("分钟");
+    const header = await screen.findByText("2026年9月20日 周日", { selector: "time" });
+    expect(header.closest("header")).toHaveTextContent("52 条");
+    expect(header.closest("header")).not.toHaveTextContent("分钟");
   });
 
   it("says in one sentence where there is no daily yet", async () => {
@@ -1231,77 +1636,134 @@ describe("日报", () => {
     expect(await screen.findByText("暂无日报")).toBeInTheDocument();
   });
 
-  describe("the archive by month", () => {
-    /** `count` issues, one a day, newest first, from `from` (a UTC date, so no zone moves a day). */
+  describe("the scrolling archive", () => {
     const run = (from: string, count: number) => Array.from({ length: count }, (_, at) => {
       const date = new Date(`${from}T00:00:00Z`);
       date.setUTCDate(date.getUTCDate() - at);
       return { day: date.toISOString().slice(0, 10), title: null, itemCount: 10 + at, generatedAt: null };
     });
     const schedule = { time: "07:30", timeZone: "Asia/Shanghai" };
+    const openCalendar = async () => {
+      await userEvent.click(await screen.findByRole("button", { name: /^选择日期/ }));
+      return screen.findByRole("dialog", { name: "选择简报日期" });
+    };
 
-    it("reads sixty issues, shows them by month, and reads the next sixty before the oldest it holds — the open issue stays open", async () => {
+    it("loads older issues from the list and retains them when selecting a date", async () => {
       const first = run("2026-09-21", 60);
-      const older = run(first.at(-1)!.day.replace(/\d+$/, (d) => String(Number(d) - 1).padStart(2, "0")), 2);
+      const older = run("2026-07-23", 2);
       client.listFrontierDailies.mockImplementation(async (_limit: number, _day?: string | null, before?: string | null) => ({ dailies: before ? older : first, schedule }));
       renderPage("/app/frontier?view=daily&day=2026-09-20");
-      const column = await screen.findByRole("navigation", { name: "往期日报" });
+      const calendar = await openCalendar();
       expect(client.listFrontierDailies).toHaveBeenCalledWith(60, "2026-09-20");
-      expect(within(column).getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual(["2026年9月", "2026年8月", "2026年7月"]);
-      expect(within(column).getAllByRole("button", { name: /^9月20日/ })[0]).toHaveAttribute("aria-current", "date");
-      await userEvent.click(within(column).getByRole("button", { name: "更早的日报" }));
+      expect(within(calendar).getByRole("button", { name: /^2026年9月20日/ })).toHaveAttribute("aria-current", "date");
+      expect(within(calendar).getByRole("list", { name: "往期日报" })).toBeInTheDocument();
+      await userEvent.click(within(calendar).getByRole("button", { name: "更早的日报" }));
       await waitFor(() => expect(client.listFrontierDailies).toHaveBeenLastCalledWith(60, null, first.at(-1)!.day));
-      await waitFor(() => expect(within(screen.getByRole("navigation", { name: "往期日报" })).getAllByRole("button").length).toBe(60 + 2));
-      expect(screen.queryByRole("button", { name: "更早的日报" })).not.toBeInTheDocument();
-      expect(within(screen.getByRole("navigation", { name: "往期日报" })).getAllByRole("button", { name: /^9月20日/ })[0]).toHaveAttribute("aria-current", "date");
+      await userEvent.click(await within(calendar).findByRole("button", { name: /^2026年7月23日/ }));
+      await waitFor(() => expect(client.fetchFrontierDaily).toHaveBeenLastCalledWith("2026-07-23"));
+      expect(location()).toBe("/app/frontier?view=daily&day=2026-07-23");
+      const reopened = await openCalendar();
+      expect(within(reopened).getByRole("button", { name: /^2026年7月23日/ })).toHaveAttribute("aria-current", "date");
+      expect(within(reopened).queryByRole("button", { name: "更早的日报" })).not.toBeInTheDocument();
     });
 
-    it("keeps what a later page added when the reader moves to another issue", async () => {
-      const first = run("2026-09-21", 60);
-      const older = run("2026-07-20", 2);
-      client.listFrontierDailies.mockImplementation(async (_limit: number, _day?: string | null, before?: string | null) => ({ dailies: before ? older : first, schedule }));
-      renderPage("/app/frontier?view=daily&day=2026-09-20");
-      await userEvent.click(await screen.findByRole("button", { name: "更早的日报" }));
-      await waitFor(() => expect(within(screen.getByRole("navigation", { name: "往期日报" })).getAllByRole("button").length).toBe(62));
-      await userEvent.click(within(screen.getByRole("navigation", { name: "往期日报" })).getByRole("button", { name: /^7月20日/ }));
-      await waitFor(() => expect(client.fetchFrontierDaily).toHaveBeenLastCalledWith("2026-07-20"));
-      await waitFor(() => expect(within(screen.getByRole("navigation", { name: "往期日报" })).getAllByRole("button", { name: /^7月20日/ })[0]).toHaveAttribute("aria-current", "date"));
-      expect(within(screen.getByRole("navigation", { name: "往期日报" })).getAllByRole("button").length).toBe(62);
-    });
-
-    it("has no 「更早的日报」 when the archive fits one page", async () => {
-      client.listFrontierDailies.mockResolvedValue({ dailies: run("2026-09-21", 3), schedule });
-      renderPage("/app/frontier?view=daily&day=2026-09-20");
-      await screen.findByRole("navigation", { name: "往期日报" });
-      expect(screen.queryByRole("button", { name: "更早的日报" })).not.toBeInTheDocument();
-    });
-
-    describe("on a phone", () => {
-      beforeEach(() => {
-        vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+    it.each([false, true])("uses the same date picker and URL on desktop and phone (phone=%s)", async phone => {
+      if (phone) {
+        const media = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
           matches: query === "(max-width: 639px)", media: query, onchange: null,
           addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
         }) as unknown as MediaQueryList);
-      });
-      afterEach(() => { vi.restoreAllMocks(); });
+        onTestFinished(() => media.mockRestore());
+      }
+      client.listFrontierDailies.mockResolvedValue({ dailies: [...run("2026-09-21", 3), ...run("2026-08-02", 2)], schedule });
+      renderPage("/app/frontier?view=daily&day=2026-09-20");
+      await screen.findByText("2026年9月20日 周日", { selector: "time" });
+      const navigation = pageNavigation();
+      expect(within(navigation).getByRole("group", { name: "简报周期" })).toBeInTheDocument();
+      expect(within(navigation).getByRole("button", { name: "选择日期：2026年9月20日 周日" })).toBeInTheDocument();
+      expect(within(screen.getByRole("article", { name: "2026年9月20日 周日" })).queryByRole("button", { name: /^选择日期/ })).not.toBeInTheDocument();
+      const calendar = await openCalendar();
+      const issues = within(calendar).getByRole("list", { name: "往期日报" });
+      expect(issues.parentElement).toHaveClass("overflow-y-auto");
+      expect(within(issues).getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual([
+        "2026年9月21日 周一，10 条", "2026年9月20日 周日，11 条", "2026年9月19日 周六，12 条",
+        "2026年8月2日 周日，10 条", "2026年8月1日 周六，11 条",
+      ]);
+      expect(within(calendar).getByRole("button", { name: /^2026年9月20日/ })).toHaveAttribute("aria-current", "date");
+      await userEvent.click(within(calendar).getByRole("button", { name: /^2026年8月1日/ }));
+      expect(location()).toBe("/app/frontier?view=daily&day=2026-08-01");
+      await waitFor(() => expect(client.fetchFrontierDaily).toHaveBeenLastCalledWith("2026-08-01"));
+      expect(await within(pageNavigation()).findByRole("button", { name: "选择日期：2026年8月1日 周六" })).toBeInTheDocument();
+      await userEvent.click(within(pageNavigation()).getByRole("button", { name: "周报" }));
+      expect(location()).toContain("view=weekly");
+      expect(within(pageNavigation()).queryByRole("button", { name: /^选择日期/ })).not.toBeInTheDocument();
+    });
 
-      it("is 月份 and 往期 in the 「筛选」 sheet: a month chosen lists its issues, and an issue chosen opens it", async () => {
-        client.listFrontierDailies.mockResolvedValue({ dailies: [...run("2026-09-21", 3), ...run("2026-08-02", 2)], schedule });
-        renderPage("/app/frontier?view=daily&day=2026-09-20");
-        await screen.findByRole("heading", { level: 2, name: "9月20日 周日" });
-        expect(screen.queryByRole("navigation", { name: "往期日报" })).not.toBeInTheDocument();
-        await userEvent.click(within(controlRow()).getByRole("button", { name: /^筛选/ }));
-        const sheet = screen.getByRole("dialog", { name: "筛选" });
-        expect(within(sheet).getByRole("group", { name: "月份" })).toBeInTheDocument();
-        expect(within(within(sheet).getByRole("group", { name: "往期" })).getAllByRole("button").map((chip) => chip.textContent)).toEqual(["9月21日 周一", "9月20日 周日", "9月19日 周六"]);
-        await userEvent.click(within(within(sheet).getByRole("group", { name: "月份" })).getByRole("button", { name: /^2026年8月/ }));
-        await waitFor(() => expect(within(within(screen.getByRole("dialog", { name: "筛选" })).getByRole("group", { name: "往期" })).getAllByRole("button").map((chip) => chip.textContent)).toEqual(["8月2日 周日", "8月1日 周六"]));
+    it("keeps the archive in the period navigation when the requested day has no issue", async () => {
+      client.listFrontierDailies.mockResolvedValue({
+        dailies: run("2026-09-20", 2), schedule,
+        publication: { day: "2026-09-21", state: "empty" },
       });
+      client.fetchFrontierDaily.mockImplementation(async (day: string) => day === "2026-09-21" ? null : issue(day));
+      renderPage("/app/frontier?view=daily&day=2026-09-21");
+      await screen.findByText("2026年9月21日 周一没有符合条件的内容，没有出刊。");
+      const navigation = pageNavigation();
+      expect(within(navigation).getByRole("group", { name: "简报周期" })).toBeInTheDocument();
+      await userEvent.click(within(navigation).getByRole("button", { name: "选择日期：2026年9月21日 周一" }));
+      const calendar = await screen.findByRole("dialog", { name: "选择简报日期" });
+      await userEvent.click(within(calendar).getByRole("button", { name: /^2026年9月20日/ }));
+      await waitFor(() => expect(client.fetchFrontierDaily).toHaveBeenLastCalledWith("2026-09-20"));
+      expect(location()).toBe("/app/frontier?view=daily&day=2026-09-20");
+    });
+
+    it("shows the selected date even when only one issue exists", async () => {
+      client.listFrontierDailies.mockResolvedValue({ dailies: run("2026-09-20", 1), schedule });
+      renderPage("/app/frontier?view=daily&day=2026-09-20");
+      expect(await within(pageNavigation()).findByRole("button", { name: "选择日期：2026年9月20日 周日" })).toBeInTheDocument();
     });
   });
 });
 
 describe("与我相关", () => {
+  it("refreshes images in place on content changes and preserves usable recommendations when refresh fails", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const visibility = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    onTestFinished(() => { vi.useRealTimers(); visibility.mockRestore(); });
+    const rows = (items: FrontierItem[]) => ({ state: "available", basis: "tags", paused: false,
+      items: items.map(item => ({ item, reason: { text: "因为你关注：临床研究", topic: "临床研究", memoryId: null } })) });
+    client.fetchFrontierForYou.mockResolvedValue(rows([today, yesterday]));
+    client.starFrontierItem.mockReturnValue(new Promise(() => {}));
+    renderPage("/app/frontier?view=foryou");
+    const card = await screen.findByRole("article", { name: today.title });
+    await screen.findByRole("article", { name: yesterday.title });
+    fireEvent.click(within(card).getByRole("button", { name: "收藏" }));
+    const pictured = { ...today, thumb: frontierItem({ thumb: { id: "d".repeat(64), width: 900, height: 600 } }).thumb };
+    let resolveRefresh!: (answer: ReturnType<typeof rows>) => void;
+    client.fetchFrontierForYou.mockReturnValue(new Promise(resolve => { resolveRefresh = resolve; }));
+    client.fetchFrontierStatus.mockResolvedValue(status({ versions: { content: "2", hot: null, daily: null } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(screen.getByRole("article", { name: today.title })).toBe(card);
+    await act(async () => resolveRefresh(rows([yesterday, pictured, newer])));
+    await waitFor(() => expect(card.querySelector("img")).toHaveAttribute("src", pictured.thumb!.url));
+    expect([...document.querySelectorAll("[data-frontier-item]")].map(row => row.getAttribute("data-frontier-item"))).toEqual([today.id, yesterday.id]);
+    expect(within(card).getByRole("button", { name: "收藏" })).toHaveAttribute("aria-pressed", "true");
+    const reads = client.fetchFrontierForYou.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(client.fetchFrontierForYou).toHaveBeenCalledTimes(reads);
+    client.fetchFrontierForYou.mockRejectedValue(new WebApiError("down", { status: 503 }));
+    client.fetchFrontierStatus.mockResolvedValue(status({ versions: { content: "3", hot: null, daily: null } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(client.fetchFrontierForYou).toHaveBeenCalledTimes(reads + 1);
+    expect(screen.getByRole("article", { name: today.title })).toBe(card);
+    expect(card.querySelector("img")).toHaveAttribute("src", pictured.thumb!.url);
+    expect(within(card).getByRole("button", { name: "收藏" })).toHaveAttribute("aria-pressed", "true");
+    client.fetchFrontierForYou.mockResolvedValue({ state: "off", basis: null, paused: true, items: [] });
+    client.fetchFrontierStatus.mockResolvedValue(status({ versions: { content: "4", hot: null, daily: null } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(screen.queryByRole("article", { name: today.title })).toBeNull();
+    expect(screen.getByText("开启记忆后，这里会按你的兴趣推荐")).toBeInTheDocument();
+  });
+
   it("groups the items under the reader's own topics, and no card says why", async () => {
     client.fetchFrontierForYou.mockResolvedValue({
       state: "available", basis: "vector", paused: false,
@@ -1355,13 +1817,17 @@ describe("the sources", () => {
     await userEvent.click(link);
     const drawer = await screen.findByRole("dialog", { name: "我们在读的信源" });
     const list = await within(drawer).findByRole("list", { name: "信源" });
-    expect(within(list).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+    expect(within(list).getAllByRole("listitem").map((row) => {
+      const content = row.cloneNode(true) as HTMLElement;
+      content.querySelectorAll("[aria-hidden=true]").forEach(node => node.remove());
+      return content.textContent;
+    })).toEqual([
       "FDA近 30 天精选 15 条",
       "新英格兰医学杂志近 30 天精选 12 条",
     ]);
     expect(drawer).not.toHaveTextContent(/API|读法|状态|国家药监局/);
     await userEvent.click(within(drawer).getByRole("button", { name: "按名称" }));
-    expect(within(list).getAllByRole("listitem").map((row) => row.textContent?.split("近")[0])).toEqual(["FDA", "新英格兰医学杂志"].sort((a, b) => a.localeCompare(b, "zh")));
+    expect(within(list).getAllByRole("listitem").map((row) => { const content = row.cloneNode(true) as HTMLElement; content.querySelectorAll("[aria-hidden=true]").forEach(node => node.remove()); return content.textContent?.split("近")[0]; })).toEqual(["FDA", "新英格兰医学杂志"].sort((a, b) => a.localeCompare(b, "zh")));
   });
 });
 
@@ -1387,12 +1853,18 @@ describe("关注, the reader's own place (owner, 2026-10-25)", () => {
   it("narrows to one follow by its address, 「筛选」 still applying, and widens to 全部关注 from the list", async () => {
     const user = userEvent.setup();
     renderPage("/app/frontier?view=following&follow=7&lane=safety");
-    expect(await viewTabs().findByRole("link", { name: "关注" })).toHaveAttribute("aria-current", "page");
+    expect(await viewNavigation().findByRole("link", { name: "关注" })).toHaveAttribute("aria-current", "page");
     await waitFor(() => expect(client.listFrontierItems).toHaveBeenCalledWith(expect.objectContaining({ view: "all", follow: "7", lane: "safety" })));
+    const rail = screen.getByRole("complementary", { name: "前沿动态分类" });
+    expect(screen.getAllByRole("complementary", { name: "前沿动态分类" })).toHaveLength(1);
+    expect(rail).toContainElement(screen.getByRole("navigation", { name: "我的关注" }));
+    const content = document.querySelector("[data-page-body]");
+    expect(content).toContainElement(await screen.findByRole("link", { name: "今天的一条 RCT" }));
+    expect(content?.querySelector("[data-frontier-page-navigation]")).toBeNull();
     expect(followList().getByRole("link", { name: "肥胖研究" })).toHaveAttribute("aria-current", "page");
-    expect(within(controlRow()).getByRole("button", { name: /^筛选/ })).toBeInTheDocument();
+    expect(filterField("栏目")).toHaveAccessibleName("栏目：药物安全");
     // On a wide screen the list says which follow is open: no token for it on the row.
-    expect(within(controlRow()).queryByRole("button", { name: /只看：/ })).not.toBeInTheDocument();
+    expect(within(classificationControls()).queryByRole("button", { name: /只看：/ })).not.toBeInTheDocument();
     await user.click(followList().getByRole("link", { name: "全部关注" }));
     expect(location()).toBe("/app/frontier?view=following&follow=all&lane=safety");
     await waitFor(() => expect(client.listFrontierItems).toHaveBeenLastCalledWith(expect.objectContaining({ view: "all", follow: "all" })));
@@ -1401,8 +1873,8 @@ describe("关注, the reader's own place (owner, 2026-10-25)", () => {
   it("clears an owned follow when the reader changes view", async () => {
     const user = userEvent.setup();
     renderPage("/app/frontier?view=following&follow=7");
-    await viewTabs().findByRole("link", { name: "关注" });
-    await user.click(viewTabs().getByRole("link", { name: "全部" }));
+    await viewNavigation().findByRole("link", { name: "关注" });
+    await user.click(viewNavigation().getByRole("link", { name: "全部" }));
     expect(location()).toBe("/app/frontier?view=all");
     expect(location()).not.toContain("follow=");
   });
@@ -1411,7 +1883,7 @@ describe("关注, the reader's own place (owner, 2026-10-25)", () => {
     renderPage("/app/frontier?view=following&follow=all");
     const group = await screen.findByRole("region", { name: "我的专区与关注的专区" });
     expect(within(group).getByRole("link", { name: "房颤抗凝" })).toHaveAttribute("href", "/app/frontier/zones/ez_1");
-    expect(within(controlRow()).queryByRole("button", { name: "管理关注" })).not.toBeInTheDocument();
+    expect(within(classificationControls()).queryByRole("button", { name: "管理关注" })).not.toBeInTheDocument();
     await userEvent.click(followList().getByRole("link", { name: "房颤抗凝" }));
     expect(location()).toBe("/app/frontier?view=following&follow=zone%3Aez_1");
     expect(await screen.findByRole("region", { name: "我的专区与关注的专区" })).toBeInTheDocument();
@@ -1470,7 +1942,7 @@ describe("关注, the reader's own place (owner, 2026-10-25)", () => {
     await screen.findByRole("region", { name: "我的专区与关注的专区" });
     expect(screen.queryByText("没有结果")).not.toBeInTheDocument();
     expect(feedQueries()).toEqual([]);
-    expect(within(controlRow()).queryByRole("button", { name: /^筛选/ })).not.toBeInTheDocument();
+    expect(within(classificationControls()).queryByRole("button", { name: /^筛选/ })).not.toBeInTheDocument();
   });
 
   describe("with nothing followed yet", () => {
@@ -1483,10 +1955,10 @@ describe("关注, the reader's own place (owner, 2026-10-25)", () => {
       renderPage("/app/frontier?view=following&follow=all");
       expect(await screen.findByText("关注药物、主题、专科或证据专区，它们的新动态会汇总在这里。")).toBeInTheDocument();
       expect(screen.getAllByRole("button", { name: "添加关注" })).toHaveLength(1);
-      expect(screen.getByRole("button", { name: "添加关注" })).toHaveClass("bg-accent");
+      expect(screen.getByRole("button", { name: "添加关注" })).toHaveAttribute("data-variant", "primary");
       expect(screen.getByRole("link", { name: "浏览证据专区" })).toHaveAttribute("href", "/app/frontier?view=zones");
       expect(screen.queryByText("没有结果")).not.toBeInTheDocument();
-      expect(within(controlRow()).queryByRole("button", { name: /^筛选/ })).not.toBeInTheDocument();
+      expect(within(classificationControls()).queryByRole("button", { name: /^筛选/ })).not.toBeInTheDocument();
       expect(secondRow()).toBeNull();
       expect(feedQueries()).toEqual([]);
     });
@@ -1514,7 +1986,7 @@ describe("关注, the reader's own place (owner, 2026-10-25)", () => {
       await waitFor(() => expect(client.listFrontierItems).toHaveBeenCalledWith(expect.objectContaining({ follow: "all", view: "all" })));
       expect(await screen.findByText("今天的一条 RCT")).toBeInTheDocument();
       expect(screen.queryByText("关注药物、主题、专科或证据专区，它们的新动态会汇总在这里。")).not.toBeInTheDocument();
-      expect(within(controlRow()).getByRole("button", { name: "筛选" })).toBeInTheDocument();
+      expect(filterField("栏目")).toBeInTheDocument();
       expect(drawer).toBeInTheDocument();
     });
 
@@ -1544,7 +2016,7 @@ it("a safety deep link loads its item while the ordinary feed remains usable", a
   renderPage("/app/frontier?item=linked"); await screen.findByText("指定安全公告");
   expect(client.fetchFrontierItem).toHaveBeenCalledWith("linked"); expect(client.listFrontierItems).toHaveBeenCalled();
   const related = screen.getByRole("region", { name: "相关动态" });
-  expect(controlRow().compareDocumentPosition(related) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(related.compareDocumentPosition(screen.getByRole("article", { name: "今天的一条 RCT" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(within(related).getByRole("listitem").parentElement?.tagName).toBe("UL");
 });
 it("a linked item that is gone for good is one grey line over the feed, and 「关闭」 takes it out of the address", async () => {
@@ -1555,7 +2027,7 @@ it("a linked item that is gone for good is one grey line over the feed, and 「�
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "重试" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "相关动态" })).not.toBeInTheDocument();
-  expect(viewTabs().getByRole("link", { name: "全部" })).toBeEnabled();
+  expect(viewNavigation().getByRole("link", { name: "全部" })).toBeEnabled();
   expect(await screen.findByText("今天的一条 RCT")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "关闭" }));
   expect(location()).toBe("/app/frontier?view=all");
@@ -1570,7 +2042,7 @@ it("a linked item that could not be read still offers 「重试」", async () =>
 it("weekly selection is restored from the URL and an empty archive stays in its own view", async () => {
   client.listFrontierWeeklies.mockResolvedValue([]); client.fetchFrontierWeekly.mockResolvedValue(null);
   renderPage("/app/frontier?view=weekly&week=2026-09-21"); await screen.findByText("暂无周报");
-  expect(client.fetchFrontierWeekly).toHaveBeenCalledWith("2026-09-21"); expect(within(controlRow()).getByRole("button", { name: "周报" })).toHaveAttribute("aria-pressed", "true"); expect(viewTabs().getByRole("link", { name: "简报" })).toHaveAttribute("aria-current", "page");
+  expect(client.fetchFrontierWeekly).toHaveBeenCalledWith("2026-09-21"); expect(within(pageNavigation()).getByRole("button", { name: "周报" })).toHaveAttribute("aria-pressed", "true"); expect(viewNavigation().getByRole("link", { name: "简报" })).toHaveAttribute("aria-current", "page");
 });
 
 it("opens the reader from anywhere on a card, keeps the original out of the feed, and records the reading", async () => {
@@ -1592,7 +2064,8 @@ it("puts the date in the meta row, and no time column, in the lists that are not
   const card = await screen.findByRole("article", { name: "与你相关的一条" });
   // Beijing's wall clock is UTC+8: shift the instant and read its UTC fields.
   const date = new Date(MIDNIGHT - 30 * HOUR + 8 * HOUR);
-  expect(card).toHaveTextContent(`肿瘤学年鉴 · ${date.getUTCMonth() + 1}月${date.getUTCDate()}日`);
+  expect(within(card).getByText("肿瘤学年鉴")).toBeInTheDocument();
+  expect(card.querySelector("time")).toHaveTextContent(`${date.getUTCMonth() + 1}月${date.getUTCDate()}日`);
   expect(card.closest("li")!.querySelector(".w-14")).toBeNull();
 });
 
@@ -1611,6 +2084,57 @@ it("restores loaded pages by fetching fresh authenticated content", async () => 
   expect(within(article).getByText("Fresh account content")).toBeInTheDocument();
 });
 
+it("keeps the returning list hidden until its saved position is applied", async () => {
+  let finish!: (answer: FrontierItemsPage) => void;
+  client.listFrontierItems.mockReturnValue(new Promise<FrontierItemsPage>(resolve => { finish = resolve; }));
+  const originalSetter = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")?.set;
+  const hiddenAtRestore: boolean[] = [];
+  const setScroll = vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) {
+    if (this.hasAttribute("data-page-scroll") && value === 80) hiddenAtRestore.push(Boolean(this.closest(".invisible")));
+    originalSetter?.call(this, value);
+  });
+  onTestFinished(() => setScroll.mockRestore());
+  render(<MemoryRouter initialEntries={[{ pathname: "/app/frontier", state: {
+    frontierReading: { query: "", pages: 1, scroll: 80 },
+  } }]}><FrontierPage /></MemoryRouter>);
+  expect(screen.getByRole("status")).toHaveTextContent("正在返回列表");
+  const scroller = document.querySelector<HTMLElement>("[data-page-scroll]")!;
+  expect(scroller.closest(".invisible")).not.toBeNull();
+  await act(async () => finish(page([today])));
+  expect(setScroll).toHaveBeenCalledWith(80);
+  expect(hiddenAtRestore).toEqual([true]);
+  expect(scroller.closest(".invisible")).toBeNull();
+  expect(screen.queryByText("正在返回列表…")).toBeNull();
+  expect(screen.getByRole("link", { name: today.title })).toBeVisible();
+});
+
+it("shows a retryable error if restoring the list fails", async () => {
+  let fail!: (reason: Error) => void;
+  client.listFrontierItems.mockReturnValue(new Promise<FrontierItemsPage>((_resolve, reject) => { fail = reject; }));
+  render(<MemoryRouter initialEntries={[{ pathname: "/app/frontier", state: {
+    frontierReading: { query: "", pages: 1, scroll: 80 },
+  } }]}><FrontierPage /></MemoryRouter>);
+  expect(screen.getByRole("status")).toHaveTextContent("正在返回列表");
+  await act(async () => fail(new Error("offline")));
+  expect(screen.queryByText("正在返回列表…")).toBeNull();
+  expect(within(document.querySelector<HTMLElement>('[data-frontier-list="feed"]')!).getAllByRole("button", { name: "重试" })[0]).toBeVisible();
+});
+
+it("abandons a pending restoration when the list query changes", async () => {
+  let finish!: (answer: FrontierItemsPage) => void;
+  client.listFrontierItems.mockImplementation((query: FrontierItemsQuery) => query.view === "selected"
+    ? new Promise<FrontierItemsPage>(resolve => { finish = resolve; }) : Promise.resolve(page([yesterday])));
+  render(<MemoryRouter initialEntries={[{ pathname: "/app/frontier", state: {
+    frontierReading: { query: "", pages: 1, scroll: 80 },
+  } }]}><Link to="/app/frontier?view=all">切换列表</Link><FrontierPage /></MemoryRouter>);
+  expect(screen.getByText("正在返回列表")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("link", { name: "切换列表" }));
+  expect(screen.queryByText("正在返回列表")).toBeNull();
+  expect(await screen.findByRole("link", { name: yesterday.title })).toBeVisible();
+  await act(async () => finish(page([today])));
+  expect(screen.queryByRole("link", { name: today.title })).toBeNull();
+});
+
 it("discards pagination replies after leaving a listing view", async () => {
   let resolveMore!: (value: FrontierItemsPage) => void;
   let resolveRefresh!: (value: FrontierItemsPage) => void;
@@ -1621,28 +2145,31 @@ it("discards pagination replies after leaving a listing view", async () => {
     return starts === 1 ? Promise.resolve(page([today], { nextCursor: "older" })) : new Promise(resolve => { resolveRefresh = resolve; });
   };
   renderPage();
-  await userEvent.click(await screen.findByRole("button", { name: "加载更多" }));
-  await userEvent.click(viewTabs().getByRole("link", { name: "热榜" }));
+  await reachFeedEnd();
+  await userEvent.click(viewNavigation().getByRole("link", { name: "热榜" }));
   await act(async () => resolveMore(page([frontierItem({ title: "Late pagination reply" })])));
-  await userEvent.click(viewTabs().getByRole("link", { name: "精选" }));
+  await userEvent.click(viewNavigation().getByRole("link", { name: "精选" }));
   await screen.findByRole("link", { name: "今天的一条 RCT" });
   expect(screen.queryByText("Late pagination reply")).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "加载更多" })).toBeEnabled();
+  expect(document.querySelector("[data-frontier-page-end]")).not.toBeNull();
+  expect(FeedObserver.instances.some(candidate => [...candidate.targets].some(element => element.hasAttribute("data-frontier-page-end")))).toBe(false);
   await act(async () => resolveRefresh(page([today])));
 });
 
 describe("the feed's composition", () => {
-  it("has its header, then one toolbar in the sticky band — views, filters and the search — then the feed, in every view", async () => {
+  it("keeps search in the sticky band and view controls in the sidebar in every view", async () => {
     renderPage();
     await screen.findByText("今天的一条 RCT");
-    const feed = expectComposed(document.body, { tablists: 0, stepRail: false, toolbar: true });
-    expect(feed.toolbars).toHaveLength(1);
-    expect(feed.chrome).toContainElement(feed.toolbars[0]);
-    for (const name of ["热榜", "简报", "关注"]) {
-      await userEvent.click(viewTabs().getByRole("link", { name }));
-      const facts = expectComposed(document.body, { tablists: 0, stepRail: false, toolbar: true });
-      expect(facts.toolbars, `${name}: one toolbar`).toHaveLength(1);
-      expect(within(facts.toolbars[0]).getByRole("combobox", { name: "搜索" }), `${name}: the search is in it`).toBeInTheDocument();
+    for (const name of ["精选", "热榜", "简报", "关注"]) {
+      await userEvent.click(viewNavigation().getByRole("link", { name }));
+      const facts = expectComposed(document.body, { tablists: 0, stepRail: false, toolbar: false });
+      expect(facts.toolbars).toHaveLength(0);
+      const band = document.querySelector("[data-page-chrome]");
+      expect(band).toHaveClass("sticky", "top-0");
+      expect(band).toContainElement(screen.getByRole("combobox", { name: "搜索" }));
+      expect(facts.header).not.toContainElement(screen.getByRole("combobox", { name: "搜索" }));
+      if (name === "精选") expect(band).toContainElement(screen.getByRole("region", { name: "安全警示" }));
+      expect(pageNavigation()).toContainElement(within(pageNavigation()).getByRole("navigation", { name: "动态视图" }));
     }
   });
 });
@@ -1650,10 +2177,21 @@ describe("the feed's composition", () => {
 it("opens the evidence-zone directory in place, as a view of the page (owner, 2026-10-22)", async () => {
   renderPage();
   await screen.findByText("今天的一条 RCT");
-  await userEvent.click(screen.getByRole("link", { name: "证据专区" }));
-  expect(location()).toBe("/app/frontier?view=zones");
-  expect(await screen.findByRole("link", { name: "房颤抗凝" })).toHaveAttribute("href", "/app/frontier/zones/ez_1");
-  expect(screen.getByRole("link", { name: "证据专区" })).toHaveAttribute("aria-current", "page");
+  await userEvent.click(viewNavigation().getByRole("link", { name: "证据专区" }));
+  await waitFor(() => expect(location()).toBe("/app/frontier?view=zones&scope=recommended"));
+  expect(within(pageNavigation()).getByRole("button", { name: "全部专区" })).toHaveAttribute("aria-pressed", "true");
+  expect(await screen.findByRole("link", { name: "房颤循证专区" })).toHaveAttribute("href", "/app/evidence-zone?view=zones&scope=recommended&zone=source-af");
+  expect(screen.getByRole("link", { name: followedZone.title })).toBeInTheDocument();
+  expect(viewNavigation().getByRole("link", { name: "证据专区" })).toHaveAttribute("aria-current", "page");
+  const navigation = within(pageNavigation()).getByRole("navigation", { name: "动态视图" });
+  const zoneNavigation = screen.getByRole("group", { name: "专区视图" });
+  const sidebar = pageNavigation();
+  expect(sidebar).toContainElement(navigation);
+  expect(sidebar).toContainElement(zoneNavigation);
+  expect(within(zoneNavigation).getAllByRole("button").map(button => button.textContent)).toEqual(["全部专区", "临床专区", "我的关注"]);
+  expect(within(zoneNavigation).getByRole("button", { name: "全部专区" })).toHaveAttribute("aria-pressed", "true");
+  expect(document.querySelector("[data-page-chrome]")).toContainElement(screen.getByRole("searchbox", { name: "搜索专区" }));
+
 });
 
 
@@ -1675,19 +2213,19 @@ describe("追踪", () => {
   const congress = (over: Record<string, unknown> = {}) => ({ id: "esmo-2026", code: "ESMO 2026", name: "欧洲肿瘤内科学会年会", nameEn: "ESMO Congress 2026", start: "2026-10-23", end: "2026-10-27",
     city: "Madrid", specialty: "oncology", specialtyLabel: "肿瘤学", status: "ongoing", itemCount: 57, ...over });
 
-  it("is the fifth tab after 热榜; it opens on 审批 with one row of controls: the segment chips and the agency", async () => {
+  it("is the fifth sidebar destination after 热榜 and opens on 审批 with its segment and agency controls", async () => {
     client.listFrontierApprovals.mockResolvedValue(approvals());
     renderPage("/app/frontier?view=track");
-    expect(viewTabs().getByRole("link", { name: "追踪" })).toHaveAttribute("aria-current", "page");
+    expect(viewNavigation().getByRole("link", { name: "大事记" })).toHaveAttribute("aria-current", "page");
     expect(await screen.findByText("Hibsago（bepirovirsen）")).toBeInTheDocument();
     expect(client.listFrontierApprovals).toHaveBeenCalledWith({ agency: null, cursor: null });
     expect(client.listFrontierGuidelines).not.toHaveBeenCalled();
     expect(client.listFrontierItems).not.toHaveBeenCalled();
-    const row = controlRow();
+    const row = pageNavigation();
     expect(within(row).getByRole("button", { name: "审批" })).toHaveAttribute("aria-pressed", "true");
     expect(within(row).getByRole("button", { name: "指南" })).toHaveAttribute("aria-pressed", "false");
     expect(within(row).getByRole("button", { name: "会议" })).toHaveAttribute("aria-pressed", "false");
-    expect(within(row).getByRole("button", { name: /^机构/ })).toBeInTheDocument();
+    expect(filterField("机构")).toBeInTheDocument();
     expect(document.querySelector("[data-note]")).toHaveTextContent("9月22日以来共收录 2 项审批");
     expectComposed(document.body, { tablists: 0 });
   });
@@ -1698,17 +2236,18 @@ describe("追踪", () => {
     client.listFrontierCongresses.mockResolvedValue([congress()]);
     renderPage("/app/frontier?view=track");
     await screen.findByText("Hibsago（bepirovirsen）");
-    await userEvent.click(within(controlRow()).getByRole("button", { name: "指南" }));
+    await userEvent.click(within(pageNavigation()).getByRole("button", { name: "指南" }));
     expect(location()).toBe("/app/frontier?view=track&segment=guidelines");
     expect(await screen.findByText("ACP 指南")).toBeInTheDocument();
     expect(screen.getByText("使用雌激素")).toBeInTheDocument();
-    expect(within(controlRow()).getByRole("button", { name: /^专科/ })).toBeInTheDocument();
-    await userEvent.click(within(controlRow()).getByRole("button", { name: "会议" }));
+    expect(filterField("专科")).toBeInTheDocument();
+    await userEvent.click(within(filtersPanel()).getByRole("button", { name: "查看结果" }));
+    await userEvent.click(within(pageNavigation()).getByRole("button", { name: "会议" }));
     expect(location()).toBe("/app/frontier?view=track&segment=congresses");
     const link = await screen.findByRole("link", { name: /ESMO 2026/ });
     expect(link).toHaveAttribute("href", "/app/frontier/congress/esmo-2026");
-    expect(within(controlRow()).queryByRole("button", { name: /^(机构|专科)/ })).toBeNull();
-    await userEvent.click(within(controlRow()).getByRole("button", { name: "审批" }));
+    expect(within(classificationControls()).queryByRole("button", { name: /^(机构|专科)：/ })).toBeNull();
+    await userEvent.click(within(pageNavigation()).getByRole("button", { name: "审批" }));
     expect(location()).toBe("/app/frontier?view=track");
   });
 
@@ -1747,6 +2286,6 @@ describe("追踪", () => {
     client.listFrontierApprovals.mockResolvedValue(approvals());
     renderPage("/app/frontier?view=track&segment=whatever");
     await screen.findByText("Hibsago（bepirovirsen）");
-    expect(within(controlRow()).getByRole("button", { name: "审批" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(pageNavigation()).getByRole("button", { name: "审批" })).toHaveAttribute("aria-pressed", "true");
   });
 });

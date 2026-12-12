@@ -184,9 +184,9 @@ def test_frontier_rank_does_not_default_to_rapid_growth_in_fallbacks(tmp_path):
             ctx["stats"].pop("ai_narratives")
             row = {"keyword": "observed-topic", "frontier_score": .7}
             if growth is not None:
-                row["growth_rate"] = growth
+                row["recent_share_ratio"] = growth
             ctx["stats"]["frontiers"] = {"top_frontiers": [row], "frontier_topics": pd.DataFrame([
-                {"topic": "observed-topic", "frontier_score": .7, "growth_rate": growth or 0}])}
+                {"topic": "observed-topic", "frontier_score": .7, "recent_share_ratio": growth or 0}])}
             ctx["stats"]["top_keywords"] = pd.DataFrame([{"keywords_merged": "observed-topic", "count": 8}])
             for text in [generator._discussion(ctx), generator._conclusion(ctx), _smart_template_narratives(
                     "topic", ctx["articles"], ctx["stats"], {}, lang=lang)["discussion"]]:

@@ -1,0 +1,20 @@
+# Lint for the Python services under 项目代码/ (CI: .github/workflows/python-services.yml).
+#
+# Bug classes only, not style. Each rule here either found a real defect in this
+# tree or guards against one that would fail silently at run time:
+#   F82*     undefined names (a missing import made every unparsed PDF of a
+#            meta-analysis raise NameError, swallowed by a broad except)
+#   F811     a definition shadowed by another
+#   PLE      invalid string contents (raw backspace bytes where `\b` was
+#            meant left two regexes matching nothing)
+#   E9, F63, F7  syntax, comparison and control-flow errors
+#   B006, B012, B015, B018  mutable defaults, return in finally, no-op statements
+target-version = "py310"
+extend-exclude = ["scientific-agent-skills-main", "**/.venv"]
+
+[lint]
+select = ["E9", "F63", "F7", "F82", "F811", "PLE", "B006", "B012", "B015", "B018"]
+
+[lint.per-file-ignores]
+# Test fixtures redefine names on purpose and carry odd characters as data.
+"**/tests/**" = ["F811", "PLE2515", "B018"]

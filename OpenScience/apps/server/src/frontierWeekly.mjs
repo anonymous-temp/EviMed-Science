@@ -37,8 +37,10 @@ export function frontierWeeklyRows(rows) {
 }
 /** @param {any} issue */
 export function frontierWeeklyMarkdown(issue) {
+    const weekEnd = issue.preview ? zonedClock(issue.window.end, issue.timeZone).day : frontierCalendarDay(issue.weekStart, 6);
+    const title = issue.preview ? 'EviMed 医学前沿周报预览' : 'EviMed 医学前沿周刊';
     return frontierDailyMarkdown({ ...issue, day: issue.weekStart, aiMinute: null })
-        .replace(/^# EviMed 医学前沿日报[^\n]*/, `# EviMed 医学前沿周刊 · ${dayLabel(issue.weekStart)}—${dayLabel(frontierCalendarDay(issue.weekStart, 6))}`);
+        .replace(/^# EviMed 医学前沿日报[^\n]*/, `# ${title} · ${dayLabel(issue.weekStart)}—${dayLabel(weekEnd)}`);
 }
 export class FrontierWeekly {
     /** @param {{database:any,jobs?:any,owner?:()=>any,config?:Record<string,any>,now?:()=>Date,workerId?:string}} options */
@@ -89,9 +91,10 @@ export class FrontierWeekly {
             throw error;
         }
     }
-    /** @param {string} weekStart */
-    async compose(weekStart) {
+    /** @param {string} weekStart @param {Date | null} cutoff */
+    async compose(weekStart, cutoff = null) {
         const window = frontierWeekWindow(weekStart, this.timeZone);
+        if (cutoff && cutoff < window.end) window.end = cutoff;
         const rows = (await this.database.query(`SELECT i.*,s.name AS source_name,s.owner_entity AS source_owner,${FRONTIER_SOURCE_STREAM_COLUMNS},s.source_type AS current_source_type,
       coalesce(e.merged_into,i.event_id) AS event_id
       FROM evimed_frontier.items i JOIN evimed_frontier.sources s ON s.id=i.primary_source_id
@@ -110,10 +113,34 @@ export class FrontierWeekly {
             itemIds: [lead, ...safety, ...sections.flatMap(section => section.rows)].filter(Boolean).map(row => String(row?.id)),
             markdown: frontierWeeklyMarkdown({ weekStart, window, timeZone: this.timeZone, lead, leadText: lead?.summary_zh, safety, sections }) };
     }
-    /** @param {number} [limit] */
-    async list(limit = 30) { await this.ready(); return (await this.database.query(`SELECT week_start::text AS week_start,lead,cardinality(item_ids) AS items,generated_at FROM evimed_frontier.weeklies ORDER BY week_start DESC LIMIT $1`, [Math.min(60, Math.max(1, limit))])).rows.map(row => ({ weekStart: row.week_start, weekEnd: frontierCalendarDay(row.week_start, 6), title: row.lead?.title ?? null, itemCount: Number(row.items), generatedAt: new Date(row.generated_at).toISOString() })); }
-    /** @param {string} weekStart */
-    async read(weekStart) {
+    /** @param {string | null} [requestedWeek] */
+    async #preview(requestedWeek = null) {
+        const now = this.now();
+        const { day } = zonedClock(now, this.timeZone);
+        const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+        const weekStart = frontierCalendarDay(day, -((weekday + 6) % 7));
+        if (requestedWeek && requestedWeek !== weekStart) return null;
+        const issue = await this.compose(weekStart, now);
+        if (!issue?.itemIds.length) return null;
+        return {
+            preview: true, weekStart, weekEnd: day, day: weekStart,
+            windowStart: issue.window.start.toISOString(), windowEnd: issue.window.end.toISOString(),
+            lead: issue.lead, sections: issue.sections, safety: issue.safety, aiMinute: null,
+            itemCount: new Set(issue.itemIds).size, generatedAt: null, previousDay: null, nextDay: null,
+        };
+    }
+    /** @param {number} [limit] @param {{ includePreview?: boolean }} [options] */
+    async list(limit = 30, { includePreview = false } = {}) {
+        await this.ready();
+        const rows = (await this.database.query(`SELECT week_start::text AS week_start,lead,cardinality(item_ids) AS items,generated_at FROM evimed_frontier.weeklies ORDER BY week_start DESC LIMIT $1`, [Math.min(60, Math.max(1, limit))])).rows;
+        if (rows.length || !includePreview) return rows.map(row => ({ weekStart: row.week_start, weekEnd: frontierCalendarDay(row.week_start, 6), title: row.lead?.title ?? null, itemCount: Number(row.items), generatedAt: new Date(row.generated_at).toISOString() }));
+        const preview = await this.#preview();
+        if (!preview) return [];
+        return [{ weekStart: preview.weekStart, weekEnd: preview.weekEnd, title: preview.lead?.title ?? null,
+            itemCount: preview.itemCount, generatedAt: null, preview: true }];
+    }
+    /** @param {string} weekStart @param {{ includePreview?: boolean }} [options] */
+    async read(weekStart, { includePreview = false } = {}) {
         try {
             frontierWeekWindow(weekStart, this.timeZone);
         }
@@ -125,8 +152,10 @@ export class FrontierWeekly {
       (SELECT max(week_start)::text FROM evimed_frontier.weeklies WHERE week_start<$1) AS previous_week,
       (SELECT min(week_start)::text FROM evimed_frontier.weeklies WHERE week_start>$1) AS next_week
       FROM evimed_frontier.weeklies WHERE week_start=$1`, [weekStart])).rows[0];
-        return row ? { weekStart: row.week, weekEnd: frontierCalendarDay(row.week, 6), day: row.week, windowStart: new Date(row.window_start).toISOString(), windowEnd: new Date(row.window_end).toISOString(),
-            lead: row.lead, sections: row.sections, safety: row.safety, aiMinute: null, markdown: row.markdown, itemCount: row.item_ids.length, generatedAt: new Date(row.generated_at).toISOString(), previousDay: row.previous_week, nextDay: row.next_week } : null;
+        if (row) return { weekStart: row.week, weekEnd: frontierCalendarDay(row.week, 6), day: row.week, windowStart: new Date(row.window_start).toISOString(), windowEnd: new Date(row.window_end).toISOString(),
+            lead: row.lead, sections: row.sections, safety: row.safety, aiMinute: null, markdown: row.markdown, itemCount: row.item_ids.length, generatedAt: new Date(row.generated_at).toISOString(), previousDay: row.previous_week, nextDay: row.next_week };
+        if (!includePreview || (await this.list(1)).length) return null;
+        return this.#preview(weekStart);
     }
     /** 「你关注的专区」 of an issue for one reader, over the week's own window: the key updates of the zones they own or follow, at most three a
      * zone, each with its category of the week (`followedZoneUpdates`).

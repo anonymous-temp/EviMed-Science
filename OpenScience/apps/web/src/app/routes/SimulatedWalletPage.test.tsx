@@ -1,3 +1,4 @@
+import { findContentStatus, queryContentStatus } from "@/test/contentStatus";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -156,7 +157,7 @@ describe("模拟充值", () => {
     // What the route accepts as a request id.
     expect(asked(0)[1]).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
 
-    const done = await screen.findByRole("status");
+    const done = await findContentStatus();
     expect(done).toHaveTextContent("模拟充值 100.00 灵豆已入账。");
     expect(within(done).queryByText(SIMULATED_WALLET_LABEL)).not.toBeInTheDocument();
     expect(within(done).getByRole("link", { name: "查看模拟订单" })).toHaveAttribute("href", SIMULATED_WALLET_PAGES.orders);
@@ -168,7 +169,7 @@ describe("模拟充值", () => {
     await settle();
     expect(container.querySelector(".animate-pulse")).toBeNull();
     expect(within(row("可用额度")).getByText("300.00 灵豆")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("模拟充值 100.00 灵豆已入账。");
+    expect(queryContentStatus()).toHaveTextContent("模拟充值 100.00 灵豆已入账。");
 
     await userEvent.click(screen.getByRole("link", { name: "查看模拟订单" }));
     expect(screen.getByRole("heading", { level: 1, name: "模拟订单" })).toBeInTheDocument();
@@ -179,7 +180,7 @@ describe("模拟充值", () => {
     mocks.allowance.mockResolvedValueOnce(simulated).mockReturnValue(new Promise(() => {}));
     const { container } = await openRecharge();
     await userEvent.click(screen.getByRole("button", { name: "100 灵豆" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("模拟充值 100.00 灵豆已入账。");
+    expect(await findContentStatus()).toHaveTextContent("模拟充值 100.00 灵豆已入账。");
     await waitFor(() => expect(mocks.allowance).toHaveBeenCalledTimes(2));
     await settle();
     // That read has not come back, and the page is not waiting for it.
@@ -193,7 +194,7 @@ describe("模拟充值", () => {
     mocks.allowance.mockResolvedValueOnce(simulated).mockRejectedValue(new Error("network"));
     await openRecharge();
     await userEvent.click(screen.getByRole("button", { name: "50 灵豆" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("模拟充值 50.00 灵豆已入账。");
+    expect(await findContentStatus()).toHaveTextContent("模拟充值 50.00 灵豆已入账。");
     await waitFor(() => expect(mocks.allowance).toHaveBeenCalledTimes(2));
     await settle();
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
@@ -212,10 +213,10 @@ describe("模拟充值", () => {
     // Nothing was added and nothing reads as zero: the balance is the one read.
     expect(within(row("可用额度")).getByText("200.00 灵豆")).toBeInTheDocument();
     expect(screen.queryByText("0.00 灵豆")).not.toBeInTheDocument();
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(queryContentStatus()).not.toBeInTheDocument();
 
     await userEvent.click(within(alert).getByRole("button", { name: "重试" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("模拟充值 100.00 灵豆已入账。");
+    expect(await findContentStatus()).toHaveTextContent("模拟充值 100.00 灵豆已入账。");
     expect(mocks.topUp).toHaveBeenCalledTimes(2);
     expect(asked(1)).toEqual(asked(0));
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
@@ -247,7 +248,7 @@ describe("模拟充值", () => {
     // The retry is of the package that failed last.
     mocks.topUp.mockResolvedValueOnce(applied(50, 250));
     await userEvent.click(screen.getByRole("button", { name: "重试" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("模拟充值 50.00 灵豆已入账。");
+    expect(await findContentStatus()).toHaveTextContent("模拟充值 50.00 灵豆已入账。");
     expect(asked(3)).toEqual(asked(2));
   });
 
@@ -275,7 +276,7 @@ describe("模拟充值", () => {
     mocks.topUp.mockResolvedValue(applied(100, 300, true));
     await openRecharge();
     await userEvent.click(screen.getByRole("button", { name: "100 灵豆" }));
-    const done = await screen.findByRole("status");
+    const done = await findContentStatus();
     expect(done).toHaveTextContent("这笔模拟充值此前已经入账，没有重复入账。");
     expect(within(row("可用额度")).getByText("300.00 灵豆")).toBeInTheDocument();
   });

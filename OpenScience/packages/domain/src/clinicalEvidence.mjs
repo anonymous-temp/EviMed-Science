@@ -51,7 +51,10 @@ const accessLevels = new Set(["full_text", "official_page", "abstract", "structu
 // it. The report must mark it as derived, and it may never carry the practical
 // safety advice — that section stays measured evidence only.
 const claimTypes = new Set(["direct", "synthesized", "derived"]);
-const synthesizedConfidenceLevels = new Set(["high", "moderate", "low"]);
+// A synthesized claim is `not_rated` unless an assessment says otherwise (D3-4, owner decision 2026-12-10): high,
+// moderate or low are certainty words and carry a stated `confidenceBasis` (the RoB / GRADE reasoning behind them).
+const synthesizedConfidenceLevels = new Set(["not_rated", "high", "moderate", "low"]);
+const ratedConfidenceLevels = new Set(["high", "moderate", "low"]);
 const synthesizedBaseFields = Object.freeze(["claimId", "claim", "applicability", "uncertainty"]);
 const derivedBaseFields = Object.freeze([
   "claimId",
@@ -419,6 +422,7 @@ export const clinicalEvidenceCheckIds = Object.freeze([
   "claim-support-quote",
   "claim-emergency-support",
   "claim-numeric-support",
+  "synthesized-confidence-basis",
   "claim-artifact-path",
   "claim-quote-verbatim",
   "claim-explicit-quote-verbatim",
@@ -2565,7 +2569,10 @@ function snapshotRendition(artifact) {
  * the comparison the gate itself makes, so the mark and the verdict cannot
  * disagree. Statuses, per quoted source and per claim:
  *
- *   - `verified` — the quotation is in the preserved file;
+ *   - `verified` — the quotation is in the preserved file and every quantity the claim states is in it;
+ *   - `number_not_in_quote` — the quotation is in the file, but a quantity the claim states (a number with a unit or a
+ *     statistical label) is not in the quotation (`claimQuantitiesNotInQuote`, 2026-12-11, W1-12 / D3-3); drawn ⚠, the
+ *     claim's `missingNumbers` names them. A label on the result: it never withholds a delivery and is in no check tier;
  *   - `quote_not_found` — the file was read and the quotation is not in it;
  *   - `source_unavailable` — no preserved text for the path reached this check,
  *     so the quotation was neither confirmed nor refuted;
@@ -2579,7 +2586,7 @@ function snapshotRendition(artifact) {
  * rendition, not the page's own bytes. A label; it changes no status.
  *
  * @param {{ matrix?: any, sourceArtifacts?: Map<string, string> | Record<string, string> }} input
- * @returns {{ claims: { claimId: string, claimType: string, status: string, sources: { artifactPath: string | null, status: string, rendition?: "deepseek-fetch" }[] }[], counts: Record<string, number> }}
+ * @returns {{ claims: { claimId: string, claimType: string, status: string, sources: { artifactPath: string | null, status: string, rendition?: "deepseek-fetch" }[], missingNumbers?: string[] }[], counts: Record<string, number> }}
  */
 export function claimVerification({ matrix, sourceArtifacts = {} } = {}) {
   const artifactText = sourceArtifacts instanceof Map
@@ -2604,12 +2611,19 @@ export function claimVerification({ matrix, sourceArtifacts = {} } = {}) {
       /** @type {{ artifactPath: string | null, status: string, rendition?: "deepseek-fetch" }[]} */
       let sources = [];
       let status = "derived";
+      /** @type {string[]} */
+      let missingNumbers = [];
       if (claimType !== "derived") {
         sources = claimEvidenceSources(claim).map(sourceStatus);
         status = worst.find((candidate) => sources.some((source) => source.status === candidate)) ?? "no_quote";
+        // A quotation that is in its source can still be a different quantity from the one the claim states.
+        if (status === "verified") {
+          missingNumbers = claimQuantitiesNotInQuote(claim);
+          if (missingNumbers.length) status = "number_not_in_quote";
+        }
       }
       counts[status] = (counts[status] ?? 0) + 1;
-      return { claimId: String(claim.claimId), claimType, status, sources };
+      return { claimId: String(claim.claimId), claimType, status, sources, ...(missingNumbers.length ? { missingNumbers } : {}) };
     });
   return { claims, counts };
 }
@@ -2708,6 +2722,15 @@ function claimEvidenceText(claim) {
 
 /** The Lancet's decimal point, a raised dot between two digits: 「0·78」 is 0.78. */
 const RAISED_DECIMAL_POINT = /(\d)[\u00b7\u22c5](?=\d)/g;
+/** Full-width digits, percent sign and the marks between digits: 「１２．５％」 is 12.5%. A closed format. */
+const FULL_WIDTH_DIGITS = /[\uff10-\uff19]/g;
+const FULL_WIDTH_PERCENT = /\uff05/g;
+const FULL_WIDTH_DECIMAL_POINT = /(\d)\uff0e(?=\d)/g;
+const FULL_WIDTH_GROUP_COMMA = /(\d)\uff0c(?=\d{3}(?!\d))/g;
+/** A group separator typeset as a no-break, narrow or thin space: 「12 345」 is 12345. */
+const NARROW_GROUP_SPACE = /(\d)[\u00a0\u202f\u2009](?=\d{3}(?!\d))/g;
+/** A decimal comma after a leading zero — 「0,78」 is 0.78; a thousands group never starts with 0, so this cannot be read two ways. */
+const LEADING_ZERO_DECIMAL_COMMA = /(?<![\d.,])(0),(?=\d)/g;
 /** A Chinese interval: 「42% 至 58%」 is the interval 42–58. */
 const CJK_INTERVAL = /(\d)\s*%?\s*至\s*(?=\d)/g;
 
@@ -2725,7 +2748,15 @@ const CJK_INTERVAL = /(\d)\s*%?\s*至\s*(?=\d)/g;
  * @param {unknown} value @returns {string}
  */
 function spelledNumerals(value) {
-  return String(value ?? "").replace(RAISED_DECIMAL_POINT, "$1.").replace(CJK_INTERVAL, "$1–");
+  return String(value ?? "")
+    .replace(FULL_WIDTH_DIGITS, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0xff10 + 0x30))
+    .replace(FULL_WIDTH_PERCENT, "%")
+    .replace(FULL_WIDTH_DECIMAL_POINT, "$1.")
+    .replace(FULL_WIDTH_GROUP_COMMA, "$1,")
+    .replace(NARROW_GROUP_SPACE, "$1")
+    .replace(LEADING_ZERO_DECIMAL_COMMA, "$1.")
+    .replace(RAISED_DECIMAL_POINT, "$1.")
+    .replace(CJK_INTERVAL, "$1–");
 }
 
 /** @param {unknown} value @returns {string[]} */
@@ -2887,6 +2918,8 @@ export function conclusoryQuantities(text) {
   // same normalisation here the two extractors disagreed about the same figure,
   // and a claim quoting an interval faithfully was reported as unsupported.
   const source = spelledNumerals(text)
+    // A thousands separator is part of the number: read raw, 「84,284 months」 stated 284.
+    .replace(/(?<=\d),(?=\d{3}(?:\D|$))/g, "")
     .replace(/%(\s*[–—-]\s*)(?=\d)/g, "$1")
     // "一次10丸、一日3次" says ten pills, three times a day. The 一 in 一次 and
     // 一日 is the Chinese for "per", not a quantity, but it reads as the CJK
@@ -2909,6 +2942,33 @@ export function conclusoryQuantities(text) {
     }
   }
   return numbers;
+}
+
+/**
+ * The quantities a claim states that its own quotation does not contain (W1-12 / D3-3, 2026-12-11). A quantity is a
+ * number with a unit or a statistical label (`conclusoryQuantities`, one closed format shared with the report-line
+ * audit); it is found in the quotation when the same value is there after the spellings every side reads alike
+ * (`spelledNumerals`: thousands separators, decimal marks, full-width digits) and after the interval spellings
+ * `supportNumericTokens` accepts. A synthesized claim may state how many of its sources agree: that count is not a
+ * quantity of any one quotation. A derived claim has inputs, not a quotation, and is judged by its derivation.
+ * Parsed by format and compared by value — never by what the sentence means: whether the words around a matching
+ * number say what the quotation says is the independent reviewer's.
+ * @param {Record<string, any> | null | undefined} claim @returns {string[]}
+ */
+export function claimQuantitiesNotInQuote(claim) {
+  if (!claim || claim.claimType === "derived") return [];
+  /** @type {any[]} */
+  const sources = claimEvidenceSources(claim);
+  const quotes = sources.map((source) => source?.supportQuote).filter((quote) => typeof quote === "string" && quote.trim());
+  if (!quotes.length) return [];
+  const quoted = quotes.join(" ");
+  const offered = new Set([...supportNumericTokens(quoted), ...conclusoryQuantities(quoted)]);
+  const countsSources = claim.claimType === "synthesized" && sourceCountWordPattern.test(String(claim.claim ?? ""));
+  return [...conclusoryQuantities(claim.claim)].filter((token) => {
+    if (offered.has(token)) return false;
+    const asCount = Number(token);
+    return !(countsSources && Number.isInteger(asCount) && asCount >= 1 && asCount <= sources.length);
+  });
 }
 
 /** @param {unknown} value @returns {string[]} */
@@ -3626,8 +3686,8 @@ function validateSynthesizedClaim(
   value,
   { label, reportReferenceNumbers, successfulArtifacts, artifactText, sourceDomains, issues, publicUrl = null },
 ) {
-  if (!synthesizedConfidenceLevels.has(value.confidence)) {
-    issues.push(`${label}.confidence must be one of high, moderate, low for a synthesized claim.`);
+  if (value.confidence != null && !synthesizedConfidenceLevels.has(value.confidence)) {
+    issues.push(`${label}.confidence must be one of not_rated, high, moderate, low for a synthesized claim; leave it out for not_rated.`);
   }
   if (!Number.isInteger(value.referenceNumber) || (reportReferenceNumbers && !reportReferenceNumbers.has(value.referenceNumber))) {
     issues.push(`${label}.referenceNumber must resolve to a numbered report reference.`);
@@ -3718,6 +3778,11 @@ function validateSynthesizedClaim(
     && !sources.some((source) => emergencyCallSupportPattern.test(source?.supportQuote ?? ""))
   ) {
     issues.push(`${label}.emergency-call action is not present in its direct support.`);
+  }
+  // A certainty word with no assessment behind it: advice, in no tier (the report states certainty only with a basis).
+  issues.region("synthesized-confidence-basis");
+  if (ratedConfidenceLevels.has(value.confidence) && !nonEmpty(value.confidenceBasis)) {
+    issues.push(`${label}.confidence is ${value.confidence} but confidenceBasis is empty. Name the assessment behind it (risk of bias, GRADE domains), or use not_rated and keep certainty language out of the report.`);
   }
 }
 // Attribution: the check every finding this function pushes is recorded under.
@@ -4056,7 +4121,8 @@ export function validateEvidenceClaim({ claim, claims = [], sourceArtifacts = {}
   // makes; a derived result has inputs instead of a quotation, and the
   // grounding above is what vouches for it.
   const verification = claimVerification({ matrix: { claims: [claim] }, sourceArtifacts: artifactText }).claims[0]?.status ?? "no_quote";
-  const bonded = verification === "verified" || verification === "derived";
+  // A quantity the quotation lacks is a label on the claim (`number_not_in_quote`) and an advisory finding above; the quotation itself is bonded.
+  const bonded = verification === "verified" || verification === "derived" || verification === "number_not_in_quote";
   const status = bonded && findings.every((finding) => finding.tier === "advisory") ? "verified" : "unverified";
   return { claimId, status, verification, issues: findings };
 }
@@ -4688,14 +4754,14 @@ export function verificationGateMetrics({ matrix, citationLedgerText = "", stale
     return Array.isArray(claim.supportingSources) && claim.supportingSources.length > 0;
   }).length;
   /** @type {Record<string, number>} */
-  const confidenceMix = { high: 0, moderate: 0, low: 0, unlabelled: 0 };
+  const confidenceMix = { high: 0, moderate: 0, low: 0, not_rated: 0 };
   let disputed = 0;
   for (const claim of claims) {
     if (!claim || typeof claim !== "object") continue;
     if (claim.claimType === "synthesized") {
       const level = String(claim.confidence ?? "").toLowerCase();
       if (level === "high" || level === "moderate" || level === "low") confidenceMix[level] += 1;
-      else confidenceMix.unlabelled += 1;
+      else confidenceMix.not_rated += 1;
     }
     if (Array.isArray(claim.contradictedBy) && claim.contradictedBy.length) disputed += 1;
   }

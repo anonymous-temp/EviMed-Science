@@ -1006,6 +1006,26 @@ describe("apiClient", () => {
     await vi.waitFor(() => expect(warms()).toBe(2));
   });
 
+  it("waits for a usable frame host before any HTTPS project warm-up", async () => {
+    vi.stubGlobal("location", new URL("https://alias.example/app/chat"));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async url =>
+      String(url).endsWith("/api/me")
+        ? responseJson({ csrfToken: "test", runtime: { uiOrigin: "https://host.example:8443" } })
+        : responseJson("started"));
+    try {
+      const client = await loadClient("/api");
+      client.warmWebRuntime("paper");
+      expect(fetchMock).toHaveBeenCalledTimes(0);
+      await client.fetchWebMe();
+      client.warmWebRuntime("paper", { afterRelease: true });
+      client.warmWebRuntime("paper", { speculative: true });
+      expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/commands/start_runtime"))).toHaveLength(0);
+      vi.stubGlobal("location", new URL("https://host.example/app/chat"));
+      client.warmWebRuntime("paper");
+      await vi.waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/commands/start_runtime"))).toHaveLength(1));
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("says a guess is a guess, and a guess does not hold back a real switch's warm-up", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => (
       String(url).endsWith("/api/me") ? csrfMeResponse() : responseJson("https://science.example/api/runtime")

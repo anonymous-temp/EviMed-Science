@@ -25,6 +25,14 @@ The paper text contains [PAGE N] markers indicating page boundaries.
 6. Control/comparator details
 7. Follow-up duration
 8. Funding source
+9. population_match: judge the trial's participants against the protocol Population above - match, mismatch or
+   uncertain (the protocol and the paper may use different languages, wording or abbreviations; a broader trial
+   population that contains the protocol's stratum is a match). Give population_match_quote, a verbatim passage
+   of the paper, whenever you answer mismatch.
+10. intervention_match: judge the experimental arm against the protocol Intervention above - match (the same
+   drug or a drug of the same class, or a combination that contains it), mismatch or uncertain. Give
+   intervention_match_quote, a verbatim passage of the paper, whenever you answer mismatch. Answer uncertain
+   when the paper does not allow a judgement.
 
 For EVERY extracted value, provide:
 - The exact value
@@ -61,8 +69,16 @@ composites unless the protocol requests them. Preserve an eligible secondary
 endpoint of the paper when it is the review's requested primary endpoint.
 Keep genuine ambiguity explicit; never relabel a source result to fit this scope.
 Set protocol_outcome_role on every row: primary when the row reports the Primary
-Outcome above (the protocol and the paper may use different languages or wording),
-secondary for a listed Secondary Outcome, other otherwise.
+Outcome above (the protocol and the paper may use different languages, wording or
+abbreviations), secondary for a listed Secondary Outcome, other otherwise. Set
+protocol_outcome_ref to the same judgement as an id: primary, the id of the listed
+Secondary Outcome (secondary_1, secondary_2, ...), or other.
+Set population_scope on every row: overall for the trial's whole analysed population,
+review_population for a stratum that is the review's own Population when the trial
+enrolled a broader one, other_subgroup for any other stratum.
+For a continuous outcome set measurement_unit to the unit the source states for its
+mean and SD; leave it empty when the source states none, never guess. Set
+measurement_definition to how the source says the quantity was measured, when it says.
 
 ## Closed Subgroup Values
 {subgroup_vocabulary}

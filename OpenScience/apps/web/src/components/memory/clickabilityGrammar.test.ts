@@ -24,7 +24,7 @@ function sources(dir: string): string[] {
     return /\.tsx$/.test(name) && !/\.test\.tsx$/.test(name) ? [path] : [];
   });
 }
-const memory = roots.flatMap((root) => sources(join(src, root))).filter((path) => /\/(components\/(memory|capsule)\/|app\/routes\/(Memory|SharedCapsule|CapsuleTransfer))/.test(path));
+const memory = roots.flatMap((root) => sources(join(src, root))).filter((path) => /\/(components\/(memory|capsule)\/|app\/routes\/(Memory|SharedCapsule|CapsuleTransfer))/.test(path.replaceAll("\\", "/")));
 
 /** Every `className="…"` and `cn("…")` string literal of a source, with the line it starts on. */
 function classStrings(text: string): Array<{ line: number; classes: string }> {

@@ -44,6 +44,9 @@ export class FakeAvailabilityDatabase {
     if (sql.includes("migrate") || sql.startsWith("CREATE") || sql.startsWith("SELECT 1")) return { rows: [] };
     // The migration's last step reads the catalogue for vocabulary checks to refresh (`vocabularyChecks.mjs`); this double holds none.
     if (sql.includes("FROM pg_constraint")) return { rows: [] };
+    // The product migration adds its row invariants NOT VALID (`consistencyConstraints.mjs`): DDL, accepted like the CREATEs above.
+    // The catalogue read before it answers "not held" (the `SELECT 1` above), so the double sees exactly the statements a fresh database does.
+    if (/^ALTER TABLE \S+ ADD CONSTRAINT \S+ CHECK \(.*\) NOT VALID$/.test(sql)) return { rows: [] };
     throw new Error(`the fake database was asked something it does not know: ${sql.slice(0, 120)}`);
   }
 

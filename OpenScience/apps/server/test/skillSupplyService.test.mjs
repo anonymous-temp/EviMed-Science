@@ -15,7 +15,7 @@ import { SkillSupply } from "../src/skillSupplyService.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const loaded = loadConfig({ rootDir: repoRoot });
-const registry = loadAgentRegistry({ packageDirs: loaded.agentPackageDirs, capabilityDirs: loaded.capabilityDirs });
+const registry = loadAgentRegistry({ packageDirs: loaded.agentPackageDirs, capabilityDirs: loaded.capabilityDirs, capabilitySkillsDir: loaded.capabilitySkillsDir });
 const alice = { id: "alice" };
 const adapters = {
   metaAnalysis: "http://meta:8024/x", mendelianRandomization: "http://mr:8026/x", bibliometricAnalysis: "http://bib:8027/x",

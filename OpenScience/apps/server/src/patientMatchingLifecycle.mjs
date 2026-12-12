@@ -7,6 +7,7 @@ import { canonicalJson } from '@evimed/domain';
 import { randomUUID } from 'node:crypto';
 import { ProductDocuments, ProductJobs } from './productStore.mjs';
 import { migrateProductStore, productInteger } from './productPersistence.mjs';
+import { isTransientJobFailure } from './productJobRetry.mjs';
 import { HttpError } from './security.mjs';
 import { patientMatchingCatalogue, preparePatientMatchingGeneration, verifyPatientMatchingGeneration, PATIENT_MATCHING_TOOLS } from './patientMatchingLifecycleArtifacts.mjs';
 
@@ -375,11 +376,15 @@ export class PatientMatchingLifecycleWorker {
             return this.failRefresh(job, project, state, retained, retained ? this.runtime.runtimeGeneration(project) : null,
               error.code ?? 'patient_matching_apply_failed', client);
           }
-          await this.service.documents.put(project.userId, KIND, state.id, { ...state.payload, phase: 'failed', effective: retained,
+          // A controller that did not answer in time, or a host with no room, is the moment's: the job tries again after a longer wait and
+          // ends with that code only when its attempts are spent (`productJobRetry.mjs`). 15 of 16 applies failed on one time-out on 2026-12-10.
+          const transient = isTransientJobFailure(error.code) && job.attempts < job.maxAttempts;
+          await this.service.documents.put(project.userId, KIND, state.id, { ...state.payload, phase: transient ? 'retrying' : 'failed', effective: retained,
             runtimeGeneration: retained ? this.runtime.runtimeGeneration(project) : null, failure: error.code ?? 'patient_matching_apply_failed' },
           { expectedRevision: state.revision, projectId: project.id, transactionClient: client });
         }
-        return this.jobs.fail(job.userId, job.id, job.leaseToken, { code: error.code ?? 'patient_matching_apply_failed', message: 'Patient matching was not applied.' }, { retry: false });
+        return this.jobs.fail(job.userId, job.id, job.leaseToken, { code: error.code ?? 'patient_matching_apply_failed', message: 'Patient matching was not applied.' },
+          { retry: isTransientJobFailure(error.code), delayMs: 30_000 });
       }));
     } finally {
       clearInterval(timer); await renewal;

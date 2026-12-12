@@ -19,6 +19,7 @@
     "./compaction": "./src/compaction.mjs",
     "./run-context-authority": "./src/runContextAuthority.mjs",
     "./runtime-ui-shell": "./src/runtimeUiShell.mjs",
+    "./runtime-ui-citation-markers": "./src/runtimeUiCitationMarkers.mjs",
     "./runtime-ui-frame": "./src/runtimeUiFrame.mjs",
     "./runtime-ui-kit": "./src/runtimeUiKit.mjs",
     "./runtime-ui-slots": "./src/runtimeUiSlots.mjs",

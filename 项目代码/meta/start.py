@@ -3064,7 +3064,15 @@ def _run_phase2_inner(phase1_state: dict, output_dir: str, _push, user_pdf_paths
         sys.path.insert(0, str(META_ROOT))
 
     from new_meta.core.project import Project
-    from new_meta.core.pdf_intake import parse_user_pdfs, save_pdf_intake_manifest
+    # parse_file_with_cache / PDF_PARSE_CACHE_VERSION are used below for PDFs that
+    # were not pre-parsed; without them every such PDF raised NameError, which the
+    # per-paper `except Exception` logged as a parse failure and silently dropped.
+    from new_meta.core.pdf_intake import (
+        PDF_PARSE_CACHE_VERSION,
+        parse_file_with_cache,
+        parse_user_pdfs,
+        save_pdf_intake_manifest,
+    )
     from new_meta.agents.pdf_parser import parse_pdf
     from new_meta.agents.screening_agent import ScreeningAgent
     from new_meta.agents.data_extraction_agent import DataExtractionAgent
@@ -4095,7 +4103,6 @@ def _narrative_review(
 
 from new_meta.core.evidence_gate import (
     EvidenceGate, GateDecision, GateResult, ReportState, build_report_state,
-    outcome_matches as _outcome_matches_meta,
     is_outcome_meta_extractable as _is_outcome_meta_extractable,
 )
 

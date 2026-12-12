@@ -9,6 +9,7 @@ from datetime import datetime
 
 import pandas as pd
 
+from bibliometric.analysis.network_analyzer import silhouette_text
 from bibliometric.analysis.statistics import trend_coverage_note
 
 logger = logging.getLogger(__name__)
@@ -51,25 +52,6 @@ def describe_trend(stats: dict) -> str:
         else:
             return "a declining"
     return "an evolving"
-
-
-def describe_key_findings(stats, networks, stage) -> str:
-    """Summarize key findings for conclusion."""
-    article = "an" if stage[0] in "aeiou" else "a"
-    parts = [f"{article} {stage} field"]
-    kw_net = networks.get("keyword", {})
-    n_clusters = len(kw_net.get("clusters", {}))
-    if n_clusters > 0:
-        parts.append(f"{n_clusters} distinct research clusters")
-
-    insights = stats.get("insights", [])
-    for ins in insights[:2]:
-        title = ins.get("title", "").lower()
-        if "concentration" in title or "dominance" in title:
-            parts.append("notable concentration patterns in authorship/geography")
-            break
-
-    return ", ".join(parts)
 
 
 # --------------- Results section template generators ---------------
@@ -141,17 +123,6 @@ def template_results_institutions(stats: dict) -> str:
     top5_pct = top5_sum / total_pubs * 100 if total_pubs > 0 else 0
     n_inst = len(inst_df)
 
-    pharma = [r for _, r in top.iterrows()
-              if any(k in r["institutions"].lower() for k in
-                     ["novo nordisk", "pfizer", "lilly", "astrazeneca",
-                      "merck", "roche", "novartis", "sanofi", "inc", "a/s", "ltd"])]
-    academic = [r for _, r in top.iterrows()
-                if any(k in r["institutions"].lower() for k in
-                       ["university", "school", "institute", "college"])]
-    clinical = [r for _, r in top.iterrows()
-                if any(k in r["institutions"].lower() for k in
-                       ["hospital", "clinic", "medical center", "health"])]
-
     parts = [
         f"Institutional analysis reveals {name} as the leading contributor "
         f"with {count} publications, followed by "
@@ -159,23 +130,6 @@ def template_results_institutions(stats: dict) -> str:
         f"The top five institutions collectively account for {top5_sum} articles "
         f"({top5_pct:.1f}% of the {n_inst} contributing institutions)."
     ]
-
-    sector_parts = []
-    if pharma:
-        sector_parts.append(f"{len(pharma)} pharmaceutical/industry entities")
-    if academic:
-        sector_parts.append(f"{len(academic)} academic institutions")
-    if clinical:
-        sector_parts.append(f"{len(clinical)} clinical centers")
-    if sector_parts:
-        parts.append(
-            f"The top-5 composition includes {', '.join(sector_parts)}, "
-            f"reflecting the translational nature of this research area where "
-            f"industry-sponsored trials and academic investigation converge."
-            if pharma else
-            f"The top-5 composition includes {', '.join(sector_parts)}, "
-            f"suggesting a predominantly academic research landscape."
-        )
 
     return " ".join(parts)
 
@@ -302,7 +256,7 @@ def template_results_keyword_network(networks: dict) -> str:
         return ""
     quality = kw_net.get("quality", {})
     q_val = quality.get("modularity", 0)
-    s_val = quality.get("silhouette", 0)
+    s_val = silhouette_text(quality, "en")
     n_nodes = kw_net.get("node_count", 0)
     n_edges = kw_net.get("edge_count", 0)
     density = 2 * n_edges / (n_nodes * (n_nodes - 1)) if n_nodes > 1 else 0
@@ -328,7 +282,7 @@ def template_results_keyword_network(networks: dict) -> str:
     parts = [
         f"The keyword co-occurrence network ({n_nodes} nodes, {n_edges} edges, "
         f"density = {density:.4f}) exhibits {structure} community structure "
-        f"(Q = {q_val:.4f}, S = {s_val:.4f}).{structure_note}"
+        f"(Q = {q_val:.4f}, S = {s_val}).{structure_note}"
     ]
     centrality = kw_net.get("centrality", {})
     if centrality:
@@ -440,8 +394,8 @@ def template_results_frontiers(stats: dict) -> str:
 
     leader = top[0]
     drivers = []
-    if leader.get("growth_rate", 0) > 0.5:
-        drivers.append(f"rapid recent growth ({leader['growth_rate']:.0%} of articles in the recent period)")
+    if leader.get("recent_share_ratio", 0) > 1.5:
+        drivers.append(f"over-representation in the recent period ({leader['recent_share_ratio']:.1f}x the corpus's recent share)")
     if leader.get("burst_score", 0) > 2:
         drivers.append(f"strong burst signal (score = {leader['burst_score']:.1f})")
     if leader.get("novelty_score", 0) > 0.7:
@@ -453,12 +407,12 @@ def template_results_frontiers(stats: dict) -> str:
             f"but stable research themes."
         )
 
-    growth_driven = [r for r in top if r.get("growth_rate", 0) > 0.5]
+    growth_driven = [r for r in top if r.get("recent_share_ratio", 0) > 1.5]
     novelty_driven = [r for r in top if r.get("novelty_score", 0) > 0.7]
     if growth_driven and novelty_driven:
         parts.append(
-            f"Among the top frontiers, {len(growth_driven)} are growth-driven "
-            f"(expanding established topics) while {len(novelty_driven)} are "
+            f"Among the top frontiers, {len(growth_driven)} are over-represented in the recent period "
+            f"(established topics) while {len(novelty_driven)} are "
             f"novelty-driven (recently introduced concepts), suggesting both "
             f"deepening of existing lines and genuine conceptual innovation."
         )
@@ -523,35 +477,11 @@ def template_results_institutions_zh(stats: dict) -> str:
     top5_pct = top5_sum / total_pubs * 100 if total_pubs > 0 else 0
     n_inst = len(inst_df)
 
-    pharma = [r for _, r in top.iterrows()
-              if any(k in r["institutions"].lower() for k in
-                     ["novo nordisk", "pfizer", "lilly", "astrazeneca",
-                      "merck", "roche", "novartis", "sanofi", "inc", "a/s", "ltd"])]
-    academic = [r for _, r in top.iterrows()
-                if any(k in r["institutions"].lower() for k in
-                       ["university", "school", "institute", "college"])]
-    clinical = [r for _, r in top.iterrows()
-                if any(k in r["institutions"].lower() for k in
-                       ["hospital", "clinic", "medical center", "health"])]
-
     parts = [
         f"机构分析显示，{name} 以 {count} 篇位居首位，"
         f"其后依次为 {', '.join(top.iloc[1:4]['institutions'].tolist())}。"
         f"前五位机构合计发表 {top5_sum} 篇（占 {n_inst} 家贡献机构总量的 {top5_pct:.1f}%）。"
     ]
-
-    sector_parts = []
-    if pharma:
-        sector_parts.append(f"{len(pharma)} 家制药/产业机构")
-    if academic:
-        sector_parts.append(f"{len(academic)} 家学术机构")
-    if clinical:
-        sector_parts.append(f"{len(clinical)} 家临床中心")
-    if sector_parts:
-        parts.append(
-            f"前五名机构涵盖{'、'.join(sector_parts)}，"
-            + ("反映出该研究领域产学研融合的转化医学特征。" if pharma else "提示该领域以学术研究为主导。")
-        )
 
     return "".join(parts)
 
@@ -662,7 +592,7 @@ def template_results_keyword_network_zh(networks: dict) -> str:
         return ""
     quality = kw_net.get("quality", {})
     q_val = quality.get("modularity", 0)
-    s_val = quality.get("silhouette", 0)
+    s_val = silhouette_text(quality, "zh")
     n_nodes = kw_net.get("node_count", 0)
     n_edges = kw_net.get("edge_count", 0)
     density = 2 * n_edges / (n_nodes * (n_nodes - 1)) if n_nodes > 1 else 0
@@ -682,7 +612,7 @@ def template_results_keyword_network_zh(networks: dict) -> str:
 
     parts = [
         f"关键词共现网络（{n_nodes} 个节点，{n_edges} 条边，密度 = {density:.4f}）"
-        f"呈现出{structure}社区结构（Q = {q_val:.4f}，S = {s_val:.4f}）。{structure_note}"
+        f"呈现出{structure}社区结构（Q = {q_val:.4f}，S = {s_val}）。{structure_note}"
     ]
     centrality = kw_net.get("centrality", {})
     if centrality:
@@ -780,8 +710,8 @@ def template_results_frontiers_zh(stats: dict) -> str:
 
     leader = top[0]
     drivers = []
-    if leader.get("growth_rate", 0) > 0.5:
-        drivers.append(f"近期快速增长（{leader['growth_rate']:.0%} 的文章集中于近期）")
+    if leader.get("recent_share_ratio", 0) > 1.5:
+        drivers.append(f"近期占比为全部文献近期占比的 {leader['recent_share_ratio']:.1f} 倍")
     if leader.get("burst_score", 0) > 2:
         drivers.append(f"强爆发信号（得分 = {leader['burst_score']:.1f}）")
     if leader.get("novelty_score", 0) > 0.7:
@@ -792,11 +722,11 @@ def template_results_frontiers_zh(stats: dict) -> str:
             f"使其有别于已成熟但趋于稳定的研究方向。"
         )
 
-    growth_driven = [r for r in top if r.get("growth_rate", 0) > 0.5]
+    growth_driven = [r for r in top if r.get("recent_share_ratio", 0) > 1.5]
     novelty_driven = [r for r in top if r.get("novelty_score", 0) > 0.7]
     if growth_driven and novelty_driven:
         parts.append(
-            f"前沿主题中，{len(growth_driven)} 个由增长驱动（现有主题持续扩展），"
+            f"前沿主题中，{len(growth_driven)} 个近期占比高于整体（现有主题），"
             f"{len(novelty_driven)} 个由新颖性驱动（近期引入的新概念），"
             f"表明该领域既有对既有方向的深化，也存在真正的概念创新。"
         )

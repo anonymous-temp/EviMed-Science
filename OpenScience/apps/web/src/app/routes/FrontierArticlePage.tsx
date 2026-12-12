@@ -3,13 +3,13 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { useLocation, useParams, useSearchParams } from "react-router";
 import { cn } from "@/lib/cn";
 import { withParam } from "@/lib/addressState";
-import { fetchFrontierItem, frontierAbsence, frontierErrorMessage, frontierItemGone, hideFrontierItem, markFrontierItemRead, starFrontierItem, unhideFrontierItem, unstarFrontierItem, useFrontierFeature, type FrontierHideReason, type FrontierItemDetail } from "@/lib/frontierClient";
+import { fetchFrontierItem, frontierAbsence, frontierErrorMessage, frontierItemGone, hideFrontierItem, markFrontierItemRead, unhideFrontierItem, useFrontierFeature, type FrontierHideReason, type FrontierItemDetail } from "@/lib/frontierClient";
 import { useWide } from "@/lib/useMediaQuery";
 import { PageShell } from "@/components/layout/PageShell";
 import { EmptyState } from "@/components/cards/EmptyState";
 import { LoadError } from "@/components/cards/LoadError";
 import type { ToolbarProps } from "@/components/ui/Toolbar";
-import { FrontierBack, evidenceFromState } from "@/components/frontier/FrontierBack";
+import { FrontierBack, FrontierBackIcon, evidenceFromState } from "@/components/frontier/FrontierBack";
 import { useItemActions } from "@/components/frontier/FrontierCard";
 import { FrontierHideReasonMenu } from "@/components/frontier/FrontierHideStrip";
 import { muteSourceOf } from "@/components/frontier/frontierHide";
@@ -39,9 +39,12 @@ import {
 } from "@/components/frontier/FrontierReader";
 import { FrontierOffPage } from "@/components/frontier/FrontierStates";
 import { FrontierSkeleton } from "@/components/frontier/FrontierSkeleton";
+import { FrontierDetailCover } from "@/components/frontier/FrontierDetailCover";
 import { isSocialItem } from "@/components/frontier/frontierText";
 import { toast } from "@/lib/toast";
+import { toggleFrontierStar } from "@/lib/frontierStar";
 import { frontierArrival, trackFrontierItemAction, useFrontierReadTracking } from "@/lib/frontierTracking";
+import { SectionBoundary } from "@/components/ui/SectionBoundary";
 
 type ArticleState = { kind: "loading" } | { kind: "ready"; item: FrontierItemDetail } | { kind: "gone" } | { kind: "off" } | { kind: "error"; message: string };
 
@@ -61,11 +64,21 @@ type ArticleState = { kind: "loading" } | { kind: "ready"; item: FrontierItemDet
  * beyond its title and tags, its pictures — which stand even with no words — the quoted post and 「在小红书查看原帖 ↗」; an item with nothing
  * written and no text is its title and the link. The article ends with 「继续追问」, the item's questions as chips, drawn only where
  * there are questions (the lone 「自己提问…」 said what 「深入研究」 says). The right column sticks beside it, its top on the back row: 推荐理由,
- * 出处, 专科, 标签 and, while the text is open, 本文目录. Narrower, there is no toolbar: the notes follow the article and the actions, with the
- * switch, are a bar at the window's bottom that steps aside while reading down; a long text's contents fold above it.
+ * 出处, 专科, 标签 and, while the text is open, 本文目录. Narrower, the same view tabs stay above the article, the notes follow it and the
+ * actions occupy a bar at the window's bottom that steps aside while reading down; a long text's contents fold above it.
  *
  * The view is in the address and replaces the entry rather than pushing one, so 「‹ 前沿动态」 — the history entry the card left — still
  * returns to the list, as it was, in one press; an address with `?view=text` opens the text. Opening the page is reading the item.
+ *
+ * Anatomy: Photographic cover, source byline, addressed title, reading canvas and note rail.
+ * Variants: Written/text views, social posts, wide rail or mobile action bar.
+ * States: Feature/loading/gone/error/content states and existing mutation feedback.
+ * Hit area: Shared article actions, view controls and original-source links.
+ * Keyboard: Native links and shared controls; the mobile bar retains its focus behavior.
+ * Long content: Full title wraps; source text and outlines retain their reading measure.
+ * Theme: Rounded white reading surface and explicit AI annotations on the shared canvas.
+ * Responsive: Photo and byline stay above the title; notes move below content on phones.
+ * Verification: FrontierArticlePage, Genres and Tracking tests; browser screenshots and geometry checks.
  */
 export function FrontierArticlePage() {
   const feature = useFrontierFeature();
@@ -94,7 +107,12 @@ function Article({ itemId, ready }: { itemId: string; ready: boolean }) {
     return () => { active = false; };
   }, [itemId, ready, attempt]);
   if (state.kind === "off") return <FrontierOffPage />;
-  const back = <FrontierBack historyBack={Boolean(from)} to={from?.to} label={from?.label} />;
+  // A collection address is enough to restore its category, even when this article was opened in a new tab with no prior history.
+  const [fromPath, fromQuery] = (from?.to ?? "").split("?");
+  const fromCollection = fromPath === "/app/files" && new URLSearchParams(fromQuery).get("view") === "collections";
+  const historyBack = Boolean(from) && !fromCollection;
+  const back = <FrontierBack historyBack={historyBack} to={from?.to} label={from?.label} />;
+  const backIcon = <FrontierBackIcon historyBack={historyBack} to={from?.to} label={from?.label} />;
   if (state.kind !== "ready") {
     return (
       <PageShell width="page" title="前沿动态" titleVariant="document" back={back}>
@@ -104,10 +122,10 @@ function Article({ itemId, ready }: { itemId: string; ready: boolean }) {
       </PageShell>
     );
   }
-  return <ArticleBody item={state.item} back={back} onItem={(item) => setState({ kind: "ready", item })} />;
+  return <SectionBoundary what="这篇正文" resetKey={state.item.id}><ArticleBody item={state.item} back={back} backIcon={backIcon} onItem={(item) => setState({ kind: "ready", item })} /></SectionBoundary>;
 }
 
-function ArticleBody({ item, back, onItem }: { item: FrontierItemDetail; back: ReactNode; onItem: (item: FrontierItemDetail) => void }) {
+function ArticleBody({ item, back, backIcon, onItem }: { item: FrontierItemDetail; back: ReactNode; backIcon: ReactNode; onItem: (item: FrontierItemDetail) => void }) {
   const [language, setLanguage] = useReaderLanguage();
   const wide = useWide();
   const prefix = useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -143,13 +161,13 @@ function ArticleBody({ item, back, onItem }: { item: FrontierItemDetail; back: R
     if (params.get("view") === "text") setParams((current) => withParam(current, "view", null), { replace: true, state: sanitizeRuntimeUiHistoryState(location.state) });
   }, [params, setParams, location.state]);
   const toggleStar = async () => {
-    try {
-      onItem({ ...item, state: await (item.state.starred ? unstarFrontierItem(item.id) : starFrontierItem(item.id)) });
-    } catch (error) { toast.error(frontierErrorMessage(error)); }
+    let shown = item.state;
+    await toggleFrontierStar(item, (state) => { shown = { ...shown, ...state }; onItem({ ...item, state: shown }); });
   };
   // 「不感兴趣」 asks why first (owner, 2026-10-25): the reasons open beside the actions, and the choice — or 「不说原因，直接隐藏」 —
   // hides with it. The toast keeps 撤销, which unhides and, where the reason muted the source, unmutes it. The key opens the menu anew.
   const [reasons, setReasons] = useState(0);
+  const [chromeStuck, setChromeStuck] = useState(false);
   const hide = async (reason: FrontierHideReason | null) => {
     try {
       const next = await hideFrontierItem(item.id, reason ?? undefined);
@@ -185,9 +203,8 @@ function ArticleBody({ item, back, onItem }: { item: FrontierItemDetail; back: R
   const chooser = (anchorClassName: string) => (reasons > 0
     ? <FrontierHideReasonMenu key={reasons} item={item} anchorClassName={anchorClassName} onChoose={(reason) => void hide(reason)} /> : null);
   const actions = { item, more, onStar: () => void toggleStar(), onResearch: research };
-  // The band's one row, from 1024 px, is the switch alone and only for an item that has one (the bar at the window's bottom has it below
-  // that); the body is the tab panel it names.
-  const toolbar: ToolbarProps | undefined = wide && view ? {
+  // Reading views stay in the same top band at every width; the body is the tab panel it names.
+  const toolbar: ToolbarProps | undefined = view ? {
     label: "阅读视图",
     views: {
       label: "切换阅读视图",
@@ -201,18 +218,29 @@ function ArticleBody({ item, back, onItem }: { item: FrontierItemDetail; back: R
   // 「不感兴趣」 open under ⋯.
   return (
     <PageShell
-      className="[&_h1]:line-clamp-none [&_h1]:text-balance"
+      className="frontier-article-shell [&_h1]:line-clamp-none [&_h1]:text-balance [&_h1]:text-heading"
       width="page"
+      asideWidth="reading"
       title={item.title}
       back={back}
-      eyebrow={<ReaderByline item={item} />}
-      underTitle={originalTitle && <p lang={item.lang !== "und" ? item.lang : undefined} className="max-w-measure-body text-ui text-text-3">{originalTitle}</p>}
+      eyebrow={<div className="space-y-4"><FrontierDetailCover identity={item.id} lane={item.lane} thumb={item.thumb} media={item.media} variant="article" /><ReaderByline item={item} /></div>}
+      underTitle={originalTitle && <p lang={item.lang !== "und" ? item.lang : undefined} className="max-w-measure-body text-ui leading-relaxed text-text-3">{originalTitle}</p>}
       toolbar={toolbar}
-      actions={wide ? (
-        <div className="relative flex items-center gap-2">
+      fullWidthStickyChrome
+      onStuckChange={setChromeStuck}
+      stickyLeading={backIcon}
+      stickyActions={wide ? (
+        <>
           <ReaderActions {...actions} />
           <ReaderResearch onResearch={research} />
-          {chooser("absolute right-0 top-full")}
+          {chromeStuck && chooser("absolute right-0 top-full")}
+        </>
+      ) : undefined}
+      actions={wide ? (
+        <div className="relative flex shrink-0 items-center gap-2">
+          <ReaderActions {...actions} />
+          <ReaderResearch onResearch={research} />
+          {!chromeStuck && chooser("absolute right-0 top-full")}
         </div>
       ) : undefined}
       asideLabel="文章操作与推荐"
@@ -220,7 +248,7 @@ function ArticleBody({ item, back, onItem }: { item: FrontierItemDetail; back: R
     >
       {/* The first block stands where the band ends: its own top margin is the article's start, not a gap under it. */}
       <article ref={article} aria-label="正文" data-frontier-reader={item.id} data-genre={item.genre}
-        data-reader-view={textView ? "text" : "written"} className={cn("min-w-0 [&>:first-child]:mt-0", !wide && "pb-20")}>
+        data-reader-view={textView ? "text" : "written"} className={cn("min-w-0 rounded-panel bg-surface p-5 sm:p-8 [&>:first-child]:mt-0", !wide && "pb-20")}>
         <ReaderSameEvent item={item} className="mt-3" />
         {showWritten && item.lead && <ReaderLead text={item.lead} named={Boolean(toolbar?.views)} className="mt-6" />}
         {showWritten && item.brief && <ReaderBrief brief={item.brief} item={item} className="mt-8" />}
@@ -232,12 +260,16 @@ function ArticleBody({ item, back, onItem }: { item: FrontierItemDetail; back: R
             className={written ? "mt-8" : "mt-6"} />)}
         {showPictures && <ReaderMedia media={item.media} className="mt-6" />}
         {showPictures && item.quoted && <ReaderQuote quoted={item.quoted} platform={item.platform} language={language} className="mt-6" />}
-        <ReaderOriginal item={item} className="mt-8" />
+        <ReaderOriginal
+          item={item}
+          standalone={!item.lead && !item.brief && !item.body && !item.summary && !item.quoted && !item.media?.length}
+          className="mt-8"
+        />
         {!textView && <ReaderFollowups item={item} className="mt-10" />}
         <ReaderAsk questions={item.ask ?? []} onAsk={ask} className="mt-10" />
         {!wide && <div className="mt-10"><ReaderNotes item={item} reports={reports} /></div>}
       </article>
-      {!wide && <ReaderBar {...actions} view={view} />}
+      {!wide && <ReaderBar {...actions} />}
       {!wide && chooser("fixed bottom-16 right-3")}
     </PageShell>
   );

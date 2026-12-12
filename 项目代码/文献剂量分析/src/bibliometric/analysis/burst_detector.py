@@ -29,19 +29,19 @@ def detect_bursts(
     if not year_term_freq:
         return {"burst_terms": pd.DataFrame(), "chart_data": []}
 
-    years = sorted(year_term_freq.keys())
+    years = _calendar_years(year_term_freq.keys())
     all_terms = _get_frequent_terms(year_term_freq, min_freq)
 
     burst_results = []
     for term in all_terms:
-        freqs = [year_term_freq[y].get(term, 0) for y in years]
-        totals = [year_totals.get(y, 1) for y in years]
+        freqs = [year_term_freq.get(y, {}).get(term, 0) for y in years]
+        totals = [year_totals.get(y, 0) for y in years]
         bursts = _kleinberg_burst(freqs, totals, years, max_states, gamma, s)
         for b in bursts:
             b["term"] = term
             burst_results.append(b)
 
-    burst_results.sort(key=lambda x: x["burst_strength"], reverse=True)
+    burst_results.sort(key=lambda x: (x["burst_strength"], x["frequency_in_burst"], x["term"]), reverse=True)
     burst_df = pd.DataFrame(burst_results)
     if not burst_df.empty:
         burst_df = burst_df.head(25)
@@ -54,6 +54,18 @@ def detect_bursts(
         "years": years,
         "year_term_freq": year_term_freq,
     }
+
+
+def _calendar_years(keys) -> list[str]:
+    """Every calendar year from the first to the last observed, gaps included.
+
+    A year with no records is a zero observation of the burst model, not a
+    missing one: skipping it would let a burst bridge a silent year.
+    """
+    keys = sorted(keys)
+    if keys and all(k.isdigit() for k in keys):
+        return [str(y) for y in range(int(keys[0]), int(keys[-1]) + 1)]
+    return keys
 
 
 def _build_year_term_matrix(articles: list[dict]):
@@ -145,38 +157,31 @@ def _kleinberg_burst(
 
     # Extract burst intervals (state > 0)
     bursts = []
-    in_burst = False
-    start_idx = 0
-
-    for i in range(n):
-        if states[i] > 0 and not in_burst:
-            in_burst = True
+    start_idx = None
+    for i in range(n + 1):
+        in_burst = i < n and states[i] > 0
+        if in_burst and start_idx is None:
             start_idx = i
-        elif states[i] == 0 and in_burst:
+        elif not in_burst and start_idx is not None:
             end_idx = i - 1
-            strength = sum(freqs[start_idx:end_idx + 1])
-            max_state = int(max(states[start_idx:end_idx + 1]))
+            interval = range(start_idx, end_idx + 1)
+            # Kleinberg (2003), eq. (2.3)-(2.4): the weight of a burst is the
+            # summed cost saved by the burst state over the baseline state,
+            # sum_t [sigma(0, d_t, r_t) - sigma(q_t, d_t, r_t)].
+            weight = sum(
+                _emission_cost(freqs[t], totals[t], rates[0])
+                - _emission_cost(freqs[t], totals[t], rates[int(states[t])])
+                for t in interval
+            )
             bursts.append({
                 "burst_start": years[start_idx],
                 "burst_end": years[end_idx],
-                "burst_strength": round(float(strength), 2),
-                "burst_level": max_state,
+                "burst_strength": round(float(weight), 2),
+                "frequency_in_burst": int(sum(freqs[start_idx:end_idx + 1])),
+                "burst_level": int(max(states[start_idx:end_idx + 1])),
                 "duration": end_idx - start_idx + 1,
             })
-            in_burst = False
-
-    # Handle burst that extends to the last position
-    if in_burst:
-        end_idx = n - 1
-        strength = sum(freqs[start_idx:end_idx + 1])
-        max_state = int(max(states[start_idx:end_idx + 1]))
-        bursts.append({
-            "burst_start": years[start_idx],
-            "burst_end": years[end_idx],
-            "burst_strength": round(float(strength), 2),
-            "burst_level": max_state,
-            "duration": end_idx - start_idx + 1,
-        })
+            start_idx = None
 
     return bursts
 

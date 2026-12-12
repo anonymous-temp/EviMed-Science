@@ -2,12 +2,12 @@ from types import SimpleNamespace
 
 import new_meta.main as main_module
 from new_meta.agents.writing_agent import WritingAgent
-from new_meta.core.manuscript_facts import _detect_publication_contract_violations
+from new_meta.core.manuscript_facts import validate_and_repair_manuscript
 from new_meta.core.project import Project
 from new_meta.schemas.protocol import PICO, ResearchProtocol
 
 
-def test_narrative_final_replaces_pooled_effect_placeholder_without_dropping_paragraph() -> None:
+def test_narrative_pooled_effect_placeholder_is_labelled_and_the_paragraph_is_untouched() -> None:
     writer = WritingAgent(narrative_mode=True)
     manuscript = (
         "## Results\n\n"
@@ -16,40 +16,31 @@ def test_narrative_final_replaces_pooled_effect_placeholder_without_dropping_par
         "The trial result is described individually.\n"
     )
 
-    repaired = writer._enforce_narrative_final(manuscript)
+    delivered = writer._label_narrative_placeholder_effects(manuscript)
 
-    assert "One eligible randomized trial was included." in repaired
-    assert "The trial result is described individually." in repaired
-    assert "Quantitative synthesis was not performed" in repaired
-    assert "NR (95% CI" not in repaired
-    assert "pooled effect" not in repaired.lower()
-
-
-def test_non_meta_validation_does_not_misread_700_as_zero_participants() -> None:
-    issues = _detect_publication_contract_violations(
-        "One randomized trial enrolled 700 participants.",
-        {"primary_effect": {}},
-    )
-
-    assert not any(issue["kind"] == "residual_zero_participants" for issue in issues)
+    assert delivered == manuscript
+    labels = [item for item in writer._manuscript_label_records() if item["kind"] == "pooled_effect_placeholder_in_narrative_report"]
+    assert len(labels) == 1
+    assert "No pooled effect was calculated" in labels[0]["sentence"]
 
 
-def test_non_meta_validation_still_rejects_actual_zero_participants() -> None:
-    issues = _detect_publication_contract_violations(
-        "The primary synthesis included 0 participants.",
-        {"primary_effect": {}},
-    )
+def test_a_participant_count_is_never_a_reason_to_flag_a_manuscript() -> None:
+    manuscript = "One randomized trial enrolled 700 participants. The primary synthesis included 0 participants."
+    _, report = validate_and_repair_manuscript(manuscript, {"primary_effect": {}})
 
-    assert any(issue["kind"] == "residual_zero_participants" for issue in issues)
+    assert report["passed"] is True
+    assert not any(issue["severity"] == "error" for issue in report["issues"])
 
 
-def test_placeholder_cleaner_does_not_corrupt_small_real_p_value() -> None:
+def test_placeholder_shapes_are_labelled_and_a_small_real_p_value_is_not() -> None:
     writer = WritingAgent(narrative_mode=True)
+    text = "The study reported p=0.0001. The pooled estimate was reported as p=0.0000."
 
-    cleaned = writer._clean_placeholder_statistics("The study reported p=0.0001.")
+    delivered = writer._label_statistical_placeholders(text)
 
-    assert cleaned == "The study reported p=0.0001."
-    assert "p<0.0011" not in cleaned
+    assert delivered == text
+    shapes = [item["value"] for item in writer._manuscript_label_records() if item["kind"] == "statistical_placeholder"]
+    assert shapes == ["p=0.0000"]
 
 
 def test_narrative_study_summary_preserves_reported_effect_measure_and_operator() -> None:
@@ -89,7 +80,7 @@ def test_narrative_study_summary_preserves_reported_effect_measure_and_operator(
     assert "p<0.0001" in summary
 
 
-def test_publication_polish_removes_automation_self_description() -> None:
+def test_CL_41_polish_leaves_the_writers_words_alone_including_a_true_automation_statement() -> None:
     manuscript = (
         "## Methods\n\n"
         "Records were screened using an automated systematic review platform. "
@@ -98,8 +89,7 @@ def test_publication_polish_removes_automation_self_description() -> None:
 
     polished = WritingAgent._polish_publication_body_language(manuscript)
 
-    assert "automated" not in polished.lower()
-    assert "pipeline" not in polished.lower()
+    assert polished.strip() == manuscript.strip()
 
 
 def test_cached_narrative_artifacts_allow_manuscript_only_rerun(tmp_path) -> None:

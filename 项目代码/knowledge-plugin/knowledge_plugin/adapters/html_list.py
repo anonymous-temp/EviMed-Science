@@ -4,8 +4,12 @@ Every list page is data: ``config.selectors`` names CSS selectors for ``item`` a
 item, ``title``, ``link``, ``date`` and optionally ``summary`` and ``doi``. A selector may end with
 ``@attribute`` to read an attribute instead of the text (``a.docsum-title@href``,
 ``time@datetime``); ``@attr`` alone reads the item node itself and ``.`` is the item's own text.
+``selectors.date_next`` instead reads the date from the next element sibling of the item,
+skipping text and comments only. It never searches past another element for a later date.
 Dates are read with ``config.date_format`` when given, else by the forms ``common.parse_date``
 knows (``2026-09-20``, ``2026年9月20日``, a date inside ``[…]``); naive times are the source's zone.
+On lists ordered newest first, ``config.month_day_descending`` treats bare month-day values as
+dates in the source's current year and stops at the first increase in month-day within the page.
 
 Three page shapes met on the P0 and named P1 lists (2026-09-22), hence ``config.mode``:
 
@@ -176,6 +180,11 @@ def _html_items(text: str, config: dict) -> list[dict[str, Any]]:
     items = []
     for node in tree.css(selectors["item"]):
         title, date = _select(node, selectors.get("title")), _select(node, selectors.get("date"))
+        if selectors.get("date_next"):
+            sibling = node.next
+            while sibling is not None and sibling.tag in ("-text", "_comment", "-comment"):
+                sibling = sibling.next
+            date = _select(sibling, selectors["date_next"]) if sibling is not None else None
         if title and "@" not in selectors.get("title", ""):
             title = _full_title(title, node, selectors)
         if title and date and title.endswith(date) and len(title) > len(date):
@@ -230,12 +239,17 @@ def _script_items(text: str, config: dict) -> list[dict[str, Any]]:
     return items
 
 
-def list_entries(text: str, *, source: SourceConfig, base: str) -> tuple[list[NormalizedEntry], list[str]]:
-    """The entries of one list page (pure; ``text`` is the decoded page)."""
+def list_entries(text: str, *, source: SourceConfig, base: str, now: datetime | None = None) -> tuple[list[NormalizedEntry], list[str]]:
+    """The entries of one list page (``text`` is the decoded page)."""
     config = source.config or {}
     mode = config.get("mode") or "html"
     raw_items = _script_items(text, config) if mode == "script-json" else _html_items(text, config)
     naive_zone = source_zone(config, source.region)
+    month_day_year = None
+    if config.get("month_day_descending") is True:
+        month_day_year = now.astimezone(naive_zone).year if now is not None else datetime.now(naive_zone).year
+    previous_month_day = None
+    crossed_year = False
     min_title = int(config.get("min_title_chars") or DEFAULT_MIN_TITLE)
     allowed = list(config.get("link_hosts") or config.get("allowed_hosts") or [])
     link_prefix = config.get("link_base") or base
@@ -280,10 +294,19 @@ def list_entries(text: str, *, source: SourceConfig, base: str) -> tuple[list[No
             continue
         seen.add(key)
         date_text = _date_text(clean_markup(item.get("date")) or None, config)
-        for date_format in config.get("date_formats") or [config.get("date_format")]:
-            published_at, precision = parse_date(date_text, naive_zone=naive_zone, date_format=date_format)
+        if month_day_year is not None and re.fullmatch(r"[0-9]{1,2}-[0-9]{1,2}", date_text or ""):
+            published_at, precision = parse_date(f"{month_day_year}-{date_text}", date_format="%Y-%m-%d")
             if published_at is not None:
-                break
+                month_day = (published_at.month, published_at.day)
+                if previous_month_day is not None and month_day > previous_month_day:
+                    crossed_year = True
+                    break
+                previous_month_day = month_day
+        else:
+            for date_format in config.get("date_formats") or [config.get("date_format")]:
+                published_at, precision = parse_date(date_text, naive_zone=naive_zone, date_format=date_format)
+                if published_at is not None:
+                    break
         if summary == title:
             summary = None
         found = PMID_IN_URL.search(link)
@@ -308,6 +331,8 @@ def list_entries(text: str, *, source: SourceConfig, base: str) -> tuple[list[No
         if len(entries) >= int(config.get("max_items") or DEFAULT_MAX_ITEMS):
             break
     notes = [f"html_list_dropped_{reason}={count}" for reason, count in dropped.items() if count]
+    if crossed_year:
+        notes.append("html_list_month_day_year_boundary")
     if page_links:
         notes.append(f"html_list_source_page_links={page_links}")
     if not raw_items:
@@ -334,6 +359,8 @@ class HtmlListAdapter:
         problems = []
         if mode not in MODES:
             return [f"mode must be one of {MODES}"]
+        if not isinstance(config.get("month_day_descending", False), bool):
+            problems.append("month_day_descending must be a boolean")
         date_formats = config.get("date_formats")
         if date_formats is not None and (not isinstance(date_formats, list) or not 1 <= len(date_formats) <= MAX_DATE_FORMATS
                                          or any(not isinstance(value, str) or not value.strip() for value in date_formats)):
@@ -347,6 +374,17 @@ class HtmlListAdapter:
                     problems.append(f"script-json needs fields.{key}")
         else:
             selectors = config.get("selectors") or {}
+            if "date_next" in selectors:
+                spec = selectors["date_next"]
+                if not isinstance(spec, str) or not spec.strip():
+                    problems.append("selectors.date_next must be a non-empty selector string")
+                else:
+                    selector = spec.partition("@")[0].strip()
+                    if selector not in ("", "."):
+                        try:
+                            HTMLParser("<div></div>").css(selector)
+                        except Exception as error:
+                            problems.append(f"selectors.date_next does not parse: {type(error).__name__}")
             source_page_link = config.get("link_to_source_page") is True
             if source_page_link and not selectors.get("id"):
                 problems.append("link_to_source_page requires selectors.id for stable record identity")
@@ -399,7 +437,7 @@ class HtmlListAdapter:
             raise FetchError("http-error", f"html_list_http_{result.status}", status=result.status)
         text = decode_body(result)
         base = result.final_url or result.request.url
-        entries, notes = list_entries(text, source=source, base=base)
+        entries, notes = list_entries(text, source=source, base=base, now=now)
         # Recovery reads the same permitted page only. Candidates are vetted
         # registry data; the working primary selector is never changed.
         if not entries and (source.config.get("mode") or "html") == "html":
@@ -411,7 +449,7 @@ class HtmlListAdapter:
                 raise FetchError("challenge", challenge, status=result.status)
             for index, candidate in enumerate((source.config.get("selector_fallbacks") or [])[:MAX_SELECTOR_FALLBACKS]):
                 recovered_source = replace(source, config={**source.config, "selectors": candidate})
-                recovered, recovered_notes = list_entries(text, source=recovered_source, base=base)
+                recovered, recovered_notes = list_entries(text, source=recovered_source, base=base, now=now)
                 if recovered and all(entry.published_at is not None for entry in recovered):
                     return ParseOutput(entries=recovered, notes=[*recovered_notes, f"html_list_recovered_selector={index}"])
         return ParseOutput(entries=entries, notes=notes)

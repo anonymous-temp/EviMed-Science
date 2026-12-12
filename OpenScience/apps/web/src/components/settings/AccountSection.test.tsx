@@ -78,6 +78,13 @@ describe("账户", () => {
     expect(screen.queryByRole("heading", { name: "外部智能体访问（API 密钥）" })).not.toBeInTheDocument();
     expect(mocks.fetchWebAgentKeys).not.toHaveBeenCalled();
     resolve({ user: { id: "alice", name: "cdss-access", authType: "oidc" }, features: { agentMemoryApi: true } });
+    // UX-account-advanced: a developer's setting is folded at the page's end, and its keys are read only once it is opened.
+    const summary = await screen.findByText("高级：外部 Agent 接入");
+    expect(screen.queryByRole("button", { name: "创建密钥" })).not.toBeInTheDocument();
+    expect(mocks.fetchWebAgentKeys).not.toHaveBeenCalled();
+    const details = summary.closest("details")!;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
     expect(await screen.findByRole("button", { name: "创建密钥" })).toBeInTheDocument();
     expect(mocks.fetchWebAgentKeys).toHaveBeenCalledTimes(1);
   });

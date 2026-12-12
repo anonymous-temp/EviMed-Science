@@ -35,7 +35,8 @@ export interface PendingDelivery { id: string; state: DeliveryState; createdAt: 
 
 const enc = encodeURIComponent;
 
-export const deliverCapsule = (capsuleId: string, input: { recipients: string[]; scopes?: string[]; card?: CapsuleCard; excludeEntryIds?: string[]; includePrivateEntries?: PrivateMemorySelection[] }) =>
+/** `requestId`: one per intent of sending, reused when the same send is pressed again; the server does a repeated id's work once. */
+export const deliverCapsule = (capsuleId: string, input: { recipients: string[]; requestId?: string; scopes?: string[]; card?: CapsuleCard; excludeEntryIds?: string[]; includePrivateEntries?: PrivateMemorySelection[] }) =>
   productRequest<DeliveryAnswer>(`/capsules/${enc(capsuleId)}/deliveries`, "POST", input);
 export const listSentDeliveries = (capsuleId: string) => productRequest<SentDelivery[]>(`/capsules/${enc(capsuleId)}/deliveries`);
 

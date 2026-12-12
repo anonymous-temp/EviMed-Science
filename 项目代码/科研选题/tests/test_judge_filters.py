@@ -1,5 +1,6 @@
 from types import SimpleNamespace
-from services import task_service, internal_db_service
+from design_helpers import internal_record, settled_design
+from services import task_service
 
 
 def test_judge_relevance_only_removes_clearly_unrelated(monkeypatch):
@@ -14,9 +15,10 @@ def test_judge_relevance_only_removes_clearly_unrelated(monkeypatch):
     assert cls._filter_relevant_records([record],{},'dialysis adherence') == []
 
 
-def test_study_design_keeps_authoritative_metadata(monkeypatch):
-    monkeypatch.setattr(internal_db_service,'judge_ask',lambda *args:{'studyType':'RCT'})
-    assert internal_db_service._normalize_study_design('Meta-analysis') == 'Meta-analysis'
-    assert internal_db_service._normalize_study_design('',title='Randomized trial') == 'RCT'
-    monkeypatch.setattr(internal_db_service,'judge_ask',lambda *args:{'studyType':'not-a-label'})
-    assert internal_db_service._normalize_study_design('RCT') == 'RCT'
+def test_study_design_keeps_authoritative_metadata():
+    # A design the closed vocabulary names is never put to the judge, and the judge cannot change it.
+    assert internal_record('Meta-analysis').study_design == 'Meta-analysis'
+    assert internal_record('RCT').study_design == 'RCT'
+    assert internal_record('RCT')._design_request is None
+    assert settled_design(internal_record('', title='Randomized trial'), {'studyType': 'RCT'}) == 'RCT'
+    assert settled_design(internal_record('RCT'), {'studyType': 'not-a-label'}) == 'RCT'

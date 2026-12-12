@@ -125,6 +125,10 @@ for (const item of (runsKind("same-event") ? cases.same_event.filter(wanted) : [
   console.log(`${passed === runs ? "PASS" : "FAIL"} same-event ${item.id} ${passed}/${runs} ${JSON.stringify(answers)}`);
 }
 
+if (!results.length) {
+  console.error(`no case ran${values.only ? ` (--only ${values.only} matched nothing)` : ""}`);
+  process.exit(1);
+}
 const total = results.reduce((sum, result) => sum + result.runs, 0);
 const passed = results.reduce((sum, result) => sum + result.passed, 0);
 const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");

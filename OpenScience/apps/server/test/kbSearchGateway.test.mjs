@@ -104,7 +104,8 @@ test("switched off, it says disabled and nothing else", async (t) => {
   assert.equal(answer.status, 503);
   assert.equal(answer.body.code, "kb_search_disabled");
   assert.match(answer.body.error, /read and grep/);
-  assert.deepEqual(off.failures, [{ code: "kb_search_disabled", status: 503 }]);
+  assert.equal((await off.call("not JSON")).body.code, "kb_search_disabled");
+  assert.deepEqual(off.failures, [{ code: "kb_search_disabled", status: 503 }, { code: "kb_search_disabled", status: 503 }]);
   const unbuilt = await withGateway(t, { index: null });
   assert.equal((await unbuilt.call({ query: "q" })).body.code, "kb_search_disabled");
 });

@@ -103,7 +103,7 @@ describe('evaluating from the controls',()=>{
     fireEvent.click(start);
     // The judging job of the protocol in view is what starts, and the job's own ceiling is said with it.
     await waitFor(()=>expect(api.judge).toHaveBeenCalledWith('s1',{direction:'trial_to_patient',protocolVersionId:'p2'}));
-    expect(await screen.findByRole('status')).toHaveTextContent('已开始 1 项评估，共 6 对，预计最多 1.50 灵豆；随时可以停止，判完的会保留。');
+    expect((await screen.findByText('已开始 1 项评估，共 6 对，预计最多 1.50 灵豆；随时可以停止，判完的会保留。',{exact:false})).closest('[role="status"]')).toHaveTextContent('已开始 1 项评估，共 6 对，预计最多 1.50 灵豆；随时可以停止，判完的会保留。');
   });
   it('a study with no records screens by its rules: 开始评估 starts the rule evaluation, and says how many started',async()=>{
     api.enqueue.mockResolvedValue({jobs:[{jobId:'job',state:'queued'}],unavailable:[]});
@@ -111,7 +111,7 @@ describe('evaluating from the controls',()=>{
     fireEvent.click(screen.getByRole('button',{name:'开始评估'}));
     await waitFor(()=>expect(api.enqueue).toHaveBeenCalledWith('s1',{protocolVersionIds:['p2'],direction:'trial_to_patient'}));
     expect(api.judge).not.toHaveBeenCalled();
-    expect(await screen.findByRole('status')).toHaveTextContent('已开始 1 项按规则筛选');
+    expect((await screen.findByText('已开始 1 项按规则筛选',{exact:false})).closest('[role="status"]')).toHaveTextContent('已开始 1 项按规则筛选');
   });
   it('a rule evaluation nothing could start says why, as a problem',async()=>{
     api.enqueue.mockResolvedValue({jobs:[],unavailable:[{code:'vcr_matching_no_subjects'}]});
@@ -133,7 +133,7 @@ describe('evaluating from the controls',()=>{
     fireEvent.click(screen.getByText('比较多个方案'));
     for(const box of within(screen.getByRole('group',{name:'选择方案（最多 10 项）'})).getAllByRole('checkbox'))fireEvent.click(box);
     fireEvent.click(screen.getByRole('button',{name:'开始评估所选方案'}));
-    expect(await screen.findByRole('status')).toHaveTextContent('已开始 1 项评估，共 6 对，预计最多 1.50 灵豆；随时可以停止，判完的会保留。1 项暂不可用。');
+    expect((await screen.findByText('已开始 1 项评估，共 6 对，预计最多 1.50 灵豆；随时可以停止，判完的会保留。1 项暂不可用。',{exact:false})).closest('[role="status"]')).toHaveTextContent('已开始 1 项评估，共 6 对，预计最多 1.50 灵豆；随时可以停止，判完的会保留。1 项暂不可用。');
     expect(screen.queryByRole('alert')).toBeNull();
   });
   it('offers one start for one meaning: the several protocols ticked are started by the same button, and a patient\'s judged page has its own search and no second start in the band',async()=>{
@@ -153,7 +153,7 @@ describe('evaluating from the controls',()=>{
     api.judge.mockResolvedValue({jobId:'job',state:'running',alreadyRunning:true,pairs:6,ceiling:1.5,currency:'CNY'});
     controls();
     fireEvent.click(screen.getByRole('button',{name:'开始评估'}));
-    expect(await screen.findByRole('status')).toHaveTextContent('这批判定已经在进行。');
+    expect((await screen.findByText('这批判定已经在进行。',{exact:false})).closest('[role="status"]')).toHaveTextContent('这批判定已经在进行。');
   });
   it('runs the protocol the reader chose, for the patient the reader chose, in the direction the reader chose — and offers no run until there is a patient to run it for',async()=>{
     api.judge.mockResolvedValue({jobId:'job',state:'queued',alreadyRunning:false,pairs:6,ceiling:1.5,currency:'CNY'});
@@ -559,7 +559,7 @@ describe('clinical matching controls',()=>{
     fireEvent.click(screen.getByRole('button',{name:'开始评估所选方案'}));
     await waitFor(()=>expect(api.judge).toHaveBeenCalledTimes(2));
     expect(api.judge.mock.calls).toEqual([['s1',{direction:'trial_to_patient',protocolVersionId:'p1',subjectKeys:['P-001']}],['s1',{direction:'trial_to_patient',protocolVersionId:'p2',subjectKeys:['P-001']}]]);
-    expect(await screen.findByRole('status')).toHaveTextContent('已开始 2 项评估');
+    expect((await screen.findByText('已开始 2 项评估',{exact:false})).closest('[role="status"]')).toHaveTextContent('已开始 2 项评估');
   });
   it('shows conflicts and sourced corrections while opening originals only through the protected resolver',async()=>{
     api.quote.mockResolvedValue({evidence:{quote:'受保护的合成原文'}});

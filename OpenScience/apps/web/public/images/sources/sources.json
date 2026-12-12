@@ -1,0 +1,31 @@
+[
+  {
+    "file": "tonghuashun.png",
+    "homepage": "https://www.10jqka.com.cn/",
+    "url": "https://s.thsi.cn/css/mobile/wap/wap/imgs/thsicon.png",
+    "verifiedAt": "2026-11-26",
+    "purpose": "Publisher identification; original official icon, not generated."
+  },
+  {
+    "file": "nature.png",
+    "homepage": "https://www.nature.com/",
+    "url": "https://www.nature.com/static/images/favicons/nature/apple-touch-icon-f39cb19454.png",
+    "verifiedAt": "2026-11-26",
+    "purpose": "Publisher identification; original official icon, not generated."
+  },
+  {
+    "file": "ansm.png",
+    "homepage": "https://ansm.sante.fr/",
+    "url": "https://ansm.sante.fr/img/logo/180x180.png",
+    "verifiedAt": "2026-11-27",
+    "purpose": "Original ANSM icon linking directly to the agency homepage.",
+    "usage": "https://ansm.sante.fr/page/mentions-legales"
+  },
+  {
+    "file": "who.png",
+    "homepage": "https://www.who.int/",
+    "url": "https://www.who.int/apple-touch-icon-precomposed.png",
+    "verifiedAt": "2026-11-26",
+    "purpose": "Publisher identification; original official icon, not generated."
+  }
+]

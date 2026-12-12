@@ -87,3 +87,4 @@ cards; keep it as the LAST thing in the message):
 - Evidence: the exact identifier / quoted sentence / file paths, plus what you
   observed.
 - The note must never claim the document has no errors.
+- The review reads and reports; it never rewrites the document. A finding names the exact sentence so the writer changes that sentence in place with the edit tool: a whole-file rewrite loses content.

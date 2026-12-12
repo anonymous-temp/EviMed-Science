@@ -7,6 +7,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 const run = promisify(execFile);
+// The preparer refuses group-writable release source, and a release tree is built 755/644 (`tar.umask=0022` in
+// make-delta-archive.sh); `git archive` writes 664/775, so the extracted fixture must not take its modes from the caller's
+// umask (under 0002 every preparation here was refused, 2026-12-11). The refusal itself is held by its own test below.
+process.umask(0o022);
 const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const repository = path.dirname(sourceRoot);
 const helper = path.join(sourceRoot, 'scripts/ops/prepare-host-ops-dependencies.mjs');
@@ -67,4 +71,19 @@ test('a domain package with runtime dependencies or escaping exports is refused 
     await assert.rejects(prepare(f.release), error => /host_ops_dependency_invalid/.test(error.stderr));
     await assert.rejects(lstat(path.join(f.release, 'node_modules')), { code: 'ENOENT' });
   }
+});
+test('group-writable release source is refused before anything is created, whatever the caller umask', async t => {
+  // The 2026-10-22 overlay copied git's 664/775 onto a release and this refusal is what stopped it; the fixture above is
+  // built 644/755, so each case here makes one path group-writable and expects nothing created.
+  const cases = [['packages/domain/package.json', 0o664], ['packages/domain/index.mjs', 0o664], ['apps/server/src/security.mjs', 0o664], ['apps/server', 0o775]];
+  for (const [relative, mode] of cases) {
+    const f = await archiveFixture(t), target = path.join(f.release, relative);
+    await chmod(target, mode);
+    assert.equal((await lstat(target)).mode & 0o777, mode, relative);
+    await assert.rejects(prepare(f.release), error => /host_ops_dependency_invalid/.test(error.stderr), relative);
+    await assert.rejects(lstat(path.join(f.release, 'node_modules')), { code: 'ENOENT' }, relative);
+    await chmod(target, mode & ~0o020);
+    assert.equal(JSON.parse((await prepare(f.release)).stdout).createdLink, true, `${relative}: the same tree without the group bit prepares`);
+  }
+  assert.equal(cases.length, 4);
 });

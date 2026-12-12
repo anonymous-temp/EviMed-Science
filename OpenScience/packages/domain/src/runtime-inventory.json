@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "composition": {
     "source": "deploy/runtime-dsh/dump-config.baseline.json",
-    "sha256": "50abb750063af7c9633d6d18c2ec5d195b123e3785a9656b26d70cf7afec4972",
+    "sha256": "e3d3596dc3d4d1f876505ec296f0fd080d9c035eaa3b9ed24540cd1d6dad3ed2",
     "bundles": [
       "@deepseek-ai/dsh-base",
       "@changfenhuang/dsh-annotation",
@@ -1707,11 +1707,21 @@
   },
   "preset": {
     "source": "packages/socket/presets/evimed-universal/agent.cordis.yml",
-    "sha256": "7d988f7a10f4d5c333f4ee65eadfcac0ec52b497c11bdc23010d7db09c57e63b",
+    "sha256": "10b10deb9b4684ff81082d6ce1c123461bae9f2739469846a1c6ebd4c8fbc6b8",
     "rows": [
       {
         "id": "persona",
         "name": "@deepseek-ai/dsh-persona",
+        "state": "enabled"
+      },
+      {
+        "id": "time-context",
+        "name": "@deepseek-ai/dsh-time-context",
+        "state": "enabled"
+      },
+      {
+        "id": "agent-instructions",
+        "name": "@deepseek-ai/dsh-agent-instructions",
         "state": "enabled"
       },
       {
@@ -1800,6 +1810,11 @@
         "state": "enabled"
       },
       {
+        "id": "plan-mode",
+        "name": "@deepseek-ai/dsh-plan-mode",
+        "state": "enabled"
+      },
+      {
         "id": "tool-ask-user",
         "name": "@deepseek-ai/dsh-tool-ask-user",
         "state": "conditional"
@@ -1839,6 +1854,7 @@
   "toolSets": {
     "research": [
       "literature_search",
+      "evidence_answer",
       "reference_list",
       "guideline_search",
       "clinical_trial_search",

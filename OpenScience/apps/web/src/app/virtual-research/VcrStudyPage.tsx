@@ -251,7 +251,7 @@ function StudyView({ studyId, study, view, tab, reload, refreshError }: { studyI
     ...(can("manage_study") ? [{ label: "计算预算", onSelect: () => setPanel("budget") }] : []),
     ...(can("manage_study") ? [{ label: paused ? "继续研究" : "暂停研究", disabled: changingStatus, onSelect: setStatus }] : []),
     { label: "变更记录", onSelect: () => setPanel("changes") },
-    { label: "AI 运行", onSelect: () => setPanel("runs") },
+    { label: "后台步骤记录", onSelect: () => setPanel("runs") },
     ...(can("manage_study") ? ["separator" as const, { label: "删除", destructive: true, onSelect: () => setPanel("delete") }] : []),
   ];
 

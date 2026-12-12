@@ -496,91 +496,6 @@ class EditorSynthesizerAgent:
             conclusion=conclusion
         )
 
-    async def _generate_editor_report(
-        self,
-        job_id: str,
-        manuscript_title: str,
-        study_types: List[str],
-        checklists_applied: List[str],
-        critical_findings: List[RubricItemOutputSchema],
-        major_findings: List[RubricItemOutputSchema],
-        minor_findings: List[RubricItemOutputSchema],
-        security_alerts: List[SecurityAlert]
-    ) -> EditorReport:
-        """Generate concise editor-facing report with decision recommendation"""
-
-        # Determine recommendation based on findings
-        recommendation = self._determine_recommendation(
-            len(critical_findings),
-            len(major_findings),
-            security_alerts
-        )
-
-        # Generate executive summary using LLM
-        summary_prompt = self._build_editor_summary_prompt(
-            manuscript_title,
-            recommendation,
-            critical_findings,
-            major_findings
-        )
-
-        try:
-            result = await self.llm.call_with_retry(
-                messages=[
-                    {
-                        "role": "system",
-                        "content": "You are a senior journal editor writing a concise pre-review assessment." + (" 请全程使用中文回复，不得混入英文。" if language == "zh" else "")
-                    },
-                    {
-                        "role": "user",
-                        "content": summary_prompt
-                    }
-                ],
-                model_tier=ModelTier.ADVANCED,
-                temperature=0.4,
-                max_tokens=500
-            )
-
-            executive_summary = result["content"]
-
-        except Exception:
-            # Fallback summary
-            executive_summary = f"Manuscript identified as {', '.join(study_types)}. Found {len(critical_findings)} critical and {len(major_findings)} major methodological issues."
-
-        # Extract risk summaries
-        critical_risks = [f"{f.item_id}: {f.risk_reason}" for f in critical_findings if f.risk_reason][:5]
-        major_risks = [f"{f.item_id}: {f.risk_reason}" for f in major_findings if f.risk_reason][:5]
-
-        # Security alert summaries
-        security_alert_texts = [f"{a.alert_type.value}: {a.evidence[:100]}" for a in security_alerts]
-
-        # Calculate quantitative scores
-        scores = self._calculate_quality_scores(
-            critical_findings,
-            major_findings,
-            minor_findings,
-            security_alerts
-        )
-
-        return EditorReport(
-            job_id=job_id,
-            manuscript_title=manuscript_title,
-            recommendation=recommendation,
-            executive_summary=executive_summary,
-            critical_risks=critical_risks,
-            major_risks=major_risks,
-            study_types_identified=study_types,
-            checklists_applied=checklists_applied,
-            total_issues=len(critical_findings) + len(major_findings) + len(minor_findings),
-            critical_count=len(critical_findings),
-            major_count=len(major_findings),
-            minor_count=len(minor_findings),
-            security_alerts=security_alert_texts,
-            overall_quality_score=scores["overall"],
-            reporting_completeness_score=scores["reporting"],
-            methodological_rigor_score=scores["methodology"]
-        )
-
     def _finding_to_issue(self, finding: RubricItemOutputSchema) -> IssueItem:
         """Convert RubricItemOutputSchema to IssueItem for report"""
         # Extract category from item_id (e.g., "CONSORT_8a" -> "Randomization")
@@ -853,6 +768,20 @@ Summarize the key findings and why this recommendation was made. Be objective an
             warning_message=warning
         )
 
+    # The rubric's own vocabulary: a finding is reporting or methodological by its rubric category and
+    # item id (closed ids such as ``consort_item_8a_randomization``), never by the words of the
+    # model's prose about it (which may be in any language).
+    _REPORTING_IDS = ('reporting', 'description', 'clarity', 'documentation', 'presentation')
+    _METHODOLOGICAL_IDS = ('method', 'design', 'statistic', 'analysis', 'validation', 'bias', 'randomization')
+
+    @classmethod
+    def _issue_family(cls, finding: RubricItemOutputSchema) -> str:
+        category_lower = str(getattr(finding, 'category', '') or '').lower()
+        item_id_lower = finding.item_id.lower()
+        is_reporting = any(kw in category_lower or kw in item_id_lower for kw in cls._REPORTING_IDS)
+        is_methodological = any(kw in category_lower or kw in item_id_lower for kw in cls._METHODOLOGICAL_IDS)
+        return "reporting" if is_reporting and not is_methodological else "methodological"
+
     def _categorize_issues(
         self,
         findings: List[RubricItemOutputSchema]
@@ -862,20 +791,9 @@ Summarize the key findings and why this recommendation was made. Be objective an
         reporting_issues = []
         methodological_issues = []
 
-        reporting_keywords = ['reporting', 'description', 'clarity', 'documentation', 'presentation']
-        methodological_keywords = ['method', 'design', 'statistic', 'analysis', 'validation', 'bias', 'randomization']
-
         for finding in findings:
             issue = self._finding_to_issue(finding)
-
-            # Categorize based on category and item_id
-            category_lower = finding.category.lower() if hasattr(finding, 'category') else ""
-            item_id_lower = finding.item_id.lower()
-
-            is_reporting = any(kw in category_lower or kw in item_id_lower for kw in reporting_keywords)
-            is_methodological = any(kw in category_lower or kw in item_id_lower for kw in methodological_keywords)
-
-            if is_reporting and not is_methodological:
+            if self._issue_family(finding) == "reporting":
                 reporting_issues.append(issue)
             else:
                 methodological_issues.append(issue)
@@ -1071,18 +989,11 @@ Summarize the key findings and why this recommendation was made. Be objective an
         # Collect method-related findings
         method_issues = []
         writing_issues = []
-        method_keywords = ["method", "statistic", "analysis", "design", "bias", "randomiz", "sample", "population"]
-        writing_keywords = ["report", "description", "clarity", "abstract", "title", "conclusion", "discussion"]
-
         for block in review_results:
             for item in block.results:
-                if item.severity in (SeverityLevel.CRITICAL, SeverityLevel.MAJOR):
-                    item_lower = item.item_id.lower()
-                    detail = item.missing_detail or ""
-                    if any(kw in item_lower or kw in detail.lower() for kw in method_keywords):
-                        method_issues.append(detail)
-                    elif any(kw in item_lower or kw in detail.lower() for kw in writing_keywords):
-                        writing_issues.append(detail)
+                detail = item.missing_detail or ""
+                if item.severity in (SeverityLevel.CRITICAL, SeverityLevel.MAJOR) and detail:
+                    (writing_issues if self._issue_family(item) == "reporting" else method_issues).append(detail)
 
         if zh:
             parts = []
@@ -1129,5 +1040,8 @@ Summarize the key findings and why this recommendation was made. Be objective an
                 parts.append("Writing standards need improvement; some sections are incomplete or unclear relative to reporting guidelines.")
             else:
                 parts.append("Writing standards are poor with multiple key sections missing; systematic revision against reporting guidelines is needed.")
+
+            if writing_issues:
+                parts.append(f"Key reporting concern: {writing_issues[0][:100]}{'...' if len(writing_issues[0]) > 100 else ''}")
 
             return "\n".join(parts)

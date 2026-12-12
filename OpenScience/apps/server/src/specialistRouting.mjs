@@ -32,14 +32,11 @@ export const OPEN_DOMAIN_ANSWER_AGENT_ID = "open-domain-answer";
 // without hardcoding the drug here. A closed vocabulary, not prose matching.
 const clinicalRoutingMedicinePattern = clinicalContentTriggerPattern();
 
-// Asking for a report is the intent, whichever verb carries it — 「给我写出所有的
-// 分析结果和报告」 used 写出 and matched no verb list — and 一篇…论文 is a
-// commission too, as long as a quantifier says one is wanted (「这篇论文说……」 cites one).
-// It only ever combines with a named high-risk medicine, never alone.
-const explicitReportIntent = /(?:证据报告|证据综合|循证.{0,6}报告|综合.{0,6}证据.{0,4}报告|出一份|写一份|撰写|(?:生成|整理|写出|给我|出具|提供|输出|形成|产出|完成).{0,16}(?:报告|综述|论文|文稿)|(?:一篇|一份|一本)[^。；;\n]{0,30}(?:论文|报告|综述|文稿)|(?:分析|研究|评估|可行性|调研|论证|总结)报告|深度(?:研究|调研|报告)|systematic review|evidence report|evidence synthesis|clinical evidence report)/i;
-
-/** The medicine rule's one target. */
-const SAFETY_MEDICINE_AGENT_ID = "clinical-evidence-synthesis";
+/** Whether the request names a medicine on the pharmacists' high-risk list (a closed vocabulary, `clinical-safety-rules.json`): a fact the
+ * classifier is handed, and the whole of what this module knows about the medicine rule. */
+export function safetyMedicineNamed(query) {
+  return typeof query === "string" && clinicalRoutingMedicinePattern != null && clinicalRoutingMedicinePattern.test(query);
+}
 
 function selection(agent, reason) {
   if (!agent) return null;
@@ -102,23 +99,6 @@ export function namedSpecialistIds(query, agents) {
 }
 
 /**
- * The one rule that outlives the model's answer: a high-risk medicine named in
- * the pharmacist-maintained list, together with an explicit request for a
- * report, reaches the clinical evidence line whatever the model said or
- * whether it answered at all. A closed vocabulary owned by pharmacists
- * (`clinical-safety-rules.json`), not a reading of the sentence.
- * @param {any} query @param {any} agents
- */
-export function routeSafetyMedicine(query, agents) {
-  if (typeof query !== "string" || !query.trim() || !Array.isArray(agents)) return null;
-  if (clinicalRoutingMedicinePattern == null || !clinicalRoutingMedicinePattern.test(query)) return null;
-  if (!explicitReportIntent.test(query)) return null;
-  const agent = agents.find((candidate) => candidate.id === SAFETY_MEDICINE_AGENT_ID);
-  // Short on purpose: the ledger reason is capped at 64 characters and may carry a `:classifier:<code>` suffix.
-  return selection(agent, "matched:safety-medicine");
-}
-
-/**
  * The whole open-domain decision, in the order above. One function so the
  * dispatch, an adopted conversation and the composer's preview cannot disagree.
  *
@@ -133,7 +113,7 @@ export function routeSafetyMedicine(query, agents) {
  *   trace?: { failure?: string, verdict?: string },
  *   owner?: { userId: string, projectId: string } | null,
  * }} input
- * @returns {Promise<{ specialist: any, decidedBy: 'named' | 'model' | 'rules' | 'default', modelConsulted: boolean }>}
+ * @returns {Promise<{ specialist: any, decidedBy: 'named' | 'model' | 'default', modelConsulted: boolean }>}
  */
 export async function routeOpenDomain({ query, agents, classifier = null, consultModel = true, trace = {}, owner = null }) {
   const structured = routeSlashCommand(query, agents);
@@ -157,11 +137,8 @@ export async function routeOpenDomain({ query, agents, classifier = null, consul
     }
     if (verdict) return { specialist: verdict, decidedBy: "model", modelConsulted };
   }
-  const medicine = routeSafetyMedicine(query, agents);
-  if (!medicine) return { specialist: null, decidedBy: "default", modelConsulted };
-  // The medicine rule catching a request is the design working after the model
-  // said none; after it never answered, the ledger says so (a timed-out routing
-  // and a deliberate none otherwise leave the same record).
-  const specialist = trace.failure ? { ...medicine, reason: classifierFailureReason(medicine.reason, trace.failure) } : medicine;
-  return { specialist, decidedBy: "rules", modelConsulted };
+  // Nothing outranks the model's answer, and a classifier that did not answer goes to the ordinary conversation, the ledger saying why
+  // (`trace.failure`). The pharmacists' medicine list is a fact the classifier is handed (`safetyMedicineNamed`), not a rule over the
+  // sentence: a regex over the request's wording took a patient leaflet and a question for a commissioned report (R-CLASS CL-53).
+  return { specialist: null, decidedBy: "default", modelConsulted };
 }

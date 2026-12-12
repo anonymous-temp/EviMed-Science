@@ -4260,6 +4260,28 @@
   "disabled_reason": "probe_cloudflare",
   "_why": "re-read 2026-10-26: https://newsnetwork.mayoclinic.org/feed/ answers HTTP 403 (a 387-byte body) from a plain client; the Tokyo relay never accepted it (relay_not_accepted until now). Off with the reason of the wall, not of the exit"
  },
+ "aihot-news": {
+  "enabled": true,
+  "_why_enabled_20261113": "Read through the plugin ProtectedFetcher and RSS adapter on the Beijing test host: HTTP 200, 50 entries, all dated, newest on the read day. Exact time, feed hash and vantage are in research/source-expansion-2026-11-13.json; this is source acceptance, not a production deployment."
+ },
+ "cn-bj-mpa-tz": {
+  "_why_readmitted_20261113": "The 2026-10-26 research recorded this official list as read (status yes), but omitted it only as a second section for an already covered province. The 2026-11-12 province-filtered regulator expansion retains these sections. This records a scope change, not a fresh live-read acceptance."
+ },
+ "cn-sh-mpa-ylqx": {
+  "_why_readmitted_20261113": "The 2026-10-26 research recorded this official list as read (status yes), but omitted it only as a second section for an already covered province. The 2026-11-12 province-filtered regulator expansion retains these sections. This records a scope change, not a fresh live-read acceptance."
+ },
+ "cn-hb-mpa-dt": {
+  "_why_readmitted_20261113": "The 2026-10-26 research recorded this official list as read (status yes), but omitted it only as a second section for an already covered province. The 2026-11-12 province-filtered regulator expansion retains these sections. This records a scope change, not a fresh live-read acceptance."
+ },
+ "cn-hb-mpa-zlgg": {
+  "_why_readmitted_20261113": "The 2026-10-26 research recorded this official list as read (status yes), but omitted it only as a second section for an already covered province. The 2026-11-12 province-filtered regulator expansion retains these sections. This records a scope change, not a fresh live-read acceptance."
+ },
+ "cn-hn-mpa-dt": {
+  "_why_readmitted_20261113": "The 2026-10-26 research recorded this official list as read (status yes), but omitted it only as a second section for an already covered province. The 2026-11-12 province-filtered regulator expansion retains these sections. This records a scope change, not a fresh live-read acceptance."
+ },
+ "cn-yn-mpa-gsgg": {
+  "_why_readmitted_20261113": "The 2026-10-26 research recorded this official list as read (status yes), but omitted it only as a second section for an already covered province. The 2026-11-12 province-filtered regulator expansion retains these sections. This records a scope change, not a fresh live-read acceptance."
+ },
  "2-minute-medicine": {
   "egress": "direct",
   "enabled": true,

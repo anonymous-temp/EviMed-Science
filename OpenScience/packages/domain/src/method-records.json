@@ -27,7 +27,7 @@
     {
      "id": "normal_random_effects",
      "text": "True effects are normal around one mean. tau-squared is the method-of-moments estimate, which is biased low and unstable with few studies; the Wald interval is too narrow then.",
-     "checkedBy": "diagnostic:few_studies, diagnostic:tau_squared_at_boundary, diagnostic:two_studies_fixed_effect_fallback"
+     "checkedBy": "diagnostic:few_studies, diagnostic:tau_squared_at_boundary"
     },
     {
      "id": "no_small_study_assessment",
@@ -104,14 +104,9 @@
    ],
    "diagnostics": [
     {
-     "code": "two_studies_fixed_effect_fallback",
-     "severity": "notice",
-     "when": "exactly two studies: tau-squared is not estimated, the result is a fixed-effect pooling and there is no prediction interval"
-    },
-    {
      "code": "few_studies",
      "severity": "notice",
-     "when": "three or four studies: tau-squared and the prediction interval are unstable"
+     "when": "fewer than five studies: tau-squared and the prediction interval are unstable"
     },
     {
      "code": "tau_squared_at_boundary",

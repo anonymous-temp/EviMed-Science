@@ -20,8 +20,7 @@ for (const learning of ['disabled','paused','enabled']) test(`native GEO selecti
   const dataDir=await mkdtemp(path.join(os.tmpdir(),'evimed-native-geo-route-'));
   const classified=[];
   const app=createWebApiApp({dataDir,port:0,runtimeMode:'mock',devAuth:false,authMode:'local',bootstrapUser:'',bootstrapPassword:'',
-    stateStore:'postgres',requireSharedStateStore:true,databaseUrl:isolated.url,geoEnabled:true,geoAudience:'all',
-    runTitlesEnabled:false,runtimeUiProxyEnabled:true,runtimeUiPublicOrigin:UI_ORIGIN,publicUrl:'https://science.example',learningEnabled:learning!=='disabled',
+    stateStore:'postgres',requireSharedStateStore:true,databaseUrl:isolated.url,geoEnabled:true,geoAudience:'all',runtimeUiProxyEnabled:true,runtimeUiPublicOrigin:UI_ORIGIN,publicUrl:'https://science.example',learningEnabled:learning!=='disabled',
     llmRoutingEnabled:true,deepseekProviderEnabled:true,deepseekApiKey:'sk-test',
     specialistClassifierFetch:async(_url,init)=>{
       const body=JSON.parse(String(init.body));const input=JSON.parse(body.messages.at(-1).content);classified.push(input);

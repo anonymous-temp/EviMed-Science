@@ -35,10 +35,12 @@
         name: 'DeepSeek'
         contextWindow: 1000000
         inputModalities: [text, image]
+        systemPromptUpdate: in-history
+        toolUpdate: addition-only
     retryPolicy:
       mode: normal
       maxRetries: 5
-      retryableCodes: [EMPTY_RESPONSE, RATE_LIMIT, SERVER, TIMEOUT, TRANSPORT, MALFORMED_RESPONSE]
+      retryableCodes: [EMPTY_RESPONSE, RATE_LIMIT, SERVER, TIMEOUT, TRANSPORT, MALFORMED_RESPONSE, STREAM_CLOSED]
       backoff:
         initialDelayMs: 500
         maxDelayMs: 10000

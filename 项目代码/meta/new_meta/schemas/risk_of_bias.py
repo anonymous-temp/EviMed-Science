@@ -43,6 +43,10 @@ class StudyRoB(BaseModel):
     domains: list[RoBDomain] = Field(default_factory=list)
     overall_judgment: str = ""  # "Low risk" / "Some concerns" / "High risk"
     is_synthetic: bool = False  # True when generated because full text was unavailable
+    # True when the paper was longer than one request reads and sections were left out; they are named in
+    # ``text_omitted`` so the judgment is not read as covering the whole paper.
+    truncated: bool = False
+    text_omitted: list[str] = Field(default_factory=list)
 
 
 class ResultRoBAssessment(StudyRoB):

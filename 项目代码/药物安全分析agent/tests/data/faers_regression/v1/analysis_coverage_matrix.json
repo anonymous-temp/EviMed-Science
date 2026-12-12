@@ -33,7 +33,8 @@
         "overview.age_buckets",
         "overview.outcomes",
         "overview.countries",
-        "overview.indications"
+        "overview.indications",
+        "overview.yearly_unfiltered"
       ],
       "limitation": "Selected papers provide overview context, but exact values depend on paper-specific quarterly files, deduplication and inclusion criteria; the project model is validated with independently expected report-level frozen fixtures.",
       "tests": [
@@ -95,7 +96,8 @@
         "signals.ebgm",
         "signals.eb05",
         "signals.expected_count",
-        "signals.gps_prior_id"
+        "signals.gps_prior_id",
+        "signals.chi2_yates"
       ],
       "limitation": "Published confidence intervals, BCPNN and GPS/EBGM values are not exact numerical oracles unless the raw cohort and estimator/prior are identical; known-answer and fitted-prior tests own these fields.",
       "tests": [
@@ -149,7 +151,12 @@
         "statistics_version",
         "gps_prior_fitted",
         "gps_prior_id",
-        "generated_at"
+        "generated_at",
+        "event_overlaps",
+        "matched_product_names",
+        "top_pt_excluded",
+        "snapshot_reports_received",
+        "snapshot_duplicates_removed"
       ],
       "limitation": "Papers provide methodological context for roles, routes and date windows, but cannot validate this run's query URLs, snapshot identity/hash, generated time or runtime provenance; all fields in this group are owned by deterministic contract tests.",
       "tests": [

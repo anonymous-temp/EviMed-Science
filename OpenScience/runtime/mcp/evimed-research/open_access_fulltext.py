@@ -11,6 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -106,28 +107,30 @@ def _normalize_pmcid(value: str) -> str | None:
     return "PMC" + match.group(2)
 
 
-def _resolve(identifier: str, *, deadline=None) -> dict:
+def _identifier_key(identifier: str) -> tuple[str, str]:
     direct = _normalize_pmcid(identifier)
     if direct:
-        # Nothing is known about a PMCID asked for by itself, and the record is
-        # not looked up unless the XML fails (`_explain_xml_failure`): "open
-        # access" is not claimed here.
-        return {"pmcid": direct, "id": direct, "doi": "", "title": ""}
+        return "pmcid", direct
 
     clean = identifier.strip()
     pmid = re.fullmatch(r"(?:PMID\s*:\s*)?(\d{5,12})", clean, re.I)
-    doi = ""
     if pmid:
-        query = "EXT_ID:%s" % pmid.group(1)
-    else:
-        doi = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", clean, flags=re.I)
-        doi = re.sub(r"^doi:\s*", "", doi, flags=re.I)
-        if not doi.startswith("10.") or any(character.isspace() for character in doi):
-            raise FullTextError(
-                "full_text_identifier_invalid",
-                "identifier must be a PMCID, PMID, or DOI.",
-            )
-        query = 'DOI:"%s"' % doi
+        return "pmid", pmid.group(1)
+    doi = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", clean, flags=re.I)
+    doi = re.sub(r"^doi:\s*", "", doi, flags=re.I)
+    if not doi.startswith("10.") or any(character.isspace() for character in doi):
+        raise FullTextError("full_text_identifier_invalid", "identifier must be a PMCID, PMID, or DOI.")
+    return "doi", doi
+
+
+def _resolve(identifier: str, *, deadline=None) -> dict:
+    kind, value = _identifier_key(identifier)
+    if kind == "pmcid":
+        # The XML supplies the record on success. Do not infer open access from an identifier.
+        return {"pmcid": value, "id": value, "doi": "", "title": ""}
+    pmid = value if kind == "pmid" else ""
+    doi = value if kind == "doi" else ""
+    query = "EXT_ID:%s" % pmid if pmid else 'DOI:"%s"' % doi
 
     url = "%s/search?%s" % (
         EUROPE_PMC_API,
@@ -139,7 +142,7 @@ def _resolve(identifier: str, *, deadline=None) -> dict:
         if not _europe_pmc_unavailable(europe_failure):
             raise
         # Europe PMC cannot say which PMC article this is: NCBI can, and `fetch` then goes to NCBI for the text too.
-        return _ncbi_resolve(pmid.group(1) if pmid else "", doi, europe_failure, deadline)
+        return _ncbi_resolve(pmid, doi, europe_failure, deadline)
     results = response.get("resultList", {}).get("result", [])
     if not isinstance(results, list):
         results = []
@@ -1103,6 +1106,78 @@ def _supplements_section(arguments: dict, workspace: Path, pmcid: str, version: 
 def _intake_section(group: str, files: list[str], deadline) -> dict:
     """The hand-off to source intake, as `data.intake`: never fails the retrieval it came from."""
     return source_intake.hand_off(group, files, deadline=deadline)
+
+
+def fetch_pair(identifiers: list[str]) -> dict:
+    """Read two independent articles in this runtime's workspace with the ordinary single-article path."""
+    if len(identifiers) != 2:
+        raise ValueError("Pass exactly two distinct article identifiers.")
+    keys = set()
+    for identifier in identifiers:
+        try:
+            kind, value = _identifier_key(identifier)
+        except FullTextError as error:
+            raise ValueError(str(error)) from error
+        if kind == "doi" and not re.fullmatch(r"10\.\d+/[^\s\x00-\x1f]+", value):
+            raise ValueError("Pass a DOI with a registrant and suffix.")
+        keys.add((kind, value.casefold()))
+    if len(keys) != 2:
+        raise ValueError("Pass two distinct article identifiers.")
+
+    articles, sources, hashes, missing = [], {}, {}, set()
+    warnings, actions, failures = [], [], []
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(fetch, {"identifier": identifier}) for identifier in identifiers]
+        for identifier, future in zip(identifiers, futures):
+            try:
+                article = future.result()
+            except Exception:
+                # A malformed article or unexpected failure must not discard its peer's verified capture.
+                article = source_outcome.error_result(source_outcome.unavailable(
+                    "The full-text reader encountered an internal error while reading this article.",
+                    scope="Full-text reader", reason="reader_error", how="Retry this identifier individually.",
+                ))
+            articles.append({"identifier": identifier, **{k: v for k, v in article.items() if k not in ("sources", "artifacts")}})
+            actions.extend(article.get("next_actions", []))
+            if article["status"] == "error":
+                warnings.append("%s: %s" % (identifier, article["summary"]))
+                error = article["error"]
+                connector = public_sources._not_configured_from_failure(error)
+                if connector:
+                    missing.add(connector.connector)
+                failures.append(source_outcome.failed_part(
+                    identifier, source_outcome.state_of(error["code"]) or "unavailable",
+                    error["code"], error["stopReason"], retryable=error["retryable"],
+                ))
+                continue
+            data = article["data"]
+            hashes.update(data["artifactSha256s"])
+            for source in article["sources"]:
+                path = data["markdownPath"]
+                kind = source.get("sourceType") or source_types.source_type_of({**data, **source, "tool": "open_access_full_text"})
+                sources[(source["id"], path)] = {**source, "artifactPath": path, **({"sourceType": kind} if kind else {})}
+            warnings.extend("%s: %s" % (identifier, note) for note in article.get("warnings", []))
+
+    count = sum(article["status"] != "error" for article in articles)
+    result = {
+        "status": "error" if not count else ("warning" if warnings else "success"),
+        "summary": "Retrieved full text for %d of 2 requested articles." % count,
+        "data": {"articles": articles, "artifactSha256s": hashes, **({"notConfigured": sorted(missing)} if missing else {})},
+        "sources": list(sources.values()),
+        "artifacts": list(hashes),
+    }
+    if warnings:
+        result["warnings"] = warnings
+    if actions:
+        result["next_actions"] = list(dict.fromkeys(actions))
+    if not count:
+        errors = {article["error"]["code"] for article in articles}
+        result["error"] = {"code": errors.pop() if len(errors) == 1 else "source_unavailable", "message": result["summary"],
+                           "retryable": any(article["error"]["retryable"] for article in articles),
+                           "stopReason": "Consult each article's retrieval error before retrying it individually."}
+    else:
+        result["data"]["outcome"] = source_outcome.with_failures(source_outcome.complete(returned=count, total=2), failures)
+    return result
 
 
 def fetch(arguments: dict) -> dict:

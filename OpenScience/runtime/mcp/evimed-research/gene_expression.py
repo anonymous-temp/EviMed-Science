@@ -110,7 +110,7 @@ MEMORY_BYTES_PER_CELL = 8 * 4
 INTERPRETER_HEADROOM_BYTES = 1536 * 1024 * 1024
 
 MIN_GROUP_SIZE = 3
-MIN_VALUES_PER_GROUP = 2
+MIN_VALUES_PER_GROUP = MIN_GROUP_SIZE  # a probe is tested on the same minimum the group declaration needs: three values per group
 TOP_N_DEFAULT = 20
 TOP_N_MAX = 100
 MISSING_TOKENS = frozenset({"", "null", "NULL", "Null", "NA", "N/A", "na", "NaN", "nan", "NAN"})
@@ -605,8 +605,8 @@ def benjamini_hochberg(p_values):
 def welch(values, left, right):
     """Welch's t-test for every row of `values` between the columns `right` and `left` (difference = right - left).
 
-    Returns a dict of arrays over all rows, with NaN where a row cannot be tested (fewer than two values in a
-    group, or no variance in either), plus the reasons as counts.
+    Returns a dict of arrays over all rows, with NaN where a row cannot be tested (fewer than three values in a
+    group (`MIN_VALUES_PER_GROUP`), or no variance in either), plus the reasons as counts.
     """
     np = _numpy()
     stats = _scipy_stats()

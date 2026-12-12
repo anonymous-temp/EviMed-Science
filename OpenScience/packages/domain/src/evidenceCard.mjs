@@ -1099,7 +1099,7 @@ export function evidenceCardClaims(value, sourceCount) {
   return claims
 }
 
-const MARKS = Object.freeze({ verified: '✓', quote_not_found: '⚠', source_unavailable: '⚠', no_quote: '⚠', author_excerpt_only: '⚠', derived: null, calculation_unverified: '⚠' })
+const MARKS = Object.freeze({ verified: '✓', quote_not_found: '⚠', source_unavailable: '⚠', no_quote: '⚠', author_excerpt_only: '⚠', number_not_in_quote: '⚠', derived: null, calculation_unverified: '⚠' })
 /** A status this build does not know is a warning, never a pass. @param {string} status @returns {'✓' | '⚠' | null} */
 const markOf = (status) => (Object.hasOwn(MARKS, status) ? /** @type {any} */ (MARKS)[status] : '⚠')
 
@@ -1212,6 +1212,8 @@ export function verifyEvidenceCardClaims(card, options = {}) {
   const counts = Object.fromEntries(['verified', 'quote_not_found', 'source_unavailable', 'no_quote', 'derived'].map((status) => [status, verdict.counts[status] ?? 0]))
   // Present only when some claim is in it, so a verdict that has none keeps the shape every reader of the counts already knows.
   if (verdict.counts.author_excerpt_only) counts.author_excerpt_only = verdict.counts.author_excerpt_only
+  // A quotation found whose claim states a quantity the quotation lacks (`number_not_in_quote`): a ⚠ label, counted only when present.
+  if (verdict.counts.number_not_in_quote) counts.number_not_in_quote = verdict.counts.number_not_in_quote
   let calculationUnverified = 0
   const ordered = everyClaim.map((claim) => {
     if (claim?.claimType !== 'calculated') return checked.get(claim.claimId)

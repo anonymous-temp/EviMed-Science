@@ -220,8 +220,15 @@ const WALK_TABLES = {
       {"view":"active-research","route":"/app/active-research","pattern":"/app/active-research","family":"active-research","template":"T4","templateNote":"a data page with one band row (2026-12-02, owner: 「页面太乱」, 「叠着好多行」, 「都叠在那堆在那」): the header holds the title, the 课题 as the page's scope, 发起课题 and 接入数据; the band is one toolbar row — the views 概览 · 成果 · 发现 · 方案 · 数据与分析 · 过程, then one sentence of where the 课题 stands (its state, the step it is at of seven, the round's time), the one act the state calls for and 更多 (DESIGN.md rule 14). There is no step rail: the seven steps are drawn on the light ring in 概览, and the sentence names the current one on every view. The other views read the notebook; the dock is the instruction bar","budget":"data","rows":false,"rowsNote":"Research rows select an execution in place; the generic walk row click expects navigation, while the selection is exercised by ActiveResearchPage tests."},
       {"view":"inbox","route":"/app/inbox","pattern":"/app/inbox","family":"inbox","template":"T1","shapes":2,"rows":true,"budgetOverride":{"controls":9},"budgetNote":"controls: each message row carries its selection checkbox (design system v3.1, 2026-10-26: select messages and mark them read together; the batch actions are in the toolbar only while something is ticked) — a 16 px native checkbox, one look, the ninth beside the shell's, the tabs, the source and kind chips and the rows; 9 on the fixture walk of 2026-10-26 (int/1026-fix)"},
       {"view":"search","route":"/app/search","pattern":"/app/search/:category?","family":"search","template":"T1","rows":false,"rowsNote":"the search home: a composer and three topic buttons that fill it; no list whose row opens anything"},
+      {"view":"evimed-evidence-zone","route":"/app/frontier?view=zones&scope=library","pattern":"/app/frontier","family":"frontier","template":"T1","rows":true,"rowsNote":"the shared card library opens explicitly associated native topics or the still-readable independent source zone"},
+      {"view":"evimed-evidence-factory","route":"/app/frontier?view=zones&scope=factory","pattern":"/app/frontier","family":"frontier","template":"T1","rows":true,"rowsNote":"the authorized pending-review queue opens complete card previews; denied, expired and empty states remain explicit and real publication is not part of a read-only walk"},
+      {"view":"evimed-evidence-entry","route":"/app/evidence-zone","pattern":"/app/evidence-zone","family":"frontier","template":"T1","rows":true,"rowsNote":"the compatibility entry resolves to the shared card library when frontier is offered, or renders the original source and authorization state when it is not; the walk measures the actual destination, while entry tests cover addressed zones and card deep links"},
       {"view":"search-results","route":"/app/search/literature?q=aripiprazole","pattern":"/app/search/:category?","family":"search","template":"T1","rows":false,"rowsNote":"an account with no Evimed login has no results: the page is walked in the state it meets, the sentence and the way forward it gives"},
       {"view":"account","route":"/app/account","pattern":"/app/account","family":"settings","template":"T6","shapes":3,"rows":false,"rowsNote":"a settings page of rows with their own buttons (用户名, 密码 修改, 退出登录, 导出, 删除): no list whose row opens anything, in any account — the click could only ever report a coverage gap (r19-guards2, from the fixture walk)"},
+      {"view":"membership","route":"/app/membership","pattern":"/app/membership","family":"membership","template":"T4","budget":"data","rows":false,"rowsNote":"Purchases and invoices require deliberate review; the walk never submits them."},
+      {"view":"membership-beans","route":"/app/membership?tab=beans","pattern":"/app/membership","family":"membership","template":"T4","budget":"data","rows":false},
+      {"view":"membership-orders","route":"/app/membership?tab=orders","pattern":"/app/membership","family":"membership","template":"T4","budget":"data","rows":false},
+      {"view":"membership-ledger","route":"/app/membership?tab=ledger","pattern":"/app/membership","family":"membership","template":"T4","budget":"data","rows":false},
       {"view":"account-appearance","route":"/app/account?tab=appearance","pattern":"/app/account","family":"settings","template":"T6","rows":false},
       {"view":"account-usage","route":"/app/account?tab=usage","pattern":"/app/account","family":"settings","template":"T6","rows":false},
       {"view":"account-connectors","route":"/app/account?tab=connectors","pattern":"/app/account","family":"settings","template":"T6","rows":false},
@@ -251,12 +258,15 @@ const WALK_TABLES = {
       {"view":"evidence-matrix","discovered":true,"pattern":"/app/runs/:runId/files/*","family":"run-file","template":"T5","budget":"data","rows":false}
     ],
     "unwalked": [
+      {"pattern":"/app/evidence-cards/:taskId?","template":"T1","why":"the evidence-card forge is served by the evidence-factory interface (`evimedEvidenceFactoryApiBaseUrl`), which the walk's throwaway account and fixture do not configure, so every request it makes would fail by design; the page's own tests (`EvidenceCardsPage.test.tsx`) hold its states"},
+      {"pattern":"/app/frontier/zones/:zoneId/source-cards/:cardId","template":"T5","why":"one public supplier card, reached from a zone's 证据卡片 tab, which exists only for a zone whose team interface holds cards (none in the fixture, like `frontier-zone-cards`); `SupplierEvidenceCardPage.test.tsx` holds its loading, unavailable and content states"},
       {"pattern":"/app/home","template":"kernel","why":"the global entry opens the default project conversation; OPEN_SCIENCE_WALK_CHAT=1 walks this entry and verifies its final project"},
       {"pattern":"/app/chat/:sessionId?","template":"kernel","why":"the conversation is the kernel's own frame; OPEN_SCIENCE_WALK_CHAT=1 opens it"},
       {"pattern":"/app/handoff","template":"screen","why":"opens only with a hand-off in the address; without one it returns to the conversation"},
       {"pattern":"/app/autopilot","template":"kernel","why":"a redirect to the conversation, where the kernel's own 定时任务 page is drawn in its frame; OPEN_SCIENCE_WALK_CHAT=1 opens the address and reads the frame (`chat-schedules`)"},
       {"pattern":"/app/runs","template":"screen","why":"a redirect to the newest run's conversation, decided at run time"},
       {"pattern":"/app/files/open","template":"screen","why":"a compiled file named by its place: it reads the file and goes to the document's page, which `files-reader` walks"},
+      {"pattern":"/app/collections/:category?","template":"screen","why":"a compatibility redirect to the Knowledge Base collection view; preserves category, page and selected record, with router-test coverage"},
       {"pattern":"/app/memory/map","template":"screen","why":"a redirect to 总览 (2026-10-27: the map's relation graph and topics are a panel of it): it carries over what it can and is decided by the address, and the router test holds each case"},
       {"pattern":"/app/memory/delivered/:deliveryId","template":"screen","why":"the same page as a share link (`memory-shared-missing` walks that component with an address that is not there)"},
       {"pattern":"/app/frontier/zones/s/:slug","template":"T5","why":"the same page as /app/frontier/zones/:zoneId, reached by the zone's readable name; the id's route is walked as frontier-zone"},
@@ -320,6 +330,7 @@ const WALK_TABLES = {
     "备份保留天数的配置无效。",
     "备份健康检查的宽限时间配置无效。",
     "备份存放在本机之外这件事还没有确认。",
+    "备份存放在本机之外，但这里读不到最近一次备份和恢复演练的记录，无法确认备份真的在进行。",
     "备份方式的配置值不被认可。",
     "备份没有配置加密密钥，请配置后再启用。",
     "备份状态文件是符号链接，不被允许。",
@@ -1014,7 +1025,7 @@ const LANDING_CONVERSATION_PAGES = new Set(["geo-overview"]);
  * which the walk never lets happen. The walk answers it itself with the control plane's own `evimed_search_topics_unavailable` (the
  * page then shows its error state, which has its retry), and the 503 it drew is by design, on the search home alone.
  */
-export const TOPICS_READ = /\/api\/projects\/[^/]+\/evimed-search\/topics(?:[/?]|$)/;
+export const TOPICS_READ = /^(?:https?:\/\/[^/?#]+)?\/api\/projects\/[^/?#]+\/evimed-search\/topics(?:\?[^#]*)?$/;
 const TOPICS_UNAVAILABLE_BY_DESIGN = new Set(["search"]);
 
 /**
@@ -1032,9 +1043,11 @@ export function unexpectedRefusals(name, httpErrors) {
   // A page that opens a conversation on landing asks for the kernel's frame, and the walk starts no runtime: that one call is refused by
   // design. GEO project work resumes its addressed conversation. Any other refusal still fails.
   const frame = LANDING_CONVERSATION_PAGES.has(budgetKey(name)) ? /^503 \/api\/runtime-ui\/frames(?:[/?#]|$)/ : null;
-  // The report keeps the first 60 characters of a path, which a project id of 36 characters leaves ending in `/evimed-se`.
-  const topics = TOPICS_UNAVAILABLE_BY_DESIGN.has(budgetKey(name)) ? /^503 \/api\/projects\/[^/]+\/evimed-/ : null;
-  return httpErrors.filter((entry) => !(allowed.includes(Number(entry.split(" ")[0])) && / \/api\//.test(entry)) && !frame?.test(entry) && !topics?.test(entry));
+  return httpErrors.filter((entry) => {
+    const [status, pathname] = entry.split(" ");
+    if (TOPICS_READ.test(pathname)) return status !== "503" || !TOPICS_UNAVAILABLE_BY_DESIGN.has(budgetKey(name));
+    return !(allowed.includes(Number(status)) && / \/api\//.test(entry)) && !frame?.test(entry);
+  });
 }
 
 /** Replace a tab, keeping its authenticated context and reinstalling its observers. */
@@ -1695,7 +1708,7 @@ export async function readModuleResult(page, target) {
 export function moduleViewLabels(module, programme = true, canonical = false) {
   if (module === "geo") return ["对话", "总览", "可见度", "准确与安全", "问题与回答", "信源", "行动", "方案", "依据"];
   // The conversation is not a destination since DS23.5: it is the bar under every result, pressed by itself below.
-  return [...(programme ? ["总览", "匹配", "人群与患者", "对照", "试验", "依据"] : ["总览", "匹配", "人群与患者", "依据"])];
+  return [...(programme ? ["总览", "匹配", "人群与患者", "对照", "试验", "定义与证据"] : ["总览", "匹配", "人群与患者", "定义与证据"])];
 }
 
 /** Standalone walk mirror of vcrTabs.vcrTabPath, studyLocation.vcrChatPath, geoLocation.geoChatPath and
@@ -1709,7 +1722,7 @@ export function moduleViewAddressHolds(module, label, initial, before, after, { 
   const match = start.pathname.match(module === "geo" ? /^\/app\/geo\/([^/]+)/u : programme ? /^\/app\/virtual-research\/([^/]+)/u : /^\/app\/capabilities\/calculations\/([^/]+)/u);
   if (!match) return false;
   const id = match[1];
-  const labels = module === "geo" ? ["总览", "可见度", "准确与安全", "问题与回答", "信源", "行动", "方案", "依据"] : ["总览", "匹配", "人群与患者", "对照", "试验", "依据"];
+  const labels = module === "geo" ? ["总览", "可见度", "准确与安全", "问题与回答", "信源", "行动", "方案", "依据"] : ["总览", "匹配", "人群与患者", "对照", "试验", "定义与证据"];
   const keys = module === "geo" ? ["overview", "visibility", "accuracy", "questions", "sources", "actions", "plan", "evidence"] : ["overview", "matching", "population", "comparator", "trial", "data"];
   const key = keys[labels.indexOf(label)];
   const base = module === "geo" ? `/app/geo/${id}` : programme ? `/app/virtual-research/${id}` : `/app/capabilities/calculations/${id}`;
@@ -1913,7 +1926,7 @@ export async function verifyGeoAreas(page) {
   }
   await summary.click({ timeout: 5_000 });
   await details.getByRole("button", { name: "执行详情", exact: true }).click({ timeout: 5_000 });
-  const runs = page.getByRole("dialog", { name: "AI 运行", exact: true });
+  const runs = page.getByRole("dialog", { name: "后台步骤记录", exact: true });
   await runs.waitFor({ state: "visible", timeout: 5_000 });
   await page.keyboard.press("Escape");
   await runs.waitFor({ state: "hidden", timeout: 5_000 });
@@ -4163,7 +4176,12 @@ async function main() {
       const view = current;
       tab.on("popup", (popup) => { popups.count += 1; popup.close?.().catch(() => {}); });
       tab.on("console", (message) => { if (message.type() === "error") (consoleErrors[view] ||= []).push(message.text().slice(0, 160)); });
-      tab.on("response", (response) => { if (response.status() >= 400) (httpErrors[view] ||= []).push(`${response.status()} ${new URL(response.url()).pathname.slice(0, 60)}`); });
+      tab.on("response", (response) => {
+        if (response.status() < 400) return;
+        const { pathname } = new URL(response.url());
+        // Keep the topics suffix even when the project id is a UUID, so only the intercepted read is exempted.
+        (httpErrors[view] ||= []).push(`${response.status()} ${TOPICS_READ.test(pathname) ? pathname : pathname.slice(0, 60)}`);
+      });
       tab.on("requestfailed", (request) => { (requestFailures[view] ||= []).push({ method: request.method(), url: request.url().split("?")[0], error: request.failure()?.errorText ?? "unknown" }); });
     };
     const freshPage = async (viewport) => {

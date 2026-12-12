@@ -22,7 +22,7 @@ from knowledge_plugin.social.collector import SocialCollector
 from knowledge_plugin.social.providers import DajialaClient, ProviderError
 from knowledge_plugin.store import save_text_result, schedule_text
 
-from social_fakes import FakeFetcher
+from social_fakes import FakeFetcher, png_bytes
 from test_social_collectors import NOW, entries, sync, wx_post, wx_row
 
 DETAIL = "https://www.dajiala.com/fbmain/monitor/v3/article_detail"
@@ -141,6 +141,29 @@ async def test_code_20002_is_a_failure_that_passes_not_a_wrong_request(social_se
     async with pool.connection() as conn:
         rows = await (await conn.execute("SELECT outcome, error FROM evimed_knowledge.provider_calls ORDER BY id")).fetchall()
     assert [(row["outcome"], row["error"]) for row in rows] == [("failed", "code_20002"), ("failed", "code_20003")]
+
+
+@pytest.mark.parametrize("initial_failure", [False, True])
+async def test_duplicate_history_posts_buy_once_and_a_failed_body_can_be_retried(social_settings, pool, initial_failure):
+    clock = Clock()
+    await sync(pool, [wx_row()])
+    post = wx_post(7, 1)
+    duplicate = {**post, "url": post["url"].replace("chksm=x", "chksm=other")}
+    answers = {link(7): [failing(20002), ok_detail("<p>Recovered.</p>")]} if initial_failure else {}
+    invalid_first = {**post, "title": "  "}
+    dajiala = Dajiala([invalid_first, post, duplicate], answers=answers)
+    await collect(social_settings, pool, dajiala, clock)
+    assert dajiala.bodies_asked() == [link(7)], "one paid detail per article in one history response"
+    rows = await entries(pool, "wx-dxy-heart")
+    assert len(rows) == 1
+    assert rows[0]["body_text"] == (None if initial_failure else "第一段。\n\n第二段。")
+    if initial_failure:
+        crawler = text_worker(social_settings, pool, dajiala.fetcher(), clock)
+        await ask_text(pool, clock, rows)
+        clock.advance(minutes=1)
+        await crawler._text_tick()
+        assert len(dajiala.bodies_asked()) == 2
+        assert (await texts(pool))["MzA5:7:1"]["body_text"] == "Recovered."
 
 
 async def test_a_body_lost_at_collection_is_bought_when_the_platform_asks_and_the_page_is_never_read(social_settings, pool):
@@ -293,7 +316,10 @@ async def test_the_ops_command_reports_first_then_buys_the_lost_bodies_and_deliv
                            (NOW - timedelta(days=10),))
     before = await texts(pool)
     asked = len(dajiala.asked)
-    collector = SocialCollector(social_settings, pool, dajiala.fetcher(), clock=clock)
+    fetcher = dajiala.fetcher()
+    fetcher.routes[("GET", "https://mmbiz.qpic.cn/recovered/640")] = lambda spec: (
+        200, png_bytes((80, 60)), {"content-type": "image/png"})
+    collector = SocialCollector(social_settings, pool, fetcher, clock=clock)
 
     clock.advance(hours=3)
     report = await lost_bodies.report(collector, pool, clock())
@@ -302,7 +328,8 @@ async def test_the_ops_command_reports_first_then_buys_the_lost_bodies_and_deliv
     assert report["summary"]["daily_cap_cny"] == 90.0 and report["summary"]["dajiala_configured"] is True
     assert len(dajiala.asked) == asked and await texts(pool) == before, "the report calls nobody and writes nothing"
 
-    dajiala.answers = {link(7): [ok_detail("<p>找回的正文。</p>")], link(8): [failing(101)], link(9): [failing(20002)]}
+    dajiala.answers = {link(7): [ok_detail('<p>找回的正文。</p><img data-src="https://mmbiz.qpic.cn/recovered/640">')],
+                       link(8): [failing(101)], link(9): [failing(20002)]}
     outcome = await lost_bodies.apply(collector, pool, clock)
     by_key = {line["entry_id"]: line for line in outcome["entries"]}
     assert outcome["summary"] == {"candidates": 3, "recovered": 1, "unavailable": 1, "later": 1, "not_tried": 0}
@@ -310,6 +337,8 @@ async def test_the_ops_command_reports_first_then_buys_the_lost_bodies_and_deliv
     recovered = after["MzA5:7:1"]
     assert recovered["text_status"] == "available" and recovered["body_text"] == "找回的正文。"
     assert recovered["revision"] == before["MzA5:7:1"]["revision"] + 1, "delivered again: the platform asks /text again"
+    recovered_entry = next(row for row in await entries(pool, "wx-dxy-heart") if row["external_key"] == "MzA5:7:1")
+    assert recovered_entry["media"][0]["original_url"] == "https://mmbiz.qpic.cn/recovered/640"
     assert recovered["seq"] > max(row["seq"] for row in before.values()), "at the end of the stream"
     assert by_key[next(k for k in by_key if by_key[k]["outcome"] == "recovered")]["revision"] == recovered["revision"]
     assert after["MzA5:8:1"]["text_status"] == "unavailable" and after["MzA5:8:1"]["last_error"].startswith("dajiala_gone")

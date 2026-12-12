@@ -1,3 +1,4 @@
+import { findContentStatus, queryContentStatus } from "@/test/contentStatus";
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DocumentExportActions } from './DocumentExportActions';
@@ -58,7 +59,7 @@ describe('document export actions', () => {
     vi.mocked(retryDocumentFormat).mockResolvedValue({ ...partial, state: 'queued', formats: { ...partial.formats, pdf: { state: 'queued' } } });
     render(<DocumentExportActions source={{ studyId: 'study', exportId: 'package' }} initialId="dex_one" />);
     fireEvent.click(await format('重试 PDF'));
-    await screen.findByRole('status');
+    await findContentStatus();
     expect(retryDocumentFormat).toHaveBeenCalledWith('dex_one', 'pdf');
     expect(requestDocumentExport).not.toHaveBeenCalled();
     expect(await format('下载 Word')).toBeEnabled();
@@ -120,11 +121,11 @@ describe('a finished conversion is said outside the menu', () => {
     vi.mocked(getDocumentExport).mockResolvedValue(done);
     render(<DocumentExportActions source={{ artifactId: 'report.md' }} />);
     fireEvent.click(await format('导出 Word'));
-    expect(await screen.findByRole('status')).toHaveTextContent('正在准备文件');
+    expect(await findContentStatus()).toHaveTextContent('正在准备文件');
     expect(screen.getByRole('button', { name: '取消' })).toBeEnabled();
     expect(screen.queryByText('文件已就绪')).toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
-    const status = await screen.findByRole('status');
+    const status = await findContentStatus();
     expect(status).toHaveTextContent('文件已就绪');
     expect(screen.queryByText('正在准备文件')).toBeNull();
     // The way to the file is on the page, not behind the format menu: one named download for each file that is ready.
@@ -137,7 +138,7 @@ describe('a finished conversion is said outside the menu', () => {
     render(<DocumentExportActions source={{ artifactId: 'report.md' }} />);
     fireEvent.click(await format('导出 Word'));
     const word = await screen.findByRole('button', { name: '下载 Word' });
-    expect(screen.getByRole('status')).toHaveTextContent('文件已就绪');
+    expect(queryContentStatus()).toHaveTextContent('文件已就绪');
     fireEvent.click(word);
     await waitFor(() => expect(downloadDocumentExport).toHaveBeenCalledWith('dex_wait', 'docx'));
     await waitFor(() => expect(screen.queryByRole('button', { name: '下载 Word' })).toBeNull());
@@ -151,7 +152,7 @@ describe('a finished conversion is said outside the menu', () => {
     vi.mocked(getDocumentExport).mockResolvedValue(partial);
     render(<DocumentExportActions source={{ artifactId: 'report.md' }} initialId="dex_one" />);
     await format('下载 Word');
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(queryContentStatus()).toBeNull();
     expect(screen.queryByRole('button', { name: '下载 Word' })).toBeNull();
   });
 });

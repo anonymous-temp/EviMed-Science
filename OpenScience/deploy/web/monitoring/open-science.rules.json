@@ -16,6 +16,18 @@
           }
         },
         {
+          "alert": "OpenScienceApiTargetMissing",
+          "expr": "absent(up{job=\"open-science-web\"})",
+          "for": "10m",
+          "labels": {
+            "severity": "critical"
+          },
+          "annotations": {
+            "summary": "Prometheus has no scrape target for the EviMed API",
+            "description": "The open-science-web job has no series at all: every rule over its metrics is silent, which reads as healthy. Check the scrape targets (monitoring/targets) and the Prometheus configuration."
+          }
+        },
+        {
           "alert": "OpenScienceHealthProbeFailed",
           "expr": "probe_success{job=\"open-science-health\"} == 0",
           "for": "2m",
@@ -49,6 +61,18 @@
           "annotations": {
             "summary": "EviMed readiness sub-check is failing",
             "description": "Readiness check {{ $labels.check }} is failing with code {{ $labels.code }}."
+          }
+        },
+        {
+          "alert": "OpenScienceCoreMetricsMissing",
+          "expr": "(absent(open_science_readiness_check) or absent(open_science_memory_index_writing) or absent(open_science_runtime_running)) and on() (up{job=\"open-science-web\"} == 1)",
+          "for": "15m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "The EviMed API is scraped but reports none of its core gauges",
+            "description": "The target is up and at least one of open_science_readiness_check, open_science_memory_index_writing and open_science_runtime_running is absent: the alerts over them cannot fire, so their silence means nothing until this is fixed."
           }
         }
       ]
@@ -250,6 +274,30 @@
             "summary": "More than half of EviMed runs are failing",
             "description": "Over the last hour more than half of at least four finished runs ended failed. The EviMed Runs dashboard breaks them down by capability and error code."
           }
+        },
+        {
+          "alert": "OpenScienceNoRunsFinishing",
+          "expr": "((sum(increase(evimed_runs_finished_total[6h])) or on() vector(0)) == 0) and on() (sum(increase(open_science_http_requests_total{method=\"POST\"}[6h])) > 50)",
+          "for": "30m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "No EviMed run has finished in six hours while the API is in use",
+            "description": "The failure ratio is 0 when nothing finishes, so it cannot see this: researchers are using the API (more than 50 writes in six hours) and no run reached a terminal state. Look for runs held in running (the runs dashboard, /api/ready runtime checks)."
+          }
+        },
+        {
+          "alert": "ProductJobsFailingTerminally",
+          "expr": "sum by (kind, code) (increase(open_science_product_job_terminal_total[1h])) > 0",
+          "for": "0m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "Product jobs ended failed for good",
+            "description": "Jobs of kind {{ $labels.kind }} ended failed with {{ $labels.code }} in the last hour after their retries (productJobRetry.mjs): the work they carried will not happen without an operator."
+          }
         }
       ]
     },
@@ -266,6 +314,18 @@
           "annotations": {
             "summary": "The knowledge plugin has read nothing for an hour",
             "description": "No fetch of any source through any exit has read something (ok, not-modified or empty) for 60 minutes (plan 10.5.8)."
+          }
+        },
+        {
+          "alert": "FrontierCollectionNeverSucceeded",
+          "expr": "(open_science_frontier_enabled == 1) and on() ((open_science_frontier_plugin_last_ok_fetch_timestamp_seconds == 0) or on() absent(open_science_frontier_plugin_last_ok_fetch_timestamp_seconds))",
+          "for": "1h",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "The knowledge plugin has never read anything since the frontier module started",
+            "description": "FrontierNoSuccessfulCollection needs one success before it can say collection stopped; this is the case it excludes: the module is on and the plugin reports no fetch that read something (0, or no health at all) for an hour."
           }
         },
         {
@@ -566,7 +626,7 @@
         },
         {
           "alert": "GeoProbeLoopStalled",
-          "expr": "max(open_science_geo_loop_stalled{loop=\"probe\"}) > 0 or (time() - max(open_science_geo_loop_last_ok_timestamp_seconds{loop=\"probe\"})) > 1800",
+          "expr": "max(open_science_geo_loop_stalled{loop=\"probe\"}) > 0 or (time() - max(open_science_geo_loop_last_ok_timestamp_seconds{loop=\"probe\"})) > 1800 or (max(open_science_geo_enabled) == 1 and on() absent(open_science_geo_loop_last_ok_timestamp_seconds{loop=\"probe\"}))",
           "for": "10m",
           "labels": {
             "severity": "warning"

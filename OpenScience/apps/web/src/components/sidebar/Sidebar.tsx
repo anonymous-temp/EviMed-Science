@@ -1,44 +1,48 @@
-import { Fragment, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
   Brain,
   FolderTree,
+  Layers,
   Newspaper,
   Orbit,
   PanelLeft,
+  Puzzle,
   Radar,
   Search,
   Settings,
   SquarePen,
   Telescope,
+  UserRound,
   UsersRound,
   Wrench,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { DESTINATIONS, NAV_GROUPS, destinationLabel, type DestinationId, type NavGroupId } from "@/lib/navigationVocabulary";
+import { rereadFeatures, useMeFeature } from "@/lib/meFeature";
+import { Button } from "@/components/ui/Button";
 import { fetchWebMe } from "@/lib/apiClient";
 import { SIDEBAR_MAX, SIDEBAR_MIN, useUiStore } from "@/lib/store";
+import { SIDEBAR_SEARCH_REQUESTED } from "@/lib/sidebarLayout";
+import { SIDEBAR_CATEGORIES, sidebarAccountInitials, sidebarCategoryForPath, type SidebarCategory } from "@/lib/sidebarNavigation";
 import { InboxBell } from "@/components/sidebar/InboxBell";
 import { SidebarConversations } from "@/components/sidebar/SidebarConversations";
 import { useFrontierFeature } from "@/lib/frontierFeature";
-import { knowledgePagesOffered } from "@/lib/sourceClient";
 import { memoryMapOffered } from "@/lib/memoryMapFeature";
 import { useGeoFeature } from "@/lib/geoClient";
 import { GeoWorkspaceNav, geoWorkspaceId } from "@/components/geo/GeoWorkspaceNav";
-import { FrontierWorkspaceNav } from "@/components/frontier/FrontierWorkspaceNav";
-import { SearchWorkspaceNav } from "@/components/search/SearchWorkspaceNav";
-import { KnowledgeWorkspaceNav } from "@/components/sources/KnowledgeWorkspaceNav";
 import { MemoryWorkspaceNav } from "@/components/memory/MemoryWorkspaceNav";
 import { VcrWorkspaceNav } from "@/components/vcr/VcrWorkspaceNav";
 import { useVcrFeature } from "@/lib/vcrClient";
 import { useVcrFinishedToasts } from "@/components/vcr/useVcrFinishedToasts";
 import { EviMedMark } from "@/components/brand/EviMedMark";
-import { IconButton, iconButtonClasses } from "@/components/ui/IconButton";
-import { Tooltip } from "@/components/ui/Tooltip";
-import { navItemClasses } from "@/components/ui/NavItem";
+import { IconButton } from "@/components/ui/IconButton";
+import { sidebarRowClasses, sidebarIconSlot } from "./sidebarRow";
 
 /** Dragging the divider below this pointer x collapses the sidebar; dragging
  *  back past it re-expands. Sits below SIDEBAR_MIN so there is a clear "snap". */
 const COLLAPSE_BELOW = 140;
+const accountMenuFrame = "fixed bottom-2 left-[calc(var(--sidebar-rail-width,4rem)+0.25rem)] z-drawer max-h-[calc(100dvh-1rem)] w-56 overflow-y-auto overscroll-contain rounded-panel border border-border bg-surface shadow-e2";
 
 interface NavItem {
   to: string;
@@ -47,6 +51,17 @@ interface NavItem {
 }
 
 /**
+ * Component: Sidebar; owner: H; rules: DS08, DS21.6, DESIGN.md component adoption.
+ * Anatomy: Brand, workbench destinations, project browser and account utilities.
+ * Variants: Resizable desktop column and the shell's mobile overlay drawer.
+ * States: Feature-gated destinations, current route, collapsed and actively resizing.
+ * Hit area: Shared navigation rows and labelled account utility icons; the divider resizes the column.
+ * Keyboard: Native links, shared icon controls and an arrow-key window splitter; collapsed contents are inert.
+ * Long content: Destination labels truncate within the saved width; account identity retains its full text in the document.
+ * Theme: Existing surface, text and current-navigation tokens.
+ * Responsive: The shell owns mobile closure and destination focus; the sidebar never pushes narrow content aside.
+ * Verification: Sidebar tests cover destinations, feature gates, current routes, resizing and collapse; live mobile focus remains shell acceptance.
+ *
  * Workbench destinations, optional frontier/VCR/GEO modules, and the account footer.
  *
  * It was ten here and two in the footer, with no grouping and no hierarchy, and
@@ -66,44 +81,37 @@ interface NavItem {
  * nothing in the hosted composition — two navigations for one workbench is what
  * made the conversation page read as three shells.
  */
-const NAV: NavItem[] = [
-  { to: "/app/home", label: "新对话", icon: <SquarePen size={16} aria-hidden="true" /> },
-  { to: "/app/active-research", label: "主动科研", icon: <Telescope size={16} aria-hidden="true" /> },
-  { to: "/app/files", label: "知识库", icon: <FolderTree size={16} aria-hidden="true" /> },
-  { to: "/app/memory", label: "记忆胶囊", icon: <Brain size={16} aria-hidden="true" /> },
-  { to: "/app/autopilot", label: "定时任务", icon: <Orbit size={16} aria-hidden="true" /> },
-];
+const ICONS: Partial<Record<DestinationId, React.ReactNode>> = {
+  home: <SquarePen size={16} aria-hidden="true" />,
+  frontier: <Newspaper size={16} aria-hidden="true" />,
+  search: <Search size={16} aria-hidden="true" />,
+  evidenceCards: <Layers size={16} aria-hidden="true" />,
+  extensions: <Puzzle size={16} aria-hidden="true" />,
+  activeResearch: <Telescope size={16} aria-hidden="true" />,
+  vcr: <UsersRound size={16} aria-hidden="true" />,
+  geo: <Radar size={16} aria-hidden="true" />,
+  files: <FolderTree size={16} aria-hidden="true" />,
+  memory: <Brain size={16} aria-hidden="true" />,
+  autopilot: <Orbit size={16} aria-hidden="true" />,
+};
+
+/** A row of the column, as the vocabulary names it (`DESTINATIONS`). */
+interface SidebarRow extends NavItem { id: DestinationId; group: NavGroupId; match: string }
 
 /**
- * 「前沿动态」, right after 「新对话」 — and only where `/api/me` offers the
- * module to this account (`features.frontier`; a server that says nothing
- * about it has not got it). A row that led to 「还没有开放」 would be a
- * destination that is not one.
+ * The rows, one per grouped destination of the vocabulary and in its order. 「前沿动态」, 「医学检索」, 「虚拟临床研究」 and 「循证 GEO」 are
+ * there only where `/api/me` offers the module to this account: a row that led to 「还没有开放」 would be a destination that is not one.
  */
-const FRONTIER_NAV: NavItem = { to: "/app/frontier", label: "前沿动态", icon: <Newspaper size={16} aria-hidden="true" /> };
-const SEARCH_NAV: NavItem = { to: "/app/search", label: "医学检索", icon: <Search size={16} aria-hidden="true" /> };
+const ROWS: readonly SidebarRow[] = DESTINATIONS.flatMap((entry) => (entry.group
+  ? [{ id: entry.id, to: entry.to, label: entry.label, icon: ICONS[entry.id], group: entry.group, match: entry.match ?? entry.to }] : []));
+const FRONTIER_NAV = ROWS.find((row) => row.id === "frontier")!;
+const VCR_NAV = ROWS.find((row) => row.id === "vcr")!;
+const GEO_NAV = ROWS.find((row) => row.id === "geo")!;
 
-/**
- * 「虚拟临床研究」 and 「循证 GEO」, in that order below 「主动科研」 — and,
- * like the frontier feed, only where `/api/me` offers the module to this
- * account (`features.vcr`, `features.geo`). A row that led to 「还没有开放」
- * would be a destination that is not one.
- */
-const VCR_NAV: NavItem = { to: "/app/virtual-research", label: "虚拟临床研究", icon: <UsersRound size={16} aria-hidden="true" /> };
-const GEO_NAV: NavItem = { to: "/app/geo", label: "循证 GEO", icon: <Radar size={16} aria-hidden="true" /> };
-
-/**
- * The rows in order: the frontier feed after 「新对话」, then 「虚拟临床研究」 and
- * 「循证 GEO」 after 「主动科研」, in that order — the two boards sit together,
- * and the one this account may not have simply is not there.
- */
-function navRows({ frontier, vcr, geo, search }: { frontier: boolean; vcr: boolean; geo: boolean; search: boolean }): NavItem[] {
-  return NAV.flatMap((item) => [
-    item,
-    ...(frontier && item.to === "/app/home" ? [FRONTIER_NAV] : []),
-    ...(search && item.to === "/app/home" ? [SEARCH_NAV] : []),
-    ...(item.to === "/app/active-research" ? [...(vcr ? [VCR_NAV] : []), ...(geo ? [GEO_NAV] : [])] : []),
-  ]);
+/** The rows this account is offered, in the vocabulary's order. */
+function navRows({ frontier, vcr, geo, search }: { frontier: boolean; vcr: boolean; geo: boolean; search: boolean }): SidebarRow[] {
+  const offered: Partial<Record<DestinationId, boolean>> = { frontier, vcr, geo, search };
+  return ROWS.filter((row) => offered[row.id] !== false);
 }
 
 /**
@@ -113,36 +121,63 @@ function navRows({ frontier, vcr, geo, search }: { frontier: boolean; vcr: boole
  * is not on screen).
  */
 export function isCurrent(to: string, pathname: string, projectModule: "geo" | "vcr" | null): boolean {
+  if (to === FRONTIER_NAV.to && pathname.startsWith("/app/evidence-zone")) return true;
   const chatting = pathname === "/app/home" || pathname.startsWith("/app/chat");
   if (to === "/app/home") return chatting && projectModule === null;
   if (to === VCR_NAV.to) return pathname.startsWith(to) || (chatting && projectModule === "vcr");
   if (to === GEO_NAV.to) return pathname.startsWith(to) || (chatting && projectModule === "geo");
-  return pathname.startsWith(to);
+  return pathname.startsWith(ROWS.find((row) => row.to === to)?.match ?? to);
 }
 
 /**
  * Anatomy: Brand header, grouped destinations and project tree in a scrollable body, account footer and resize divider.
- * Variants: Persistent desktop column or narrow-screen overlay; expanded or collapsed.
+ * Variants: Inset desktop column, category flyout, compact account flyout or narrow-screen overlay.
  * States: Feature availability, current destination, project module, account and transient resize state.
  * Hit area: Destination rows are links; footer controls and the divider retain their existing targets.
  * Keyboard: Native links and buttons; divider arrows resize, Home/End select limits and Enter collapses.
- * Long content: Row labels truncate; the shared body scrolls on short windows while the tree retains its own viewport.
- * Theme: Existing surface-1 ground, ink labels and neutral group metadata; selection comes from NavItem.
- * Responsive: Resizable desktop width; overlay below lg; project area retains a minimum height in the scrolling body.
+ * Long content: Navigation, conversations and account utilities flow together in one scrollable body.
+ * Theme: Desktop surface with a rounded hairline edge; mobile surface-1, ink labels and NavItem selection.
+ * Responsive: Resizable desktop width; overlay below lg; expanding a section moves every following section downward.
  * Verification: Sidebar.test.tsx covers routing, groups and controls. Browser geometry, native integration and real AT require separate checks.
  */
-export function Sidebar() {
+export function Sidebar({ presentation = "docked", previewOpen = false, pinnedAccountPreview = false, onCollapse, category }: {
+  presentation?: "docked" | "flyout";
+  previewOpen?: boolean;
+  pinnedAccountPreview?: boolean;
+  onCollapse?: () => void;
+  category?: SidebarCategory;
+} = {}) {
   const location = useLocation();
+  const [conversationSearchOpen, setConversationSearchOpen] = useState(false);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const searchOpener = useRef<HTMLElement | null>(null);
+  const closeConversationSearch = useCallback(() => setConversationSearchOpen(false), []);
+  useEffect(() => {
+    const open = (event: Event) => {
+      searchOpener.current = event instanceof CustomEvent && event.detail instanceof HTMLElement ? event.detail : searchButtonRef.current;
+      setConversationSearchOpen(true);
+    };
+    window.addEventListener(SIDEBAR_SEARCH_REQUESTED, open);
+    return () => window.removeEventListener(SIDEBAR_SEARCH_REQUESTED, open);
+  }, []);
   const { sidebarCollapsed, sidebarWidth, setSidebarCollapsed, setSidebarWidth, toggleSidebar } = useUiStore();
   // While dragging, the live width lives here; the store (and localStorage)
   // are only written on pointer-up.
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const dragging = dragWidth !== null;
-  const frontier = useFrontierFeature() === "on";
-  const vcr = useVcrFeature() === "on";
+  // Each module's offer in four states: `error` is "could not be read", which is said below with a way to read again — never drawn
+  // as the module not being offered (UX-sidebar-off-vs-unread, E8 §23). The hooks read again by themselves after a failure.
+  const frontierOffer = useFrontierFeature();
+  const vcrOffer = useVcrFeature();
+  const geoOffer = useGeoFeature();
+  const searchOffer = useMeFeature("evimedSearch");
+  const frontier = frontierOffer === "on";
+  const vcr = vcrOffer === "on";
   // A computation the researcher asked for ends while they are elsewhere in the same study: a toast says so, with the way to the result.
   useVcrFinishedToasts(vcr);
-  const geo = useGeoFeature() === "on";
+  const geo = geoOffer === "on";
+  const search = searchOffer === "on";
+  const unreadOffers = [frontierOffer, vcrOffer, geoOffer, searchOffer].includes("error");
   const geoProjectId = geo ? geoWorkspaceId(location.pathname) : null;
   // The module the tab's project belongs to, told by the project list below (a study or a GEO project, a draft included).
   const [projectModule, setProjectModule] = useState<"geo" | "vcr" | null>(null);
@@ -150,18 +185,15 @@ export function Sidebar() {
   // 运维 is the operators' console, on a page of its own since it left 设置 (R19): its entry is the one thing this footer holds
   // for an operator beside the gear.
   const [operator, setOperator] = useState(false);
-  const [search, setSearch] = useState(false);
-  // The offers the nested directories of 知识库 and 记忆胶囊 follow, read from the same `/api/me` as the rest of this column.
-  const [pagesOffered, setPagesOffered] = useState(false);
+  // The offers the nested directory of 记忆胶囊 follows, read from the same `/api/me` as the rest of this column.
   const [overviewOffered, setOverviewOffered] = useState(false);
   useEffect(() => {
     let live = true;
-    void fetchWebMe().then((me) => { if (live && me) { setAccountName(me.user.name); setOperator(me.operator === true); setSearch(me.features?.evimedSearch === true); setPagesOffered(knowledgePagesOffered(me)); setOverviewOffered(memoryMapOffered(me)); } }).catch(() => {});
+    void fetchWebMe().then((me) => { if (live && me) { setAccountName(me.user.name); setOperator(me.operator === true); setOverviewOffered(memoryMapOffered(me)); } }).catch(() => {});
     return () => { live = false; };
   }, []);
   const rows = navRows({ frontier, vcr, geo, search });
-  // 设置 holds the account and, since 2026-11-08, 技能与插件 (`/app/extensions`).
-  const settingsCurrent = location.pathname.startsWith("/app/account") || location.pathname.startsWith("/app/extensions");
+  const settingsCurrent = location.pathname.startsWith("/app/account");
 
   const onDividerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -171,8 +203,7 @@ export function Sidebar() {
 
   const onDividerPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragging) return;
-    // The sidebar starts at the window's left edge, so clientX is the width.
-    const x = e.clientX;
+    const x = e.clientX - (e.currentTarget.closest("[data-sidebar]")?.getBoundingClientRect().left ?? 0);
     if (x < COLLAPSE_BELOW) {
       if (!sidebarCollapsed) setSidebarCollapsed(true);
       return;
@@ -187,7 +218,11 @@ export function Sidebar() {
     setDragWidth(null);
   };
 
+  const flyout = presentation === "flyout";
+  const accountFlyout = flyout && category === "account";
+  const compactAccount = accountFlyout || pinnedAccountPreview;
   const width = dragWidth ?? sidebarWidth;
+  const visible = flyout ? previewOpen : !sidebarCollapsed || dragging;
 
   return (
     // The landmark is the whole box — the column, the divider and all — so nothing of the sidebar sits outside it (axe `region` on every
@@ -197,44 +232,49 @@ export function Sidebar() {
     <aside
       aria-label="侧栏"
       data-sidebar=""
-      inert={sidebarCollapsed && !dragging}
+      data-sidebar-presentation={presentation}
+      data-sidebar-account-menu={accountFlyout ? "" : undefined}
+      inert={!visible}
       className={cn(
-        "relative h-full shrink-0 overflow-hidden",
+        "shrink-0 overflow-hidden",
         // Below `lg` there is no room for a persistent column — at 390 px this
         // kept its full width and left the content a sliver (2026-09-16 walk,
         // U1). There it becomes an overlay drawer above the content, capped at
         // most of the viewport so it never pushes the page sideways; from `lg`
         // up it is the resizable column it has always been.
-        "max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-drawer max-lg:max-w-[85vw] max-lg:shadow-e2",
-        !dragging && "transition-[width] duration-base ease-standard",
+        flyout
+          ? cn("flex flex-col transition-[opacity,transform] duration-fast ease-standard", accountFlyout
+            ? accountMenuFrame
+            : "fixed inset-y-1 left-[calc(var(--sidebar-rail-width,4rem)+0.25rem)] z-drawer rounded-panel border border-border bg-surface")
+          : "relative h-full lg:m-1 lg:h-auto lg:self-stretch lg:rounded-panel lg:border lg:border-border lg:bg-surface max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-drawer max-lg:max-w-[85vw] max-lg:shadow-e2",
+        flyout && !visible && "pointer-events-none invisible -translate-x-2 opacity-0",
+        !flyout && !dragging && "transition-[width] duration-base ease-standard",
       )}
-      style={{ width: sidebarCollapsed ? 0 : width }}
+      style={accountFlyout ? undefined : { width: flyout || visible ? width : 0 }}
     >
-      {/* The grey ground is the whole edge: no rule down the right side
-        * (2026-09-23 plan §5.2), the same grey as the kernel's own column. */}
-      <div className="flex h-full max-w-full flex-col bg-surface-1" style={{ width }}>
-        <div className="px-3 pb-3 pt-4">
-          <div className="flex items-center gap-1.5">
-            <Link to="/app/home" aria-label="EviMed Science 首页" className="flex min-w-0 flex-1 items-center gap-1.5">
+      <div className={cn("flex min-h-0 max-w-full flex-col", !accountFlyout && "h-full", flyout ? "bg-surface" : "bg-surface-1 lg:bg-surface")} style={accountFlyout ? undefined : { width }}>
+        <div className="shrink-0 px-4 py-2" hidden={accountFlyout}>
+          <div className="flex min-h-control items-center gap-2">
+            {category ? <span className="min-w-0 flex-1 truncate text-body font-semibold leading-6 text-text">{category === "recent" ? "EviMed Science" : SIDEBAR_CATEGORIES.find(item => item.id === category)?.label}</span> : <Link to="/app/home" aria-label="EviMed Science 首页" className="flex min-w-0 flex-1 items-center gap-1.5">
               {/* Preserve the full wordmark and collapse control at the minimum sidebar width. */}
               <EviMedMark className={cn("h-5 w-5 shrink-0", width < 220 && "hidden")} />
               <span className="whitespace-nowrap text-ui font-semibold text-text">EviMed Science</span>
-            </Link>
-            <IconButton icon={PanelLeft} label="收起侧边栏" title="收起侧边栏 (Ctrl+B)" onClick={toggleSidebar} />
+            </Link>}
+            {(!category || category === "recent") && <IconButton icon={Search} size="sm" ref={searchButtonRef}
+              label="搜索项目与会话" onClick={() => window.dispatchEvent(new Event(SIDEBAR_SEARCH_REQUESTED))} />}
+            {!flyout && <IconButton icon={PanelLeft} size="sm" label="收起侧边栏" title="收起侧边栏 (Ctrl+B)" onClick={onCollapse ?? toggleSidebar} />}
           </div>
         </div>
 
-        {/* Navigation and the project tree share a scroll fallback on short windows;
-          * the tree keeps its own viewport and mounted state, and the account stays outside. */}
-        <div data-sidebar-body="" className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div className="min-h-0 shrink overflow-y-auto">
-        <nav aria-label="工作台" className="flex shrink-0 flex-col px-3">
-          {rows.map((item) => (
-            <Fragment key={item.to}>
-            {(item.to === "/app/home" || item.to === "/app/active-research" || item.to === "/app/files" || item.to === "/app/autopilot") && (
-              <h2 className={cn("px-2 pb-1 text-meta font-normal text-text-3", item.to === "/app/home" ? "pt-1" : "pt-3")}>
-                {item.to === "/app/home" ? "工作台" : item.to === "/app/active-research" ? "研究" : item.to === "/app/files" ? "资料与记忆" : "自动化"}
-              </h2>
+        {/* One flow and one scrollbar: expanding navigation pushes conversations and account utilities below it. */}
+        <div data-sidebar-body="" className={cn("flex min-h-0 flex-col overflow-y-auto overscroll-contain", !accountFlyout && "flex-1")}>
+        <div className="shrink-0 pb-3" hidden={category === "account" || category === "recent"}>
+        <nav aria-label={category ? SIDEBAR_CATEGORIES.find(item => item.id === category)?.label : "工作台"} className="flex shrink-0 flex-col gap-0.5 px-2">
+          {rows.map((item, index) => (
+            <div key={item.to} hidden={Boolean(category && (item.to === "/app/home" || sidebarCategoryForPath(item.to) !== category))}>
+            {/* A heading where the vocabulary's group changes: the same groups the rail's categories hold. */}
+            {!category && rows[index - 1]?.group !== item.group && (
+              <h2 className={cn("px-2 pb-1.5 text-caption text-text-3", index === 0 ? "pt-1" : "pt-4")}>{NAV_GROUPS[item.group]}</h2>
             )}
             <NavRow
               to={item.to}
@@ -243,14 +283,15 @@ export function Sidebar() {
               active={isCurrent(item.to, location.pathname, projectModule)}
               freshState={item.to === "/app/home" ? () => ({ globalEntry: crypto.randomUUID() }) : undefined}
             />
-            {item.to === FRONTIER_NAV.to && isCurrent(item.to, location.pathname, projectModule) && <FrontierWorkspaceNav />}
-            {item.to === SEARCH_NAV.to && isCurrent(item.to, location.pathname, projectModule) && <SearchWorkspaceNav />}
-            {item.to === "/app/files" && isCurrent(item.to, location.pathname, projectModule) && <KnowledgeWorkspaceNav pagesOffered={pagesOffered} />}
             {item.to === "/app/memory" && isCurrent(item.to, location.pathname, projectModule) && <MemoryWorkspaceNav overviewOffered={overviewOffered} />}
             {item.to === VCR_NAV.to && vcr && isCurrent(item.to, location.pathname, projectModule) && <VcrWorkspaceNav />}
             {item.to === GEO_NAV.to && geoProjectId && <GeoWorkspaceNav geoId={geoProjectId} />}
-            </Fragment>
+            </div>
           ))}
+          {unreadOffers && <div role="status" data-sidebar-offers-unread="" className="flex flex-wrap items-center gap-x-2 px-2 pt-2 text-caption text-text-3">
+            <span>部分入口暂时读不到</span>
+            <Button variant="text" size="sm" onClick={rereadFeatures}>重新读取入口</Button>
+          </div>}
         </nav>
         </div>
 
@@ -258,50 +299,38 @@ export function Sidebar() {
           * project a group, its conversations inside, any of them one click
           * away and opened in place. It replaced a project dropdown here and a
           * list of the current project's recent work below the rows above. */}
-        <div className="flex min-h-48 flex-1 flex-col">
-          <SidebarConversations geoId={geoProjectId} geo={geo} vcr={vcr} onCurrentModule={setProjectModule} />
-        </div>
+        <div className={cn("shrink-0 pb-3 pt-1", !category && "border-t border-border")} hidden={Boolean(category && category !== "recent")}>
+          {category === "recent" && <div className="px-2 pb-4"><NavRow to="/app/home" label={destinationLabel("home")} icon={ICONS.home}
+            active={false} freshState={() => ({ globalEntry: crypto.randomUUID() })} /></div>}
+          <SidebarConversations geoId={geoProjectId} geo={geo} vcr={vcr} onCurrentModule={setProjectModule} hideTitle={category === "recent"} recentOnly={category === "recent"}
+            searchOpen={conversationSearchOpen} onSearchClose={closeConversationSearch} searchReturnFocusRef={searchOpener} />
         </div>
 
         {/* Account identity above its utilities keeps every action reachable at
           * the minimum width. The count of data sources without a credential used to
           * sit here — a standing fact about the deployment, not the reader's
           * work; 设置 → 数据源 lists what needs setting. */}
-        <div className="shrink-0 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div className="flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent text-caption font-semibold text-accent-fg"
-            >
-              {(accountName.trim()[0] ?? "").toUpperCase()}
+        <div data-sidebar-account-menu={pinnedAccountPreview ? "" : undefined}
+          className={cn("shrink-0 px-2", compactAccount ? "py-2" : "pb-[max(1rem,env(safe-area-inset-bottom))]", pinnedAccountPreview && accountMenuFrame, !category && "border-t border-border pt-2")}
+          hidden={Boolean(category && category !== "account" && !pinnedAccountPreview)}>
+          <Link to="/app/membership" aria-label={accountName ? `${accountName}，打开会员中心` : "打开会员中心"}
+            aria-current={location.pathname.startsWith("/app/membership") ? "page" : undefined}
+            className={cn(sidebarRowClasses(location.pathname.startsWith("/app/membership")), compactAccount && "h-auto py-1.5")}>
+            <span aria-hidden="true" className={cn("grid shrink-0 place-items-center rounded-full text-meta font-normal leading-none",
+              compactAccount ? "size-8 bg-accent text-accent-fg" : "size-5 bg-surface-2 text-text-2")}>
+              {sidebarAccountInitials(accountName) || <UserRound size={16} />}
             </span>
-            <span className="min-w-0 flex-1 truncate text-ui text-text">{accountName}</span>
-          </div>
-          <div className="mt-1 flex items-center gap-1.5">
+            <span className="min-w-0 flex-1">
+              <span className={cn("block truncate", compactAccount && "font-semibold")}>{accountName || "账户"}</span>
+              {compactAccount && <span className="block text-caption text-text-3">会员中心</span>}
+            </span>
+          </Link>
+          <div className={cn("mt-1 flex flex-col gap-0.5", compactAccount && "border-t border-border pt-1")}>
             <InboxBell />
-            {operator && (
-              <Tooltip content="运维" kind="label">
-                <Link
-                  to="/app/ops"
-                  aria-label="运维"
-                  aria-current={location.pathname.startsWith("/app/ops") ? "page" : undefined}
-                  className={iconButtonClasses({ active: location.pathname.startsWith("/app/ops") })}
-                >
-                  <Wrench size={16} aria-hidden="true" />
-                </Link>
-              </Tooltip>
-            )}
-            <Tooltip content="设置" kind="label">
-              <Link
-                to="/app/account"
-                aria-label="设置"
-                aria-current={settingsCurrent ? "page" : undefined}
-                className={iconButtonClasses({ active: settingsCurrent })}
-              >
-                <Settings size={16} aria-hidden="true" />
-              </Link>
-            </Tooltip>
+            {operator && <NavRow to="/app/ops" icon={<Wrench size={16} aria-hidden="true" />} label={destinationLabel("ops")} active={location.pathname.startsWith("/app/ops")} />}
+            <NavRow to="/app/account" icon={<Settings size={16} aria-hidden="true" />} label={destinationLabel("settings")} active={settingsCurrent} />
           </div>
+        </div>
         </div>
       </div>
 
@@ -318,7 +347,8 @@ export function Sidebar() {
         aria-valuemin={SIDEBAR_MIN}
         aria-valuemax={SIDEBAR_MAX}
         aria-valuenow={Math.round(width)}
-        tabIndex={sidebarCollapsed ? -1 : 0}
+        hidden={flyout}
+        tabIndex={sidebarCollapsed || flyout ? -1 : 0}
         onKeyDown={(event) => {
           const step = event.shiftKey ? 64 : 16;
           const next = event.key === "ArrowLeft" ? sidebarWidth - step
@@ -346,7 +376,7 @@ export function Sidebar() {
       >
         <div
           className={cn(
-            "absolute inset-y-0 right-0 w-[2px] transition-colors",
+            "absolute inset-y-0 right-0 w-[2px] rounded-full transition-colors",
             dragging ? "bg-focus" : "bg-transparent group-hover:bg-strong group-focus-visible:bg-focus",
           )}
         />
@@ -388,20 +418,20 @@ function NavRow({
   const navigate = useNavigate();
   return (
     <Link
+      data-sidebar-destination=""
       to={to}
-      onClick={(event) => {
-        if (!freshState) return;
+      onClick={freshState ? (event) => {
         // A modified click is the browser's to handle — that is the whole
         // point of this being a link.
         if (event.defaultPrevented || event.button !== 0) return;
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         navigate(to, { state: freshState() });
-      }}
+      } : undefined}
       aria-current={active ? "page" : undefined}
-      className={navItemClasses({ current: active })}
+      className={sidebarRowClasses(active)}
     >
-      <span className="text-text-3">{icon}</span>
+      <span className={cn(sidebarIconSlot, active ? "text-accent" : "text-text-2")}>{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
     </Link>
   );

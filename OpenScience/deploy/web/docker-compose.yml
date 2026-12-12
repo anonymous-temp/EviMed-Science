@@ -7,6 +7,11 @@
 # two configurations disagree without saying which value or which pair. One
 # definition removes the class rather than the instance.
 x-runtime-caps: &runtime-caps
+  OPEN_SCIENCE_RUNTIME_CAPACITY_MODE: ${OPEN_SCIENCE_RUNTIME_CAPACITY_MODE:-fixed}
+  OPEN_SCIENCE_RUNTIME_HOST_MEMORY_RESERVE_MIB: ${OPEN_SCIENCE_RUNTIME_HOST_MEMORY_RESERVE_MIB:-1024}
+  OPEN_SCIENCE_RUNTIME_HOST_DISK_RESERVE_MIB: ${OPEN_SCIENCE_RUNTIME_HOST_DISK_RESERVE_MIB:-2048}
+  OPEN_SCIENCE_RUNTIME_START_MEMORY_MIB: ${OPEN_SCIENCE_RUNTIME_START_MEMORY_MIB:-512}
+  OPEN_SCIENCE_RUNTIME_START_DISK_MIB: ${OPEN_SCIENCE_RUNTIME_START_DISK_MIB:-64}
   OPEN_SCIENCE_MAX_RUNNING_RUNTIMES: ${OPEN_SCIENCE_MAX_RUNNING_RUNTIMES:-8}
   OPEN_SCIENCE_MAX_RUNNING_RUNTIMES_PER_USER: ${OPEN_SCIENCE_MAX_RUNNING_RUNTIMES_PER_USER:-4}
   # Spend caps in the price list's currency. Zero is no cap, which is the
@@ -39,6 +44,9 @@ x-vcr-intake: &vcr-intake
   OPEN_SCIENCE_VCR_INTAKE_CONCURRENCY:
   OPEN_SCIENCE_VCR_DIGITIZE_MAX_PIXELS:
   OPEN_SCIENCE_VCR_DATA_MAX_BYTES:
+
+# The web API publishes Frontier recommendations and the controller mounts them in the project runtime.
+x-search-topics-enabled: &search-topics-enabled "${OPEN_SCIENCE_SEARCH_TOPICS_ENABLED:-false}"
 
 services:
   evimed-postgres:
@@ -539,6 +547,8 @@ services:
       OPEN_SCIENCE_RUNTIME_ASK_USER:
       OPEN_SCIENCE_RUNTIME_ASK_USER_MODE:
       OPEN_SCIENCE_SCHEDULE_NEW_SESSION_INTERVAL_SECONDS:
+      OPEN_SCIENCE_RUNTIME_TIME_ZONE:
+      OPEN_SCIENCE_RUNTIME_MAX_CONSECUTIVE_JOB_WAKES:
       OPEN_SCIENCE_SCHEDULE_WAKE_ENABLED:
       OPEN_SCIENCE_SCHEDULE_WAKE_REST_AFTER_MS:
       OPEN_SCIENCE_LOOPX_ENABLED:
@@ -557,8 +567,7 @@ services:
       OPEN_SCIENCE_RESEARCH_TEAM_REVIVE_ATTEMPTS:
       OPEN_SCIENCE_RESEARCH_TEAM_WATCH_INTERVAL_MS:
       OPEN_SCIENCE_RESEARCH_TEAM_TICK_MS:
-      # The medical-search homepage topics: the web API serves them and the controller reads the image's version label.
-      OPEN_SCIENCE_SEARCH_TOPICS_ENABLED:
+      OPEN_SCIENCE_SEARCH_TOPICS_ENABLED: *search-topics-enabled
       OPEN_SCIENCE_RUNTIME_SANDBOX_ENFORCEMENT:
       OPEN_SCIENCE_AGENT_RUN_LEDGER_ROTATION_ENABLED:
       # The run monitor's window and stall notice, and how long a starting
@@ -714,6 +723,13 @@ services:
       OPEN_SCIENCE_CHANNEL_WECHAT_SERVICE_ENABLED:
       OPEN_SCIENCE_CHANNEL_WECHAT_CLAWBOT_ENABLED:
       OPEN_SCIENCE_CHANNEL_EMAIL_ENABLED:
+      OPEN_SCIENCE_USER_FEEDBACK_TO_EMAIL:
+      OPEN_SCIENCE_SMTP_HOST:
+      OPEN_SCIENCE_SMTP_PORT:
+      OPEN_SCIENCE_SMTP_SECURE:
+      OPEN_SCIENCE_SMTP_USER:
+      OPEN_SCIENCE_SMTP_PASS:
+      OPEN_SCIENCE_SMTP_FROM:
       OPEN_SCIENCE_CHANNEL_APP_ENABLED:
       OPEN_SCIENCE_CHANNEL_DINGTALK_ENABLED:
       OPEN_SCIENCE_CHANNEL_WECOM_ENABLED:
@@ -820,6 +836,56 @@ services:
       OPEN_SCIENCE_EVIDENCE_ZONE_SEED_COUNT:
       OPEN_SCIENCE_EVIDENCE_ZONE_FEEDBACK_REJUDGES_PER_HOUR:
       OPEN_SCIENCE_EVIDENCE_CARD_PROVIDER:
+      OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_CREDENTIALS_FILE:
+      OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_HOST:
+      OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_PORT:
+      OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_USER:
+      OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_PASSWORD:
+      OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_DATABASE:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_ENABLED:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_ACCOUNT_FILE:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_API_BASE_URL:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_TOKEN:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_LOGIN_URL:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_USERNAME:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_PASSWORD:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_DEFAULT_IMAGE_PATH:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_GENERATE_PICTURE_URL:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_GENERATE_PICTURE:
+      OPEN_SCIENCE_GEO_CONTENT_API_KEY:
+      # Bounds and timers config.mjs and runtimeControllerTimeouts.mjs read (lane L4 forwarding, 2026-12-11): unset keeps the code's default.
+      OPEN_SCIENCE_AGENT_RUN_LIFECYCLE_SWEEP_MS:
+      OPEN_SCIENCE_DATABASE_LOCK_TIMEOUT_MS:
+      OPEN_SCIENCE_DATABASE_MAINTENANCE_LOCK_TIMEOUT_MS:
+      OPEN_SCIENCE_DATABASE_MAINTENANCE_STATEMENT_TIMEOUT_MS:
+      OPEN_SCIENCE_DATABASE_STATEMENT_TIMEOUT_MS:
+      OPEN_SCIENCE_KEYED_MUTEX_WAIT_MS:
+      OPEN_SCIENCE_KNOWLEDGE_COMPILE_LEASE_MS:
+      OPEN_SCIENCE_MEMORY_INDEX_WITHDRAWAL_MAX_ATTEMPTS:
+      OPEN_SCIENCE_OV_SOURCE_SYNC_REPLICA_DEFER_CAP_MS:
+      OPEN_SCIENCE_OV_SOURCE_SYNC_REPLICA_MAX_DEFERRALS:
+      OPEN_SCIENCE_RUNTIME_CALL_TIMEOUT_MS:
+      OPEN_SCIENCE_RUNTIME_CHILD_MAX_MS:
+      OPEN_SCIENCE_RUNTIME_CONTROLLER_COMPILE_OBSERVATION_TIMEOUT_MS:
+      OPEN_SCIENCE_RUNTIME_CONTROLLER_DOCUMENT_RENDER_TIMEOUT_MS:
+      OPEN_SCIENCE_RUNTIME_CONTROLLER_EVOLUTION_PREPARE_TIMEOUT_MS:
+      OPEN_SCIENCE_RUNTIME_CONTROLLER_EXEC_VERIFY_TIMEOUT_MS:
+      OPEN_SCIENCE_RUNTIME_CONTROLLER_EXTENSION_TOOL_TIMEOUT_MS:
+      OPEN_SCIENCE_RUNTIME_CONTROLLER_SKILL_CANCEL_TIMEOUT_MS:
+      OPEN_SCIENCE_RUNTIME_CONTROLLER_SKILL_VALIDATE_TIMEOUT_MS:
+      OPEN_SCIENCE_RUNTIME_CONTROLLER_SOURCE_STORAGE_TIMEOUT_MS:
+      OPEN_SCIENCE_RUNTIME_CONTROLLER_START_TIMEOUT_MS:
+      OPEN_SCIENCE_RUNTIME_DOWNLINK_RECONNECT_MAX_MS:
+      OPEN_SCIENCE_RUNTIME_EVENT_PUMP_RESTART_BASE_MS:
+      OPEN_SCIENCE_RUNTIME_EVENT_PUMP_RESTART_MAX_MS:
+      OPEN_SCIENCE_RUN_FINISHED_SWEEP_MS:
+      OPEN_SCIENCE_RUN_FINISHED_SWEEP_WINDOW_MS:
+      OPEN_SCIENCE_GEO_UNKNOWN_ORDER_OWNER_AFTER_HOURS:
+      OPEN_SCIENCE_GEO_UNKNOWN_ORDER_REALERT_HOURS:
+      OPEN_SCIENCE_GEO_UNKNOWN_ORDER_RECHECKS_MAX:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_INTERVAL_MS:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_INTERNAL_TOKEN:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_INTERNAL_TOKEN_FILE:
       OPEN_SCIENCE_EVIDENCE_ZONE_SUBSCRIPTION_ENABLED:
       OPEN_SCIENCE_EVIDENCE_ZONE_SUBSCRIPTION_MAX_PER_PROJECT:
       OPEN_SCIENCE_EVIDENCE_ZONE_SUBSCRIPTION_MAX_ITEMS:
@@ -973,6 +1039,15 @@ services:
       # is optional, with job/input identity and output hashes checked always.
       OPEN_SCIENCE_VCR_ENGINE_TOKEN_FILE: /run/secrets/vcr-engine-token
       OPEN_SCIENCE_VCR_ENGINE_RECEIPT_KEY_FILE: ${OPEN_SCIENCE_VCR_ENGINE_RECEIPT_KEY_HOST_FILE:+/run/secrets/vcr-engine-receipt-key}
+      # Unified service access (apps/server/src/serviceAccess.mjs; `pnpm configure:service-auth` writes both
+      # files): the Ed25519 key access tokens are signed with, and the digests of the services' credentials.
+      # Unset, the token routes answer 503 by name and nothing else changes.
+      OPEN_SCIENCE_SERVICE_TOKEN_SIGNING_KEY_FILE: ${OPEN_SCIENCE_SERVICE_TOKEN_SIGNING_KEY_HOST_FILE:+/run/secrets/service-token-signing-key}
+      OPEN_SCIENCE_SERVICE_CLIENTS_FILE: ${OPEN_SCIENCE_SERVICE_CLIENTS_HOST_FILE:+/run/secrets/service-clients}
+      OPEN_SCIENCE_SERVICE_POLICY_FILE: ${OPEN_SCIENCE_SERVICE_POLICY_HOST_FILE:+/run/evimed/service-policy.json}
+      OPEN_SCIENCE_SERVICE_TOKEN_TTL_SECONDS: ${OPEN_SCIENCE_SERVICE_TOKEN_TTL_SECONDS:-900}
+      OPEN_SCIENCE_SERVICE_AUDIT_RETENTION_DAYS: ${OPEN_SCIENCE_SERVICE_AUDIT_RETENTION_DAYS:-400}
+      OPEN_SCIENCE_TRUSTED_PROXY_HOPS: ${OPEN_SCIENCE_TRUSTED_PROXY_HOPS:-1}
       # The research-database connector (a project's own PostgreSQL, read as a snapshot): it exists only when BOTH are
       # set. The allowlist is comma-separated host:port=IPv4 entries (the only addresses the control plane will dial);
       # the keyring is an owner-only JSON file mounted read-only below (/dev/null where the deployment has none, which
@@ -1125,8 +1200,10 @@ services:
       # The platform key it authenticates with is the evimed-api-key mount this
       # service already carries.
       OPEN_SCIENCE_EVIMED_AUTH_ENABLED:
+      OPEN_SCIENCE_EVIMED_CREDENTIAL_COOKIE_NAME:
       OPEN_SCIENCE_EVIMED_USER_INTROSPECT_URL:
       OPEN_SCIENCE_EVIMED_ACCOUNT_API_BASE_URL:
+      OPEN_SCIENCE_EVIMED_EVIDENCE_FACTORY_API_BASE_URL:
       OPEN_SCIENCE_EVIMED_SMS_PER_PHONE_MAX: ${OPEN_SCIENCE_EVIMED_SMS_PER_PHONE_MAX:-5}
       OPEN_SCIENCE_EVIMED_SMS_PER_PHONE_WINDOW_MS: ${OPEN_SCIENCE_EVIMED_SMS_PER_PHONE_WINDOW_MS:-3600000}
       OPEN_SCIENCE_EVIMED_INTROSPECT_TIMEOUT_MS:
@@ -1138,6 +1215,10 @@ services:
       OPEN_SCIENCE_RUNTIME_CONTROLLER_MODE: socket
       OPEN_SCIENCE_RUNTIME_CONTROLLER_SOCKET: /run/open-science-controller/controller.sock
       OPEN_SCIENCE_RUNTIME_CONTROLLER_TIMEOUT_MS: ${OPEN_SCIENCE_RUNTIME_CONTROLLER_TIMEOUT_MS:-30000}
+      # How long one container-inspection call and one mount proof may take (config.mjs bounds: 1-60 s and 1-300 s). The runtime
+      # controller reads the same two, so a change is applied to both services.
+      OPEN_SCIENCE_RUNTIME_INSPECT_CALL_TIMEOUT_MS: ${OPEN_SCIENCE_RUNTIME_INSPECT_CALL_TIMEOUT_MS:-5000}
+      OPEN_SCIENCE_RUNTIME_MOUNT_INSPECT_TIMEOUT_MS: ${OPEN_SCIENCE_RUNTIME_MOUNT_INSPECT_TIMEOUT_MS:-30000}
       OPEN_SCIENCE_RUNTIME_CONTROLLER_POLL_MS: ${OPEN_SCIENCE_RUNTIME_CONTROLLER_POLL_MS:-500}
       OPEN_SCIENCE_RUNTIME_UI_FRAME_TTL_MS: ${OPEN_SCIENCE_RUNTIME_UI_FRAME_TTL_MS:-1800000}
       OPEN_SCIENCE_ALLOW_DIRECT_DOCKER_CONTROL: "false"
@@ -1187,7 +1268,6 @@ services:
       OPEN_SCIENCE_LLM_ROUTING_TIMEOUT_MS:
       # Automatic run titles (one metered flash call per new run). Value-less:
       # unset keeps config.mjs's default, on.
-      OPEN_SCIENCE_RUN_TITLES_ENABLED:
       # The learning loop's levers. It defaults on, which is exactly why these
       # have to be here: compose passes environment item by item, so a knob
       # missing from this list is a knob that does nothing and says nothing —
@@ -1236,6 +1316,7 @@ services:
       OPEN_SCIENCE_METHOD_CONCISE_DISTILLATION_ENABLED:
       OPEN_SCIENCE_MODEL_GATEWAY_SIGNING_SECRET_FILE: /run/secrets/model-gateway-signing-key
       OPEN_SCIENCE_EVIMED_API_KEY_FILE: /run/secrets/evimed-api-key
+      OPEN_SCIENCE_AI_REACT_EVIDENCE_ENABLED: ${OPEN_SCIENCE_AI_REACT_EVIDENCE_ENABLED:-false}
       # The remaining public-source credentials the server resolves. Without
       # these lines the values sit in .env doing nothing: the connector reports
       # "managed key: missing" and every full-text fetch through it fails, which
@@ -1317,6 +1398,8 @@ services:
       # deployment did not have.
       OPEN_SCIENCE_GEO_PROBE_TIMEOUT_MS: ${OPEN_SCIENCE_GEO_PROBE_TIMEOUT_MS:-150000}
       OPEN_SCIENCE_GEO_PROBE_SIGNING_SECRET_FILE: ${OPEN_SCIENCE_GEO_PROBE_SIGNING_SECRET_FILE:-}
+      # The probe host's Bearer token (B1-4b): the host answers 401 without it. A file, like the signing secret; unset sends none.
+      OPEN_SCIENCE_GEO_PROBE_TOKEN_FILE: ${OPEN_SCIENCE_GEO_PROBE_TOKEN_FILE:-}
       OPEN_SCIENCE_PUBLIC_SOURCE_GATEWAY_TIMEOUT_MS: ${OPEN_SCIENCE_PUBLIC_SOURCE_GATEWAY_TIMEOUT_MS:-60000}
       OPEN_SCIENCE_PUBLIC_SOURCE_GATEWAY_MAX_RESPONSE_BYTES: ${OPEN_SCIENCE_PUBLIC_SOURCE_GATEWAY_MAX_RESPONSE_BYTES:-16777216}
       # The NCBI Gene Expression Omnibus workflow's six resource limits (config.mjs `geneExpression*`; not 循证 GEO). The two
@@ -1375,6 +1458,7 @@ services:
       OPEN_SCIENCE_MAX_PROJECT_USAGE_SCAN_ENTRIES: ${OPEN_SCIENCE_MAX_PROJECT_USAGE_SCAN_ENTRIES:-100000}
       OPEN_SCIENCE_MAX_LOG_READ_BYTES: ${OPEN_SCIENCE_MAX_LOG_READ_BYTES:-1048576}
       OPEN_SCIENCE_MAX_LOG_FILE_BYTES: ${OPEN_SCIENCE_MAX_LOG_FILE_BYTES:-10485760}
+      OPEN_SCIENCE_BUSINESS_RATE_LIMITS_ENABLED: ${OPEN_SCIENCE_BUSINESS_RATE_LIMITS_ENABLED:-true}
       OPEN_SCIENCE_RATE_LIMIT_WINDOW_MS: ${OPEN_SCIENCE_RATE_LIMIT_WINDOW_MS:-60000}
       OPEN_SCIENCE_RATE_LIMIT_MAX_REQUESTS: ${OPEN_SCIENCE_RATE_LIMIT_MAX_REQUESTS:-600}
       OPEN_SCIENCE_AUTH_RATE_LIMIT_WINDOW_MS: ${OPEN_SCIENCE_AUTH_RATE_LIMIT_WINDOW_MS:-300000}
@@ -1391,7 +1475,7 @@ services:
       OPEN_SCIENCE_COMMAND_TIMEOUT_MS: ${OPEN_SCIENCE_COMMAND_TIMEOUT_MS:-120000}
       OPEN_SCIENCE_RUNTIME_PROXY_CONNECT_TIMEOUT_MS: ${OPEN_SCIENCE_RUNTIME_PROXY_CONNECT_TIMEOUT_MS:-90000}
       OPEN_SCIENCE_RUNTIME_PROXY_REQUEST_TIMEOUT_MS: ${OPEN_SCIENCE_RUNTIME_PROXY_REQUEST_TIMEOUT_MS:-120000}
-      OPEN_SCIENCE_RUNTIME_IDLE_TIMEOUT_MS: ${OPEN_SCIENCE_RUNTIME_IDLE_TIMEOUT_MS:-43200000}
+      OPEN_SCIENCE_RUNTIME_IDLE_TIMEOUT_MS: ${OPEN_SCIENCE_RUNTIME_IDLE_TIMEOUT_MS:-7200000}
       OPEN_SCIENCE_RUNTIME_IDLE_YIELD_AFTER_MS: ${OPEN_SCIENCE_RUNTIME_IDLE_YIELD_AFTER_MS:-1800000}
       OPEN_SCIENCE_RUNTIME_START_WAIT_MS: ${OPEN_SCIENCE_RUNTIME_START_WAIT_MS:-180000}
       OPEN_SCIENCE_RUNTIME_CLEANUP_RETRY_MS: ${OPEN_SCIENCE_RUNTIME_CLEANUP_RETRY_MS:-15000}
@@ -1414,6 +1498,10 @@ services:
       # requests a minute, and buffered public-source requests in flight. Defaults equal config.mjs's; 0 turns one off.
       OPEN_SCIENCE_PUBLIC_SOURCE_PROJECT_RATE_PER_MINUTE: ${OPEN_SCIENCE_PUBLIC_SOURCE_PROJECT_RATE_PER_MINUTE:-600}
       OPEN_SCIENCE_PUBLIC_SOURCE_PROJECT_CONCURRENCY: ${OPEN_SCIENCE_PUBLIC_SOURCE_PROJECT_CONCURRENCY:-16}
+      # The cross-run public evidence cache (publicSourceGateway.mjs): unset, config.mjs's 64 MiB, 4 MiB an answer, six hours.
+      OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_MAX_BYTES:
+      OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_MAX_ENTRY_BYTES:
+      OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_TTL_SECONDS:
       OPEN_SCIENCE_WEB_SEARCH_PROJECT_RATE_PER_MINUTE: ${OPEN_SCIENCE_WEB_SEARCH_PROJECT_RATE_PER_MINUTE:-300}
       OPEN_SCIENCE_MANAGED_BROWSER_ENABLED: ${OPEN_SCIENCE_MANAGED_BROWSER_ENABLED:-false}
       OPEN_SCIENCE_MANAGED_BROWSER_CDP_URL: ${OPEN_SCIENCE_MANAGED_BROWSER_CDP_URL:-}
@@ -1536,6 +1624,18 @@ services:
       - type: bind
         source: ${OPEN_SCIENCE_VCR_ENGINE_RECEIPT_KEY_HOST_FILE:-/dev/null}
         target: /run/secrets/vcr-engine-receipt-key
+        read_only: true
+      - type: bind
+        source: ${OPEN_SCIENCE_SERVICE_TOKEN_SIGNING_KEY_HOST_FILE:-/dev/null}
+        target: /run/secrets/service-token-signing-key
+        read_only: true
+      - type: bind
+        source: ${OPEN_SCIENCE_SERVICE_CLIENTS_HOST_FILE:-/dev/null}
+        target: /run/secrets/service-clients
+        read_only: true
+      - type: bind
+        source: ${OPEN_SCIENCE_SERVICE_POLICY_HOST_FILE:-/dev/null}
+        target: /run/evimed/service-policy.json
         read_only: true
       # The research-database keyring (JSON `{activeId, keys}`, 32-byte base64 keys named by their SHA-256): owned by the
       # web user, mode 0600. It is read by the web service alone and is not derived from any other secret.
@@ -1669,13 +1769,18 @@ services:
       LLM_ENABLE_THINKING: "true"
       LLM_REASONING_EFFORT: high
       LLM_TRUST_ENV: "false"
-      LLM_STREAM: "false"
       # Levers, defaults equal to the code's: model calls in flight per
-      # per-study stage (screening, extraction, risk of bias), MetaAgent jobs
-      # one project may run at once (a second start is answered with the
-      # running job), and runs of one request counting resumes from its
+      # per-study stage (screening, extraction, risk of bias) and the global
+      # ceiling that keeps the stages together inside the provider's rate limit,
+      # MetaAgent jobs one project may run at once (a second start is answered
+      # with the running job), and runs of one request counting resumes from its
       # checkpoint. Each is reported where it acts (job state, start answer).
-      MAX_WORKERS: ${OPEN_SCIENCE_META_MAX_WORKERS:-4}
+      # The model call streams by default (the engine's own default; the
+      # `LLM_STREAM: "false"` that was set here overrode it, audit B4).
+      SCREENING_WORKERS: ${OPEN_SCIENCE_META_SCREENING_WORKERS:-12}
+      EXTRACTION_WORKERS: ${OPEN_SCIENCE_META_EXTRACTION_WORKERS:-8}
+      ROB_WORKERS: ${OPEN_SCIENCE_META_ROB_WORKERS:-8}
+      LLM_MAX_CONCURRENT_CALLS: ${OPEN_SCIENCE_META_LLM_MAX_CONCURRENT_CALLS:-16}
       EVIMED_META_MAX_ACTIVE_JOBS: ${OPEN_SCIENCE_META_MAX_ACTIVE_JOBS:-1}
       EVIMED_META_MAX_ATTEMPTS: ${OPEN_SCIENCE_META_MAX_ATTEMPTS:-3}
       # The deployment-wide cap on specialist jobs that run at once, across all six
@@ -2378,6 +2483,8 @@ services:
       OPEN_SCIENCE_RUNTIME_INTERNAL_NETWORK_NAME: ${OPEN_SCIENCE_RUNTIME_INTERNAL_NETWORK_NAME:-open-science-runtime-internal}
       OPEN_SCIENCE_ALLOW_RUNTIME_NETWORK_EGRESS: ${OPEN_SCIENCE_ALLOW_RUNTIME_NETWORK_EGRESS:-false}
       OPEN_SCIENCE_RUNTIME_NETWORK_EGRESS_POLICY_ACK: ${OPEN_SCIENCE_RUNTIME_NETWORK_EGRESS_POLICY_ACK:-false}
+      OPEN_SCIENCE_RUNTIME_INSPECT_CALL_TIMEOUT_MS: ${OPEN_SCIENCE_RUNTIME_INSPECT_CALL_TIMEOUT_MS:-5000}
+      OPEN_SCIENCE_RUNTIME_MOUNT_INSPECT_TIMEOUT_MS: ${OPEN_SCIENCE_RUNTIME_MOUNT_INSPECT_TIMEOUT_MS:-30000}
       OPEN_SCIENCE_RUNTIME_CPU_LIMIT: ${OPEN_SCIENCE_RUNTIME_CPU_LIMIT:-2}
       # This copy is the one a runtime container gets: the controller builds
       # the launch arguments from its own environment, and the web API's copy
@@ -2447,11 +2554,13 @@ services:
       OPEN_SCIENCE_RUNTIME_ASK_USER:
       OPEN_SCIENCE_RUNTIME_ASK_USER_MODE:
       OPEN_SCIENCE_SCHEDULE_NEW_SESSION_INTERVAL_SECONDS:
+      OPEN_SCIENCE_RUNTIME_TIME_ZONE:
+      OPEN_SCIENCE_RUNTIME_MAX_CONSECUTIVE_JOB_WAKES:
+      OPEN_SCIENCE_RUNTIME_CHILD_MAX_MS:
       OPEN_SCIENCE_SCHEDULE_WAKE_ENABLED:
       OPEN_SCIENCE_SCHEDULE_WAKE_REST_AFTER_MS:
       OPEN_SCIENCE_LOOPX_ENABLED:
-      # The medical-search homepage topics: the web API serves them and the controller reads the image's version label.
-      OPEN_SCIENCE_SEARCH_TOPICS_ENABLED:
+      OPEN_SCIENCE_SEARCH_TOPICS_ENABLED: *search-topics-enabled
       OPEN_SCIENCE_RUNTIME_SANDBOX_ENFORCEMENT:
       OPEN_SCIENCE_WEB_SEARCH_URL: ${OPEN_SCIENCE_WEB_SEARCH_URL:-}
       OPEN_SCIENCE_WEB_SEARCH_GATEWAY_INTERNAL_URL: ${OPEN_SCIENCE_WEB_SEARCH_GATEWAY_INTERNAL_URL:-http://open-science-web:8787/internal/search/v1/query}

@@ -247,10 +247,6 @@ _add(Scale("child_pugh", "Child-Pugh score", "Liver",
 # Emergency, infection and critical care
 # ---------------------------------------------------------------------------------------------------------------
 
-def _count_scale(scale_id, name, group, items, interpret, **kwargs):
-    return additive(scale_id, name, group, items, interpret, **kwargs)
-
-
 _BONE_1992 = "Bone RC et al. Definitions for sepsis and organ failure and guidelines for the use of innovative therapies in sepsis (ACCP/SCCM Consensus Conference). Chest 1992;101:1644-1655."
 
 

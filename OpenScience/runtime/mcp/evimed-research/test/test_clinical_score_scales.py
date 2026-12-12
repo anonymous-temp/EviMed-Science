@@ -189,6 +189,18 @@ class Liver(unittest.TestCase):
 
 
 class Renal(unittest.TestCase):
+    def test_unversioned_egfr_aliases_resolve_to_the_race_free_2021_equation(self):
+        inputs = {"creatinine": "1.0 mg/dL", "age": 50, "sex": "male"}
+        for alias in ("egfr", "ckd-epi", "CKD EPI"):
+            data = clinical_scores.call({"action": "compute", "id": alias, "inputs": inputs})["data"]
+            self.assertEqual(data["id"], "ckd_epi_2021", alias)
+            self.assertEqual(data["version"], "inker_2021")
+            self.assertEqual(data["result"]["value"], 91.7)
+        # the 2009 race-based equation stays reachable under its explicit id
+        old = clinical_scores.call({"action": "compute", "id": "ckd_epi_2009", "inputs": {**inputs, "black_race": False}})["data"]
+        self.assertEqual(old["id"], "ckd_epi_2009")
+        self.assertEqual(old["result"]["value"], 87.4)
+
     def test_ckd_epi_2009_and_2021_against_an_independent_script(self):
         # REF (mL/min/1.73 m2): man 50 y creatinine 1.0 -> 87.37 (2009) and 91.69 (2021); woman 65 y 0.6 -> 95.65 / 99.55;
         # Black woman 40 y 1.4 -> 54.33 (2009, with the race term) / 48.77 (2021); man 70 y 2.5 -> 25.08 / 26.96

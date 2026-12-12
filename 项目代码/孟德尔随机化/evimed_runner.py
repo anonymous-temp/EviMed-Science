@@ -25,7 +25,9 @@ from evimed_local_inputs import (
     bind_result_provenance,
     open_catalog_pair,
     open_catalog_sources,
+    opengwas_credential_state,
     relative_parts,
+    require_admission_credential,
     remote_metadata,
     runner_sources,
     verify_published_inputs,
@@ -53,6 +55,20 @@ SECTION_ORDER = (
 _SOURCE_FAILURE_CODES = frozenset({
     "opengwas_auth_failed", "opengwas_rate_limited", "opengwas_unavailable",
 })
+
+
+def _analysis_failure_code(results: list) -> str:
+    """A named input failure of the analysis itself (e.g. an effect size that cannot be derived).
+
+    Only the engine's own `mr_input_*` family passes through: the other
+    analysis codes (no instruments, no outcome rows) keep reading as "no valid
+    instruments", which is what they are for the researcher.
+    """
+    for result in results:
+        code = str(getattr(result, "analysis_error_code", "") or "")
+        if code.startswith("mr_input_"):
+            return code
+    return ""
 
 
 def _write_result(output_dir: Path, value: dict) -> None:
@@ -97,6 +113,27 @@ def _module_ledger(results: list, bidirectional: bool, notes: list | None = None
         "primaryEstimate": _module("ok"),
         "interpretation": _module("ok"),
     }
+    # Instruments chosen below genome-wide significance, or clumped on a panel of
+    # another ancestry, are a departure from the stated method, recorded as such.
+    selection_notes: list[str] = []
+    for result in results:
+        if result.instrument_threshold_relaxed:
+            selection_notes.append(f"threshold relaxed to p<{result.pval_threshold:.1e} (not genome-wide significance)")
+        if (result.instrument_selection or {}).get("reference_status") == "unmatched_ancestry":
+            selection_notes.append(
+                f"LD clumped on the {result.instrument_selection.get('reference')} panel although the exposure "
+                f"population is {result.instrument_selection.get('exposure_population') or 'unreported'}"
+            )
+    if selection_notes:
+        modules["instrumentSelection"] = _module("degraded", "; ".join(dict.fromkeys(selection_notes)))
+    mismatched = [
+        f"{match['exposure']} vs {match['outcome']}"
+        for result in results for match in [result.ancestry_match] if match["status"] == "mismatched"
+    ]
+    if mismatched:
+        modules["ancestryMatch"] = _module(
+            "degraded", "exposure and outcome GWAS populations differ: " + "; ".join(dict.fromkeys(mismatched)),
+        )
     try:
         require_interpretations(results)
     except MRDeliveryError as error:
@@ -197,7 +234,7 @@ def _parse_paper_markdown(content: str) -> dict[str, str]:
     return sections
 
 
-def _validate_local_metadata(metadata: dict, paper: str, label: str) -> None:
+def _validate_local_metadata(metadata: dict, label: str) -> None:
     """Validate supplied file provenance without inventing repository identity."""
     proof = metadata.get("input_provenance")
     if (
@@ -226,17 +263,10 @@ def _validate_local_metadata(metadata: dict, paper: str, label: str) -> None:
         "population"
     ) != proof.get("population"):
         raise RuntimeError(f"MR {label} local metadata differs from the supplied declaration")
-    sample_size = metadata.get("sample_size")
-    if (
-        sample_size is not None
-        and str(sample_size) not in paper
-        and f"{sample_size:,}" not in paper
-    ):
-        raise RuntimeError(f"MR paper omitted supplied {label} sample size")
 
 
-def _validate_catalog_metadata(metadata: dict, paper: str, label: str) -> None:
-    """A GWAS Catalog source is named in the paper by the accession it was read from."""
+def _validate_catalog_metadata(metadata: dict, label: str) -> None:
+    """A GWAS Catalog source is named by the accession it was read from."""
     accession = str(metadata.get("gwas_id") or "")
     if (
         metadata.get("metadata_source") != "gwas_catalog"
@@ -244,96 +274,75 @@ def _validate_catalog_metadata(metadata: dict, paper: str, label: str) -> None:
         or not metadata.get("trait")
     ):
         raise RuntimeError(f"MR {label} GWAS Catalog metadata is incomplete")
-    if accession not in paper:
-        raise RuntimeError(f"MR paper omitted the {label} GWAS Catalog accession")
 
 
-def _validate_release(paper: str, results: list) -> None:
-    unsupported_runtime_claims = (
-        "通过phenoscanner数据库排除",
-        "暴露与结局资料来自独立样本",
-        "暴露与结局数据来自独立样本",
-        "代码已存档于github",
-        "[此处插入基金",
-        "[insert fund",
-        "confirmed independent cohorts",
-        "phenoscanner was used to exclude",
-    )
-    lowered_paper = paper.casefold()
-    if any(claim in lowered_paper for claim in unsupported_runtime_claims):
-        raise RuntimeError("MR paper contains an unsupported method, independence, code, or funding claim")
+def _source_metadata_kind(result, label: str) -> str:
+    source_type = getattr(result, f"{label}_source_type", "opengwas")
+    return str(getattr(source_type, "value", source_type))
+
+
+def _check_sources(results: list) -> None:
+    """Input validity of the sources the numbers came from (a boundary, not a reading of the report).
+
+    A source whose identity or provenance record is broken is not something a
+    label can repair: the numbers' origin would be unknown. Wording is never
+    read here (audit CL-24..26: the checks that read the report's sentences
+    are gone; what the report says about each pair is decided in code by
+    ``mr_agent.verdict`` and held by property tests of the generator).
+    """
     for result in results:
         for label, metadata in (
             ("exposure", result.exposure_metadata),
             ("outcome", result.outcome_metadata),
         ):
-            source_type = getattr(result, f"{label}_source_type", "opengwas")
-            if getattr(source_type, "value", source_type) == "local_file":
-                _validate_local_metadata(metadata, paper, label)
-                continue
-            if getattr(source_type, "value", source_type) == "gwas_catalog":
-                _validate_catalog_metadata(metadata, paper, label)
-                continue
-            required = ("gwas_id", "trait", "sample_size", "population", "year")
-            missing = [key for key in required if metadata.get(key) in (None, "")]
-            if missing:
-                raise RuntimeError(
-                    f"MR {label} metadata is incomplete: {', '.join(missing)}"
-                )
-            sample_size = int(metadata["sample_size"])
-            if str(sample_size) not in paper and f"{sample_size:,}" not in paper:
-                raise RuntimeError(f"MR paper omitted authoritative {label} sample size")
-            if str(metadata["gwas_id"]) not in paper:
-                raise RuntimeError(f"MR paper omitted authoritative {label} GWAS ID")
-        if any(item.q_pval < 0.05 for item in result.heterogeneity):
-            if "异质" not in paper and "heterogeneity" not in paper.casefold():
-                raise RuntimeError("MR paper omitted significant heterogeneity")
-        if result.pleiotropy and result.pleiotropy.pval < 0.05:
-            if "多效" not in paper and "pleiotropy" not in paper.casefold():
-                raise RuntimeError("MR paper omitted significant directional pleiotropy")
-            # The word alone was satisfied by the sentence that denies it. These
-            # are this generator's own two sentences, not open prose patterns.
-            denials = (
-                "未检出显著方向性多效性",
-                "no significant directional pleiotropy was detected",
-            )
-            if any(denial in lowered_paper for denial in denials):
-                raise RuntimeError(
-                    "MR paper denied directional pleiotropy while the Egger intercept was significant"
-                )
-        if result.sample_overlap_warning:
-            unsupported_overlap_claims = (
-                "两个数据集在样本构成上不存在重叠",
-                "确认两个gwas队列不重叠",
-                "confirmed non-overlapping cohorts",
-            )
-            if any(claim in lowered_paper for claim in unsupported_overlap_claims):
-                raise RuntimeError("MR paper made an unsupported non-overlap claim")
-        # A sensitivity analysis that did not run must not be written up as a
-        # clean result. Each of these has a value only when the analysis produced
-        # one, so an absent value plus a reassuring sentence is a fabrication.
-        unavailable_tests = (
-            (result.presso_global_pval, r"MR-PRESSO", "MR-PRESSO global test"),
-            (result.radial_pval, r"(?:radial(?:[ -]?MR)?|径向)", "radial MR test"),
-            (
-                result.conmix_pval,
-                r"(?:contamination[ -]?mixture|conmix|污染混合)",
-                "contamination-mixture test",
-            ),
-        )
-        # Stay inside one sentence, but a period that belongs to a number is not
-        # a sentence end: excluding "." outright let "p = 0.31, no evidence of
-        # outliers" past the check, which is the exact sentence being guarded.
-        within_sentence = r"(?:(?!\.[\s　])[^\n。])"
-        for value, token, label in unavailable_tests:
-            if value is not None:
-                continue
-            if re.search(
-                rf"{token}{within_sentence}{{0,80}}(?:未发现|无证据|no evidence|negative)",
-                paper,
-                flags=re.IGNORECASE,
-            ):
-                raise RuntimeError(f"MR paper treated an unavailable {label} as negative")
+            kind = _source_metadata_kind(result, label)
+            if kind == "local_file":
+                _validate_local_metadata(metadata, label)
+            elif kind == "gwas_catalog":
+                _validate_catalog_metadata(metadata, label)
+            else:
+                required = ("gwas_id", "trait", "sample_size", "population", "year")
+                missing = [key for key in required if metadata.get(key) in (None, "")]
+                if missing:
+                    raise RuntimeError(f"MR {label} metadata is incomplete: {', '.join(missing)}")
+
+
+def _states_number(paper: str, value: object) -> bool:
+    """A count appears in the report plain or with thousands separators."""
+    if str(value) in paper:
+        return True
+    try:
+        return f"{int(value):,}" in paper
+    except (TypeError, ValueError):
+        return False
+
+
+def _release_labels(paper: str, results: list) -> list[dict]:
+    """Labels on a finished report: what the sources are and the paper does not state.
+
+    Deterministic presence of numbers and identifiers only (format, never
+    wording). A label travels in result.json as ``releaseNotices``; it never
+    withholds the package, and a claim in the prose is not looked for here.
+    """
+    labels: list[dict] = []
+    if len(paper.strip()) < 500:
+        labels.append({"code": "report_short", "detail": "The report is shorter than 500 characters."})
+    for index, result in enumerate(results, start=1):
+        pair = f"{result.exposure_id} -> {result.outcome_id}"
+        for label, metadata in (
+            ("exposure", result.exposure_metadata),
+            ("outcome", result.outcome_metadata),
+        ):
+            kind = _source_metadata_kind(result, label)
+            sample_size = metadata.get("sample_size")
+            if sample_size not in (None, "") and not _states_number(paper, sample_size):
+                labels.append({"code": "paper_omits_sample_size", "pair": index,
+                               "detail": f"The {label} sample size of {pair} is not stated in the report."})
+            identifier = str(metadata.get("gwas_id") or "")
+            if kind != "local_file" and identifier and identifier not in paper:
+                labels.append({"code": "paper_omits_gwas_id", "pair": index,
+                               "detail": f"The {label} identifier {identifier} of {pair} is not stated in the report."})
+    return labels
 
 
 def _copy_release_artifacts(output_dir: Path, state, results: list, *, include_reports: bool = True) -> list[str]:
@@ -420,6 +429,11 @@ def run(
         outcome = str(request.get("outcome") or "").strip()
         if not exposure or not outcome:
             raise ValueError("exposure and outcome are required")
+        # A request that can only be answered from OpenGWAS ends here, in a second, when the token is missing or past its `exp`
+        # claim (read without calling OpenGWAS; the token is never written anywhere). The adapter refuses the same request at
+        # admission; a job started by the tool's local launcher reaches the engine without it, and on 2026-12-10 a run spent
+        # 105 minutes on jobs that could not have read their data.
+        require_admission_credential(request, opengwas_credential_state(os.environ.get("OPENGWAS_JWT")))
 
         language = str(request.get("outputLanguage") or "zh")
         with tempfile.TemporaryDirectory(prefix="evimed-mr-inputs-") as temporary:
@@ -450,7 +464,7 @@ def run(
             agent.state.slots.outcome = outcome
             agent.state.slots.bidirectional = request.get("analysisDirection") == "bidirectional"
             for role, source in sources.items():
-                setattr(agent.state.slots, f"{role}_source", source)
+                setattr(agent.state.slots, f"{role}_source", source)  # also reverse_exposure / reverse_outcome
             token = os.environ.get("OPENGWAS_JWT", "").strip()
             if token:
                 agent.state.slots.gwas_token = token
@@ -473,7 +487,7 @@ def run(
                 if source_code else
                 ("MR analysis produced no valid instruments: %s" % detail)
             )
-            failure.code = source_code or "mr_no_instruments"
+            failure.code = source_code or _analysis_failure_code(agent.state.analysis_results) or "mr_no_instruments"
             raise failure
         if provenance:
             bind_result_provenance(valid_results, provenance, request)
@@ -509,9 +523,8 @@ def run(
             methods = str(agent.state.paper_sections.get("methods") or "").rstrip()
             agent.state.paper_sections["methods"] = f"{methods}\n\n{stated}".strip()
         paper = _paper_markdown(agent.state.paper_sections, exposure, outcome)
-        if len(paper.strip()) < 500:
-            raise RuntimeError("MR paper generation produced an incomplete manuscript")
-        _validate_release(paper, valid_results)
+        _check_sources(valid_results)
+        release_notices = _release_labels(paper, valid_results)
         if provenance:
             verify_published_inputs(
                 request, output_dir, provenance, output_directory_fd=output_directory_fd
@@ -533,7 +546,7 @@ def run(
             )
         if open_record is not None:
             copied_artifacts.extend(
-                [MANIFEST_NAME, OPEN_PROVENANCE_NAME, *[f"inputs/{name}" for name in OPEN_INPUT_NAMES.values()]]
+                [MANIFEST_NAME, OPEN_PROVENANCE_NAME, *[f"inputs/{OPEN_INPUT_NAMES[role]}" for role in sources]]
             )
         analysis_path = output_dir / "mendelian-randomization-run.json"
         analysis_path.write_text(
@@ -556,6 +569,7 @@ def run(
                 "artifacts": [report_path.name, analysis_path.name, *copied_artifacts],
                 "modules": modules,
                 "degraded": _degraded(modules),
+                **({"releaseNotices": release_notices} if release_notices else {}),
                 # Which optional source was not used, and why (not_configured /
                 # refused / unreachable), beside the sentence in the methods.
                 **({"sourcesNotUsed": [
@@ -622,7 +636,8 @@ def finalize_existing(request_path: Path, output_dir: Path) -> int:
         sections = generator._enforce_structured_grounding(sections)
         state.paper_sections = sections
         paper = _paper_markdown(sections, state.slots.exposure, state.slots.outcome)
-        _validate_release(paper, results)
+        _check_sources(results)
+        release_notices = _release_labels(paper, results)
         report_path.write_text(paper, encoding="utf-8")
         with tempfile.TemporaryDirectory(prefix="evimed-mr-finalize-") as temporary:
             state.output_dir = Path(temporary)
@@ -646,6 +661,7 @@ def finalize_existing(request_path: Path, output_dir: Path) -> int:
             "refinalized": True,
             "modules": modules,
             "degraded": _degraded(modules),
+            **({"releaseNotices": release_notices} if release_notices else {}),
         })
         return 0
     except Exception as error:

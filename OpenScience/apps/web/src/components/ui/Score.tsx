@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FocusEvent, type MouseEvent, type PointerEvent } from "react";
 import * as Popover from "@radix-ui/react-popover";
+import { Sparkles } from "lucide-react";
 import { TOOLTIP_DELAYS } from "@evimed/design-tokens";
 import { cn } from "@/lib/cn";
 
@@ -7,8 +8,8 @@ import { cn } from "@/lib/cn";
  * A score as a small pill — its name small, a hairline, the number in tabular figures (AIHOT's `Score`, MIT) — and the parts it is
  * made of, as thin bars (前沿动态's 「AI 评分」, owner 2026-10-23: a lone grey 「● 84」 told a reader neither what it was nor what made it).
  *
- * The tier is the pill's ground and ink: `high` the accent's pale tint, `medium` grey with the accent's number, `low` grey with grey (`surface-3`, so it stands on a hovered card; one look for all three: a list of cards spends one kind of control on it) — so the
- * number is read first and the colour only says how high it sits. With `parts` the pill opens them under it: on hover and on keyboard
+ * Every tier keeps the violet AI identity: `high` on pale violet, `medium` and `low` on a neutral ground (`surface-3`, so it stands
+ * on a hovered card). The printed number owns the score's meaning. With `parts` the pill opens them under it: on hover and on keyboard
  * focus (after the tooltip's delays, and the pointer may move onto it), and on a tap; Escape and a press outside close it. Without
  * parts it is a label and not a control.
  */
@@ -24,18 +25,19 @@ export interface ScorePart {
 const TIER: Readonly<Record<ScoreTier, string>> = {
   // No tier is the accent's solid ground: that is a primary action's look (the walk reads `bg-accent` as one, 2026-10-23), and a
   // list of cards is not a row of buttons to press first.
-  high: "bg-accent-soft text-accent",
-  medium: "bg-surface-3 text-accent",
-  low: "bg-surface-3 text-text-3",
+  high: "bg-ai-soft text-ai",
+  medium: "bg-surface-3 text-ai",
+  low: "bg-surface-3 text-ai",
 };
 
 function PillFace({ label, value }: { label: string; value: number }) {
   return (
     <>
+      <Sparkles size={16} aria-hidden="true" className="shrink-0" />
       <span className="text-meta">{label}</span>
       <span aria-hidden="true" className="h-2.5 w-px bg-current" />
       <span className="sr-only"> </span>
-      <span className="text-ui tabular-nums">{value}</span>
+      <span className="text-ui font-semibold tabular-nums">{value}</span>
     </>
   );
 }
@@ -51,7 +53,7 @@ const PILL = "inline-flex h-tag shrink-0 items-center gap-1.5 whitespace-nowrap 
  * Hit area: No built-in action target; supplied child controls own their geometry.
  * Keyboard: No focus stop or key handler added; child controls keep native semantics.
  * Long content: Fixed-width labels/readouts; bars shrink within remaining width.
- * Theme: Accent bars on neutral tracks; semantic text.
+ * Theme: Violet AI bars on neutral tracks; semantic text and printed values.
  * Responsive: Rows flex within parent width.
  * Verification: Marks.test.tsx; /__gallery is visual evidence; real AT/touch and browser reflow require manual checks.
  */
@@ -63,9 +65,9 @@ export function ScoreBars({ parts, className }: { parts: readonly ScorePart[]; c
           <dt className="w-16 shrink-0 text-text-2">{part.label}</dt>
           <dd className="flex min-w-0 flex-1 items-center gap-2">
             <span aria-hidden="true" className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2">
-              <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.max(0, Math.min(100, (part.value / part.max) * 100))}%` }} />
+              <span className="block h-full rounded-full bg-ai" style={{ width: `${Math.max(0, Math.min(100, (part.value / part.max) * 100))}%` }} />
             </span>
-            <span className="w-10 shrink-0 text-right tabular-nums text-text">{part.value}/{part.max}</span>
+            <span className="w-10 shrink-0 text-right font-semibold tabular-nums text-ai">{part.value}/{part.max}</span>
           </dd>
         </div>
       ))}
@@ -75,13 +77,13 @@ export function ScoreBars({ parts, className }: { parts: readonly ScorePart[]; c
 
 /**
  * Component: ScorePill; owner: H; rules: DS21, DESIGN.md component adoption.
- * Anatomy: Label/value pill; optional portalled breakdown with ScoreBars and note.
+ * Anatomy: Decorative sparkle, label/value pill; optional portalled breakdown with ScoreBars and note.
  * Variants: high/medium/low; static without parts.
- * States: Local open state with delayed pointer transitions.
+ * States: Local open state with delayed pointer transitions; interactive pills brighten on hover/focus without moving.
  * Hit area: h-tag button when parts exist; static span otherwise.
  * Keyboard: Focus/tap opens; Escape/outside closes through Radix; no auto focus.
  * Long content: Pill is nowrap; breakdown note retained.
- * Theme: Current tier uses accent-soft/neutral surfaces; independent status is not inferred.
+ * Theme: Violet AI identity on soft/neutral tier surfaces; independent status is not inferred.
  * Responsive: Intrinsic pill; collision-aware fixed-width popover.
  * Verification: Marks.test.tsx; /__gallery is visual evidence; real AT/touch and browser reflow require manual checks.
  */
@@ -138,7 +140,7 @@ export function ScorePill({ label, value, tier, parts, note, className }: {
           onBlur={() => { window.clearTimeout(timer.current); setOpen(false); }}
           onClick={press}
           data-score={tier}
-          className={cn(PILL, "relative z-sticky cursor-pointer outline-none", TIER[tier], className)}
+          className={cn(PILL, "relative z-sticky cursor-pointer outline-none transition-colors duration-fast hover:bg-ai-soft focus-visible:bg-ai-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus", TIER[tier], className)}
         >
           <PillFace label={label} value={value} />
         </button>

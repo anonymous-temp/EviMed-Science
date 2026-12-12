@@ -19,10 +19,27 @@ import {
   SOURCE_CURRENCY_LABELS,
 } from "@evimed/domain";
 import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /** The domain's closed lists as a SQL list, so the table's CHECK and the contract cannot disagree.
  * @param {readonly string[]} values */
 const sqlList = (values) => values.map((value) => `'${value.replaceAll("'", "''")}'`).join(",");
+
+export const EVIDENCE_ZONE_SYNC_ORIGINS = Object.freeze(["pg_planner", "pg_user", "mysql_legacy"]);
+export const EVIDENCE_ZONE_SYNC_STATES = Object.freeze([
+  "synced",
+  "pending_mysql",
+  "pending_pg",
+  "publishing_mysql",
+  "disabled",
+  "conflict",
+]);
+export const EVIDENCE_ZONE_SYNC_ACTIVE_STATES = Object.freeze([
+  "synced",
+  "pending_mysql",
+  "pending_pg",
+  "publishing_mysql",
+]);
 
 export const EVIDENCE_ZONE_SQL = `
 CREATE SCHEMA IF NOT EXISTS evimed_frontier;
@@ -236,6 +253,7 @@ ALTER TABLE evimed_frontier.evidence_zones ADD COLUMN IF NOT EXISTS overview jso
 ALTER TABLE evimed_frontier.evidence_zones ADD COLUMN IF NOT EXISTS overview_at timestamptz(3);
 ALTER TABLE evimed_frontier.evidence_zones ADD COLUMN IF NOT EXISTS stats jsonb;
 ALTER TABLE evimed_frontier.evidence_zones ADD COLUMN IF NOT EXISTS stats_at timestamptz(3);
+ALTER TABLE evimed_frontier.evidence_zones ADD COLUMN IF NOT EXISTS logo_url text NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS evidence_zones_topic_idx ON evimed_frontier.evidence_zones(kind, lifecycle, state) WHERE lifecycle <> 'none';
 CREATE INDEX IF NOT EXISTS evidence_zones_owner_topic_idx ON evimed_frontier.evidence_zones(user_id) WHERE kind = 'user' AND lifecycle <> 'none';
 -- What happened to a zone, for the operators and for undoing a planner action: who did it (planner, owner:<id>, operator:<id>,
@@ -254,6 +272,26 @@ CREATE INDEX IF NOT EXISTS zone_changes_zone_idx ON evimed_frontier.zone_changes
 ALTER TABLE evimed_frontier.evidence_zone_meta ADD COLUMN IF NOT EXISTS topics_reset_at timestamptz(3);
 UPDATE evimed_frontier.evidence_zone_meta SET topics_reset_at=clock_timestamp()
  WHERE singleton AND topics_reset_at IS NULL AND NOT EXISTS (SELECT 1 FROM evimed_frontier.evidence_zones o WHERE o.kind IN ('official','user') AND o.lifecycle='none');
+-- Cross-database global mapping between PG topic zones (evimed_frontier.evidence_zones) and legacy MySQL evidence_topic rows.
+-- Active rows enforce global canonical-title uniqueness across both systems; private user drafts never enter this table.
+CREATE TABLE IF NOT EXISTS evimed_frontier.evidence_zone_sync_map (
+ id bigserial PRIMARY KEY,
+ pg_zone_id text UNIQUE REFERENCES evimed_frontier.evidence_zones(id) ON DELETE CASCADE,
+ mysql_topic_id bigint UNIQUE,
+ canonical_key text NOT NULL CHECK(char_length(canonical_key) BETWEEN 1 AND 200),
+ pg_title text NOT NULL DEFAULT '',
+ mysql_title text NOT NULL DEFAULT '',
+ origin text NOT NULL CHECK(origin IN (${sqlList(EVIDENCE_ZONE_SYNC_ORIGINS)})),
+ sync_state text NOT NULL DEFAULT 'pending_mysql' CHECK(sync_state IN (${sqlList(EVIDENCE_ZONE_SYNC_STATES)})),
+ retry_count integer NOT NULL DEFAULT 0 CHECK(retry_count >= 0),
+ last_error text,
+ synced_at timestamptz(3),
+ created_at timestamptz(3) NOT NULL DEFAULT clock_timestamp(),
+ updated_at timestamptz(3) NOT NULL DEFAULT clock_timestamp()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS evidence_zone_sync_canonical_active_idx ON evimed_frontier.evidence_zone_sync_map(canonical_key) WHERE sync_state IN (${sqlList(EVIDENCE_ZONE_SYNC_ACTIVE_STATES)});
+CREATE INDEX IF NOT EXISTS evidence_zone_sync_state_idx ON evimed_frontier.evidence_zone_sync_map(sync_state, updated_at);
+ALTER TABLE evimed_frontier.evidence_zone_sync_map ADD COLUMN IF NOT EXISTS logo_url text NOT NULL DEFAULT '';
 `;
 
 /**
@@ -305,6 +343,10 @@ CREATE TABLE IF NOT EXISTS evimed_frontier.zone_items (
 CREATE INDEX IF NOT EXISTS zone_items_list_idx ON evimed_frontier.zone_items(zone_id, state, item_id DESC);
 CREATE INDEX IF NOT EXISTS zone_items_item_idx ON evimed_frontier.zone_items(item_id) WHERE state IN ('in','pinned');
 CREATE INDEX IF NOT EXISTS zone_items_pending_idx ON evimed_frontier.zone_items(matched_at, zone_id) WHERE state = 'pending';
+-- The stats due-scan (evidenceZoneMembership.mjs #refreshStats) asks of every zone whether a row was judged or matched after its stats
+-- were taken: one range probe per column, so the EXISTS is a BitmapOr of two index reads and not a read of the zone's rows.
+CREATE INDEX IF NOT EXISTS zone_items_stats_judged_idx ON evimed_frontier.zone_items(zone_id, judged_at);
+CREATE INDEX IF NOT EXISTS zone_items_stats_matched_idx ON evimed_frontier.zone_items(zone_id, matched_at);
 -- What a reader's daily notice already named of the zones they own or follow (frontierZoneUpdates.mjs): an item, and the event it
 -- reports, is named to a reader once whichever zone it sits in. A row is written when the notice is taken and deleted when the notice
 -- could not be made; rows older than a fortnight are cleared by the next notice, as no item that old is a candidate any more.
@@ -326,6 +368,7 @@ export async function migrateEvidenceZones(database) {
       database,
       database
         .transaction(async (/** @type {any} */ client) => {
+          await raiseMigrationBounds(database, client);
           await client.query(
             "SELECT pg_advisory_xact_lock(hashtext('evimed-evidence-zones-v1'))",
           );
@@ -354,6 +397,7 @@ export async function resetPreTopicZones(database) {
       database,
       migrateEvidenceZones(database)
         .then(() => database.transaction(async (/** @type {any} */ client) => {
+          await raiseMigrationBounds(database, client);
           await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-evidence-zones-v1'))");
           await client.query(EVIDENCE_ZONE_RESET_SQL);
         }))

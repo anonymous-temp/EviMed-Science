@@ -1,4 +1,4 @@
-from new_meta.agents.rob_agent import RoBAgent, RoBQuoteRepairPlan
+from new_meta.agents.rob_agent import RoBAgent
 from new_meta.agents.writing_agent import WritingAgent
 from new_meta.core.artifact_package import (
     _PRISMA_AUDIT_FIELDS,
@@ -6,7 +6,6 @@ from new_meta.core.artifact_package import (
     _clinical_interpretation_domain_rows,
     _extract_prisma_reported_values,
 )
-from new_meta.core.manuscript_facts import _repair_overlong_interpretive_sentences
 from new_meta.schemas.risk_of_bias import RoBDomain, StudyRoB
 
 
@@ -59,57 +58,6 @@ The primary outcome was the incidence of delirium within 5 days after surgery.
         candidates = RoBAgent._verified_quote_candidates(full_text, domain)
         assert candidates
         assert all(RoBAgent._quote_occurs(item, full_text) for item in candidates)
-
-
-def test_result_rob_quote_repair_selects_without_rewriting_verified_excerpt() -> None:
-    full_text = (
-        "A total of 710 patients who were randomized and underwent surgeries were included in the "
-        "intention-to-treat analysis.\n"
-        "Trial registration: www.chictr.org.cn ChiCTR1800017182 before enrolment."
-    )
-    assessment = StudyRoB(
-        study_id="S1",
-        tool_used="RoB 2",
-        domains=[
-            RoBDomain(
-                domain="Domain 3: Risk of bias due to missing outcome data",
-                judgment="Low risk",
-                support="Nearly all participants were analyzed.",
-                source_quote="A paraphrase that is not in the report.",
-            ),
-            RoBDomain(
-                domain="Domain 5: Risk of bias in selection of the reported result",
-                judgment="Low risk",
-                support="The trial was registered.",
-                source_quote="Another unsupported paraphrase.",
-            ),
-        ],
-        overall_judgment="Low risk",
-    )
-    agent = object.__new__(RoBAgent)
-    domain_3_candidates = agent._verified_quote_candidates(full_text, assessment.domains[0])
-    domain_5_candidates = agent._verified_quote_candidates(full_text, assessment.domains[1])
-    domain_3_index = next(
-        index for index, item in enumerate(domain_3_candidates, start=1)
-        if item.startswith("A total of 710 patients")
-    )
-    domain_5_index = next(
-        index for index, item in enumerate(domain_5_candidates, start=1)
-        if item.startswith("Trial registration:")
-    )
-    agent.call_llm_structured = lambda *args, **kwargs: RoBQuoteRepairPlan.model_validate({
-        "selections": [
-            {"domain": assessment.domains[0].domain, "candidate_index": domain_3_index},
-            {"domain": assessment.domains[1].domain, "candidate_index": domain_5_index},
-        ],
-    })
-
-    repaired = agent._repair_rob_quotes_from_verified_candidates(assessment, full_text)
-
-    assert repaired is not None
-    assert all(RoBAgent._quote_occurs(domain.source_quote or "", full_text) for domain in repaired.domains)
-    assert repaired.domains[0].source_quote.startswith("A total of 710 patients")
-    assert repaired.domains[1].source_quote.startswith("Trial registration:")
 
 
 def test_prisma_audit_recognizes_number_before_included_and_number_words() -> None:
@@ -227,18 +175,6 @@ def test_grade_domain_rating_is_not_misclassified_as_overall_certainty() -> None
 
     assert _claim_support_grade_certainty_claim(domain_sentence, grade) is None
     assert _claim_support_grade_certainty_claim(certainty_sentence, grade)["status"] == "supported"
-
-
-def test_relative_and_absolute_effect_bridge_is_split_for_readability() -> None:
-    manuscript = (
-        "The pooled risk ratio was 0.80 (95% CI 0.58 to 1.10), corresponding to 24 fewer events per 1000 "
-        "(95% CI 51 fewer to 12 more)."
-    )
-
-    repaired, issues = _repair_overlong_interpretive_sentences(manuscript)
-
-    assert ". This corresponds to 24 fewer" in repaired
-    assert issues and issues[0]["kind"] == "overlong_interpretive_sentence_split"
 
 
 def test_chinese_publication_paragraphs_are_split_without_inter_sentence_spaces() -> None:

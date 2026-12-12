@@ -1,3 +1,14 @@
 # Frozen acceptance inputs are hashed as bytes, including their line endings.
 OpenScience/evals/statistical-analysis/live/fixtures/* -text
 OpenScience/evals/statistical-analysis/live/fixtures/*.csv whitespace=cr-at-eol
+# Registry provenance and recorded responses are hashed as their committed bytes.
+项目代码/knowledge-plugin/registry/probe-sources.json -text
+项目代码/knowledge-plugin/tests/fixtures/** -text
+# A recorded web page is hashed by its manifest as the bytes the site sent, carriage returns included (a normalised copy no longer matches its digest).
+OpenScience/apps/server/test/fixtures/web-read/* -text
+# Manifest URLs include a hash of the exact file bytes; keep it stable across hosts.
+OpenScience/apps/web/public/manifest.json text eol=lf
+# Shell scripts and Dockerfiles run on Linux hosts and in images: a carriage return breaks the shebang line and ends up inside RUN lines.
+*.sh text eol=lf
+Dockerfile text eol=lf
+Dockerfile.* text eol=lf

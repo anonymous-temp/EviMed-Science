@@ -16,8 +16,10 @@ except ImportError:
 
 
 import logging
+import os
 import re
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Callable
@@ -26,18 +28,13 @@ from mr_agent.core.state import save_session
 from mr_agent.analysis.delivery import EmptyInterpretationError, MRDeliveryError, require_report_ready
 from mr_agent.llm.client import LLMClient
 from mr_agent.llm.prompts import (
-    EXTRACT_EO_PAIRS,
-    EO_PAIRS_SCHEMA,
     GWAS_ID_SELECT,
     GWAS_ID_SCHEMA,
-    MR_EXISTS_CHECK,
-    MR_EXISTS_SCHEMA,
     MR_INTERPRET,
     SYSTEM_MR_SCIENTIST,
     TERM_TRANSLATE,
 )
 from mr_agent.models import (
-    AnalysisMode,
     AnalysisSlots,
     DataSource,
     DataSourceType,
@@ -45,21 +42,34 @@ from mr_agent.models import (
     GWASEntry,
     InterpretationFailure,
     MRAnalysisResult,
-    MRMethod,
     SessionState,
 )
 from mr_agent import source_notes
-from mr_agent.tools import gwas, pubmed, umls
+from mr_agent.tools import gwas, umls
 from mr_agent.tools.gwas import sanitize_gwas_id
 from mr_agent.tools.mr_executor import (
     check_r_environment,
-    run_mr_analysis, run_mr_local, run_mr_mvmr,
+    run_mr_analysis, run_mr_local,
     run_summary_forest,
 )
 
 logger = logging.getLogger(__name__)
 
 ProgressCallback = Callable[..., None]
+
+
+def pair_concurrency() -> int:
+    """Exposure-outcome pairs run at once (EVIMED_MR_PAIR_CONCURRENCY, default 3, at least 1).
+
+    Each is its own Rscript (about 120 s on OpenGWAS, mostly waiting for the
+    API), so three at once cost three R sessions of memory and cut a six-pair job
+    from about twelve minutes toward four.
+    """
+    try:
+        value = int(os.getenv("EVIMED_MR_PAIR_CONCURRENCY", "").strip() or 3)
+    except ValueError:
+        return 3
+    return max(1, value)
 
 _CJK_RE = re.compile(r'[\u4e00-\u9fff\u3400-\u4dbf\uac00-\ud7af'
                       r'\u3040-\u309f\u30a0-\u30ff]')
@@ -84,12 +94,14 @@ class MRPipeline:
         self.state = state
         self.on_progress = on_progress or (lambda *args: None)
         self.language = language
+        self._progress_lock = threading.Lock()
 
     def run(self) -> list[MRAnalysisResult]:
         """Execute the full MR pipeline.
 
-        Steps: 1=identify_pairs, 2=check_existing, 3=data_retrieval,
-               4=build_and_execute, 5=complete
+        Steps: 1=identify_pairs, 3=data_retrieval, 4=build_and_execute,
+               5=complete (2 was the PubMed check for an existing MR study; its
+               answer only went to the log, so it was removed and the numbers kept)
         Completed step number is persisted so we can resume after crash.
         """
         slots = self.state.slots
@@ -118,14 +130,6 @@ class MRPipeline:
             eo_pairs = self._step1_identify_pairs(slots)
             self.state.eo_pairs = eo_pairs
             self.state.last_completed_step = 1
-            save_session(self.state)
-
-        # Step 2: check existing MR studies
-        if done < 2:
-            self.on_progress("检查已有MR研究...", 0.10)
-            eo_pairs = self._step2_check_existing(eo_pairs)
-            self._report_existing_studies(eo_pairs)
-            self.state.last_completed_step = 2
             save_session(self.state)
 
         # Step 3: data retrieval (synonyms, GWAS search, GWAS selection)
@@ -185,8 +189,12 @@ class MRPipeline:
         if not slots.bidirectional:
             return results
         self.on_progress("反向分析...", 0.60)
+        if slots.reverse_exposure_source and slots.reverse_outcome_source:
+            reverse_exposure, reverse_outcome = slots.reverse_exposure_source, slots.reverse_outcome_source
+        else:
+            reverse_exposure, reverse_outcome = out_source, exp_source
         rev = self._run_single_with_sources(
-            out_source, exp_source, output_dir, slots,
+            reverse_exposure, reverse_outcome, output_dir, slots,
         )
         rev.exposure_name = slots.outcome or out_source.trait_name
         rev.outcome_name = slots.exposure or exp_source.trait_name
@@ -282,74 +290,16 @@ class MRPipeline:
         return results
 
     def _ensure_output_dir(self) -> Path:
-        import tempfile
         tmp = Path(tempfile.mkdtemp(prefix="mr_analysis_"))
         self.state.output_dir = tmp
         return tmp
 
     def _step1_identify_pairs(self, slots: AnalysisSlots) -> list[ExposureOutcome]:
-        """Step 1: Identify E-O pairs (validation or discovery mode)."""
-        if slots.mode == AnalysisMode.DISCOVERY:
-            return self._discover_pairs(slots)
-        # Generate pairs for all outcomes (primary + additional)
+        """Step 1: the exposure-outcome pairs asked for (the primary outcome and every additional one)."""
         return [
             ExposureOutcome(exposure=slots.exposure, outcome=outcome)
             for outcome in slots.all_outcomes()
         ]
-
-    def _discover_pairs(self, slots: AnalysisSlots) -> list[ExposureOutcome]:
-        """Discovery mode: mine literature for E-O pairs."""
-        keyword = slots.outcome or slots.exposure
-        papers = pubmed.search_papers(keyword, max_results=20)
-        pairs = []
-        for paper in papers:
-            prompt = EXTRACT_EO_PAIRS.format(title=paper.title, abstract=paper.abstract)
-            result = self.llm.chat_structured(
-                prompt=prompt, schema=EO_PAIRS_SCHEMA, system=SYSTEM_MR_SCIENTIST,
-                model_tier="flash",
-            )
-            for p in result.get("pairs", []):
-                pairs.append(ExposureOutcome(
-                    exposure=p.get("exposure", ""),
-                    outcome=p.get("outcome", ""),
-                    source_paper=paper.title,
-                ))
-        return pairs if pairs else [ExposureOutcome(exposure=slots.exposure, outcome=slots.outcome)]
-
-    def _step2_check_existing(self, pairs: list[ExposureOutcome]) -> list[ExposureOutcome]:
-        """Step 2: Check if MR studies already exist."""
-        for pair in pairs:
-            pair.mr_exists = self._check_mr_exists(pair)
-        return pairs
-
-    def _check_mr_exists(self, pair: ExposureOutcome) -> bool:
-        """Check PubMed for existing MR studies."""
-        papers = pubmed.search_mr_studies(pair.exposure, pair.outcome, 10)
-        if not papers:
-            return False
-        papers_text = "\n".join(f"- {p.title} ({p.year})" for p in papers)
-        prompt = MR_EXISTS_CHECK.format(
-            exposure=pair.exposure, outcome=pair.outcome, papers=papers_text,
-        )
-        result = self.llm.chat_structured(
-            prompt=prompt, schema=MR_EXISTS_SCHEMA, system=SYSTEM_MR_SCIENTIST,
-        )
-        pair.mr_exists = result.get("mr_exists", False)
-        pair.mr_study_title = result.get("study_title")
-        return pair.mr_exists
-
-    def _report_existing_studies(self, pairs: list[ExposureOutcome]) -> None:
-        """Report any existing MR studies found to user via on_progress."""
-        existing = [p for p in pairs if p.mr_exists and p.mr_study_title]
-        if not existing:
-            return
-        for p in existing:
-            msg = (
-                f"注意：已有MR研究：「{p.mr_study_title}」"
-                f"（{p.exposure} → {p.outcome}），分析仍将继续。"
-            )
-            logger.info(msg)
-            self.on_progress(msg, 0.10)
 
     def _step3_expand_synonyms(
         self, pairs: list[ExposureOutcome], slots: AnalysisSlots,
@@ -543,42 +493,69 @@ class MRPipeline:
         self, pairs: list[tuple[str, str, str, str]],
         output_dir: Path, slots: AnalysisSlots,
     ) -> list[MRAnalysisResult]:
-        """Step 7: Execute MR analysis for each pair.
+        """Step 7: Execute MR analysis for each exposure-outcome combination.
 
-        Pairs may include fallback IDs for the same E-O combination.
-        Stop trying alternatives once a valid result (n_instruments > 0) is found.
+        Pairs may include fallback IDs for the same E-O combination: they are
+        tried in order and the rest are skipped once one gives a valid result
+        (n_instruments > 0). Different E-O combinations are independent R runs
+        in their own directories, so they run concurrently (at most
+        ``pair_concurrency()``, 3 by default); the returned list is in the
+        order of ``pairs``, exactly as the serial loop returned it.
         """
-        results = []
         total = len(pairs)
-        succeeded: set[tuple[str, str]] = set()  # (exp_name, out_name) already done
-        for i, (eid, oid, exp_name, out_name) in enumerate(pairs):
-            eo_key = (exp_name, out_name)
-            if eo_key in succeeded:
-                logger.info(f"跳过备选 {eid}→{oid}，同E-O对已有有效结果")
-                continue
-            pct = 0.55 + (0.2 * (i / max(total, 1)))
-            self.on_progress(f"分析 {eid} → {oid} ({i+1}/{total})", pct)
-            result = self._run_single(eid, oid, exp_name, out_name, output_dir, slots)
-            if result.n_instruments > 0:
-                self.on_progress(f"{eid} → {oid}: {result.n_instruments} IVs", pct)
-                succeeded.add(eo_key)
-            results.append(result)
-        return results
+        groups: dict[tuple[str, str], list[int]] = {}
+        for index, (_eid, _oid, exp_name, out_name) in enumerate(pairs):
+            groups.setdefault((exp_name, out_name), []).append(index)
+
+        def run_group(indexes: list[int]) -> list[tuple[int, MRAnalysisResult]]:
+            produced: list[tuple[int, MRAnalysisResult]] = []
+            for position, index in enumerate(indexes):
+                eid, oid, exp_name, out_name = pairs[index]
+                if position and any(result.n_instruments > 0 for _, result in produced):
+                    logger.info(f"跳过备选 {eid}→{oid}，同E-O对已有有效结果")
+                    continue
+                pct = 0.55 + (0.2 * (index / max(total, 1)))
+                self._progress(f"分析 {eid} → {oid} ({index + 1}/{total})", pct)
+                result = self._run_single(eid, oid, exp_name, out_name, output_dir, slots)
+                if result.n_instruments > 0:
+                    self._progress(f"{eid} → {oid}: {result.n_instruments} IVs", pct)
+                produced.append((index, result))
+            return produced
+
+        workers = min(pair_concurrency(), len(groups)) or 1
+        if workers <= 1:
+            collected = [item for indexes in groups.values() for item in run_group(indexes)]
+        else:
+            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="evimed-mr-pair") as pool:
+                collected = [item for batch in pool.map(run_group, groups.values()) for item in batch]
+        return [result for _, result in sorted(collected, key=lambda item: item[0])]
+
+    def _progress(self, message: str, pct: float) -> None:
+        """Progress from any pair thread, one at a time (the callback is the caller's, not thread-safe)."""
+        with self._progress_lock:
+            self.on_progress(message, pct)
 
     def _step8_bidirectional(
         self, results: list[MRAnalysisResult],
         pairs: list[tuple[str, str, str, str]],
         output_dir: Path, slots: AnalysisSlots,
     ) -> list[MRAnalysisResult]:
-        """Step 8: Run reverse MR if bidirectional is enabled."""
+        """Step 8: Run reverse MR if bidirectional is enabled (concurrently, results in pair order)."""
         if not slots.bidirectional:
             return results
         total = len(pairs)
-        for i, (eid, oid, exp_name, out_name) in enumerate(pairs):
-            pct = 0.75 + (0.1 * (i / max(total, 1)))
-            self.on_progress(f"反向分析 {oid} → {eid} ({i+1}/{total})", pct)
-            rev = self._run_single(oid, eid, out_name, exp_name, output_dir, slots)
-            results.append(rev)
+
+        def reverse(item: tuple[int, tuple[str, str, str, str]]) -> MRAnalysisResult:
+            i, (eid, oid, exp_name, out_name) = item
+            self._progress(f"反向分析 {oid} → {eid} ({i + 1}/{total})", 0.75 + (0.1 * (i / max(total, 1))))
+            return self._run_single(oid, eid, out_name, exp_name, output_dir, slots)
+
+        workers = min(pair_concurrency(), total) or 1
+        if workers <= 1:
+            results.extend(reverse(item) for item in enumerate(pairs))
+        else:
+            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="evimed-mr-pair") as pool:
+                results.extend(pool.map(reverse, enumerate(pairs)))
         return results
 
     def _run_single(
@@ -587,20 +564,15 @@ class MRPipeline:
     ) -> MRAnalysisResult:
         """Run MR for a single exposure-outcome GWAS ID pair."""
         pair_dir = output_dir / f"{eid}_{oid}"
-        if slots.mr_method == MRMethod.MVMR:
-            logger.warning(
-                "MVMR requires multiple exposures; falling back to standard MR "
-                f"for single pair {eid} → {oid}"
-            )
-            result = run_mr_analysis(
-                exposure_id=eid, outcome_id=oid,
-                output_dir=pair_dir, gwas_token=slots.gwas_token or "",
-            )
-        else:
-            result = run_mr_analysis(
-                exposure_id=eid, outcome_id=oid,
-                output_dir=pair_dir, gwas_token=slots.gwas_token or "",
-            )
+        exposure_metadata = self._metadata_for_gwas_id(eid)
+        outcome_type = self._metadata_for_gwas_id(oid).get("effect_type") or "unknown"
+        result = run_mr_analysis(
+            exposure_id=eid, outcome_id=oid,
+            output_dir=pair_dir, gwas_token=slots.gwas_token or "",
+            outcome_effect_type=outcome_type,
+            exposure_effect_type=exposure_metadata.get("effect_type") or "unknown",
+            exposure_population=exposure_metadata.get("population"),
+        )
         result.exposure_name = exp_name
         result.outcome_name = out_name
         result.exposure_metadata = self._metadata_for_gwas_id(eid)
@@ -717,15 +689,15 @@ class MRPipeline:
 
 
 def _format_mr_for_prompt(r: MRAnalysisResult) -> str:
-    """Format MR results for the interpretation prompt."""
+    """Format MR results for the interpretation prompt, led by the code-decided verdict."""
+    from mr_agent import verdict as rules
+    from mr_agent.paper.sections import _estimate_line
     lines = []
+    primary = rules.finding(r)
+    if primary is not None:
+        lines.append(rules.key_findings_line(f"{r.exposure_name} → {r.outcome_name}", primary))
     for m in r.mr_results:
-        line = f"{m.method}: beta={m.beta:.4f}, SE={m.se:.4f}, p={m.pval:.2e}"
-        if m.or_value is not None:
-            ci_lo = f"{m.ci_lower:.3f}" if m.ci_lower is not None else "?"
-            ci_hi = f"{m.ci_upper:.3f}" if m.ci_upper is not None else "?"
-            line += f", OR={m.or_value:.3f} [{ci_lo}-{ci_hi}]"
-        lines.append(line)
+        lines.append(f"{m.method}: {_estimate_line(m, with_se=True)}")
     return "\n".join(lines)
 
 

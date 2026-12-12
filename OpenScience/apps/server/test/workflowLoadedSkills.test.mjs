@@ -26,7 +26,7 @@ async function derive() {
     const manifest = parse(await fs.readFile(manifestFile, 'utf8').catch(() => 'null'))
     if (!manifest) continue
     const injected = new Set(manifest.skills ?? [])
-    const bodies = [path.join(repo, 'capabilities', capability, 'SKILL.md'), ...[...injected].map(skill => path.join(repo, 'capability-skills', skill, 'SKILL.md'))]
+    const bodies = [path.join(repo, 'capability-skills', capability, 'SKILL.md'), ...[...injected].map(skill => path.join(repo, 'capability-skills', skill, 'SKILL.md'))]
     for (const body of bodies) {
       const text = await fs.readFile(body, 'utf8').catch(() => '')
       for (const [, name] of text.matchAll(/`([a-z0-9]+(?:-[a-z0-9]+)*)`/g)) {

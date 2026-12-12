@@ -982,7 +982,9 @@ test("/api/me says whether this account sees the feed, and the routes agree", as
   // (openListReadiness.test.mjs covers the probe that turns it on); `capsuleShare` is true because sharing is on unless turned off
   // (2026-10-23). `evimedSearch` is false because this composition configures no Evimed account login and no account API (merge of the Gitee
   // main, 2026-10-31: `EvimedSearchService.enabled`, the flag the sidebar's 医学检索 entry reads).
-  assert.deepEqual((await me(off)).features, { frontier: false, review: false, evimedSearch: false, knowledgePages: false, capsuleShare: true, agentMemoryApi: false, zoneSubscription: false, geo: false, vcr: false, memoryRecallRecords: true, memoryMap: true, openList: false });
+  // `loginSessions` is true because the cookie is a browser session, not a device's (`session.device !== true`), and `knowledgeSearch` because
+  // the composition has the knowledge-base index (`Boolean(kbIndex)`).
+  assert.deepEqual((await me(off)).features, { loginSessions: true, knowledgeSearch: true, frontier: false, review: false, evimedSearch: false, knowledgePages: false, capsuleShare: true, agentMemoryApi: false, zoneSubscription: false, geo: false, vcr: false, memoryRecallRecords: true, memoryMap: true, openList: false });
   assert.equal(off.app.frontierWorker, null, "a deployment that did not switch it on composes no worker");
   const offStatus = await status(off);
   assert.equal(offStatus.status, 404);

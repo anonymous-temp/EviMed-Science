@@ -968,6 +968,42 @@ test("F12c: a published Class I recall carries class-i-recall, a safety notice t
   });
 });
 
+test("media-only revisions refresh published lists without re-editing or moving the item", options, async () => {
+  await reset();
+  const clock = new Date("2026-09-22T12:00:00Z");
+  const { pipeline, editor, plugin } = pipelineWith({ now: () => clock });
+  const story = { source_id: "m-stat", title: "New hospital infection prevention guidance", summary: "S".repeat(200),
+    canonical_url: "https://example.org/infection-prevention" };
+  const first = await deliver(story);
+  plugin.texts.set(first.pluginEntryId, { entry_id: first.pluginEntryId, revision: 1, status: "unavailable", enrichment: {} });
+  await pipeline.processBatch();
+  const published = await item(Number((await entry(first.id)).item_id));
+  assert.equal(published.state, "published");
+  const edits = editor.calls.edit.length;
+  const photo = { id: "b".repeat(64), kind: "image", width: 800, height: 600, alt: "Hospital photo", original_url: "https://example.org/photo.jpg" };
+  const reordered = Object.fromEntries(Object.entries(photo).reverse());
+  for (const [index, media] of [[photo], [reordered], []].entries()) {
+    const revision = index + 2;
+    const delivered = await deliver({ ...story, plugin_entry_id: first.pluginEntryId, revision });
+    await database.query("UPDATE evimed_frontier.entries SET media=$2::jsonb WHERE id=$1", [delivered.id, JSON.stringify(media)]);
+    const version = await contentVersion();
+    const versionsAtTextRead = [];
+    // The revision is already committed when the next asynchronous text read begins. A reader can see its image now,
+    // so its cache version must not wait for that external request or the rest of the processing round.
+    plugin.text = async () => {
+      versionsAtTextRead.push(await contentVersion());
+      return { entry_id: first.pluginEntryId, revision, status: "unavailable", enrichment: {} };
+    };
+    await pipeline.processBatch();
+    const updated = await item(Number(published.id));
+    assert.deepEqual(updated.media, media);
+    assert.equal(versionsAtTextRead[0], version + Number(index !== 1), "the media and its cache version commit together; identical media does not invalidate");
+    assert.equal(editor.calls.edit.length, edits, "an image revision does not spend an editorial re-score");
+    assert.deepEqual([updated.timeline_at, updated.visible_at, updated.published_at, updated.selected],
+      [published.timeline_at, published.visible_at, published.published_at, published.selected], "publication order and selection stay fixed");
+  }
+});
+
 test("a title near duplicate among a lane's published items is merged; a revision replaces the earlier one", options, async () => {
   await reset();
   let clock = new Date("2026-09-22T12:00:00Z");

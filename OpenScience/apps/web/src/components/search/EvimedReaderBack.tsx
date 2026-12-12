@@ -14,7 +14,7 @@ export function EvimedReaderBack({ fallback }: { fallback: string }) {
   const to = origin && origin !== current ? origin : fallback;
   // A pushed route has an in-app predecessor. Direct arrivals use a known source or the category fallback.
   const historyBack = arrival === "PUSH";
-  return <Link to={to} replace={!historyBack}
+  return <Link data-reader-back="" to={to} replace={!historyBack}
     onClick={historyBack ? event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();

@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from mr_agent.source_context import repository_scale
+from mr_agent.source_context import outcome_effect_type, repository_scale
 
 import json
 import logging
@@ -249,6 +249,15 @@ def _parse_dict_response(
 
     Matches meaningful query terms and ranks exact traits before larger, newer studies.
     Generic words such as "disease" cannot match a dataset on their own.
+
+    This is candidate retrieval over a database of thousands of traits, not a
+    judgement: it only narrows the list the trait-selection model reads
+    (``_step5_select_gwas``), which chooses among the hits with each trait name
+    in front of it. Synonyms and the English term come from the search-term
+    step upstream (UMLS or the model), so a phrase in another language or an
+    abbreviation reaches the database as its English forms. The number of
+    traits the database held and the number kept are logged by the caller
+    (``search_gwas_api``).
     """
     normalized_query = _normalize_trait(keyword)
     query_words = _meaningful_words(normalized_query)
@@ -290,29 +299,6 @@ def _meaningful_words(value: str) -> list[str]:
     ]
 
 
-def _filter_and_parse(
-    data: list[dict], keyword: str, max_results: int,
-) -> list[GWASEntry]:
-    """Filter API results by keyword match (word-level)."""
-    if not isinstance(data, list):
-        logger.warning(f"Unexpected API response type: {type(data)}, value[:100]={str(data)[:100]}")
-        return []
-    keyword_lower = keyword.lower()
-    kw_words = [w for w in re.split(r'[\s\-_/,()\[\]]+', keyword_lower) if len(w) >= 5]
-    matched = []
-    for item in data:
-        if not isinstance(item, dict):
-            continue
-        trait = str(item.get("trait", "")).lower()
-        if keyword_lower in trait or (kw_words and any(w in trait for w in kw_words)):
-            entry = _dict_to_gwas_entry(item)
-            if entry:
-                matched.append(entry)
-            if len(matched) >= max_results:
-                break
-    return matched
-
-
 def _parse_api_results(data: list[dict], max_results: int) -> list[GWASEntry]:
     """Parse API response into GWASEntry list."""
     if not isinstance(data, list):
@@ -342,6 +328,8 @@ def _dict_to_gwas_entry(item: dict) -> GWASEntry | None:
         nsnp=safe_int(item.get("nsnp")),
         population=str(item.get("population", "")),
         effect_scale=repository_scale(item, source=f"OpenGWAS:{gwas_id}"),
+        # OpenGWAS carries ncase/ncontrol for case-control datasets only.
+        effect_type=outcome_effect_type(case_count=item.get("ncase"), control_count=item.get("ncontrol")),
     )
 
 

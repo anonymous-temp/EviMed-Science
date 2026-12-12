@@ -333,7 +333,7 @@ test("a daily column joins one event and links the others; a second work is aske
   assert.deepEqual(editor.calls.pair.map(({ b }) => b.title), ["Protocol: monitoring lipid-lowering therapy"], "…and looked at again, because it is another work");
 });
 
-test("the hot list: the eligible by decayed heat, a snapshot every run, hot_version only when the list moved, settled after 72 h", options, async () => {
+test("the hot list: the eligible by decayed heat, each new snapshot advances hot_version, settled after 72 h", options, async () => {
   const events = layer({ embedder: null });
   const trial = await insertComposedItem(database, { sourceId: "nejm", title: "Trial", titleZh: "试验", registryIds: ["NCT01"], visibleAt: hoursAgo(20), timelineAt: hoursAgo(20) });
   await insertComposedItem(database, { sourceId: "reuters", sourceType: "media", title: "Trial coverage", registryIds: ["NCT01"], clusterKeys: [], visibleAt: hoursAgo(10), timelineAt: hoursAgo(10) });
@@ -370,7 +370,7 @@ test("the hot list: the eligible by decayed heat, a snapshot every run, hot_vers
   const again = await events.computeHot();
   assert.equal(again.changed, false);
   assert.equal(again.ranking[0].delta, 0);
-  assert.equal(await metaValue(database, "hot_version"), hotBefore + 1, "an unchanged list does not move the version");
+  assert.equal(await metaValue(database, "hot_version"), hotBefore + 1, "a duplicate snapshot at the same instant does not move the version");
   assert.equal((await database.query("SELECT count(*)::integer AS n FROM evimed_frontier.hot_snapshots")).rows[0].n >= 1, true);
   const list = await events.hotList();
   assert.deepEqual(list.events.map((event) => [event.rank, event.id, event.primary, event.hasPrimary, event.sourceCount72h, event.reportCount, event.status]), [
@@ -387,7 +387,16 @@ test("the hot list: the eligible by decayed heat, a snapshot every run, hot_vers
   assert.deepEqual(Object.keys(heats).sort(), [trialEvent.public_id, noticeEvent.public_id].sort(), "every event that could be listed, and nothing else");
   assert.equal(heats[trialEvent.public_id], Math.round(stored * 10_000) / 10_000);
   assert.deepEqual([list.events[0].rankChange, list.events[0].badge, list.events[0].trend, list.events[0].period], [null, null, null, null],
-    "no list six hours old yet: nothing to compare, no trend");
+    "one measured snapshot: nothing to compare, no trend");
+  events.now = () => new Date(NOW.getTime() + 10 * 60_000);
+  const next = await events.computeHot();
+  assert.equal(next.changed, false, "ranking and counts are unchanged");
+  assert.equal(await metaValue(database, "hot_version"), hotBefore + 2, "a new measurement invalidates the board even when ranks are unchanged");
+  const refreshed = await events.hotList();
+  assert.equal(refreshed.events[0].trend.length, 2, "both measurements are available without a six-hour comparison");
+  assert.equal(refreshed.takenAt, events.now().toISOString());
+  await events.computeHot();
+  assert.equal(await metaValue(database, "hot_version"), hotBefore + 2, "a duplicate remains a no-op after the clock advanced");
 });
 
 test("a snapshot records the heat of what could be listed; the list reads its trend, rank change and badge from the snapshots", options, async () => {
@@ -418,11 +427,15 @@ test("a snapshot records the heat of what could be listed; the list reads its tr
   const [hot, cooling] = list.events;
   assert.equal(hot.badge, "new", "first reported five hours ago");
   assert.equal(hot.rankChange, "new", "not on the list six hours ago");
-  assert.equal(hot.trend, null, "no heat recorded six hours ago: 「暂无走势」");
+  assert.equal(hot.trend, null, "only one measured heat: 「暂无走势」");
   assert.equal(cooling.rankChange, 0, "second then, second now");
   assert.equal(cooling.badge, "rising", "hotter than the 6 it was shown at six hours ago");
-  assert.deepEqual(cooling.trend.map((point) => point.heat), [9, 7, 11, null, null, null, cooling.heat],
-    "seven points four hours apart; the folded-in event's heat is this event's; an hour without a snapshot is null");
+  assert.deepEqual(cooling.trend, [
+    { at: hoursAgo(24), heat: 9 }, { at: hoursAgo(23), heat: null },
+    { at: hoursAgo(20.5), heat: 7 }, { at: hoursAgo(19.5), heat: null },
+    { at: hoursAgo(16.5), heat: 11 }, { at: hoursAgo(15.5), heat: null },
+    { at: hoursAgo(6.25), heat: 6 }, { at: hoursAgo(5.25), heat: null }, { at: list.takenAt, heat: cooling.heat },
+  ], "actual measurement times and aliases are preserved, with null markers across collection gaps");
   assert.equal(cooling.trend[0].at, hoursAgo(24));
   assert.equal(cooling.trend.at(-1).at, list.takenAt);
 });

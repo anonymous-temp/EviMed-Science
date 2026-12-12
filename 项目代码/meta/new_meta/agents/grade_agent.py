@@ -7,6 +7,8 @@ import re
 import traceback
 
 from new_meta.core.agent_base import BaseAgent
+from new_meta.core.rob_policy import normalize_rob_judgment
+from new_meta.engines.publication_bias import run_all_tests
 from new_meta.schemas.grade import GRADEDomain, GRADEOutcome, GRADEProfile
 from new_meta.schemas.meta_result import MetaAnalysisResults, PooledEffect, PublicationBiasResult
 from new_meta.schemas.risk_of_bias import StudyRoB
@@ -161,15 +163,10 @@ class GRADEAgent(BaseAgent):
 
         if domain == "publication_bias":
             n = int(details.get("n_studies") or 0)
-            if n and n < 3:
-                return (
-                    f"Only {n} studies contributed, so small-study-effect or non-publication could not be "
-                    "meaningfully assessed; a downgrade was applied for publication-bias uncertainty."
-                )
             if n and n < 10:
                 return (
-                    f"Fewer than 10 studies contributed (k={n}), so small-study-effect tests were not interpreted "
-                    "confirmatorily; no downgrade was applied for publication bias."
+                    f"Fewer than 10 studies contributed (k={n}), so publication bias could not be assessed with "
+                    "small-study tests; no downgrade was applied, and absence of publication bias is not claimed."
                 )
             signals = details.get("signals") if isinstance(details.get("signals"), list) else []
             if signals:
@@ -187,7 +184,6 @@ class GRADEAgent(BaseAgent):
         self,
         meta_results: MetaAnalysisResults,
         rob_results: list[StudyRoB],
-        pub_bias: PublicationBiasResult | None,
         studies: list[ExtractedStudy],
         protocol: ResearchProtocol,
     ) -> GRADEProfile:
@@ -199,8 +195,6 @@ class GRADEAgent(BaseAgent):
             Pooled effects for primary and secondary outcomes.
         rob_results : list[StudyRoB]
             Individual study risk-of-bias assessments.
-        pub_bias : PublicationBiasResult | None
-            Publication bias test results (Egger, Begg, trim-fill, etc.).
         studies : list[ExtractedStudy]
             Extracted study data with characteristics and outcomes.
         protocol : ResearchProtocol
@@ -221,7 +215,7 @@ class GRADEAgent(BaseAgent):
         for pooled in outcomes_to_assess:
             try:
                 outcome = self._assess_outcome(
-                    pooled, rob_results, pub_bias, studies, protocol,
+                    pooled, rob_results, studies, protocol,
                 )
                 grade_outcomes.append(outcome)
                 self.log(
@@ -258,7 +252,6 @@ class GRADEAgent(BaseAgent):
         self,
         pooled: PooledEffect,
         rob_results: list[StudyRoB],
-        pub_bias: PublicationBiasResult | None,
         studies: list[ExtractedStudy],
         protocol: ResearchProtocol,
     ) -> GRADEOutcome:
@@ -294,7 +287,12 @@ class GRADEAgent(BaseAgent):
         )
         domains.append(imprecision_domain)
 
-        # 5. Publication bias
+        # 5. Publication bias: the small-study tests run on this outcome's own studies (the primary
+        # outcome's result used to be reused for every outcome), and only from ten studies up
+        # (Cochrane Handbook 13.3.5.4); below that the domain is not assessable and costs no level.
+        pub_bias = (
+            run_all_tests(pooled.studies, pooled.effect_measure) if pooled.n_studies >= 10 else None
+        )
         pub_bias_domain = self._assess_publication_bias(pub_bias, pooled)
         domains.append(pub_bias_domain)
 
@@ -391,17 +389,21 @@ class GRADEAgent(BaseAgent):
                 details=details,
             )
 
-        n_high = sum(1 for r in relevant if r.overall_judgment.lower().startswith("high"))
-        n_some = sum(1 for r in relevant if "some" in r.overall_judgment.lower())
-        n_low = sum(1 for r in relevant if "low" in r.overall_judgment.lower())
-        n_unknown = n - n_high - n_some - n_low  # non-standard judgments treated conservatively
+        levels = [normalize_rob_judgment(r.overall_judgment) for r in relevant]
+        n_high = levels.count("high")
+        n_some = levels.count("some_concerns")
+        n_low = levels.count("low")
+        n_unknown = levels.count("unknown")  # not assessed; never counted as low
 
         pct_high = n_high / n
-        pct_some = n_some / n
 
+        # Monotone in every judgment: more than half of the results not at low risk (some concerns,
+        # high, or not on the instrument's scale) is serious, and a high share is very serious. A
+        # worse judgment can never lower the rating; the earlier separate shares let one high
+        # judgment replace a "some concerns" or an unrated one and lift the rating back to no concern.
         if pct_high > 0.50:
             rating = "very serious"
-        elif pct_high > 0.30 or pct_some > 0.50:
+        elif pct_high > 0.30 or (n_high + n_some + n_unknown) / n > 0.50:
             rating = "serious"
         else:
             rating = "no concern"
@@ -481,7 +483,10 @@ class GRADEAgent(BaseAgent):
             pi_lo, pi_hi = pooled.prediction_interval
             ratio_measures = {"OR", "RR", "HR", "IRR"}
             null_val = 1.0 if pooled.effect_measure in ratio_measures else 0.0
-            if prediction_interval_used_for_rating and pi_lo <= null_val <= pi_hi:
+            # With tau^2 = 0 the PI is only a wider CI; that is imprecision, not inconsistency.
+            tau2_val = pooled.tau_squared
+            tau2_positive = tau2_val is not None and math.isfinite(float(tau2_val)) and float(tau2_val) > 0
+            if prediction_interval_used_for_rating and tau2_positive and pi_lo <= null_val <= pi_hi:
                 rating = "serious"
 
         details = {
@@ -739,11 +744,6 @@ class GRADEAgent(BaseAgent):
 
         rationale = self._grade_rationale("indirectness", rating, details)
         return rating, rationale, details
-
-    @staticmethod
-    def _more_serious_rating(first: str, second: str) -> str:
-        order = {"no concern": 0, "serious": 1, "very serious": 2}
-        return first if order.get(first, 0) >= order.get(second, 0) else second
 
     @staticmethod
     def _study_design_is_randomized(design: str) -> bool | None:
@@ -1005,16 +1005,6 @@ class GRADEAgent(BaseAgent):
         return score
 
     @staticmethod
-    def _study_identity_values(study: ExtractedStudy) -> set[str]:
-        characteristics = getattr(study, "characteristics", None)
-        values = set()
-        for attr in ("study_id", "pmid", "doi"):
-            value = str(getattr(characteristics, attr, "") or "").strip()
-            if value:
-                values.add(value)
-        return values
-
-    @staticmethod
     def _normalize_outcome_name(value: str) -> str:
         return re.sub(r"[^a-z0-9]+", " ", str(value or "").lower()).strip()
 
@@ -1054,19 +1044,10 @@ class GRADEAgent(BaseAgent):
         Criteria:
         - Egger p < 0.1 OR Begg p < 0.1 -> "serious"
         - Trim-and-fill changes the conclusion (effect direction or significance) -> "very serious"
-        - One or two studies -> "serious" because small-study effects/non-publication cannot be assessed meaningfully
-        - Three to nine studies -> note but no automatic downgrade
+        - Fewer than ten studies -> not assessable: no downgrade, no claim that bias is absent
         """
-        if pooled.n_studies < 3:
-            details = {"n_studies": pooled.n_studies, "reason": "too_few_studies_for_publication_bias_assessment"}
-            return GRADEDomain(
-                domain="publication_bias",
-                rating="serious",
-                rationale=self._grade_rationale("publication_bias", "serious", details),
-                details=details,
-            )
         if pooled.n_studies < 10:
-            details = {"n_studies": pooled.n_studies, "reason": "too_few_studies_for_small_study_effect_tests"}
+            details = {"n_studies": pooled.n_studies, "reason": "fewer_than_ten_studies_not_assessable"}
             return GRADEDomain(
                 domain="publication_bias",
                 rating="no concern",

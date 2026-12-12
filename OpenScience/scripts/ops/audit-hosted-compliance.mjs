@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expandInstallPhases } from "./runtime-install-phases.mjs";
+import { shellSourcesWithCarriageReturn } from "./shell-line-endings.mjs";
 
 export { expandInstallPhases };
 
@@ -32,7 +33,8 @@ function fail(code, message, details) {
 }
 
 async function read(rel) {
-  return fs.readFile(path.join(repoRoot, rel), "utf8");
+  // Audit canonical source text, independent of Git's checkout line endings.
+  return (await fs.readFile(path.join(repoRoot, rel), "utf8")).replaceAll("\r\n", "\n");
 }
 
 /** The Docker runtime image's build definition, phases expanded in place. */
@@ -491,7 +493,9 @@ if(url.protocol!=="http:"||!url.port||url.username||url.password||url.search||ur
     && launch.includes("constcontextGeneration=payload.contextGeneration?awaitverifyContextGeneration(config,project,payload.contextGeneration):null;")
     && (launch.match(/buildRuntimeLaunchPlan\(/g) ?? []).length === 1
     && launch.includes("spawn(plan.command,plan.args,{")
-    && !/\bpayload\b/.test(body.replace(/\bpayload\s*\.\s*(?:modelGatewayProfile|port|password|capsuleGatewayUrl|revisionGatewayUrl|publicSourceGatewayUrl|memoryGatewayUrl|attendancePublicKey|geoSkills|pluginConfig|personalSkillGeneration|extensionGeneration|contextGeneration|patientMatchingGeneration)\b/g, ""));
+    // The one reviewed other use of the whole payload: the start made again without the personal-skill mount when that optional mount was
+    // refused (it removes a field, it cannot add one).
+    && !/\bpayload\b/.test(body.replace('{ ...payload, personalSkillGeneration: null }', '').replace(/\bpayload\s*\.\s*(?:modelGatewayProfile|port|password|capsuleGatewayUrl|revisionGatewayUrl|publicSourceGatewayUrl|memoryGatewayUrl|attendancePublicKey|geoSkills|pluginConfig|personalSkillGeneration|extensionGeneration|contextGeneration|patientMatchingGeneration)\b/g, ""));
 }
 
 async function checkRuntimeContainerTopology() {
@@ -1895,7 +1899,18 @@ export async function credentialNamesInTree(dir) {
   return [...found].sort();
 }
 
+/** Shell scripts and Dockerfiles carry LF only (B2-10); `read()` folds CRLF away for matching, so this is where it is caught. */
+async function checkShellSourceLineEndings() {
+  const { scanned, withCarriageReturn } = await shellSourcesWithCarriageReturn(repoRoot, ["scripts", "deploy", "runtime", "capabilities"]);
+  if (withCarriageReturn.length > 0) {
+    fail("shell-line-endings", `${withCarriageReturn.length} shell script(s) or Dockerfile(s) contain a carriage return`, { files: withCarriageReturn });
+  } else {
+    pass("shell-line-endings", `${scanned} shell scripts and Dockerfiles carry LF only`);
+  }
+}
+
 async function main() {
+  await checkShellSourceLineEndings();
   await checkBuildMirrorSources();
   await checkPublicSourceCredentialsWired();
   await checkCredentialHostVariablesAgree();

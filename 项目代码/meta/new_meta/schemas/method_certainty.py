@@ -36,6 +36,11 @@ class MethodCertaintyOutcome(BaseModel):
     outcome_label: str = Field(min_length=1)
     starting_certainty: str = "high"
     certainty: str = "not_assessed"
+    # "all_domains": every domain was rated. "assessed_domains_only": an unattended run could not
+    # rate the domains named in ``domains_not_assessed`` (they need a judgement about the review
+    # question), so ``certainty`` counts only the rated ones and is a partial figure.
+    certainty_basis: str = "all_domains"
+    domains_not_assessed: list[str] = Field(default_factory=list)
     domains: list[MethodCertaintyDomain] = Field(min_length=1)
 
 

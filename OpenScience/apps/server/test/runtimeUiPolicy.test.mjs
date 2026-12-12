@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createServer, request as requestHttp } from "node:http";
 import { connect as connectSocket } from "node:net";
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile, stat } from "node:fs/promises";
@@ -12,6 +12,7 @@ import { allowanceRefusalSentence } from "@evimed/domain";
 import { FRAME_VOCABULARY } from "@evimed/harness-port/runtime-ui-frame";
 import { HttpError } from "../src/security.mjs";
 import { PluginService } from '../src/pluginService.mjs';
+import { ConversationSourceDeletionService } from '../src/conversationSourceDeletionService.mjs';
 import { AgentRunStore } from "../src/agentRuns.mjs";
 import { loadConfig } from "../src/config.mjs";
 import { MODEL_REASONING_EFFORTS } from "../src/modelReasoningPolicy.mjs";
@@ -43,7 +44,7 @@ async function eventually(predicate) {
   assert.ok(predicate(), "condition did not become true within 500ms");
 }
 
-async function fixture(t, overrides = {}, muxOptions = {}, { authorizePrompt = null, preparePrompt = null, recordPromptActor = null, recordPromptAttendance = null, agentRuns = null, audit = undefined, managedBrowser = null, balanceGate = null, recordUploadAttempt = null, recordUploadSuccess = null, noteFileRead = null, beforeDataCleanup = null, shared = null, sourceDeletion = null } = {}) {
+async function fixture(t, overrides = {}, muxOptions = {}, { authorizePrompt = null, preparePrompt = null, recordPromptActor = null, recordPromptAttendance = null, agentRuns = null, audit = undefined, managedBrowser = null, balanceGate = null, recordUploadAttempt = null, recordUploadSuccess = null, recordUploadOwnership = null, noteFileRead = null, beforeDataCleanup = null, shared = null, sourceDeletion = null } = {}) {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), "evimed-ui-policy-"));
   const peers = new Set(), clients = new Set();
   let upstream, wss, ui;
@@ -98,7 +99,8 @@ async function fixture(t, overrides = {}, muxOptions = {}, { authorizePrompt = n
       else if (frame.type === "cancel") peer.send(JSON.stringify({ type: "end", streamId: frame.streamId }));
     });
   });
-  const socketPath = path.join(dataDir, "mux.sock");
+  const socketPath = process.platform === "win32"
+    ? `\\\\.\\pipe\\${path.basename(dataDir)}-mux` : path.join(dataDir, "mux.sock");
   await new Promise((resolve) => upstream.listen(socketPath, resolve));
   const manager = new RuntimeManager(config);
   const proxyUpgrade = manager.proxyUpgrade.bind(manager);
@@ -119,7 +121,7 @@ async function fixture(t, overrides = {}, muxOptions = {}, { authorizePrompt = n
     return { project, principal };
   } : null;
   if (shared) { manager.subagentCatalogue = async () => shared.children ?? []; manager.runtimeGeneration = () => 'generation'; }
-  ui = createRuntimeUiServer({ config, store, runtimeManager: manager, sourceDeletion, authorizePrompt, preparePrompt, recordPromptActor, recordPromptAttendance, agentRuns, audit, managedBrowser, balanceGate, recordUploadAttempt, recordUploadSuccess, noteFileRead,
+  ui = createRuntimeUiServer({ config, store, runtimeManager: manager, sourceDeletion, authorizePrompt, preparePrompt, recordPromptActor, recordPromptAttendance, agentRuns, audit, managedBrowser, balanceGate, recordUploadAttempt, recordUploadSuccess, recordUploadOwnership, noteFileRead,
     resolveDelegatedFrame,
     createDelegatedPolicy: shared ? async identity => new GeoNativeFramePolicy({ ...identity, config, runtimeManager: manager,
       authority: { withFrame: async (actor, claims, operation) => {
@@ -163,7 +165,7 @@ async function fixture(t, overrides = {}, muxOptions = {}, { authorizePrompt = n
       send: (frame) => ws.send(JSON.stringify(frame)),
     };
   }
-  return { config, store, user, owner, project, session, cookie, loginCookie, frame, origin, received, peers, handshakes, connect, base, dataDir, started, ui, manager, upstream };
+  return { config, store, user, owner, project, session, cookie, loginCookie, frame, origin, received, peers, handshakes, connect, base, dataDir, started, ui, manager, upstream, socketPath };
 }
 
 const open = (streamId, endpoint, args = {}) => ({ type: "open", streamId, endpoint, payload: { args } });
@@ -562,6 +564,31 @@ test("LoopX GoalBar: a pause may take longer than a prompt's admission, because 
   assert.notEqual(late.status, 200);
 });
 
+test("a disconnected GoalBar watch releases its slot even while startup is pending", async t => {
+  const f = await fixture(t);
+  const started = Promise.withResolvers();
+  const startup = Promise.withResolvers();
+  f.manager.start = () => { started.resolve(); return startup.promise; };
+  const req = Object.assign(new EventEmitter(), { method: "POST", headers: {}, __openScienceProxyBody: Buffer.from("{}") });
+  const res = Object.assign(new EventEmitter(), { destroyed: false });
+  const watch = () => RuntimeManager.prototype.proxy.call(f.manager, req, res, f.project, "/api/loopx.goalbar",
+    { surface: "ui", goalBarRead: "watch" });
+  const pending = watch();
+  await started.promise;
+  assert.equal(f.manager.activeProxyCountForProject(f.project), 1);
+  res.destroyed = true;
+  res.emit("close");
+  assert.equal(f.manager.activeProxyCountForProject(f.project), 0);
+  // A replacement connection owns the slot now. Late cleanup must not release it again.
+  f.manager.beginProxy(f.project);
+  try {
+    startup.resolve(null);
+    await pending;
+    await watch(); // The browser closed before the authorized handler reached the proxy.
+    assert.equal(f.manager.activeProxyCountForProject(f.project), 1);
+  } finally { f.manager.endProxy(f.project); }
+});
+
 test("LoopX GoalBar: the first read on a cold kernel is asked again while the kernel takes the session up, and only that read", async t => {
   const f = await fixture(t);
   const envelope = (result) => ({ v: "loopx_goalbar_response_v2", op: "read", sessionId: "public-session", result });
@@ -584,6 +611,16 @@ test("LoopX GoalBar: the first read on a cold kernel is asked again while the ke
   assert.equal(settled.rpcId, "rpc-read", "the client's own call");
   assert.equal(settled.result.value.result.kind, "present");
   assert.deepEqual(asked, ["read", "read"]);
+
+  // The wait budget includes the retry RPC itself (its ordinary kernel timeout is much longer).
+  let retrySignal;
+  f.config.runtimeGoalBarReadWaitMs = 1500;
+  f.manager.goalBar = (_project, _payload, signal) => {
+    retrySignal = signal;
+    return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+  };
+  assert.equal((await read()).result.value.result.code, "session_unavailable");
+  assert.equal(retrySignal?.aborted, true);
 
   // An answer that says anything else is the client's at once.
   asked.length = 0; first = envelope({ kind: "hidden", reason: "no_goal" });
@@ -766,7 +803,7 @@ test("real HTTP and mux startup cannot replace a bounded source workspace and hi
   const sourceProject = { ...project, workspaceDir: path.join(project.baseDir, "knowledge-base/.evimed-derived/source-job") };
   await mkdir(sourceProject.workspaceDir, { recursive: true });
   const calls = { stop: 0, spawn: 0, close: 0, http: 0 };
-  const bounded = { kind: "mock", url: "http://kernel.local", socketPath: path.join(f.dataDir, "mux.sock"), cookie: "kernel_auth=fixture",
+  const bounded = { kind: "mock", url: "http://kernel.local", socketPath: f.socketPath, cookie: "kernel_auth=fixture",
     project: sourceProject, workspaceDir: sourceProject.workspaceDir, startedAt: new Date().toISOString(), pid: null, exitedAt: null,
     modelGatewayScope: { runId: "source_reserved", dailyLimit: 20, weeklyLimit: 80, runLimit: 8 },
     close: async () => { calls.close++; } };
@@ -992,6 +1029,32 @@ test("a revoked session terminates both mux peers before another operation", { t
   assert.deepEqual(f.received, []);
 });
 
+for (const operation of ["selected", "other-sessions"]) {
+  test(`account ${operation} revocation stops an already-open native socket and new frame requests`, { timeout: 5000 }, async t => {
+    const f = await fixture(t);
+    const c = f.connect();
+    assert.equal(await c.opened, 101);
+    let otherCookie;
+    await f.store.createSession(f.user, { headers: {}, socket: {} }, {
+      getHeader() {}, setHeader(_name, value) { otherCookie = String(value).split(";")[0]; },
+    });
+    const otherRequest = { headers: { cookie: otherCookie } };
+    const page = await f.store.listAuthSessions(f.user.id, { headers: { cookie: f.loginCookie } }, { limit: 25, before: null });
+    if (operation === "selected") await f.store.revokeAuthSession(f.user.id, otherRequest, page.items.find(row => row.current).id);
+    else assert.equal((await f.store.revokeOtherAuthSessions(f.user.id, otherRequest)).revoked, 1);
+    const closed = once(c.ws, "close");
+    c.send(open("revoked-by-account", "session/page"));
+    assert.equal((await c.next()).error?.code, "unauthorized");
+    assert.equal((await closed)[0], 1008);
+    assert.deepEqual(f.received, []);
+    const frameRequest = await fetch(`${f.base}/api/session/list`, {
+      method: "POST", headers: { Cookie: f.cookie, Origin: UI_ORIGIN }, body: "{}",
+    });
+    assert.equal(frameRequest.status, 401);
+    assert.equal((await f.store.ensureSessionUser(otherRequest, {}, { allowDevAuth: false })).user.id, f.user.id);
+  });
+}
+
 test("oversized mux messages terminate without reaching the kernel", { timeout: 5000 }, async (t) => {
   const f = await fixture(t, { maxJsonBytes: 1024 });
   const c = f.connect();
@@ -1046,6 +1109,20 @@ test("mux connection quotas are held until close and then released", { timeout: 
   first.ws.close();
   await closed;
   assert.equal(await f.connect().opened, 101);
+});
+
+test("disabling business limits admits multiple authenticated muxes and still enforces frame policy", { timeout: 5000 }, async (t) => {
+  const f = await fixture(t, { businessRateLimitsEnabled: false, maxRuntimeProxyConnections: 1, maxRuntimeProxyConnectionsPerProject: 1 });
+  const first = f.connect();
+  assert.equal(await first.opened, 101);
+  const second = f.connect();
+  assert.equal(await second.opened, 101);
+  assert.equal(f.manager.activeProxyCountForProject(f.project), 2);
+  assert.deepEqual(f.manager.statsAll().proxy.limits, { maxGlobal: null, maxPerProject: null });
+  assert.equal(await f.connect({ Cookie: "" }).opened, 401);
+  second.send(open("denied", "workspace/initializeDefault"));
+  assert.equal((await second.next()).error?.code, "runtime_ui_method_denied");
+  assert.deepEqual(f.received, []);
 });
 
 test("every deployment method uses the same denial policy on HTTP and mux", { timeout: 5000 }, async (t) => {
@@ -1367,17 +1444,20 @@ test("a workspace-file read is held to the workspace on both transports, and the
   assert.equal(await c.opened, 101);
   const arrived = [];
   f.manager.proxy = async (req, res) => { arrived.push([new URL(req.url, "http://ui.local").pathname, req.__openScienceProxyBody?.toString("utf8") ?? null]); res.writeHead(200); res.end("{}"); };
-  const root = f.manager.runtimeWorkspaceRoot(await f.store.requireProject(f.user, "default"));
+  const project = await f.store.requireProject(f.user, "default");
+  // Kernel paths are POSIX even when the control-plane fixture runs on Windows.
+  const root = "/workspace";
+  f.manager.runtimeWorkspaceRoot = () => root;
   assert.ok(root.startsWith("/"), "the fixture's workspace root is absolute");
   for (const file of ["deliverables/report.md", "a.html", "img/b.png", "reports/report.html", "images/chart.png", "reports/chart.png"]) {
-    await mkdir(path.dirname(path.join(root, file)), { recursive: true });
-    await writeFile(path.join(root, file), "workspace content");
+    await mkdir(path.dirname(path.join(project.workspaceDir, file)), { recursive: true });
+    await writeFile(path.join(project.workspaceDir, file), "workspace content");
   }
   const escaped = path.join(f.dataDir, "private-files");
   await mkdir(escaped);
   await writeFile(path.join(escaped, "image.png"), "private bytes");
   await writeFile(path.join(escaped, "report.html"), "private document");
-  await symlink(escaped, path.join(root, "linked"));
+  await symlink(escaped, path.join(project.workspaceDir, "linked"), process.platform === "win32" ? "junction" : "dir");
   const call = (endpoint, args) => fetch(`${f.base}/api/${endpoint}`, {
     method: "POST", headers: { Cookie: f.cookie, Origin: UI_ORIGIN, "Content-Type": "application/json" },
     body: JSON.stringify({ type: "client-request", rpcId: "r1", method: endpoint, payload: { args } }),
@@ -1563,11 +1643,15 @@ test("native Markdown media uses authenticated bounded workspace reads with iner
   const outside = path.join(f.dataDir, "outside");
   await mkdir(outside);
   await writeFile(path.join(outside, "private.png"), "private");
-  await symlink(outside, path.join(project.workspaceDir, "linked"));
-  await symlink(path.join(outside, "private.png"), path.join(project.workspaceDir, "final.png"));
+  await symlink(outside, path.join(project.workspaceDir, "linked"), process.platform === "win32" ? "junction" : "dir");
+  // Windows can make directory junctions without file-symlink privilege: an
+  // intermediate junction is refused, and a final directory is not a file.
+  // Unix additionally exercises O_NOFOLLOW on a final file symlink.
+  await symlink(process.platform === "win32" ? outside : path.join(outside, "private.png"),
+    path.join(project.workspaceDir, "final.png"), process.platform === "win32" ? "junction" : "file");
   for (const file of ["/workspace/linked/private.png", "/workspace/final.png"]) {
     const rejected = await media(file);
-    assert.equal(rejected.status, 403);
+    assert.equal(rejected.status, process.platform === "win32" && file === "/workspace/final.png" ? 400 : 403);
     assert.doesNotMatch(await rejected.text(), /private<|>private/);
   }
 });
@@ -1713,6 +1797,8 @@ test("strict PostgreSQL session lookup rejects missing sessions while preserving
   const store = Object.create(PostgresStore.prototype);
   store.config = { devAuth: true, production: false, sessionCookieName: "session" };
   store.database = { async query() { return { rowCount: 0, rows: [] }; } };
+  // The constructor's per-request admission map (2026-12-11): a store built from the prototype has to carry it too.
+  store.admittedHttpSessions = new WeakMap();
   let minted = 0;
   store.devUser = async () => ({ id: "dev" });
   store.createSession = async () => { minted++; return { userId: "dev" }; };
@@ -1988,6 +2074,363 @@ test("browser heartbeat preserves a healthy mux through repeated pong deadlines"
   c.ws.close();
   await closed;
   await eventually(() => f.peers.size === 0 && f.manager.activeProxyCount() === 0);
+});
+
+test("browser heartbeat stays readable while consecutive native requests wait for authorization", { timeout: 5000 }, async t => {
+  let entered;
+  const authorizing = new Promise(resolve => { entered = resolve; });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const f = await fixture(t, {}, { heartbeat: { intervalMs: 35, timeoutMs: 70 }, authorize: async () => { entered(); await gate; } });
+  const c = f.connect();
+  assert.equal(await c.opened, 101);
+  let pings = 0;
+  c.ws.on("ping", () => { pings++; });
+  c.send(open("first", "session/page"));
+  c.send(open("second", "session/page"));
+  try {
+    await authorizing;
+    let closure = null;
+    c.ws.once("close", (code, reason) => { closure = [code, String(reason)]; });
+    await within(1600, () => pings >= 4 || closure, "heartbeat stalled");
+    assert.equal(closure, null, "a healthy browser answered the heartbeat during slow admission");
+    assert.equal(f.received.length, 0);
+  } finally { release(); }
+  assert.equal((await c.next()).streamId, "first");
+  assert.equal((await c.next()).streamId, "second");
+});
+
+test("browser heartbeat still reclaims an unresponsive peer during stalled authorization", { timeout: 5000 }, async t => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const f = await fixture(t, {}, { heartbeat: { intervalMs: 35, timeoutMs: 70 }, authorize: () => gate });
+  const c = f.connect({}, "/api/remote.mux", { autoPong: false });
+  assert.equal(await c.opened, 101);
+  const closed = once(c.ws, "close");
+  c.send(open("slow", "session/page"));
+  try {
+    const [code, reason] = await closed;
+    assert.equal(code, 1001);
+    assert.equal(String(reason), "runtime_ui_heartbeat_timeout");
+  } finally { release(); }
+});
+
+test("kernel heartbeat stays readable throughout a stalled response projection", { timeout: 8000 }, async t => {
+  const entered = Promise.withResolvers();
+  const projection = Promise.withResolvers();
+  const f = await fixture(t, {}, { projectItem: async (_endpoint, _payload, value) => {
+    entered.resolve(); await projection.promise; return { forward: true, value };
+  } });
+  const c = f.connect();
+  assert.equal(await c.opened, 101);
+  c.send(open("read", "session/page"));
+  await entered.promise;
+  const kernel = [...f.peers][0];
+  const pongs = [];
+  kernel.on("pong", data => pongs.push(String(data)));
+  try {
+    for (let index = 0; index < 140; index++) kernel.send(JSON.stringify({ type: "item", streamId: "read", value: index }));
+    for (const challenge of ["one", "two"]) {
+      kernel.ping(challenge);
+      await within(1600, () => pongs.includes(challenge), "kernel heartbeat was starved by response projection");
+    }
+    assert.equal(c.ws.readyState, WebSocket.OPEN);
+  } finally { projection.resolve(); }
+  assert.equal((await c.next()).value.reached, "session/page");
+  for (let index = 0; index < 140; index++) assert.equal((await c.next()).value, index);
+});
+
+test("one active follow carries a 257-frame replay across a slow projection without reconnecting", { timeout: 8000 }, async t => {
+  const gate = Promise.withResolvers();
+  const f = await fixture(t, {}, { projectItem: async (_endpoint, _payload, value) => {
+    if (value?.seq === 0) await gate.promise;
+    if (Number.isInteger(value?.seq) && value.seq % 32 === 0) await delay(2);
+    return { forward: true, value };
+  } });
+  const c = f.connect();
+  assert.equal(await c.opened, 101);
+  c.send(open("follow", "session/follow"));
+  await c.next();
+  const kernel = [...f.peers][0];
+  const closed = once(c.ws, "close").then(([code, reason]) => `closed ${code} ${reason}`);
+  const pong = once(kernel, "pong").then(([value]) => value.toString());
+  const count = 257, totalBytes = 73481;
+  let wireBytes = 0;
+  for (let seq = 0; seq < count; seq++) {
+    const chunk = { type: "text-delta", text: "" };
+    const item = { type: "item", streamId: "follow", value: { seq, frame: { type: "assistant-stream", chunk } } };
+    const targetBytes = Math.floor(totalBytes / count) + (seq < totalBytes % count ? 1 : 0);
+    chunk.text = "x".repeat(targetBytes - Buffer.byteLength(JSON.stringify(item)));
+    const wire = JSON.stringify(item);
+    wireBytes += Buffer.byteLength(wire);
+    kernel.send(wire);
+  }
+  assert.equal(wireBytes, totalBytes);
+  // The ping follows the whole burst. Its pong proves the proxy read past
+  // those messages while the first item's policy check was still pending.
+  kernel.ping("after-replay");
+  try { assert.equal(await Promise.race([pong, closed]), "after-replay"); }
+  finally { gate.resolve(); }
+  const read = async () => {
+    for (let seq = 0; seq < count; seq++) assert.equal((await c.next()).value.seq, seq);
+    return "delivered";
+  };
+  assert.equal(await Promise.race([read(), closed]), "delivered");
+  assert.equal(c.ws.readyState, WebSocket.OPEN);
+});
+
+test("a response projection with no progress releases the carrier even below its memory limit", { timeout: 5000 }, async t => {
+  const entered = Promise.withResolvers();
+  const projection = Promise.withResolvers();
+  const f = await fixture(t, {}, { responseStallMs: 400, projectItem: async (_endpoint, _payload, value) => {
+    entered.resolve(); await projection.promise; return { forward: true, value };
+  } });
+  const c = f.connect();
+  assert.equal(await c.opened, 101);
+  c.send(open("read", "session/page"));
+  await entered.promise;
+  const kernel = [...f.peers][0];
+  const closed = once(c.ws, "close");
+  try {
+    for (let index = 0; index < 9; index++) kernel.send(JSON.stringify({ type: "item", streamId: "read", value: index }));
+    const [code, reason] = await closed;
+    assert.equal(code, 1011);
+    assert.equal(String(reason), "runtime_ui_response_stalled");
+    await eventually(() => f.manager.activeProxyCount() === 0);
+  } finally { projection.resolve(); }
+});
+
+test("a sustained native follow remains live through a slow sibling and variable per-delta fence reads", { timeout: 17000 }, async t => {
+  const hold = Promise.withResolvers();
+  let reads = 0;
+  const deletion = new ConversationSourceDeletionService({ ledger: { hasProjectFences: async () => {
+    reads++;
+    if (reads % 16 === 0) await delay(12);
+    return false;
+  } } });
+  const project = { userId: 'owner', id: 'project', accountCreatedAt: '2026-01-01', projectCreatedAt: '2026-02-01' };
+  const f = await fixture(t, {}, { projectItem: async (endpoint, payload, value) => {
+    if (value?.slow) await hold.promise;
+    if (value?.type === 'assistant-stream') return deletion.projectValue(project, endpoint, payload, value);
+    return { forward: true, value };
+  } });
+  const c = f.connect(); assert.equal(await c.opened, 101);
+  c.send(open('watch', 'session/follow', { request: { address: { kind: 'session', sessionId: 'qa' } } }));
+  c.send(open('control', 'session/control')); await c.next(); await c.next();
+  const kernel = [...f.peers][0];
+  const closed = once(c.ws, 'close').then(([code, reason]) => `closed ${code} ${reason}`);
+  const sent = [], observed = [];
+  let producerDone = false, firstTextDuringGeneration = false, queuedBytes = 0;
+  c.ws.on('message', raw => {
+    const msg = JSON.parse(raw.toString());
+    observed.push(msg);
+    if (!firstTextDuringGeneration && msg.value?.frame?.chunk.type === 'text-delta' && !producerDone) {
+      firstTextDuringGeneration = true;
+    }
+  });
+  function write(item) { sent.push(item); kernel.send(JSON.stringify(item)); }
+  function delta(index, size = 368) {
+    const chunk = { type: index === 0 || index % 5 === 3 ? 'reasoning-delta' : 'text-delta', text: '' };
+    const item = { type: 'item', streamId: 'watch', value: { type: 'assistant-stream',
+      frame: { type: 'chunk', revision: index + 1, attemptId: 'qa-attempt', index, chunk } } };
+    chunk.text = 'x'.repeat(size - Buffer.byteLength(JSON.stringify(item)));
+    return item;
+  }
+  try {
+    write(delta(0));
+    assert.equal((await c.next()).value.frame.chunk.type, 'reasoning-delta');
+    const control = { type: 'item', streamId: 'control', value: { slow: true } };
+    write(control); queuedBytes += Buffer.byteLength(JSON.stringify(control));
+    // Match the observed high-water sample, including the sibling at the head.
+    const remaining = 376359 - queuedBytes;
+    for (let index = 1; index <= 1024; index++) {
+      const item = delta(index, Math.floor(remaining / 1024) + (index <= remaining % 1024 ? 1 : 0));
+      queuedBytes += Buffer.byteLength(JSON.stringify(item)); write(item);
+      if (index % 8 === 0) await delay(12);
+    }
+    assert.equal(queuedBytes, 376359);
+    const pong = once(kernel, 'pong').then(([data]) => data.toString());
+    kernel.ping('behind-1025');
+    assert.equal(await Promise.race([pong, closed]), 'behind-1025');
+    hold.resolve();
+    for (let index = 1025; index < 2304; index++) {
+      write(delta(index));
+      if (index % 37 === 0) write({ type: 'item', streamId: 'control', value: { tick: index } });
+      if (index % 8 === 0) await delay(12);
+    }
+    producerDone = true;
+    assert.equal(firstTextDuringGeneration, true, 'the first visible text must follow the slow sibling before generation finishes');
+    write({ type: 'end', streamId: 'control' }); write({ type: 'end', streamId: 'watch' });
+    await within(7000, () => observed.length === sent.length || c.ws.readyState !== WebSocket.OPEN, 'follow did not drain');
+    assert.deepEqual(observed, sent);
+    assert.equal(reads, 2304, 'every native delta must cross the live deletion check');
+    assert.equal(c.ws.readyState, WebSocket.OPEN);
+  } finally { hold.resolve(); }
+});
+
+test("a full-size single response fits while multiple records must fit their wire bytes and metadata", { timeout: 12000 }, async t => {
+  const limit = 32 * 1024 * 1024;
+  const gate = Promise.withResolvers(), entered = Promise.withResolvers();
+  let hold = false;
+  const f = await fixture(t, {}, { projectItem: async (_endpoint, _payload, value) => {
+    if (hold) { entered.resolve(); await gate.promise; }
+    return { forward: true, value };
+  } });
+  const c = f.connect(); assert.equal(await c.opened, 101);
+  c.send(open('watch', 'session/follow')); await c.next();
+  const kernel = [...f.peers][0];
+  const item = { type: 'item', streamId: 'watch', value: '' };
+  const header = Buffer.byteLength(JSON.stringify(item));
+  const wire = size => JSON.stringify({ ...item, value: 'x'.repeat(size - header) });
+  kernel.send(wire(limit));
+  assert.equal((await c.next()).value.length, limit - header);
+  hold = true;
+  const close = once(c.ws, 'close');
+  try {
+    kernel.send(wire(limit / 2)); await entered.promise;
+    kernel.send(wire(limit / 2 - 32));
+    const [code, reason] = await close;
+    assert.equal(code, 1009); assert.equal(String(reason), 'runtime_ui_queue_limit');
+  } finally { gate.resolve(); }
+});
+
+test("a browser cancel after a raw terminal still discards the retiring stream's projected and queued items", { timeout: 5000 }, async t => {
+  const gate = Promise.withResolvers(), entered = Promise.withResolvers(), ended = [], discarded = [], projected = [];
+  const f = await fixture(t, {}, { projectItem: async (_endpoint, _payload, value, context) => {
+    if (value?.seq) { projected.push(value.seq); entered.resolve(context.signal); await gate.promise; }
+    return { forward: true, value };
+  }, onStreamClosed: (_method, id) => ended.push(id), onProjectionDiscarded: (_method, id) => discarded.push(id) });
+  const c = f.connect(); assert.equal(await c.opened, 101);
+  c.send(open('watch', 'session/follow')); await c.next();
+  const kernel = [...f.peers][0];
+  // The native peer has finished the operation, so cancel has no reply.
+  kernel.removeAllListeners('message');
+  try {
+    for (const seq of [1, 2]) kernel.send(JSON.stringify({ type: 'item', streamId: 'watch', value: { seq } }));
+    const signal = await entered.promise;
+    kernel.send(JSON.stringify({ type: 'end', streamId: 'watch' }));
+    const pong = once(kernel, 'pong'); kernel.ping('past-terminal'); await pong;
+    c.send({ type: 'cancel', streamId: 'watch' });
+    await eventually(() => signal.aborted);
+  } finally { gate.resolve(); }
+  assert.deepEqual(await c.next(), { type: 'end', streamId: 'watch' });
+  assert.deepEqual(projected, [1]); assert.deepEqual(ended, ['watch']); assert.deepEqual(discarded, ['watch']);
+});
+
+test("a queued sibling cannot hold a prompt admission after its raw acceptance and terminal", { timeout: 5000 }, async t => {
+  const gate = Promise.withResolvers(), entered = Promise.withResolvers(), released = Promise.withResolvers();
+  const f = await fixture(t, {}, { projectItem: async (_endpoint, _payload, value) => {
+    if (value?.hold) { entered.resolve(); await gate.promise; }
+    return { forward: true, value };
+  } });
+  f.manager.pluginService = { withAdmission: async (_project, operation) => {
+    try { return await operation(); } finally { released.resolve(); }
+  } };
+  const c = f.connect(); assert.equal(await c.opened, 101);
+  c.send(open('sibling', 'session/control')); await c.next();
+  const kernel = [...f.peers][0];
+  kernel.send(JSON.stringify({ type: 'item', streamId: 'sibling', value: { hold: true } })); await entered.promise;
+  try {
+    c.send(open('prompt', 'session/prompt', { request: { requestId: 'request', sessionId: 'test', mode: 'queue',
+      content: [{ type: 'text', text: 'fixture' }] } }));
+    await eventually(() => f.received.some(frame => frame.streamId === 'prompt'));
+    kernel.send(JSON.stringify({ type: 'item', streamId: 'prompt', value: { accepted: true } }));
+    kernel.send(JSON.stringify({ type: 'end', streamId: 'prompt' }));
+    await released.promise;
+  } finally { gate.resolve(); }
+  assert.deepEqual((await c.next()).value, { hold: true });
+  assert.equal((await c.next()).value.reached, 'session/prompt');
+  assert.equal((await c.next()).value.accepted, true);
+  assert.equal((await c.next()).type, 'end');
+  assert.equal(f.received.filter(frame => frame.streamId === 'prompt').length, 1);
+});
+
+test('normal mux closure reports bounded stage timings and the same first live text through the socket write', { timeout: 5000 }, async t => {
+  const marker = 'private-fixture-marker';
+  const reports = [];
+  const stderr = process.stderr.write;
+  t.mock.method(process.stderr, 'write', function (value, ...args) {
+    if (typeof value === 'string' && value.startsWith('{"event":"ui_mux_closed"')) {
+      reports.push(JSON.parse(value)); return true;
+    }
+    return stderr.call(this, value, ...args);
+  });
+  const hold = Promise.withResolvers(), entered = Promise.withResolvers();
+  let hideFirst = false;
+  const f = await fixture(t, {}, { projectItem: async (_endpoint, _payload, value) => {
+    if (value?.hold) { entered.resolve(); await hold.promise; }
+    if (hideFirst && _endpoint === 'session/follow' && value?.frame?.chunk?.type === 'text-delta'
+      && value.frame.chunk.text === marker) return { forward: false };
+    return { forward: true, value };
+  } });
+  const delta = (type, text) => ({ type: 'assistant-stream', frame: { type: 'chunk', attemptId: marker, chunk: { type, text } } });
+  for (const code of [1000, 1001]) {
+    const c = f.connect(); assert.equal(await c.opened, 101);
+    c.send(open(marker, 'session/follow')); c.send(open('control', 'session/control')); await c.next(); await c.next();
+    const kernel = [...f.peers].find(peer => peer.readyState === WebSocket.OPEN);
+    const emit = (streamId, value) => kernel.send(JSON.stringify({ type: 'item', streamId, value }));
+    emit(marker, { type: 'snapshot', assistantStream: delta('text-delta', marker) }); await c.next();
+    emit('control', delta('text-delta', marker)); await c.next();
+    emit(marker, delta('reasoning-delta', marker)); await c.next();
+    emit(marker, delta('text-delta', '  ')); await c.next();
+    if (!hideFirst) { emit('control', { hold: true }); await entered.promise; }
+    const before = Date.now();
+    emit(marker, delta('text-delta', marker));
+    emit(marker, delta('text-delta', 'next'));
+    const pong = once(kernel, 'pong'); kernel.ping('after-text'); await pong;
+    if (!hideFirst) {
+      await delay(65); hold.resolve();
+      await c.next(); await c.next();
+    }
+    await c.next();
+    const closing = once(c.ws, 'close'); c.ws.close(code, marker); await closing;
+    await eventually(() => reports.length === (hideFirst ? 2 : 1));
+    const { delivery } = reports.at(-1);
+    assert.doesNotMatch(JSON.stringify(reports.at(-1)), /private-fixture-marker/);
+    assert.deepEqual(Object.keys(delivery.stages).sort(), ['followReasoning', 'followText', 'other']);
+    const { firstUpstreamText: first } = delivery;
+    assert.ok(Date.parse(first.receivedAt) >= before && Date.parse(first.receivedAt) <= Date.now());
+    assert.equal(delivery.textForwarded, hideFirst ? 1 : 2);
+    assert.equal(delivery.received, hideFirst ? 8 : 9);
+    assert.equal(delivery.forwarded, hideFirst ? 7 : 9);
+    assert.equal(delivery.stages.followText.project.count, 3);
+    assert.equal(delivery.stages.followReasoning.send.count, 1);
+    assert.ok(delivery.peakFrames > 0 && delivery.peakBytes > 0);
+    for (const stage of Object.values(delivery.stages)) for (const meter of Object.values(stage)) {
+      for (const n of Object.values(meter)) assert.ok(Number.isInteger(n) && n >= 0);
+      assert.ok(meter.maxMs <= meter.totalMs);
+    }
+    if (hideFirst) assert.equal(first.socketWrittenAfterMs, null, 'a later allowed item must not stand in for a withheld first text');
+    else {
+      assert.ok(delivery.peakFrames >= 3);
+      assert.ok(delivery.stages.other.project.maxMs >= 50);
+      assert.ok(first.projectStartedAfterMs >= 50 && first.socketWrittenAfterMs >= first.projectStartedAfterMs);
+    }
+    hideFirst = true;
+  }
+});
+
+test("a reading browser receives a long answer replay in order on the same connection", { timeout: 12000 }, async t => {
+  const f = await fixture(t);
+  const c = f.connect();
+  assert.equal(await c.opened, 101);
+  c.send(open("follow", "session/follow"));
+  await c.next();
+  const kernel = [...f.peers][0];
+  const observed = [];
+  const complete = Promise.withResolvers();
+  c.ws.on("message", raw => {
+    const item = JSON.parse(raw.toString());
+    if (item.streamId !== "follow") return;
+    if (item.type === "end") complete.resolve();
+    else observed.push(item.value);
+  });
+  c.ws.once("close", () => complete.reject(new Error("Answer replay disconnected before completion")));
+  const chunks = Array.from({ length: 640 }, (_, i) => `word ${i} `);
+  for (const value of chunks) kernel.send(JSON.stringify({ type: "item", streamId: "follow", value }));
+  kernel.send(JSON.stringify({ type: "end", streamId: "follow" }));
+  await complete.promise;
+  assert.deepEqual(observed, chunks);
 });
 
 test("slow browser delivery resumes without losing or reordering native frames", { timeout: 5000 }, async (t) => {
@@ -2777,4 +3220,48 @@ test('HTTP and mux stops bypass saturated prompt permits and forward despite rec
     assert.equal(intents, 3, 'admission failure still records the stop and forwards it once');
     assert.equal(plugins.admissionClientWaiters.length, 0);
   } finally { while (plugins.admissionClients) plugins.releaseAdmissionClient(); }
+});
+
+
+test('native attachments bind only after a validated upstream response; ledger failure leaves upload usable', { timeout: 5000 }, async t => {
+  const entries = [], audits = [];
+  let reject = false, status = 200;
+  const f = await fixture(t, {}, {}, {
+    recordUploadOwnership: async (project, upload) => {
+      if (reject) throw Object.assign(new Error('ledger down'), { code: 'ledger_down' });
+      entries.push({ owner: project.userId, project: project.id, ...upload });
+    },
+    audit: async (event, fields) => audits.push({ event, ...fields }),
+  });
+  const bytes = Buffer.from('content');
+  f.manager.proxy = async (req, res, _project, _suffix, options) => {
+    const body = Buffer.from(JSON.stringify({ ok: true, value: { receiptId: 'receipt', file: { attachmentId: 'upstream-id', name: 'a.txt', bytes: bytes.length } } }));
+    await options.observeResponse?.({ status, body, contentType: 'application/json' });
+    res.writeHead(status, { 'content-type': 'application/json' }); res.end(body);
+  };
+  const upload = () => fetch(`${f.base}/api/session/uploadFileBinary?sessionId=s1&name=a.txt`, {
+    method: 'POST', headers: { Cookie: f.cookie, Origin: UI_ORIGIN, 'content-type': 'application/octet-stream' }, body: bytes,
+  });
+  assert.equal((await upload()).status, 200);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].project, 'default'); assert.ok(entries[0].owner);
+  assert.equal(entries[0].fileId, 'upstream-id'); assert.equal(entries[0].sessionId, 's1');
+  status = 422; assert.equal((await upload()).status, 422); assert.equal(entries.length, 1);
+  status = 200; reject = true; assert.equal((await upload()).status, 200);
+  assert.equal(audits.find(row => row.event === 'file.upload_ownership')?.code, 'ledger_down');
+});
+
+test('native websocket upload binds upstream attachment to authenticated project', { timeout: 5000 }, async t => {
+  const entries = [];
+  const f = await fixture(t, {}, {}, { recordUploadOwnership: async (project, upload) => entries.push({ project: project.id, owner: project.userId, ...upload }) });
+  const c = f.connect({ Origin: SHELL_ORIGIN }); assert.equal(await c.opened, 101);
+  const bytes = Buffer.from('content');
+  c.send(open('owned-upload', 'fileUploads/upload', { agentId: 's1', request: { name: 'x.txt', data: bytes.toString('base64') } }));
+  await c.next(); assert.equal(entries.length, 0);
+  const request = f.received.find(frame => frame.streamId === 'owned-upload');
+  for (const peer of f.peers) peer.send(JSON.stringify({ type: 'item', streamId: request.streamId,
+    value: { receiptId: 'receipt', file: { attachmentId: 'trusted-id', name: 'x.txt', bytes: bytes.length } } }));
+  await c.next(); assert.equal(entries.length, 1);
+  assert.equal(entries[0].fileId, 'trusted-id'); assert.equal(entries[0].sessionId, 's1');
+  assert.equal(entries[0].project, 'default'); assert.ok(entries[0].owner);
 });

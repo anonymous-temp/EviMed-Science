@@ -173,41 +173,6 @@ def test_evidence_gate_report_state_reconciles_meta_ids_with_final_effect_sizes(
     assert project.load_json("evidence_gate_result.json", subdir="analysis")["meta_eligible_studies"] == ["C", "B"]
 
 
-def test_advisory_failure_is_user_visible_and_persisted(tmp_path) -> None:
-    project = Project("advisory warning", output_dir=tmp_path / uuid4().hex)
-    protocol = ResearchProtocol(
-        research_question="Does treatment reduce mortality?",
-        pico=PICO(
-            population="Adults",
-            intervention="Treatment",
-            comparator="Control",
-            outcome_primary="mortality",
-        ),
-        effect_measure="RR",
-    )
-
-    class BrokenPlanner:
-        def get_advice(self, stage, count, protocol):
-            raise RuntimeError("quota exhausted")
-
-    advice = main_module._get_advisory(
-        BrokenPlanner(),
-        "search",
-        0,
-        protocol,
-        project=project,
-    )
-
-    assert "LLM advisory failed" in advice
-    assert "quota exhausted" in advice
-    warnings = json.loads((project.base_dir / "pipeline_warnings.json").read_text(encoding="utf-8"))
-    assert warnings[-1]["code"] == "advisory_llm_failed"
-    assert warnings[-1]["severity"] == "error"
-    assert warnings[-1]["context"]["stage"] == "search"
-    assert warnings[-1]["context"]["count"] == 0
-    assert warnings[-1]["context"]["exception_type"] == "RuntimeError"
-
-
 def test_require_full_text_sources_blocks_abstract_only_path(tmp_path) -> None:
     project = Project("no full text", output_dir=tmp_path / uuid4().hex)
 

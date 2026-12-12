@@ -161,7 +161,7 @@ def platform_prose(openscience_root: Path) -> list[str]:
     """The platform's own prose, as reference text for what is ordinary: every SKILL.md under the skill roots of the tree. An absent
     root contributes nothing (a sparse checkout, a test), and the guard then judges by the domain's task texts alone."""
     texts: list[str] = []
-    for sub in ("runtime/skills", "capability-skills", "capabilities"):
+    for sub in ("runtime/skills", "capability-skills"):
         root = Path(openscience_root) / sub
         if root.is_dir():
             for path in sorted(root.rglob("SKILL.md")):

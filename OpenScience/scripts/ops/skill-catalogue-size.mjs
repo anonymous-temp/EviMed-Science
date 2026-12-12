@@ -69,7 +69,7 @@ export const CATALOGUE_FRAME = Object.freeze({
 
 /**
  * What the image carries of `runtime/skills/evimed`: exactly the packages the runtime Dockerfile copies one by one
- * (`COPY runtime/skills/evimed/<name>`), because the rest of that tree predates `capabilities/` and is not mounted.
+ * (`COPY runtime/skills/evimed/<name>`); today that tree holds only that one package.
  * `skillCatalogueSize.test.mjs` holds this list equal to the Dockerfile.
  */
 export const IMAGE_EVIMED_PACKAGES = Object.freeze(["open-domain-answer"]);

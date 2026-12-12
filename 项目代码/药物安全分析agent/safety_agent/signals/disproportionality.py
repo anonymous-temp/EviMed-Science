@@ -12,6 +12,9 @@ Formulas (2x2 cells a, b, c, d; N = a+b+c+d):
   SE = sqrt(1/a - 1/(a+b) + 1/c - 1/(c+d))  (Evans et al. 2001).
 - chi2 = N*(a*d - b*c)^2 / ((a+b)(c+d)(a+c)(b+d)), optionally with Yates'
   continuity correction: N*(|a*d - b*c| - N/2)^2 / same denominator.
+  Both are computed for every table: ``chi2`` is the reported (uncorrected)
+  statistic and ``chi2_yates`` is the one the Evans et al. (2001) criterion
+  (PRR >= 2, chi2 >= 4, n >= 3) is defined on, so ``rules.evaluate`` reads it.
 - IC (crude) = log2(a*N / ((a+b)*(a+c))) — identical to OpenScience.
 - IC025: BCPNN-style lower 95% limit after Bate et al. (1998), under the
   uniform Dirichlet(1,1,1,1) prior (one pseudo-count per cell, so marginal
@@ -77,6 +80,8 @@ FORMULAS: dict[str, str] = {
     "PRR": "(a/(a+b))/(c/(c+d)); 95% CI = exp(ln PRR ± 1.96*SE), "
            "SE = sqrt(1/a - 1/(a+b) + 1/c - 1/(c+d)) (Evans et al. 2001)",
     "chi2": "N*(a*d - b*c)^2/((a+b)(c+d)(a+c)(b+d)), without Yates' correction, 1 degree of freedom",
+    "chi2_yates": "N*(max(|a*d - b*c| - N/2, 0))^2/((a+b)(c+d)(a+c)(b+d)), 1 degree of freedom; "
+                  "the chi2 of the PRR criterion of Evans et al. (2001), which the signal rule reads",
     "IC": "crude IC = log2(a*N/((a+b)(a+c)))",
     "IC025": "E[IC] - 1.96*sqrt(var(IC)), a normal approximation under a uniform Dirichlet(1,1,1,1) prior (after Bate et al. 1998): "
              "E[IC] = log2((a+1)(N+4)/((a+b+2)(a+c+2))); "
@@ -152,6 +157,7 @@ class SignalMetrics:
     ror: RatioMetric
     prr: RatioMetric
     chi2: ChiSquareResult
+    chi2_yates: ChiSquareResult
     ic: ICResult
     ebgm: EBGMResult
 
@@ -318,6 +324,7 @@ def analyze(
         ror=ror(t),
         prr=prr(t),
         chi2=chi_square(t, yates=yates),
+        chi2_yates=chi_square(t, yates=True),
         ic=information_component(t),
         # GPS models the observed count directly and must not receive
         # Haldane-Anscombe pseudo-counts used by ratio estimators.
@@ -363,6 +370,7 @@ def analyze_dataframe(
                 "prr_ci95_lower": metrics.prr.ci95_lower,
                 "prr_ci95_upper": metrics.prr.ci95_upper,
                 "chi2": metrics.chi2.value,
+                "chi2_yates": metrics.chi2_yates.value,
                 "ic": metrics.ic.value,
                 "ic025": metrics.ic.ic025,
                 "ebgm": metrics.ebgm.value,

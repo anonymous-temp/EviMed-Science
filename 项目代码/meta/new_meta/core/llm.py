@@ -20,6 +20,9 @@ from pydantic import BaseModel
 from new_meta.config import (
     LLM_API_KEY,
     LLM_BASE_URL,
+    LLM_CALL_DEADLINE_SECONDS,
+    LLM_MAX_CONCURRENT_CALLS,
+    LLM_QUEUE_TIMEOUT_SECONDS,
     LLM_CONNECT_TIMEOUT_SECONDS,
     LLM_ENABLE_SEARCH,
     LLM_ENABLE_THINKING,
@@ -48,6 +51,11 @@ LLM_USAGE_SCHEMA_VERSION = 1
 _LLM_USAGE_LOCK = threading.Lock()
 _LLM_USAGE_EVENTS: list[dict] = []
 _LLM_USAGE_SCOPE = contextvars.ContextVar("llm_usage_scope", default="")
+# Requests in flight at the provider from this process; see LLM_MAX_CONCURRENT_CALLS.
+_LLM_CALL_SLOTS = threading.BoundedSemaphore(LLM_MAX_CONCURRENT_CALLS)
+# Per-call override of the client's thinking setting, set with LLMClient.thinking(); a ContextVar is
+# per thread, so a worker thread's override never reaches another worker's call.
+_THINKING_OVERRIDE = contextvars.ContextVar("llm_thinking_override", default=None)
 _RESPONSES_API_DISABLED_LOCK = threading.Lock()
 _RESPONSES_API_DISABLED_MODELS: set[tuple[str, str]] = set()
 
@@ -470,6 +478,9 @@ class LLMClient:
         self.client = OpenAI(
             api_key=api_key or LLM_API_KEY,
             base_url=self.base_url,
+            # This client owns the one bounded retry layer (_sleep_before_retry); the SDK's own two retries
+            # on top of it multiplied the worst case (audit-1210 B4).
+            max_retries=0,
             http_client=httpx.Client(
                 trust_env=LLM_TRUST_ENV,
                 timeout=httpx.Timeout(
@@ -492,6 +503,19 @@ class LLMClient:
         self.use_responses_api = LLM_USE_RESPONSES_API
         self.project_dir = _LLM_USAGE_SCOPE.get("")
         self._responses_api_disabled_for_session = False
+
+    @contextmanager
+    def thinking(self, enabled: bool | None):
+        """Run the calls made inside the block with thinking forced on or off (None leaves the setting)."""
+        token = _THINKING_OVERRIDE.set(enabled)
+        try:
+            yield
+        finally:
+            _THINKING_OVERRIDE.reset(token)
+
+    def _thinking_setting(self) -> bool | None:
+        override = _THINKING_OVERRIDE.get()
+        return self.enable_thinking if override is None else override
 
     def _record_usage(
         self,
@@ -612,7 +636,7 @@ class LLMClient:
         if (
             LLM_THINKING_MIN_MAX_TOKENS > 0
             and _is_deepseek_v4_chat(self.base_url, model)
-            and self.enable_thinking is not False
+            and self._thinking_setting() is not False
         ):
             budget = max(budget, LLM_THINKING_MIN_MAX_TOKENS)
         if LLM_MAX_TOKENS_CAP > 0:
@@ -875,7 +899,24 @@ class LLMClient:
             model=model,
         )
 
-    def _call(
+    def _call(self, *args, **kwargs) -> str:
+        """One model call, holding one of the job's request slots for its whole duration (retries included).
+
+        A job runs several stages in parallel; the slots keep them together inside the provider's rate
+        limit, and a call that cannot get a slot within LLM_QUEUE_TIMEOUT_SECONDS fails with a reason
+        instead of waiting without end.
+        """
+        if not _LLM_CALL_SLOTS.acquire(timeout=LLM_QUEUE_TIMEOUT_SECONDS):
+            raise LLMOutputError(
+                f"no model request slot became free within {LLM_QUEUE_TIMEOUT_SECONDS:.0f}s "
+                f"(LLM_MAX_CONCURRENT_CALLS={LLM_MAX_CONCURRENT_CALLS})"
+            )
+        try:
+            return self._call_with_retries(*args, **kwargs)
+        finally:
+            _LLM_CALL_SLOTS.release()
+
+    def _call_with_retries(
         self,
         messages: list[dict],
         temperature: float = None,
@@ -1175,7 +1216,7 @@ class LLMClient:
 
     def _chat_extra_body(self, *, model: str, allow_search_for_responses_model: bool = False) -> dict | None:
         if _is_deepseek_v4_chat(self.base_url, model):
-            thinking_enabled = self.enable_thinking is not False
+            thinking_enabled = self._thinking_setting() is not False
             return {
                 "thinking": {
                     "type": "enabled" if thinking_enabled else "disabled",
@@ -1198,14 +1239,14 @@ class LLMClient:
     def _chat_reasoning_effort(self, *, model: str) -> str | None:
         if not _is_deepseek_v4_chat(self.base_url, model):
             return None
-        if self.enable_thinking is False:
+        if self._thinking_setting() is False:
             return None
         return self.reasoning_effort or "high"
 
     def _chat_supports_temperature(self, *, model: str) -> bool:
         return not (
             _is_deepseek_v4_chat(self.base_url, model)
-            and self.enable_thinking is not False
+            and self._thinking_setting() is not False
         )
 
     def _call_responses(
@@ -1241,7 +1282,7 @@ class LLMClient:
             kwargs["tools"] = [{"type": "web_search"}]
         extra_body = _dashscope_extra_body(
             enable_search=False,
-            enable_thinking=self.enable_thinking,
+            enable_thinking=self._thinking_setting(),
             force_search=self.force_search,
             search_strategy=self.search_strategy,
         )
@@ -1357,11 +1398,16 @@ class LLMClient:
         return text
 
     @staticmethod
-    def _collect_streaming_chat_completion_text(stream) -> tuple[str, dict[str, int], str | None]:
+    def _collect_streaming_chat_completion_text(
+        stream, deadline_seconds: float | None = None,
+    ) -> tuple[str, dict[str, int], str | None]:
         chunks: list[str] = []
         usage_data = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         finish_reason = None
+        deadline = time.monotonic() + (LLM_CALL_DEADLINE_SECONDS if deadline_seconds is None else deadline_seconds)
         for chunk in stream:
+            if deadline_seconds != 0 and time.monotonic() > deadline:
+                raise TimeoutError("LLM stream exceeded the whole-call deadline")
             for choice in getattr(chunk, "choices", []) or []:
                 delta = getattr(choice, "delta", None)
                 content = getattr(delta, "content", None)

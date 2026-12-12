@@ -2674,15 +2674,17 @@ export function createVcrGatewayHandler(config, runtimeManager, { vcr, report = 
       if (!vcr.service.allows(user)) {
         throw gatewayError(503, "vcr_disabled", "虚拟临床研究 is not open to this account; answer without the platform's study data.");
       }
+      const body = await readJsonBody(req, /** @type {Record<string, number>} */ (requestLimits)[operation]);
+      // Data intake, registry/evidence work and simulation keep their own operating limits.
+      const ordinaryWrite = operation === "write" && ["definition", "assumption", "protocol", "criteria", "patient_set", "comparator", "trial_scenario", "design_grid", "soa", "regulatory_contact", "decision", "forecast", "model", "history", "trial_benchmark", "forecast_design", "model_assessment", "step", "plan", "field_map", "task_context"].includes(String(body?.what));
       const now = Date.now();
       for (const [key, window] of windows) if (window.until <= now) windows.delete(key);
       const key = `${identity.userId}\u0000${identity.projectId}\u0000${operation}`;
       const window = windows.get(key) ?? { until: now + 60_000, count: 0 };
       windows.set(key, window);
-      if (++window.count > /** @type {Record<string, number>} */ (windowLimits)[operation]) {
+      if ((config.businessRateLimitsEnabled !== false || (operation !== "read" && !ordinaryWrite)) && ++window.count > /** @type {Record<string, number>} */ (windowLimits)[operation]) {
         throw gatewayError(429, "vcr_gateway_rate_limited", "Too many 虚拟临床研究 calls in a minute.");
       }
-      const body = await readJsonBody(req, /** @type {Record<string, number>} */ (requestLimits)[operation]);
       // Parse before choosing a scope: a malformed syntax probe never creates a scientific task.
       if (operation === 'read') readRequest(body);
       if (operation === 'simulate') simulateRequest(body);

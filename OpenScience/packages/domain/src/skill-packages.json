@@ -446,6 +446,19 @@
     },
     {
       "schemaVersion": 1,
+      "id": "capability-skill/evidence-numbers",
+      "name": "evidence-numbers",
+      "origin": "capability-skill",
+      "source": {"kind":"release"},
+      "digest": "sha256:d6342b2eb831ebba4fc22e6d486cb7570ef655e99af9528a81250eefa49de9f2",
+      "digestAlgorithm": "release-directory-v1",
+      "scripts": [
+        {"path":"scripts/derived_calc.py","sha256":"215574306345c97f31754296ec6159804fe20aec385c9fbbe1f1a0ebdccb8ea6"},
+        {"path":"scripts/numbers_not_in_evidence.py","sha256":"0c719f5d57b7e40563d111f43acd031527aab356fc550c8827ebbe6cca54740a"}
+      ]
+    },
+    {
+      "schemaVersion": 1,
       "id": "capability-skill/geo-drug-value",
       "name": "geo-drug-value",
       "origin": "capability-skill",
@@ -460,7 +473,7 @@
       "origin": "capability-skill",
       "source": {"kind":"release"},
       "licence": {"id":"MIT","basis":"declared"},
-      "digest": "sha256:e698afb353e838431d27c4ad65aaecb224835f5b2b878957aa5cb00bfd839a58",
+      "digest": "sha256:ccd8ea32d2896f9c5869385ef1d739a719fb98495ce473c379293f2eeec5b2dc",
       "digestAlgorithm": "release-directory-v1"
     },
     {
@@ -483,11 +496,10 @@
       "id": "capability/adr-analysis",
       "name": "adr-analysis",
       "origin": "capability",
-      "version": "1.3.1",
+      "version": "1.3.2",
       "source": {"kind":"release"},
-      "digest": "sha256:52d91e07864ec8d18c511be3ffa8e90aea9c7413192521e306bc36a9fb6685ad",
+      "digest": "sha256:90822f8420f5bb60abad5041070ce601b49a1680b41792cfeabdc2def71c1e60",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"e6f55bce53fc20ad8357d4d032f8dac70209e0a8874ee18d14bd257c0a7a3155"}],
       "dependencies": [
         {"kind":"platform-tool","name":"adr_case_query","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"adr_signal_analysis","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -521,7 +533,7 @@
             "uploadedFiles"
           ],
           "produces": ["safety-report.md","signals.csv"],
-          "limits": ["信号来自 FAERS 自发报告：报告数不等于发生率，不能单凭信号推断因果或比较两药风险。","国内药品不良反应监测数据不在数据源里。"]
+          "limits": ["信号来自 FAERS 自发报告：它是待验证的假设，报告数不等于发生率，不能单凭信号推断因果或比较两药风险；要求比较两药时只并列呈现各自的信号。","不计算发病时间（只给按报告年份的报告数）；宽泛的终点要拆成具体的 MedDRA 首选术语逐项分析。","国内药品不良反应监测数据不在数据源里。"]
         }
       ]
     },
@@ -530,11 +542,14 @@
       "id": "capability/bibliometric-analysis",
       "name": "bibliometric-analysis",
       "origin": "capability",
-      "version": "1.1.1",
+      "version": "1.2.1",
       "source": {"kind":"release"},
-      "digest": "sha256:f850257ce9800a8ecee02d230b9c5f6eca523631de8ea3d7f1170d1e7a34b77d",
+      "digest": "sha256:5e79fa7e6b028ebe41545fcc3721b77029801e09a31590570695427fdfd50b7a",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"2d328f8aba882a6d98bc8054438f16f10e6de1b596a1bdaa9972b1b7bfa9d516"}],
+      "scripts": [
+        {"path":"scripts/check_links.py","sha256":"333025c01335cc7d8fd1a9f1ebbb9cfafd0aec43f1e4480acd78036766895eea"},
+        {"path":"scripts/corpus_composition.py","sha256":"b05e9aad55472f91b76438f229af3fe1a9d7fc4dc496facb3bdb959b569fdd32"}
+      ],
       "dependencies": [
         {"kind":"platform-tool","name":"bibliometric_analysis","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"data_source_catalog","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -551,7 +566,11 @@
           "summaryZh": "分析研究领域的发文趋势、合作网络、主题热点及其演变。",
           "accepts": ["topic","dateFrom","dateTo","maxRecords","outputLanguage"],
           "produces": ["bibliometric-analysis-report.md","bibliometric-analysis-run.json"],
-          "limits": ["独立复核发现过正文里手写的百分比与底层数据不一致；引用数字前请以分析记录为准。"]
+          "limits": [
+            "最多分析 5000 条记录；检索结果超出时按年份分层取样，报告开头会写明命中数、分析数和取样方式，可缩小检索式或年份范围。",
+            "分析引擎没能运行时，只交付检索工具返回的记录并如实说明，不会用网页补做网络、突现或前沿分析。",
+            "突现、前沿等度量只在引擎实际计算后才报告，未计算的会写明未计算；数字以分析记录为准。"
+          ]
         }
       ]
     },
@@ -560,13 +579,13 @@
       "id": "capability/clinical-evidence-synthesis",
       "name": "clinical-evidence-synthesis",
       "origin": "capability",
-      "version": "3.0.1",
+      "version": "3.0.2",
       "source": {"kind":"release"},
-      "digest": "sha256:60e774823a1983fdaaa9d577dff21f6c3647aa4581f42b209329ae0b2c472bbe",
+      "digest": "sha256:5f500aba4d94f8954725c83d1e544cecba17ac29164ddfe33852a7ca0569f6c0",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"01ac69c5f6042b745e2fc12da7911a1ee5b821417cc534c97f94adbd45de5925"}],
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"clinical_trial_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"clinical_trial_snapshot","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"dailymed_label","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"data_source_catalog","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -582,6 +601,7 @@
         {"kind":"platform-tool","name":"open_access_full_text","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"pharmacy_reference_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"reference_list","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"research_calculate","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"web_read","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}
       ],
       "operations": [
@@ -592,7 +612,7 @@
           "summaryZh": "检索并综合研究文献，撰写有来源依据的叙述性或范围综述。",
           "accepts": ["question","reviewType","population","intervention","comparator","outcomes","careSetting","jurisdiction","outputLanguage"],
           "produces": ["clinical-evidence-report.md","clinical-evidence-matrix.json"],
-          "limits": ["只读取可公开获取的全文；付费墙后的文献只能用摘要。","报告里标 ⚠ 的结论没能在保存的原文中逐字核对到，引用前请核对。","不提供个体诊疗建议。"]
+          "limits": ["只读取可公开获取的全文；付费墙后的文献只能用摘要。","要求「系统综述」时交付结构化叙述性综述（未双人筛选、未注册），要合并分析请用「Meta 分析」；不统计检索总条数。","报告里标 ⚠ 的结论没能在保存的原文中逐字核对到，引用前请核对。","不提供个体诊疗建议。"]
         }
       ]
     },
@@ -601,11 +621,10 @@
       "id": "capability/comprehensive-drug-evaluation",
       "name": "comprehensive-drug-evaluation",
       "origin": "capability",
-      "version": "2.5.1",
+      "version": "2.5.2",
       "source": {"kind":"release"},
-      "digest": "sha256:3c44ebb3007e9557d86b5a8ebd23a25c062ce148bae2f1c5af43fa138951918e",
+      "digest": "sha256:320abacccfce9ff29217fdc7419393f724846d56c9ea3d5bad1476aa19d5dd4c",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"9033544feede79b6ac759ce21c451501ab9073d44d3dae41d6688a6ea5a2dec2"}],
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"clinical_trial_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -621,8 +640,12 @@
         {"kind":"platform-tool","name":"kb_browse","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"kb_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"literature_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"locate_quote","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"open_access_full_text","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"pharmacy_reference_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
-        {"kind":"platform-tool","name":"reference_list","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}
+        {"kind":"platform-tool","name":"reference_list","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"research_calculate","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"web_read","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}
       ],
       "operations": [
         {
@@ -645,10 +668,11 @@
             "evaluationDomains",
             "scoringRubric",
             "scoringPolicyVersion",
-            "uploadedFiles"
+            "uploadedFiles",
+            "rubricDomains"
           ],
           "produces": ["comprehensive-evaluation-report.md","evidence-table.csv","evaluation-summary.json","evidence-snapshot.json"],
-          "limits": ["经济性与可及性依赖你提供的价格、医保与采购数据；缺项会列为缺口，不计零分。","只有在你提供量表时才计分。"]
+          "limits": ["经济性与可及性依赖你提供的价格、医保与采购数据；缺项会列为缺口，不计零分。","按 2021 版评价指南的六个维度（安全性、有效性、经济性、创新性、适宜性、可及性）逐项报告，没评到的列为缺口。","只有在你提供量表时才计分；推导数字（如 NNT、ICER）由计算脚本给出，没有工具能算的不写。"]
         }
       ]
     },
@@ -657,16 +681,15 @@
       "id": "capability/dataset-research-scoping",
       "name": "dataset-research-scoping",
       "origin": "capability",
-      "version": "1.9.0",
+      "version": "1.10.0",
       "source": {"kind":"release"},
-      "digest": "sha256:05f23b57d44e100c71e605d1672cc0b2cb82aa0ee1ff7e048fed0d72fb4fde50",
+      "digest": "sha256:de93954b8fe03436422f63bba767304f76283ab7244d5fbf14dbf3269003a34c",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
-        {"path":"scripts/evidence_floor.py","sha256":"ddc4d2e25ddd51e69aeae1c0443cb103cb8488d2e40d331234d00334ff1f07d0"},
+        {"path":"scripts/evidence_floor.py","sha256":"93539711a11a4cc733a43b0844a212cfbfd0c574dad8bbf1f224e5a04286dd71"},
         {"path":"scripts/preflight.py","sha256":"d8b6628c3b7652b420c1f988689fc2a1bee6b6a2d59d6658a423f793d944908a"},
         {"path":"scripts/profile_dataset.py","sha256":"0185bb0c32c0ec8562f2583ee55d8f91e01553b6190eb52bbc53c32fcbe4aa25"}
       ],
-      "references": [{"path":"capability.yaml","sha256":"e1673e479183f6c3b96c4c0187fb04a67917cb96e3fad2113dc3815fcaf4d639"}],
       "dependencies": [
         {"kind":"platform-tool","name":"bibliometric_analysis","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -680,7 +703,6 @@
         {"kind":"platform-tool","name":"literature_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"open_access_full_text","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"pharmacy_reference_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
-        {"kind":"platform-tool","name":"research_topic_selection","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"term_normalize","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"web_read","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"web_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -705,7 +727,7 @@
             "study-protocol.md",
             "scoping-run.json"
           ],
-          "limits": ["只判断这份数据能支撑什么；外部数据的链接与申请只作提示。"]
+          "limits": ["只判断这份数据能支撑什么；外部数据的链接与申请只作提示。","没有数据文件就无法开始（会先向你要）；只有研究方向、没有数据时，请用「科研选题」。","文献对照只覆盖本次实际检索到的来源，报告里会列出每条检索式和命中数；未检到不等于没人做过。"]
         }
       ]
     },
@@ -714,11 +736,10 @@
       "id": "capability/drug-selection",
       "name": "drug-selection",
       "origin": "capability",
-      "version": "2.4.0",
+      "version": "2.4.1",
       "source": {"kind":"release"},
-      "digest": "sha256:ae790e46598b38bb458c901550b68b484f6f0e47c5edc6763067dab2b69fbde5",
+      "digest": "sha256:96b60cff44576794006b2f829e2248f6dfe11d42e2ba78c24c87a7839cff3284",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"03a9c5dda4d7cb07148e0edc8afb1d5bdaaa5ceb2c3358925df38378f256e3b6"}],
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"clinical_trial_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -733,15 +754,19 @@
         {"kind":"platform-tool","name":"kb_browse","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"kb_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"literature_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"locate_quote","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"open_access_full_text","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"pharmacy_reference_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
-        {"kind":"platform-tool","name":"reference_list","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}
+        {"kind":"platform-tool","name":"reference_list","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"research_calculate","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"web_read","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}
       ],
       "operations": [
         {
           "name": "drug-selection-report",
           "kind": "deliverable",
           "summary": "Compare candidate medicines across pharmaceutical properties, effectiveness, safety, economics, and other formulary attributes.",
-          "summaryZh": "依据临床需求和评价标准，比较候选药品并形成遴选建议。",
+          "summaryZh": "比较候选药品的证据；提供评分细则时按细则计算条件评分与敏感性分析。",
           "accepts": [
             "candidateDrugs",
             "indication",
@@ -756,10 +781,12 @@
             "careSetting",
             "decisionDate",
             "budgetContext",
-            "uploadedFiles"
+            "uploadedFiles",
+            "rubricDomains",
+            "priceRows"
           ],
           "produces": ["drug-selection-report.md","selection-scorecard.csv","decision-summary.json","evidence-snapshot.json"],
-          "limits": ["只在候选药品的数据可比时给出排名；数据不齐时只给分维度比较。"]
+          "limits": ["只有你提供了评分细则、且各候选药品的数据可比时才给出排名；否则交付按维度并列的比较表，每格写明对照、终点和直接/间接比较，并说明没有计算排名。","跨试验的比较是间接比较；说明书取自官方记录，商业网站的转载件不算。"]
         }
       ]
     },
@@ -768,11 +795,10 @@
       "id": "capability/evidence-appraisal",
       "name": "evidence-appraisal",
       "origin": "capability",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "source": {"kind":"release"},
-      "digest": "sha256:0cbb0109100abf3ada3db785d4f93599e8f5e13f9c5e6d1d4d2079d010601c93",
+      "digest": "sha256:c3820b786f3fe1ba1f85b6a8e0f89ced719b01b393f1e0e9c468e6949b9f53cb",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"35b697f80027680318c42140c603e1cf4929610e21bf98c3f2c4f77b3712eddc"}],
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"clinical_trial_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -795,7 +821,7 @@
           "summaryZh": "逐篇评价你手上一组研究的偏倚风险，并按结局汇总证据确定性。",
           "accepts": ["studies","question","population","intervention","comparator","outcomes","appraisalInstrument","outputLanguage"],
           "produces": ["appraisal-table.json","appraisal-table.md","appraisal-table.csv","citation-ledger.csv","delivery-summary.md","revision-notes.md"],
-          "limits": ["只评价你给出的研究，不负责找全文献；需要检索请用「文献综述」或「Meta 分析」。"]
+          "limits": ["只评价你给出的研究，不负责找全文献；需要检索请用「文献综述」或「Meta 分析」。","没有全文的研究会留在表里并标为未评价；这里不是经过认证的 GRADE 评定，也不给用药建议。"]
         }
       ]
     },
@@ -804,12 +830,11 @@
       "id": "capability/gene-expression-analysis",
       "name": "gene-expression-analysis",
       "origin": "capability",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "source": {"kind":"release"},
-      "digest": "sha256:0fc381b88d0a8606d15b29ef88e20788e25de82674cc6ea70f5252fdc02b2f44",
+      "digest": "sha256:c9cc88040de081bfc3be03024b16fd65b7f3df40fa93b266b025bd83c66423b5",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [{"path":"scripts/verify_result.py","sha256":"3fb75ee936ad10beb61da36019a7fea735656ac8dc29acbbaa903e41b5c29fcb"}],
-      "references": [{"path":"capability.yaml","sha256":"f1950e072f6921b1fcd1821491b686663644fe3259c8989db32c7788160b011f"}],
       "dependencies": [
         {"kind":"platform-tool","name":"gene_expression_differential","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"gene_expression_series","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -846,9 +871,8 @@
       "origin": "capability",
       "version": "2.4.0",
       "source": {"kind":"release"},
-      "digest": "sha256:4cfdd287c1d1157a5010571b0b6b2086a9667f9377b32dcf33f7c60f810f8ba9",
+      "digest": "sha256:7e637793230f3329e11cc4b60a03d0f4aef2a56c56c49728f0b12448b8ee753e",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"5e683f098f3b4727bbb4029b73158b36fe26c3946646f7315ad3049c1ff05c29"}],
       "dependencies": [
         {"kind":"platform-tool","name":"clinical_trial_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"drug_label_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -886,9 +910,8 @@
       "origin": "capability",
       "version": "1.4.0",
       "source": {"kind":"release"},
-      "digest": "sha256:c2a9c92b58fe4fdfb0a1fa5757250da583e6b20ded91a38eb572bfa6ef046d4f",
+      "digest": "sha256:ffff25771d92c523b4bac8a2317d9f26885a2b4c65d211e47419837f0fee1f0e",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"253518cd13b420a94bb243c5f04f046e1c302cdd262a1daa028dcffc29002a32"}],
       "dependencies": [
         {"kind":"platform-tool","name":"clinical_trial_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"drug_label_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -928,9 +951,8 @@
       "origin": "capability",
       "version": "1.2.0",
       "source": {"kind":"release"},
-      "digest": "sha256:3b9c70664f61bd0b74c266b657e65c66733734af34952f2f6c65a77ba331f20b",
+      "digest": "sha256:0797db3b3f524edf1648edaf8cffa2863c98f115b308223e70aa2e278ce80380",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"aed2365811d06d2baaf0ad600678bde4352b75de9d55e0df8589c927f103e583"}],
       "dependencies": [
         {"kind":"platform-tool","name":"geo_read","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"geo_write","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -955,9 +977,8 @@
       "origin": "capability",
       "version": "1.3.0",
       "source": {"kind":"release"},
-      "digest": "sha256:8973cbad91a38143bdabb4060c8d63e07d0f4c8c33861a31b128c53ae37fdcd6",
+      "digest": "sha256:ceee8eac726d6b0e1bdc3aee16c0473f26e9b8cf2508693acace4a65aed1aee6",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"fab6d22bc8b905bda5b5a90413b3c9645b5d84459f91f4950c6249ed04f6ef50"}],
       "dependencies": [
         {"kind":"platform-tool","name":"drug_label_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"geo_read","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -986,11 +1007,10 @@
       "id": "capability/manuscript-support",
       "name": "manuscript-support",
       "origin": "capability",
-      "version": "1.1.0",
+      "version": "1.2.1",
       "source": {"kind":"release"},
-      "digest": "sha256:ede2175dc314a605f2b7bd81246d5a542c2b1450cd5c860850531e72f255a1c8",
+      "digest": "sha256:4468060966e99edd5c803a8a87c9695f4e08546e144c3fce0341852025473e2b",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"4cebad688e93fae870ab2ed6733b8fc9359aa94c6a67c9ccefe30e1ca3d161af"}],
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"clinical_trial_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1001,6 +1021,7 @@
         {"kind":"platform-tool","name":"literature_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"locate_quote","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"open_access_full_text","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"research_calculate","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"term_normalize","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"web_read","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}
       ],
@@ -1011,7 +1032,7 @@
           "summaryZh": "在你给定的资料范围内起草或修改论文的一节，每条结论都能追溯到资料。",
           "accepts": ["section","sources","existingDraft","manuscriptContext","reportingGuideline","targetJournal","wordBudget","outputLanguage"],
           "produces": ["manuscript-section.md","section-claims.json","citation-ledger.csv","reporting-checklist.md","revision-notes.md","delivery-summary.md"],
-          "limits": ["只在你给的资料范围内写；资料里没有的数字留成〔待补〕占位，不会编造。"]
+          "limits": ["一次只写一节，且只在你给的资料范围内写；资料里没有的数字或事实留成〔待补：…〕占位并列在交付说明里，不会编造。","改稿说明、审稿意见回复都写在改稿说明文件里，不进入正文。"]
         }
       ]
     },
@@ -1020,11 +1041,10 @@
       "id": "capability/mendelian-randomization",
       "name": "mendelian-randomization",
       "origin": "capability",
-      "version": "1.2.0",
+      "version": "1.3.1",
       "source": {"kind":"release"},
-      "digest": "sha256:76a7386b7fb2b48986214b680dc82915c22cebb9f88cca33b7e08f4c2364fca2",
+      "digest": "sha256:2fafca9a758ffc5166a5477a08c1e2da67d487e4c9d4e00c614cfb127ca8c56f",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"ee1e7eb570621dd83f34cfb9fdbffa574bf56e2b98753af00154eff380ad2d6e"}],
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"data_source_catalog","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1041,7 +1061,12 @@
           "summaryZh": "利用遗传变异作为工具变量，评估暴露与结局的潜在因果关系。",
           "accepts": ["exposure","outcome","outputLanguage","analysisDirection","exposureSource","outcomeSource"],
           "produces": ["mendelian-randomization-report.md","mendelian-randomization-run.json","mendelian-randomization-inputs.json"],
-          "limits": ["GWAS Catalog 公开的汇总数据无需令牌即可使用；OpenGWAS 数据需要在「数据源」里配置令牌，令牌每 14 天过期。","结论依赖工具变量假设；敏感性分析能检验部分假设，但不能替代随机对照试验。"]
+          "limits": [
+            "GWAS Catalog 公开的汇总数据无需令牌即可使用；OpenGWAS 数据需要在「数据源」里配置令牌，令牌每 14 天过期。",
+            "没有令牌时，两侧各给 GWAS Catalog 研究编号（双向分析也是一次任务），或上传两份本地汇总统计；只有一两个工具变量时只做能做的估计，其余方法写明因数量不足被拒绝。",
+            "某个数据源连不上时任务会停在第一次失败并说明，不会反复重试同一个数据源；报告只写引擎实际算出的估计，某个估计方法被拒绝时会写明原因。",
+            "结论依赖工具变量假设；区间包含零值时只写未检出关联，敏感性分析能检验部分假设，但不能替代随机对照试验。"
+          ]
         }
       ]
     },
@@ -1050,11 +1075,11 @@
       "id": "capability/meta-analysis",
       "name": "meta-analysis",
       "origin": "capability",
-      "version": "1.1.4",
+      "version": "1.1.5",
       "source": {"kind":"release"},
-      "digest": "sha256:15aab80de998f98e7cb349b7b6155d5c3829409bbd79f8360cae2c43d30105fa",
+      "digest": "sha256:ed662955b86f8e079815bf2733c8b5b00f39fb3f281422f7ae82e9c8037e899c",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"5e4a7eaf3f82285859ad4a1b7e5053f23995c4392f2fb452d7a7447be5e90fdf"}],
+      "scripts": [{"path":"scripts/report_links.py","sha256":"a3de45a57258864f27b16354bdf35527b0d5af279ed08ab159c34f1ab59d3349"}],
       "dependencies": [{"kind":"platform-tool","name":"meta_analysis","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}],
       "operations": [
         {
@@ -1062,9 +1087,14 @@
           "kind": "deliverable",
           "summary": "Run a traceable systematic review and deterministic meta-analysis pipeline, with risk-of-bias, GRADE, manuscript, figures, and release gates.",
           "summaryZh": "检索和筛选相关研究，合并适用数据并生成图表与分析报告。",
-          "accepts": ["topic","population","intervention","comparator","outcomes","studyDesign","analysisType","uploadedFiles","ipdData"],
+          "accepts": ["topic","analysisType","uploadedFiles","ipdData"],
           "produces": ["meta-analysis-report.md","meta-analysis-run.json"],
-          "limits": ["完整流程可能需要数小时；超过运行时限会中止，已写出的文件保留在工作区。","统计合并由程序完成，但纳入研究的数据提取仍需人工抽查。"]
+          "limits": [
+            "最长约 3 小时，超时会中止并保留已写出的文件；纳入研究太少无法合并时，只交付叙述性证据缺口报告，没有森林图。",
+            "后台运行时 GRADE 只评定程序能计算的领域，其余标为未评定、不降级；确定性是按已评定领域给出的部分评级。",
+            "检索结果很多时只筛选相关度最高的一部分（最多 1000 条），范围写在 PRISMA 流程里。",
+            "统计合并由程序完成，但纳入研究的数据提取仍需人工抽查。"
+          ]
         }
       ]
     },
@@ -1075,10 +1105,9 @@
       "origin": "capability",
       "version": "1.7.0",
       "source": {"kind":"release"},
-      "digest": "sha256:accb32daef43605b0d3e363b92180cdd76cb3f8df82d4cf6577485d2ce3e58f3",
+      "digest": "sha256:f8efc7d135538696d759d42faad5e05b8cd4cc85f3b0f5b606e1cf0ae4726aba",
       "digestAlgorithm": "release-directory-v1",
       "references": [
-        {"path":"capability.yaml","sha256":"7ee80f5cd38f9f392457a556e94c1716d80884813c102b332731eab44541550f"},
         {"path":"variants/camp.md","sha256":"b5898d245fe4b7c28a4c182f1898545c7473137a887a52bcb741e6f3d02750e1"},
         {"path":"variants/concise.md","sha256":"3ee11f99fc639732878a086f8421dc67db7459e1f6e7712892f5e6f84e84519d"},
         {"path":"variants/two-stage.md","sha256":"a8f82b3df17ffc1673c218c15f235572725b6ee47c459ef8d803fe0b541a4b81"}
@@ -1107,9 +1136,8 @@
       "origin": "capability",
       "version": "1.1.0",
       "source": {"kind":"release"},
-      "digest": "sha256:655860abf91e5ea84135a47843d320fda04b34bedb1140c55ebd5539721e5628",
+      "digest": "sha256:aed792da96d5fc8f96a2af905d18bb131dd589c1fe17c12f1b9c561231a6d232",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"a656c27962902f665765f67c53fddf2317644e156904ab737b6b9458a5af2027"}],
       "operations": [
         {
           "name": "method-relations",
@@ -1125,11 +1153,10 @@
       "id": "capability/off-label-analysis",
       "name": "off-label-analysis",
       "origin": "capability",
-      "version": "2.5.0",
+      "version": "2.5.1",
       "source": {"kind":"release"},
-      "digest": "sha256:36171669f235d48b8e261b4dac4cee5b3b305ffd90246173e49afd2384eb247e",
+      "digest": "sha256:a1b8885cfc105df8de83beee8a24881ea3184446dceb72eb703f3643288b2776",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"abf2d06052e3a777b0e8f13874312239fd8b3cfcbc8f4f8e5f5d9b1272bd72db"}],
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"clinical_trial_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1143,19 +1170,23 @@
         {"kind":"platform-tool","name":"kb_browse","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"kb_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"literature_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"locate_quote","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"offlabel_evidence_packet","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"open_access_full_text","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"pharmacy_reference_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
-        {"kind":"platform-tool","name":"reference_list","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}
+        {"kind":"platform-tool","name":"reference_list","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"research_calculate","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"web_read","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}
       ],
       "operations": [
         {
           "name": "off-label-report",
           "kind": "deliverable",
-          "summary": "Assist item-level label comparison and evidence-support scoring for a proposed use.",
+          "summary": "Assist item-level label comparison and evidence-support assessment for a proposed use.",
           "summaryZh": "对照药品说明书，检索并评价特定超说明书用法的研究证据。",
           "accepts": ["drug","proposedUse","product","population","dose","route","frequency","duration","formulation","jurisdiction","decisionDate","uploadedFiles"],
           "produces": ["off-label-report.md","evidence-table.csv","assessment-result.json","evidence-snapshot.json"],
-          "limits": ["给出的是证据支持度评价，不替代医疗机构的超说明书用药审批流程。"]
+          "limits": ["给出的是证据支持度评价，不替代医疗机构的超说明书用药审批流程。","一次只对照一个属地的说明书，其他国家的说明书作为证据支持；没有提供 Micromedex 等授权评级时，用 CEBM 证据等级加 GRADE 确定性标注，并注明是院内通用方案。"]
         }
       ]
     },
@@ -1164,17 +1195,17 @@
       "id": "capability/peer-review",
       "name": "peer-review",
       "origin": "capability",
-      "version": "1.0.2",
+      "version": "1.1.1",
       "source": {"kind":"release"},
-      "digest": "sha256:7be0cc94cec7c5c7611801e9a6961926c5c249b78e065a63466cedfb8f9316b1",
+      "digest": "sha256:8035f66db6c96896090f426fc2f61106babaeb6621b92a736b57671314e058d1",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"ef07d024734baefddc64d12ac97ceaeba6af655403bc55d4d57fd364e081d417"}],
       "dependencies": [
         {"kind":"platform-tool","name":"data_source_catalog","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"kb_browse","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"kb_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"literature_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
-        {"kind":"platform-tool","name":"peer_review","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}
+        {"kind":"platform-tool","name":"peer_review","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"research_calculate","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}
       ],
       "operations": [
         {
@@ -1182,9 +1213,13 @@
           "kind": "deliverable",
           "summary": "按研究类型匹配报告规范，对上传论文的方法学、统计学、完整性和证据位置进行审查，并给出可执行的修改建议。",
           "summaryZh": "按研究类型审阅论文的方法、统计和报告，提出具体修改建议。",
-          "accepts": ["manuscript","articleType","outputLanguage"],
+          "accepts": ["manuscript","articleType","outputLanguage","rubrics"],
           "produces": ["peer-review-report.md","peer-review-run.json"],
-          "limits": ["按报告规范清单逐项审查；学科前沿与创新性的判断仍需同行专家。"]
+          "limits": [
+            "稿件必须有可读文字：空文件或没有文字层的扫描件会被退回并说明要上传什么，不会生成审稿意见。",
+            "按报告规范清单逐项审查，你指定的清单优先，否则按识别出的研究类型选择，报告里会写明用了哪些清单；表格或附件没能解析的部分不会被判为缺失。",
+            "学科前沿与创新性的判断仍需同行专家；意见是供作者和编辑参考的，不是期刊决定。"
+          ]
         }
       ]
     },
@@ -1193,11 +1228,10 @@
       "id": "capability/research-grant-development",
       "name": "research-grant-development",
       "origin": "capability",
-      "version": "1.1.0",
+      "version": "1.2.1",
       "source": {"kind":"release"},
-      "digest": "sha256:c1648e2fb5eed4c2d83d97086476db13a8302f56ff3e235bf4f76a27e2e0ef2a",
+      "digest": "sha256:46385ed111939d6fdc90649930f5acb5ccaa6d89f5fdf5806201a94e5e6e6150",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"112009b12bef3ec0a93a12582366c20695d0ec20f5f3b255fcb4173836472fc1"}],
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"clinical_trial_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1208,6 +1242,7 @@
         {"kind":"platform-tool","name":"literature_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"locate_quote","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"open_access_full_text","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"research_calculate","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"research_topic_selection","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"term_normalize","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"web_read","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1231,7 +1266,7 @@
             "reporting-checklist.md",
             "revision-notes.md"
           ],
-          "limits": ["指南要求逐字引自你给的指南；指南没写到的要求不会补充，以官方最新版为准。"]
+          "limits": ["指南要求逐字引自你给的指南文件；没有指南文件时会先向你要，指南没写到的要求不会补充，以官方最新版为准。","申报书大纲按指南规定的章节模板（如国自然的立项依据、研究内容、研究方案）排布；预实验结果、单位条件等只有你能提供的内容写成〔待补〕，不会编造。"]
         }
       ]
     },
@@ -1240,15 +1275,14 @@
       "id": "capability/research-topic-selection",
       "name": "research-topic-selection",
       "origin": "capability",
-      "version": "1.5.0",
+      "version": "1.6.1",
       "source": {"kind":"release"},
-      "digest": "sha256:dbbf47b30e406e992486812e217b582739e07522281852fca5d39c77d734e175",
+      "digest": "sha256:2394f504e5ea5d4fd05c2d07af7038599641da786d02e1f976499613498e013d",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
-        {"path":"scripts/evidence_floor.py","sha256":"ddc4d2e25ddd51e69aeae1c0443cb103cb8488d2e40d331234d00334ff1f07d0"},
-        {"path":"scripts/preflight.py","sha256":"f263b76c7a42afe7cd2b06375299889df21181cd0f1534305e57fee0a8faff2c"}
+        {"path":"scripts/evidence_floor.py","sha256":"93539711a11a4cc733a43b0844a212cfbfd0c574dad8bbf1f224e5a04286dd71"},
+        {"path":"scripts/preflight.py","sha256":"d85c8ccfe5f2e192c9c1d16a4da0dadfd77b89177d7a093215ddcbc0654bae96"}
       ],
-      "references": [{"path":"capability.yaml","sha256":"ce1cabacd2a044949553a1015c017b5aca73b4be8fe21c9d0545f1c00c1d1754"}],
       "dependencies": [
         {"kind":"platform-tool","name":"bibliometric_analysis","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1260,6 +1294,7 @@
         {"kind":"platform-tool","name":"literature_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"open_access_full_text","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"pharmacy_reference_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"research_calculate","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"research_topic_selection","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"web_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}
       ],
@@ -1271,7 +1306,11 @@
           "summaryZh": "梳理已有研究和证据缺口，提出有依据、可执行的科研选题。",
           "accepts": ["researchDirection","availableData","population","studySetting","resourceConstraints","outputLanguage","uploadedFiles"],
           "produces": ["research-topic-report.md","evidence-map.md","research-topic-run.json","research-portfolio.json","evidence-records.json"],
-          "limits": ["可执行性按公开证据判断；你所在机构的资源、病例量与伦理条件需要你在问题里说明。"]
+          "limits": [
+            "可执行性按公开证据判断；你所在机构的资源、病例量与伦理条件需要你在问题里说明。",
+            "新颖性只对本次实际检索过的来源成立：「未发现直接回答」不等于没人做过，报告会写明检索了哪些来源、各查到多少条。",
+            "找 Meta 或系统综述选题时不启动面向原始研究的设计任务，直接核查已有综述、已注册综述和可合并的研究。"
+          ]
         }
       ]
     },
@@ -1282,9 +1321,8 @@
       "origin": "capability",
       "version": "1.4.0",
       "source": {"kind":"release"},
-      "digest": "sha256:bb55c19a3df7f818fefa53bdf93056cf72e9616addc83f9de08b6e3e8c4c05a1",
+      "digest": "sha256:d13502594fbe4e181e1bd9b8cc98353c17fdb124f4053d93450206c67e950983",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"8f2ce80fd424c2a18ea6ff52efc870f68c40c3ccb436f28740f6586bfab5493a"}],
       "operations": [
         {
           "name": "source-understanding",
@@ -1300,20 +1338,19 @@
       "id": "capability/statistical-analysis",
       "name": "statistical-analysis",
       "origin": "capability",
-      "version": "1.5.1",
+      "version": "1.6.1",
       "source": {"kind":"release"},
-      "digest": "sha256:b94eb0643651f012c328d0744ab8c2ad344be7b1f8282ee5de5661ab7f36bd1b",
+      "digest": "sha256:4097419379722496b2be72b9339f2a165ab55cb20a123540bc4b599c16a87aa3",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"scripts/analysis_checks.py","sha256":"40adc68ef0f749f8c69859999684be324831bb95917bfc3ee33f21ecbac568c5"},
-        {"path":"scripts/analysis_methods.py","sha256":"57fb994767c7a569f32329300b002c13316d9dd092a073b59cf9fec07ee57201"},
+        {"path":"scripts/analysis_methods.py","sha256":"442a01c863e7f025a309e9b4113f59b233180087380b739b2a48c19d5178aa2c"},
         {"path":"scripts/analysis_session.py","sha256":"2b62a585a569c0eb83b0d8c5e4a5f898ac989f2a3c8d77cd1aa41cbcdd95c5cf"},
         {"path":"scripts/run_analysis.py","sha256":"d4161a3f888a59409e314f8e8c1eb2462f52241efb8083488abbae5f21825198"}
       ],
       "references": [
-        {"path":"capability.yaml","sha256":"b67afc5453095f8f952aead557aaa63cc5730f494bc432e6dac87f6e4dd611c6"},
         {"path":"references/execution.md","sha256":"6b4701f17483b1e6deaf9cf26fdabff44ef51ea3e63c6efd50e7475f7cf590d5"},
-        {"path":"scripts/analysis_method_records.json","sha256":"d8eb0991b3e3b1ee4eaf2c42b32eb87bf8c24a1ec15e042897e60c69d0a081a6"}
+        {"path":"scripts/analysis_method_records.json","sha256":"2d616b0ffaef82999445a384f8c9edb4f6706428976c2c4c242319545a85ddaf"}
       ],
       "dependencies": [
         {"kind":"platform-tool","name":"dataset_semantics","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1332,7 +1369,7 @@
           "summaryZh": "上传研究数据，用自然语言提出问题，完成统计分析并生成可复现结果。",
           "accepts": ["datasetPath","analysisQuestion","analysisPreferences","priorAnalysisPath","outputLanguage"],
           "produces": ["statistical-report.md","analysis-results.json","analysis-run.json","analysis.py","analysis.R"],
-          "limits": ["结论取决于数据质量与研究设计；缺少有效输入的计算会注明限制。"]
+          "limits": ["结论取决于数据质量与研究设计；缺少有效输入的计算会注明限制，其余分析照常交付。","两组比较用秩和检验时，报告 Hodges-Lehmann 位置差、其不依赖分布的区间和秩双列相关；均值差只作描述。","继续上次的分析需要工作区里有上次的分析记录或你指明的文件，没有时会先问你。"]
         }
       ]
     },
@@ -1343,10 +1380,9 @@
       "origin": "capability",
       "version": "1.20.1",
       "source": {"kind":"release"},
-      "digest": "sha256:36b433a536b93c6b93926af08be012d0fade0f63fca738ca9f31a331c7230255",
+      "digest": "sha256:a2a80086818c6bc7f9d4873ea5d89e0a2b61cc8afd14d1cdbeff1132d4d8c699",
       "digestAlgorithm": "release-directory-v1",
       "references": [
-        {"path":"capability.yaml","sha256":"57dfdb561ca72f72648e0b7cb7408db0ecb08a3d39cc67d1ea028b37336bc9db"},
         {"path":"references/comparators.md","sha256":"b9bf170808cdf1d262a31ab6728e1d5c1dc0e31fd26c07037c529f93a96e1897"},
         {"path":"references/delivery.md","sha256":"14bf6198c8ba48f89c93787ac473178b175403ffab9f33542df74724bbf525fe"},
         {"path":"references/longitudinal.md","sha256":"8f24303f06dbfa8e8e690dceddfae6249e9ac6985c8e7bc5ba6a31d478ccab01"},
@@ -1407,9 +1443,8 @@
       "origin": "capability",
       "version": "1.9.0",
       "source": {"kind":"release"},
-      "digest": "sha256:866c702274cca8c4424f15d43e80e30ad1e36869b3fa187b8c7df7dcb2421763",
+      "digest": "sha256:290741dc9dc13279b4879040bf2b47cb5a323ca4c119e06a7a7c545508e8cff9",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"0b7a7d6ab814064085719e38e09dbadc55d11bde45a76881c23e43d1ee9df80e"}],
       "dependencies": [
         {"kind":"platform-tool","name":"clinical_trial_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"curve_digitize","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1453,9 +1488,8 @@
       "origin": "capability",
       "version": "1.10.0",
       "source": {"kind":"release"},
-      "digest": "sha256:a8db50a00ec120b439f97a34d9415366e535d346807a1f8e44736ae54b154049",
+      "digest": "sha256:1b9d316e67e51e9319acaa283aace13d85c14dc3db9a72ecf1f930071b0f583b",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"426b632a4e4c70ec72a71d726f1afbeab67647d34546543ae51271272ce0e5e5"}],
       "dependencies": [
         {"kind":"platform-tool","name":"clinical_trial_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"dataset_semantics","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1487,9 +1521,8 @@
       "origin": "capability",
       "version": "1.2.1",
       "source": {"kind":"release"},
-      "digest": "sha256:0bebdcab952f0ebeb527b3168f5462744a90f9cfe814b64178e99e292ffc5bef",
+      "digest": "sha256:d06acbeff3f42b682fb2e8ba12b5bd07f4b629f8f7739d5aa084ca2c8dfab433",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"capability.yaml","sha256":"5dc2d998eeb7ad6aefe77b5a83a7af4aa8a834f61fe07ea604bafe1af9f17581"}],
       "dependencies": [
         {"kind":"platform-tool","name":"kb_browse","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"kb_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1518,12 +1551,9 @@
       "origin": "capability",
       "version": "1.4.6",
       "source": {"kind":"release"},
-      "digest": "sha256:9b3e7812762272192c52bd0651900288cc1d9394ac5ee42ff2699829975d854d",
+      "digest": "sha256:c7c984211be7b9ebcd61a9d00664c4530efa4c0462d7f6f0991f2d773cb77189",
       "digestAlgorithm": "release-directory-v1",
-      "references": [
-        {"path":"capability.yaml","sha256":"08f34f5f2e81c439b10fbee78b1873bf397c8dc59a8f97ed23a08fd9b17c4a43"},
-        {"path":"references/operating-contract.md","sha256":"e805e2c1a957e277456af13941015a0452bd314b7a836f230c59deb9fcf46b0d"}
-      ],
+      "references": [{"path":"references/operating-contract.md","sha256":"e805e2c1a957e277456af13941015a0452bd314b7a836f230c59deb9fcf46b0d"}],
       "dependencies": [
         {"kind":"platform-tool","name":"clinical_trial_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"evidence_pool","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -3185,9 +3215,9 @@
       "origin": "core",
       "source": {"kind":"release"},
       "licence": {"id":"MIT","basis":"declared"},
-      "digest": "sha256:82c1c84c9e36adedcc5bc70f908849be9d9a378f580de0c3d9256c3ab079ac81",
+      "digest": "sha256:f492bcac610505ecdffed1c816f9eeb7d5ff2b0b24be2f3d7e95f43106b1f3a5",
       "digestAlgorithm": "release-directory-v1",
-      "scripts": [{"path":"scripts/verify_preserved.py","sha256":"f0ec772fcf10aefee60d4c4e9ec53e9709457f69e91af6a807fa81d8aa67e73e"}]
+      "scripts": [{"path":"scripts/verify_preserved.py","sha256":"a6c1c55ecd89ab7361bfaeaec1601c306476f913b348fb5ff5a27f2ab1bb4aa7"}]
     },
     {
       "schemaVersion": 1,
@@ -3245,10 +3275,10 @@
       "name": "research-team",
       "origin": "core",
       "source": {"kind":"release"},
-      "digest": "sha256:681e99f31a7d36c9c34921437d9c66cd42c533fbd94ff5fc16df82f95c2a0da9",
+      "digest": "sha256:102d68dcbca2b23605b169b3dbf8b3de4e11ddd4d02d63cfbeed3b73e6dd8f6b",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
-        {"path":"notebook.py","sha256":"ad0dd0e49d1c3cef52fc86ebe8bdea8fe6d53608c22ea936ed07f20a4ba53be0"},
+        {"path":"notebook.py","sha256":"23021c6ce7e0e49f9653a2be1eaecba38a6b6d97857d461b892b09d7d348ed86"},
         {"path":"trace-numbers.mjs","sha256":"5379c511fdc01904fe31da6b0ddca3b7f2bcbec6e2bc736836bc83f1e0bac559"}
       ],
       "references": [
@@ -3279,7 +3309,7 @@
       "name": "traceability-review",
       "origin": "core",
       "source": {"kind":"release"},
-      "digest": "sha256:050c331874975f777e2463d85dac009e6471d5ffa9686d86e01b00b1be0dd469",
+      "digest": "sha256:8f747d9c6586dfc815edcee394df07d84b5aa5de2226611dd035475be49f013f",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [{"path":"pdf_extract.py","sha256":"4b4107464ce0bc0966399dc3241d44b5fe4f5bba0ba57010150ccceba74f182d"}],
       "dependencies": [
@@ -5406,9 +5436,9 @@
       "origin": "evimed",
       "version": "2.0.0",
       "source": {"kind":"release"},
-      "digest": "sha256:da4fec3a29f90b9100bdff35263f1bf72b9c1879d04e78a9525e7e5b4e741672",
+      "digest": "sha256:c3eefb4c9ec1cfb3cae886c6b056fb264f18f39a6f0472ec202977c0085f86cd",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"agent.yaml","sha256":"9cf3448279c8ac69470607431dc35379b451356046313c82e19f0659148d41b8"}]
+      "references": [{"path":"agent.yaml","sha256":"8bcebf542c06288977263c89a4d0f8b2f466ff23c3a44b4e10ff333d9cca6b1b"}]
     },
     {
       "schemaVersion": 1,

@@ -274,7 +274,7 @@ export function createToolUniverseGateway({ config, runtimeManager, store, fetch
       if (windows.size >= 10000 && !windows.has(key)) throw new HttpError(503, "tooluniverse_busy", "The scientific tool service is busy.");
       const window = windows.get(key) ?? { until: now + 60000, count: 0 };
       windows.set(key, window);
-      if (++window.count > 120) throw new HttpError(429, "tooluniverse_rate_limited", "Too many scientific tool requests.");
+      if (config.businessRateLimitsEnabled !== false && ++window.count > 120) throw new HttpError(429, "tooluniverse_rate_limited", "Too many scientific tool requests.");
       const input = validateRequest(await readJson(req, 1024 * 1024));
       await runtimeManager.assertActiveEviMedWorkloadToken(token);
       const currentUser = await store.userById(identity.userId);

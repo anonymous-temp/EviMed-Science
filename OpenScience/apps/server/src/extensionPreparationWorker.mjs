@@ -3,6 +3,7 @@ import {canonicalExtensionCoordinate,canonicalJson} from '@evimed/domain';
 import {HttpError} from './security.mjs';
 import {extensionPreparationIdentity} from './extensionToolController.mjs';
 import {heavyWorkAdmission} from './heavyWorkAdmission.mjs';
+import {isTransientJobFailure} from './productJobRetry.mjs';
 /** Leased preparation of admitted artifacts only; never arbitrary acquisition or SaaS qualification. */
 export class ExtensionPreparationWorker{
   /** @param {{service:any,controller:any,admittedArtifacts:any[],onPrepared?:any,leaseMs?:number,pollMs?:number}} dependencies */
@@ -74,7 +75,7 @@ export class ExtensionPreparationWorker{
       return finished;
     }catch(error){
       if(error?.canceled||error?.joined===false||error?.code==='product_state_unavailable'&&error?.joined!==true||error?.code==='product_job_lease_lost')return null;
-      try{return await this.jobs.fail(job.userId,job.id,job.leaseToken,{code:error?.code??'product_state_unavailable',message:'The extension preparation was refused.'},{retry:false});}catch(failure){if(failure.code!=='product_job_lease_lost')throw failure;return null;}
+      try{return await this.jobs.fail(job.userId,job.id,job.leaseToken,{code:error?.code??'product_state_unavailable',message:'The extension preparation was refused.'},{retry:isTransientJobFailure(error?.code),delayMs:30000});}catch(failure){if(failure.code!=='product_job_lease_lost')throw failure;return null;}
     }finally{clearInterval(renewal);this.active.delete(job.id);}
   }
   /** @param {any} identity */

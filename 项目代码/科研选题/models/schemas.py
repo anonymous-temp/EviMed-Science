@@ -1,7 +1,7 @@
 """
 数据模型定义 - V5.0（支持分阶段动态分析架构）
 """
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, Field, PrivateAttr, computed_field
 from typing import List, Dict, Optional, Any, Union, Tuple
 from datetime import datetime
 from enum import Enum
@@ -110,10 +110,6 @@ class PreprocessedInput(BaseModel):
     language: str
     char_count: int
     word_count: int
-    preliminary_type: str = "general_query"
-    stage_intent_guess: str = "exploration"
-    question_structure_guess: str = "association_question"
-    confidence_guess: float = 0.5
 
 
 class StandardizedInput(BaseModel):
@@ -131,13 +127,6 @@ class StandardizedInput(BaseModel):
     # V5.0新增：LLM驱动的结构化查询理解
     pico_entities: Dict[str, List[str]] = Field(default_factory=dict)
     logical_structure: str = ""  # 例如: "(population AND intervention) AND outcome"
-
-
-class StructuredQuery(BaseModel):
-    """结构化查询 - V5.0新增"""
-    pico_entities: Dict[str, List[str]] = Field(default_factory=dict)
-    logical_structure: str = ""
-    sub_queries: List[str] = Field(default_factory=list)  # 生成的多个子查询
 
 
 # ==================== 检索相关模型 ====================
@@ -165,6 +154,8 @@ class LiteratureRecord(BaseModel):
     status_checked_at: Optional[str] = None
     status_source: Optional[str] = None
     status_note: Optional[str] = None
+    # Set by a parser that left the design to the judge (``services.study_design``); never serialised.
+    _design_request: Any = PrivateAttr(default=None)
 
 
 class EvidenceStats(BaseModel):
@@ -180,6 +171,8 @@ class EvidenceStats(BaseModel):
     year_counts: Dict[int, int] = Field(default_factory=dict)  # 年度发文量
     author_counts: Dict[str, int] = Field(default_factory=dict)  # 作者发文量
     journal_counts: Dict[str, int] = Field(default_factory=dict)  # 期刊发文量
+    # What the search covered: date window (None = unrestricted), order and per-query cap.
+    search_window: Dict[str, Any] = Field(default_factory=dict)
 
     @computed_field
     @property
@@ -234,6 +227,13 @@ class SearchDiagnostics(BaseModel):
     pubmed_subqueries: int = 0
     pubmed_throttled: int = 0
     pubmed_failed: int = 0
+    # Records the relevance judge took out of the retrieved set, each with its
+    # id, title and reason, and how many were kept without being judged.
+    excluded_records: List[Dict[str, str]] = []
+    relevance_unjudged: int = 0
+    # Kept records whose study design was settled without a judge verdict (id and reason): their
+    # design is the fallback, "Other" or "Animal Study", not a judgement.
+    design_unjudged: List[Dict[str, str]] = []
 
     @property
     def retrieval_incomplete(self) -> bool:
@@ -300,25 +300,6 @@ class ModuleOutput(BaseModel):
     key_insights: List[str] = Field(default_factory=list)  # 关键洞察
 
 
-class TopicTrend(BaseModel):
-    """主题趋势"""
-    topic: str
-    current_stage: str
-    prediction: str
-    next_5_years_forecast: List[int]
-
-
-class ResearchGap(BaseModel):
-    """研究空白"""
-    gap_id: str
-    description: str
-    source_modules: List[str]
-    strength: float
-    keywords: List[str]
-    actionable_paths: List[str]
-    action_priority_score: float
-
-
 class BreakthroughOpportunity(BaseModel):
     """科研突破机会"""
     opportunity_id: str
@@ -331,20 +312,6 @@ class BreakthroughOpportunity(BaseModel):
     feasibility_score: float
     novelty_score: float
     clinical_impact_score: float
-
-
-class GeneratedTopic(BaseModel):
-    """生成的选题"""
-    topic_id: str
-    title: str
-    pico: PICOElements
-    study_type: str
-    novelty_score: float = Field(ge=0.0, le=1.0)
-    feasibility_score: float = Field(ge=0.0, le=1.0, default=0.7)
-    clinical_impact_score: float = Field(ge=0.0, le=1.0, default=0.7)
-    publication_probability: float = Field(ge=0.0, le=1.0, default=0.7)
-    priority_score: float = Field(ge=0.0, le=1.0, default=0.7)
-    comment: str
 
 
 # ==================== 报告相关模型 ====================
@@ -372,6 +339,8 @@ class AnalysisTask(BaseModel):
     status: TaskStatus
     input_text: str
     options: Dict[str, Any] = Field(default_factory=dict)
+    # The platform user who created the task; only they (or an operator) may read it.
+    owner_user_id: Optional[str] = None
     standardized_input: Optional[StandardizedInput] = None
     execution_plan: Optional[ExecutionPlan] = None
     created_at: datetime
@@ -394,47 +363,6 @@ class AnalysisTask(BaseModel):
 
 
 # ==================== 对话相关模型 ====================
-
-class ConversationIntent(str, Enum):
-    """对话意图"""
-    CLARIFY = "clarify"
-    ASK_ON_RESULT = "ask_on_result"
-    REFINE_DIRECTION = "refine_direction"
-    ADD_CONSTRAINTS = "add_constraints"
-    SWITCH_DESIGN = "switch_design"
-    DEEPEN_MODULE = "deepen_module"
-    REGENERATE_REPORT = "regenerate_report"
-    COMPARE_VERSIONS = "compare_versions"
-
-
-class ChangeSet(BaseModel):
-    """变更集"""
-    action: str
-    changes: Dict[str, Any] = {}
-    target_modules: List[str] = []
-    need_full_rerun: bool = False
-    confidence: float = 0.5
-
-
-class ReportVersion(BaseModel):
-    """报告版本"""
-    version: int
-    research_object: Dict[str, Any]
-    constraints: Dict[str, Any] = {}
-    module_plan: Dict[str, Any] = {}
-    evidence_set_stats: Optional[EvidenceStats] = None
-    report_artifact_id: Optional[str] = None
-    created_at: datetime
-
-
-class SessionState(BaseModel):
-    """会话状态"""
-    session_id: str
-    current_version: int
-    versions: List[ReportVersion]
-    created_at: datetime
-    updated_at: datetime
-
 
 # ==================== API请求/响应模型 ====================
 

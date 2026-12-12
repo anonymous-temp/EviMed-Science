@@ -467,7 +467,43 @@ def clear_drill(base: list[str], role: str, database: str, drill: str, identity:
         raise BackupError("postgres_restore_cleanup_failed")
 
 
-def command(args: list[str], *, source=None, target=None, timeout=900, capture=False) -> str:
+def settle_previous_drill(base: list[str], role: str, database: str, previous: dict, identity: dict) -> dict:
+    """Close the restore-drill database an interrupted earlier run left behind (B1-2b).
+
+    A drill database recorded under this cluster's identity is dropped. One recorded under another identity belongs to
+    a cluster this host no longer serves (a dump/restore move, a re-created data directory): it cannot be dropped from
+    here, and refusing every later run over it wedged the timer for ever (2026-12-10). It is foreign: say so once on
+    stderr with its name, forget it in the state, and carry on. Returns the state with the drill cleared.
+    """
+    drill = previous.get("drillDatabase")
+    if not drill:
+        return previous
+    if previous.get("sourceIdentity") == identity:
+        clear_drill(base, role, database, drill, identity)
+    else:
+        print(json.dumps({"notice": "postgres_restore_drill_foreign", "drillDatabase": drill,
+                          "recordedIdentity": previous.get("sourceIdentity"), "currentIdentity": identity}),
+              file=sys.stderr)
+    return {**previous, "drillDatabase": None, "cleanupFailed": False, "sourceIdentity": identity}
+
+
+def long_command_seconds() -> int:
+    """The bound on one dump, restore or cipher pass.
+
+    It was a fixed 900 s, sized for the database of 2026-10. The restore drill of a 6 GB database on a busy
+    four-core host took 13 minutes on a quiet night and failed the next under load (2026-12-10). The unit's own
+    TimeoutStartSec bounds the whole run, so this bound only has to stop one hung command.
+    """
+    raw = os.environ.get("EVIMED_POSTGRES_COMMAND_TIMEOUT_SECONDS", "").strip()
+    if not raw:
+        return 2700
+    if not re.fullmatch(r"[1-9][0-9]{1,4}", raw) or not 60 <= int(raw) <= 21600:
+        raise BackupError("postgres_backup_configuration_invalid")
+    return int(raw)
+
+
+def command(args: list[str], *, source=None, target=None, timeout=None, capture=False) -> str:
+    timeout = long_command_seconds() if timeout is None else timeout
     try:
         completed = subprocess.run(args, stdin=source if source is not None else subprocess.DEVNULL,
                                    stdout=target if target is not None else (subprocess.PIPE if capture else subprocess.DEVNULL),
@@ -1261,10 +1297,7 @@ def backup(backups: Path, state_file: Path, previous: dict) -> dict:
                 identity = source_identity(session.query(SOURCE_IDENTITY_SQL)[0], database)
                 if previous.get("drillDatabase"):
                     stage = "previous-cleanup"
-                    if previous.get("sourceIdentity") != identity:
-                        raise BackupError("postgres_restore_cleanup_identity_mismatch")
-                    clear_drill(base, role, database, previous["drillDatabase"], identity)
-                    previous = {**previous, "drillDatabase": None, "cleanupFailed": False}
+                    previous = settle_previous_drill(base, role, database, previous, identity)
                 snapshot = session.query("SELECT pg_export_snapshot();")[0]
                 if not re.fullmatch(r"[0-9A-Fa-f]+-[0-9A-Fa-f]+-\d+", snapshot):
                     raise BackupError("postgres_snapshot_invalid")

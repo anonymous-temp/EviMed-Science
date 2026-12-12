@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from contextlib import contextmanager
-from difflib import SequenceMatcher
 import hashlib
 import json
 import re
@@ -173,6 +172,7 @@ def discover_analysis_set_candidates(project, plan: MethodPlan) -> AnalysisSetCa
             study_ids=study_ids,
             eligible=not issues,
             issues=issues,
+            measurement_definitions=_measurement_definitions(entities),
         ))
     if merge_windows:
         project.clear_warnings(code="primary_timepoints_merged")
@@ -196,6 +196,18 @@ def discover_analysis_set_candidates(project, plan: MethodPlan) -> AnalysisSetCa
                 code="primary_results_left_out",
                 context={"results": primary_left_out},
             )
+    mixed = _mixed_definitions(candidates)
+    project.clear_warnings(code="primary_estimands_differ")
+    if mixed:
+        project.add_warning(
+            "synthesis",
+            "Results with different recorded measurement definitions were analysed as one outcome: "
+            + "; ".join(f"{name}: {', '.join(defs)}" for name, defs in mixed.items())
+            + ". Whether they estimate the same quantity is a judgement the source verification made from the "
+            "protocol; the definitions are recorded so the report can show them and a reader can split them.",
+            code="primary_estimands_differ",
+            context={"definitions": mixed},
+        )
     artifact = AnalysisSetCandidates(
         plan_fingerprint=plan.plan_fingerprint,
         ledger_head_hash=verification.head_hash or "0" * 64,
@@ -203,6 +215,22 @@ def discover_analysis_set_candidates(project, plan: MethodPlan) -> AnalysisSetCa
     )
     project.save_json("analysis_set_candidates.json", artifact, subdir="analysis")
     return artifact
+
+
+def _measurement_definitions(entities) -> list[str]:
+    """The distinct measurement definitions the results record (case-insensitive), empty ones left out."""
+    seen: dict[str, str] = {}
+    for item in entities:
+        text = " ".join(str((item.derivation or {}).get("measurement_definition") or "").split())
+        if text:
+            seen.setdefault(text.casefold(), text)
+    return [seen[key] for key in sorted(seen)]
+
+
+def _mixed_definitions(candidates) -> dict[str, list[str]]:
+    """Strata whose results record more than one measurement definition: outcome name -> definitions."""
+    return {item.outcome_name: item.measurement_definitions for item in candidates
+            if len(item.measurement_definitions) > 1}
 
 
 def resolve_project_analysis_set(
@@ -255,9 +283,15 @@ def resolve_project_analysis_set(
             else "deterministic:unambiguous-stratum"
         ),
         reason=(
-            "Full-automatic mode selected the stratum ranked closest to the "
-            "protocol-defined primary outcome, preferring the prespecified outcome, "
-            "an unrestricted subgroup, and the largest independent study set."
+            (
+                "Full-automatic mode selected the stratum that reports the protocol-defined primary "
+                "outcome (as the extraction model mapped it), preferring an unrestricted subgroup and "
+                "the largest independent study set."
+                if recommendation_basis(project, eligible) == "protocol_primary_outcome"
+                else "Full-automatic mode found no stratum mapped to the protocol-defined primary outcome "
+                     "(rows extracted before the mapping existed stay unmapped); it selected the unrestricted "
+                     "stratum with the largest independent study set, and every stratum is listed in the candidates."
+            )
             if automatically_ranked
             else "Exactly one eligible outcome/timepoint/subgroup/effect-measure stratum was present."
         ),
@@ -266,36 +300,83 @@ def resolve_project_analysis_set(
     return decision
 
 
+def additional_outcome_strata(
+    project,
+    candidates: AnalysisSetCandidates,
+    selected_candidate_id: str,
+    selected_outcome_id: str,
+) -> list[AnalysisSetCandidate]:
+    """One eligible stratum for every other outcome of the review (audit-1210 D5-5).
+
+    The selected stratum is the review's primary analysis; the other outcomes the protocol asked
+    for (a co-primary, a safety outcome) each get their own synthesis rather than none. For an outcome
+    with several eligible strata the one ``recommend_analysis_set_candidate`` ranks first is taken; an
+    outcome needs at least two independent studies. Which strata exist is data, not a judgement.
+    """
+    by_outcome: dict[str, list[AnalysisSetCandidate]] = {}
+    for item in candidates.candidates:
+        if (
+            item.eligible
+            and item.candidate_id != selected_candidate_id
+            and item.outcome_id != selected_outcome_id
+            and len(set(item.study_ids)) >= 2
+        ):
+            by_outcome.setdefault(item.outcome_id, []).append(item)
+    return [recommend_analysis_set_candidate(project, group) for _, group in sorted(by_outcome.items())]
+
+
+def _protocol_primary_norm(project) -> str:
+    protocol = project.load_json("protocol.json") or {}
+    pico = protocol.get("pico") if isinstance(protocol, dict) else {}
+    return _normalise_label(str((pico or {}).get("outcome_primary") or ""))
+
+
+def is_protocol_primary_stratum(project, candidate: AnalysisSetCandidate) -> bool:
+    """Whether the stratum reports the protocol's primary outcome.
+
+    Which outcome rows report the primary outcome is the extraction model's judgement
+    (core/outcome_mapping.py); the ledger names such a row's outcome with the protocol's own
+    primary-outcome text, so the stratum is the primary one exactly when its outcome name is
+    that text (case and spacing aside). A different name is never reinterpreted: no
+    substring test, no edit distance.
+    """
+    primary = _protocol_primary_norm(project)
+    return bool(primary) and _normalise_label(candidate.outcome_name) == primary
+
+
 def recommend_analysis_set_candidate(
     project,
     candidates: list[AnalysisSetCandidate],
 ) -> AnalysisSetCandidate:
-    """Rank ambiguous strata for explicit recommendation or full-auto fallback."""
+    """Rank ambiguous strata for explicit recommendation or full-auto fallback.
+
+    Order: the protocol's primary outcome (see ``is_protocol_primary_stratum``), an
+    unrestricted subgroup, the number of independent studies, the number of results, the
+    candidate id. When no stratum is the primary one the order is the last four alone, and
+    ``recommendation_basis`` says so.
+    """
     if not candidates:
         raise ValueError("at least one analysis-set candidate is required")
-    protocol = project.load_json("protocol.json") or {}
-    pico = protocol.get("pico") if isinstance(protocol, dict) else {}
-    primary = str((pico or {}).get("outcome_primary") or "")
-    primary_norm = _normalise_label(primary)
 
-    def score(candidate: AnalysisSetCandidate) -> tuple[float, int, int, int, str]:
-        label_norm = _normalise_label(candidate.outcome_name)
-        exact = int(bool(primary_norm) and label_norm == primary_norm)
-        contains = int(
-            bool(primary_norm)
-            and (primary_norm in label_norm or label_norm in primary_norm)
-        )
-        similarity = SequenceMatcher(None, primary_norm, label_norm).ratio() if primary_norm else 0.0
-        unrestricted = int(not candidate.subgroup.strip())
+    def score(candidate: AnalysisSetCandidate) -> tuple[int, int, int, int, str]:
         return (
-            float(exact * 10 + contains * 3 + similarity),
-            unrestricted,
+            int(is_protocol_primary_stratum(project, candidate)),
+            int(not candidate.subgroup.strip()),
             len(set(candidate.study_ids)),
             len(candidate.result_ids),
             candidate.candidate_id,
         )
 
     return max(candidates, key=score)
+
+
+def recommendation_basis(project, candidates: list[AnalysisSetCandidate]) -> str:
+    """``protocol_primary_outcome`` or ``no_stratum_mapped_to_primary`` (ranked by subgroup and size only)."""
+    return (
+        "protocol_primary_outcome"
+        if any(is_protocol_primary_stratum(project, item) for item in candidates)
+        else "no_stratum_mapped_to_primary"
+    )
 
 
 def analysis_set_option_payload(project, candidates: AnalysisSetCandidates) -> dict:

@@ -9,7 +9,7 @@
 # required rather than optional because the ban on backstage prose in the
 # section is only defensible while the prose has somewhere else to go.
 id: manuscript-support
-version: 1.1.0
+version: 1.2.1
 title: Manuscript Support
 category: Manuscript Writing
 description: Draft or revise one section of a research manuscript — introduction, methods, results,
@@ -45,6 +45,7 @@ tools:
 - mcp__evimed__clinical_trial_search
 - mcp__evimed__evidence_deduplicate
 - mcp__evimed__term_normalize
+- mcp__evimed__research_calculate
 produces:
 - contractKind: manuscript-section
   outputs:
@@ -134,11 +135,9 @@ display:
   - "这是我们回顾性队列的分析结果和数据字典，按 STROBE 帮我写资料与方法这一节。"
   - "按 CONSORT 帮我写这项随机对照试验的结果部分。"
   materials: "需要先把资料（分析结果、数据字典、已有稿件）上传到知识库"
-  estimatedMinutes:
-    min: 15
-    max: 40
   outputs:
   - "论文章节正文"
   - "结论与引文对照表"
   knownLimits:
-  - "只在你给的资料范围内写；资料里没有的数字留成〔待补〕占位，不会编造。"
+  - "一次只写一节，且只在你给的资料范围内写；资料里没有的数字或事实留成〔待补：…〕占位并列在交付说明里，不会编造。"
+  - "改稿说明、审稿意见回复都写在改稿说明文件里，不进入正文。"

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { Panel, PanelRow } from "@/components/ui/Panel";
 import { PasswordRow } from "./PasswordRow";
 import { AgentKeysSection } from "./AgentKeysSection";
+import { Disclosure } from "@/components/ui/Disclosure";
 import { featureOffered } from "@/lib/meFeature";
 
 interface WebAccount {
@@ -35,7 +36,7 @@ interface WebAccount {
  * The words follow the policy in `memoryNeverKept.mjs`; when the policy
  * moves, this moves with it.
  * Anatomy: Account, data, optional external-agent keys and memory panels.
- * Variants: External-agent keys appear only when /api/me offers agentMemoryApi.
+ * Variants: External-agent keys appear only when /api/me offers agentMemoryApi, folded under 「高级：外部 Agent 接入」 at the page's end.
  * States: Account loading/error/retry, busy mutations and deletion confirmation.
  * Hit area: Shared PanelRow, Button and Input controls own their targets.
  * Keyboard: Native controls; the deletion confirmation focuses its first input.
@@ -50,6 +51,7 @@ export function AccountSection() {
   const [readAttempt, setReadAttempt] = useState(0);
   const [account, setAccount] = useState<WebAccount | null>(null);
   const [agentMemoryApi, setAgentMemoryApi] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [busy, setBusy] = useState<"export" | "logout" | "delete" | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [confirmId, setConfirmId] = useState("");
@@ -116,6 +118,7 @@ export function AccountSection() {
       {readError && <InlineAlert onRetry={() => setReadAttempt(attempt => attempt + 1)}>{readError}</InlineAlert>}
       <Panel title="账户">
         <PanelRow label="用户名" control={account ? account.name || account.id : readError ? "读取失败" : "正在读取"} />
+        <PanelRow label="会员与灵豆" description="管理会员权益、充值、订单和发票。" control={<Button variant="secondary" onClick={() => navigate("/app/membership")}>会员中心</Button>} />
         <PasswordRow />
         <PanelRow
           label="退出登录"
@@ -171,8 +174,6 @@ export function AccountSection() {
         </PanelRow>
       </Panel>
 
-      {agentMemoryApi && <AgentKeysSection />}
-
       <Panel title="记忆">
         <PanelRow
           label="会记什么"
@@ -181,6 +182,12 @@ export function AccountSection() {
         />
         <PanelRow label="不会记什么" description="密码、证件号和银行卡号，别人的身份信息，文档和网页里的内容；健康等敏感信息，除非你说“记住”。记忆只用来帮你工作，不会用来训练模型。" />
       </Panel>
+
+      {/* A developer's setting, not an everyday one (progressive disclosure, UX-account-advanced): folded at the page's end, and its keys
+        * are read only once it is opened. */}
+      {agentMemoryApi && <Disclosure summary="高级：外部 Agent 接入" onToggle={setAdvancedOpen}>
+        {advancedOpen && <AgentKeysSection />}
+      </Disclosure>}
     </div>
   );
 }

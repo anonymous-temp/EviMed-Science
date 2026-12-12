@@ -219,7 +219,7 @@ test("under the shipped pins J3 judges a question over the real capability regis
   const rootDir = fileURLToPath(root).replace(/\/$/, "");
   const config = loadConfig({ rootDir, decisionProvider: "typesafe", typesafeApiKey: "test-not-secret", requireDurableUsageLedger: false });
   assert.equal(config.jevSites.J3.calibration, "calibrated");
-  const registry = await loadAgentRegistry({ packageDirs: config.agentPackageDirs, capabilityDirs: config.capabilityDirs });
+  const registry = await loadAgentRegistry({ packageDirs: config.agentPackageDirs, capabilityDirs: config.capabilityDirs, capabilitySkillsDir: config.capabilitySkillsDir });
   const agents = registry.list().filter((/** @type {any} */ agent) => agent.id !== "open-domain-answer");
   assert.ok(agents.length >= 20 && agents.some((/** @type {any} */ agent) => agent.id === "meta-analysis"), `read ${agents.length} capabilities`);
   // A provider that routes to meta-analysis with a sure answer, whatever options the question lists.

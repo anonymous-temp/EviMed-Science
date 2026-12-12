@@ -17,14 +17,33 @@ form — a translated criterion name is one a reviewer cannot find.
 
 ---
 
+## Show results as they come
+
+This work takes many minutes; the person sees its shape and its first findings early, not only at the end.
+
+1. Open with a short step list (`todo_write`, five to eight steps in the person's language) and tick each step off as it finishes.
+2. As soon as there is something worth reading — what is already known about the question, the first sources read — say it in a few plain sentences, and say that it is a first look and the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
+3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply.
+4. The full result replaces the first look; where they differ, say what changed.
+
 ## Read the call before writing anything
+
+The call document is the one thing this work cannot start without. If none was
+supplied, ask for it by name once (the funder's guide or announcement as a file
+or a link) before writing anything. If the person has none and names only a
+mechanism, say that the call was not available: `call-requirements.json` then
+records `callDocumentPath: null`, its entries carry no quote and are marked as
+assumptions about the mechanism, and every later section says it rests on them.
 
 **The first deliverable is the requirement list, not the aims.** Extract from
 the call itself: funder, mechanism, scope, eligibility, page limits, review
 criteria, deadline, budget rules, required attachments.
 
-Each entry in `call-requirements.json` carries an `id`, what it requires, and a
-`sourceQuote` — the words from the call it was read out of:
+`call-requirements.json` names the call file it was read from
+(`callDocumentPath`) and each entry carries an `id`, what it requires, and a
+`sourceQuote` — the words from the call it was read out of. Locate each quote in
+the call file with `mcp__evimed__locate_quote`; an entry whose quote is not found
+is corrected from the file or marked as not located:
 
 ```json
 {
@@ -35,6 +54,10 @@ Each entry in `call-requirements.json` carries an `id`, what it requires, and a
 }
 ```
 
+What an entry `requires` is no more than its quote says: a requirement worded
+more strongly, or more broadly, than the quote is the writer's reading, and is
+written as such.
+
 The quote is not bureaucracy. **A rule invented, half-remembered, or carried
 over from a different call has no quote to give** — and that is the single most
 common way a proposal is built against requirements the funder never stated.
@@ -42,6 +65,13 @@ If you cannot find the words, say the call is silent on it and proceed on a
 stated assumption. Do not supply the rule from another programme.
 
 ## Then the aims
+
+Use the funder's own structure and names. When the call or the mechanism
+prescribes a section template (for the NSFC, 立项依据, 研究内容, 研究方案,
+研究基础 and so on), `proposal-outline.md` follows that template section by
+section and `specific-aims.md` names its parts as the funder does; the generic
+parts below are the content to put into those sections, not a second layout. When
+the call prescribes none, use the generic order below.
 
 One sentence for the problem. An evidence-backed gap. A central premise. An
 overall objective. Two to four aims, each with:
@@ -64,7 +94,9 @@ Three things are never invented, and each is what an experienced reviewer probes
 first:
 
 - **Preliminary results you do not have.** State what is preliminary, what is
-  published, and what is proposed.
+  published, and what is proposed. What only the applicant can supply (their
+  own preliminary data, team, facilities) is written as 〔待补：<what>〕 for them
+  to fill in.
 - **Institutional resources you have not confirmed.** A core facility, a cohort,
   a device, a collaborator's commitment.
 - **A funding rule from another call.** See above.
@@ -73,6 +105,11 @@ Where one of these is genuinely unknown, write the assumption into the audit and
 carry it as an open risk. **An unresolved feasibility risk that survives into
 the audit is worth more than one that quietly disappears** — the second is the
 version that surfaces during review instead.
+
+Every sample size, power or detectable-effect figure the proposal states comes
+from `mcp__evimed__research_calculate` (the `design.` methods) with its inputs
+written beside it; where that tool does not cover the design, the proposal gives
+no number and names the inputs a calculation needs.
 
 Compare a required sample size to a site's confirmed eligible accrual, data
 coverage and enrollment period before calling the study feasible or infeasible;
@@ -104,8 +141,9 @@ The manifest checks the package by file name before it reads a line, so the
 aims and the approach above have to land in the files it looks for:
 
 - `call-requirements.json` — every stated requirement of the call, quoted.
-- `specific-aims.md` — the aims page: problem, gap, premise, objective, and
-  the two to four aims with the seven parts each aim carries.
+- `specific-aims.md` — the aims page (the funder's term for it): problem, gap,
+  premise, objective, and the two to four aims with the seven parts each aim
+  carries.
 - `proposal-outline.md` — the approach: population, data, methods, sample size
   rationale, reproducibility, ethics, personnel, dependencies, risk controls,
   budget and timeline, with the three things never invented marked as
@@ -137,18 +175,21 @@ useful in proportion to what it admits.
 
 ---
 
-## Before delivering: two fixed steps
+## Before delivering: two passes, applied as edits
 
-Both run on the finished package, in this order, every time. They are steps of
-this capability, not options the run weighs — a pass that happens only when the
-model remembers it is a pass that happens on the easy runs and not the hard ones.
+Both run once on the finished package, in this order. Each returns a list of
+flagged sentences, and each flagged sentence is changed in place with the edit
+tool: the files are not written out again, because re-emitting a whole proposal
+loses content and costs minutes. The reviewer is a fresh context, never the
+writer.
 
-1. **`traceability-review`** — every citation resolves, every number in prose has
-   a source in the artifacts, and every requirement quote matches the call text.
-   Repair findings before the next step.
-2. **`manuscript-humanize`** — register cleanup over the prose, with every
-   quotation, number, citation index and claim marker byte-identical. It is the
-   last thing that touches the document.
+1. **`traceability-review`** — flags every sentence whose citation does not
+   resolve, whose number has no source in the artifacts, or whose requirement
+   quote does not match the call text. Repair those sentences before the next
+   pass.
+2. **`manuscript-humanize`** — flags the sentences that read as machine-written
+   and rewrites only those, with every quotation, number, citation index and
+   claim marker byte-identical. It is the last thing that touches the document.
 
 Write what changed and why to `revision-notes.md` in this deliverable's
 directory — revision notes, replies to a rejection, and process description all

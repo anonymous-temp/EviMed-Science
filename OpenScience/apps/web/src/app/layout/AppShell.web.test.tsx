@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "./AppShell";
@@ -59,7 +59,8 @@ function renderRoute(path = "/app/chat") {
         element: <AppShell />,
         children: [
           { path: "chat", element: <main>Chat workspace</main> },
-          { path: "settings", element: <main>账户</main> },
+          { path: "settings", element: <h1>账户</h1> },
+          { path: "frontier/items/:itemId", element: <div data-page-scroll="">动态详情</div> },
           { path: "autopilot", element: <aside aria-label="定时任务列表">Task context</aside> },
         ],
       },
@@ -105,7 +106,7 @@ describe("AppShell hosted authentication gate", () => {
   it("brings a session that ended in the middle of the work back to the page it was on", async () => {
     mocks.fetchWebMe.mockResolvedValue({ user: { id: "alice", name: "Alice" } });
     renderRoute("/app/settings?tab=account");
-    expect(await screen.findByText("账户")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "账户" })).toBeInTheDocument();
     fireEvent(window, new CustomEvent("open-science:web-session-ended", { detail: { deliberate: false } }));
     expect(await screen.findByText("账号密码登录")).toBeInTheDocument();
     expect(screen.getByLabelText("登录页地址")).toHaveTextContent("/login?next=%2Fapp%2Fsettings%3Ftab%3Daccount");
@@ -114,7 +115,7 @@ describe("AppShell hosted authentication gate", () => {
   it("does not ask to come back to the page a person left by signing out", async () => {
     mocks.fetchWebMe.mockResolvedValue({ user: { id: "alice", name: "Alice" } });
     renderRoute("/app/settings");
-    expect(await screen.findByText("账户")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "账户" })).toBeInTheDocument();
     fireEvent(window, new CustomEvent("open-science:web-session-ended", { detail: { deliberate: true } }));
     expect(await screen.findByText("账号密码登录")).toBeInTheDocument();
     expect(screen.getByLabelText("登录页地址")).toHaveTextContent(/^\/login$/);
@@ -125,6 +126,14 @@ describe("AppShell hosted authentication gate", () => {
     renderRoute();
 
     expect(await screen.findByText("Chat workspace")).toBeInTheDocument();
+  });
+
+  it("scopes the frontier canvas to its detail routes and removes it on leaving", async () => {
+    mocks.fetchWebMe.mockResolvedValue({ user: { id: "alice", name: "Alice" } });
+    const router = renderRoute("/app/frontier/items/item-1");
+    expect((await screen.findByText("动态详情")).closest("[data-frontier-route]")).toBeInTheDocument();
+    await act(async () => { await router.navigate("/app/settings"); });
+    expect((await screen.findByRole("heading", { name: "账户" })).closest("[data-frontier-route]")).toBeNull();
   });
 
   // R19 live walk: `scrollIntoView` on a block near the end of a GEO page moved the whole shell — sidebar, header and band — up by
@@ -150,12 +159,14 @@ describe("AppShell hosted authentication gate", () => {
     expect(await screen.findByText("Sidebar")).toBeInTheDocument();
   });
 
-  it("offers the expand button on 定时任务 when the sidebar is collapsed", async () => {
+  it("keeps category navigation on 定时任务 without a desktop expand button", async () => {
     mocks.fetchWebMe.mockResolvedValue({ user: { id: "alice", name: "Alice" } });
     mocks.useUiStore.mockReturnValue({ sidebarCollapsed: true, setSidebarCollapsed: vi.fn() });
     renderRoute("/app/autopilot");
     expect(await screen.findByLabelText("定时任务列表")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "展开侧边栏" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "导航分类" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "定时任务" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("button", { name: "展开侧边栏" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "关闭侧边栏" })).not.toBeInTheDocument();
   });
 
@@ -164,7 +175,7 @@ describe("AppShell hosted authentication gate", () => {
   it("opens with a skip link that moves focus to the main region", async () => {
     mocks.fetchWebMe.mockResolvedValue({ user: { id: "alice", name: "Alice" } });
     renderRoute("/app/settings");
-    await screen.findByText("账户");
+    await screen.findByRole("heading", { name: "账户" });
 
     const skip = screen.getByRole("link", { name: "跳到主要内容" });
     expect(skip).toHaveClass("sr-only", "focus:not-sr-only", "focus:z-skip");
@@ -181,7 +192,7 @@ describe("AppShell hosted authentication gate", () => {
   it("renders only the content area when embedded, and keeps it that way after a link drops the query", async () => {
     mocks.fetchWebMe.mockResolvedValue({ user: { id: "alice", name: "Alice" } });
     const router = renderRoute("/app/settings?embed=1");
-    expect(await screen.findByText("账户")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "账户" })).toBeInTheDocument();
     expect(screen.queryByText("Sidebar")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "跳到主要内容" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "展开侧边栏" })).not.toBeInTheDocument();
@@ -194,7 +205,7 @@ describe("AppShell hosted authentication gate", () => {
   it("is an ordinary shell with embed=0 or no flag", async () => {
     mocks.fetchWebMe.mockResolvedValue({ user: { id: "alice", name: "Alice" } });
     renderRoute("/app/settings?embed=0");
-    expect(await screen.findByText("账户")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "账户" })).toBeInTheDocument();
     expect(screen.getByText("Sidebar")).toBeInTheDocument();
   });
 
@@ -217,9 +228,13 @@ it("unmounts private content for consecutive external account changes and ignore
   vi.clearAllMocks();
   let resolveFirst: (value: unknown) => void = () => {};
   let resolveSecond: (value: unknown) => void = () => {};
-  mocks.fetchWebMe.mockResolvedValueOnce({ user: { id: "a", name: "A" } })
+  const recheck = vi.fn()
     .mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve; }))
     .mockImplementationOnce(() => new Promise(resolve => { resolveSecond = resolve; }));
+  // The shell and the rail both read the current account. Only an external account change starts a silent recheck.
+  mocks.fetchWebMe.mockImplementation(options => options?.silentUnauthorized
+    ? recheck(options)
+    : Promise.resolve({ user: { id: "a", name: "A" } }));
   renderRoute();
   expect(await screen.findByText("Chat workspace")).toBeInTheDocument();
   const oldFrame = screen.getByText("Resident frame");
@@ -237,7 +252,8 @@ it("unmounts private content for consecutive external account changes and ignore
   expect(screen.getByText("Resident frame")).toBeInTheDocument();
   expect(screen.getByText("Resident frame")).not.toBe(oldFrame);
   expect(mocks.clearProjects).toHaveBeenCalledTimes(2);
-  expect(mocks.fetchWebMe).toHaveBeenLastCalledWith({ projectId: "default", silentUnauthorized: true });
+  const options = { projectId: "default", silentUnauthorized: true };
+  expect(recheck.mock.calls).toEqual([[options], [options]]);
 });
 
 
@@ -245,10 +261,11 @@ it("ends an external logout without a network recheck or rebroadcast", async () 
   vi.clearAllMocks();
   mocks.fetchWebMe.mockResolvedValue({ user: { id: "a", name: "A" } });
   renderRoute(); await screen.findByText("Chat workspace");
+  mocks.fetchWebMe.mockClear();
   const writes = vi.spyOn(Storage.prototype, "setItem");
   fireEvent(window, new StorageEvent("storage", { key: "open-science:web-session-sync", newValue: JSON.stringify({ kind: "ended", nonce: "other-tab" }) }));
   expect(await screen.findByText("账号密码登录")).toBeInTheDocument();
-  expect(mocks.fetchWebMe).toHaveBeenCalledTimes(1);
+  expect(mocks.fetchWebMe).not.toHaveBeenCalled();
   expect(writes.mock.calls.filter(([key]) => key === "open-science:web-session-sync")).toHaveLength(0);
   writes.mockRestore();
 });

@@ -241,15 +241,17 @@ export class PluginApplyWorker {
   }
   /** @param {any} job @param {string} phase */
   async defer(job, phase = "pending") {
-    return this.jobs.withLease(job.userId, job.id, job.leaseToken, async client => {
-      await client.query(`UPDATE evimed_product.plugin_application_state SET phase=$4,error=NULL,error_detail=NULL
-        WHERE user_id=$1 AND id=$2 AND desired_revision=$3`, [job.userId, jobDocumentId(job, job.projectId, this.service.registry), job.payload.revision, phase]);
-      // Waiting for user work or first launch is not a failed attempt. A project with no runtime (`saved`) waits for
-      // someone to open it, which can be days, and is asked again less often (`NO_RUNTIME_RECHECK_SECONDS`).
-      await client.query(`UPDATE evimed_product.jobs SET status='queued',attempts=GREATEST(0,attempts-1),
-        lease_token=NULL,lease_expires_at=NULL,run_after=clock_timestamp()+($2::integer*interval '1 second') WHERE id=$1`,
-      [job.id, phase === "saved" ? NO_RUNTIME_RECHECK_SECONDS : 5]);
-    });
+    const lease = await this.jobs.withLease(job.userId, job.id, job.leaseToken, client => client.query(`UPDATE evimed_product.plugin_application_state
+      SET phase=$4,error=NULL,error_detail=NULL WHERE user_id=$1 AND id=$2 AND desired_revision=$3`,
+    [job.userId, jobDocumentId(job, job.projectId, this.service.registry), job.payload.revision, phase]));
+    if (!lease) return null;
+    // Waiting for user work or first launch is not a failed attempt, so it does not use one: given back through the ledger, which counts
+    // the deferral, makes the wait grow and ends a job deferred past its bound with a named code (`productJobRetry.mjs`; a constant
+    // five-second wait with no bound was the old rule here). A project with no runtime (`saved`) waits for someone to open it, which
+    // can be days, and is asked again less often (`NO_RUNTIME_RECHECK_SECONDS`).
+    const waitingForRuntime = phase === "saved";
+    return this.jobs.fail(job.userId, job.id, job.leaseToken, { code: waitingForRuntime ? "plugin_waiting_for_runtime" : "plugin_runtime_busy", message: "Waiting for the project to be free." },
+      { retry: true, refundAttempt: true, delayMs: (waitingForRuntime ? NO_RUNTIME_RECHECK_SECONDS : 5) * 1000 });
   }
   async run() {
     await migrateProductStore(this.database);

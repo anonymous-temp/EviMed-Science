@@ -1,0 +1,4315 @@
+{
+ "0": {
+  "content_sha": "a8c20dfd3436fcaa17a4d9a8dcee7b0c83fd1b094a3d707335f5781bb5dbe557",
+  "before": {
+   "length": 6755,
+   "sha": "940af4d6228a590b83bd0f860a1aefdac33ba2be9fc7bcbe949442de19f1b325"
+  },
+  "after": {
+   "length": 3383,
+   "sha": "ff314a81225aa391981a0b9c56208a4ef7dcf24a660b752da1986a5e7ce4b3e5"
+  },
+  "unchanged": {
+   "evidence-records.json": "7536c13ed01ab1bbb0438b1a24016580f75b3ccac107717fd259a575d05b6fca",
+   "evidence-stats.json": "2f062e9b22f688cd07de79733517b28c2adbd205e486be312c143d75c320a186",
+   "module-outputs.json": "62b216e84a5d97704b51c55827cd35a55ca703f0be49bf7389e32fbaabcc2950",
+   "research-portfolio.json": "d02350e8b301b84bf55f2163ef868379f570b4d9f0f17903aa2dd58a8a24ac85"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 20,
+   "excludedRecords": [
+    {
+     "id": "1000",
+     "title": "Study 0 of safety and dose",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1001",
+     "title": "Study 1 of adherence and target",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1003",
+     "title": "Study 3 of gap and safety",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1005",
+     "title": "Study 5 of renal and outcome",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1013",
+     "title": "Study 13 of gap and clinic",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1017",
+     "title": "Study 17 of transport and gap",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1018",
+     "title": "Study 18 of cohort and target",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1027",
+     "title": "Study 27 of adherence and adherence",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "1 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M5_BREAKTHROUGH_OPPORTUNITY.data.opportunities[1].support_rationale",
+     "offset": 28
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "2196f5ca71f8795d22026e056c0f0b8e2f549675eeb266fb50af30f128bacaeb",
+  "run_core_sha": "b939555baa62c1908fde90a86bbfd34e48345f732514be5b63ef517ca78b9198",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M5_BREAKTHROUGH_OPPORTUNITY.data.opportunities[1].support_rationale",
+     "offset": 28
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 28
+ },
+ "1": {
+  "content_sha": "a285c4aa43413f79bfd643d6cb3fb972492a674867165e6a612359f6a38f9916",
+  "before": {
+   "length": 6895,
+   "sha": "76c086da58f3d9371ad4cb6a6bd96a1d2ec13afee95ae926dba5931f486c5c71"
+  },
+  "after": {
+   "length": 2489,
+   "sha": "db1e0dd9f7f57fe8bbd65b46912c86b95bbf8efd584ebb6f4bec63ce63b45d18"
+  },
+  "unchanged": {
+   "evidence-records.json": "7cbe69e511d671d5eb02212821a73647746903f043635fe64d70d7d79411dcd4",
+   "evidence-stats.json": "9d845918c906bdd9d31f96485c0b1037746d35c1bfe4e74bfa141931b82b3681",
+   "module-outputs.json": "6c50c4861c9bf7e0b13d0b2826e8dd5330b5f839fd57ac7033bcd8f5d7679691",
+   "research-portfolio.json": "42961d0c60b42d56288ac3f75b66862d089bd048aded7c4d0ece06cf9960ed6d"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 11,
+   "excludedRecords": [
+    {
+     "id": "1008",
+     "title": "Study 8 of outcome and cohort",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "4 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": "<5 mg/L",
+     "where": "report",
+     "offset": 1575
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.data.summary",
+     "offset": 29
+    },
+    {
+     "value": "<5 mg/L",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.key_insights[1]",
+     "offset": 38
+    },
+    {
+     "value": "<5 mg/L",
+     "where": "modules.M5_BREAKTHROUGH_OPPORTUNITY.data.opportunities[0].title",
+     "offset": 63
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "a8e268a63d53746667a9e73ec786f59a2918b9781822dd81ed8b4410421fd3ae",
+  "run_core_sha": "e15f6873b2131cc0547f715a0d94bcc51166a718a789d0213a39899092981abd",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": "<5 mg/L",
+     "where": "report",
+     "offset": 1575
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.data.summary",
+     "offset": 29
+    },
+    {
+     "value": "<5 mg/L",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.key_insights[1]",
+     "offset": 38
+    },
+    {
+     "value": "<5 mg/L",
+     "where": "modules.M5_BREAKTHROUGH_OPPORTUNITY.data.opportunities[0].title",
+     "offset": 63
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 12
+ },
+ "2": {
+  "content_sha": "093d47fae39484ff405313e052fb8aa9e06360c094c73d59f1b0e5e0e996583b",
+  "before": {
+   "length": 6962,
+   "sha": "f606a029cf88421584d1e60debecc26678820d64bdb591bb6d71255c97bb892d"
+  },
+  "after": {
+   "length": 2524,
+   "sha": "eeb39c5abfd301b31cf75f56d6437b0ecb780b69ac61e0497e18d60d0cc34e9d"
+  },
+  "unchanged": {
+   "evidence-records.json": "e50753b3adbb6a1a7eea22231ecbbf3b8249742e87fcad053443437584fa4241",
+   "evidence-stats.json": "c60957e01a5e59a56619f07d698a2aeb0ad05f62fd5d5f9a7ee24b308fd2a0d3",
+   "module-outputs.json": "69a8b95cebd079796a54ae98a2c2f948bc612e36428482d837093df858c6a20d",
+   "research-portfolio.json": "534133a433288bfa2182636a1e2beb6377bcf5ecf688436630565698e1a1a42c"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 7,
+   "excludedRecords": [],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "3 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[0]",
+     "offset": 39
+    },
+    {
+     "value": "6 g/day",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.data.llm_deep_analysis",
+     "offset": 49
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M3_EVIDENCE_SYSTEM.key_insights[1]",
+     "offset": 65
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "79f923d69f4b53c68cd34b78a29875cc6ffb4efb3e7c253dab6f18c18a305703",
+  "run_core_sha": "250ad24c6dcdbcfa0b1faf920342343be3750d9866b0971e0dbf9144f83a7b6e",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[0]",
+     "offset": 39
+    },
+    {
+     "value": "6 g/day",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.data.llm_deep_analysis",
+     "offset": 49
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M3_EVIDENCE_SYSTEM.key_insights[1]",
+     "offset": 65
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 7
+ },
+ "3": {
+  "content_sha": "2d7b5bf8f5e114075efdf205ef682023aaf60a76df418a51efd2d5c0ee6eb849",
+  "before": {
+   "length": 7241,
+   "sha": "d119b460efc057b837903253b5b9b694fde4a4c73978b94ebbd6a01887e017c7"
+  },
+  "after": {
+   "length": 3497,
+   "sha": "d042565ab3b53f828069262eaeaae2a2c48ba46c47234fdc5747ff76c2a55d73"
+  },
+  "unchanged": {
+   "evidence-records.json": "c8cd081d119cf46a636d89acf754fa59745e461802799f304fea581e41f7f980",
+   "evidence-stats.json": "d72867ffaca60d2954cd41133051d324ce7d6f41e53ad0bfaf1c09bdb530853d",
+   "module-outputs.json": "dffa9743307654eacd98bcbf3e064fbb5e3827f8018ac7ea3ac00a1fc215d1b2",
+   "research-portfolio.json": "64378227d12b05fa9b89807fba9db9336f4d0b17ef53b01f3b6d7dd7f11c5dea"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 17,
+   "excludedRecords": [
+    {
+     "id": "1006",
+     "title": "Study 6 of gap and target",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1011",
+     "title": "Study 11 of trend and cohort",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "1571292b7695743071302454f968565b1da04021906b38e411ebcc35dce7d33e",
+  "run_core_sha": "1afb98cfd45a993d4c1ce7727a2b1b1077413a67510bdaf9e06d8623660d0c5d",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 19
+ },
+ "4": {
+  "content_sha": "48d0c08ecc9c19a57479849dc5c5f9b6e5ff8f67a16cea032315551800f66d3e",
+  "before": {
+   "length": 7098,
+   "sha": "b17664232dc921fbbb204031503d05228c6730ac137a9368bf82e4b99258a9fb"
+  },
+  "after": {
+   "length": 3286,
+   "sha": "ebcb24e23c57378b581fbcd7bc88e5f2902e2c60e89e35aaaac550242ee91f0f"
+  },
+  "unchanged": {
+   "evidence-records.json": "197bfa95c37c0ddd341f4906f6fc96d4fb1065602a433ffcd0aef0876694ce5d",
+   "evidence-stats.json": "6cb0b3dea8bb08058b0d67334c365b9126c9bdc28052c59ae44c36f9d3386add",
+   "module-outputs.json": "83c0c466fabaeb54d678be8f79b17c3bf0fca49eb0a1abe78e48804d314444df",
+   "research-portfolio.json": "87b00e39500967a9e972c8e0e19a3b710326a4b8016cb8f15d0d36771929582c"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 18,
+   "excludedRecords": [
+    {
+     "id": "1013",
+     "title": "Study 13 of adherence and trend",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "3 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.data.llm_deep_analysis",
+     "offset": 38
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[4]",
+     "offset": 54
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.key_insights[5]",
+     "offset": 55
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "bc9cffad59e06ad88b378fad63ca7518386a1dfad975a7f38fa71e326be7f2d0",
+  "run_core_sha": "ec25c514520bfb8c2bf2700bfaf5de698ed2353b2e35700bd49a09c16f852a7a",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.data.llm_deep_analysis",
+     "offset": 38
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[4]",
+     "offset": 54
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.key_insights[5]",
+     "offset": 55
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 19
+ },
+ "5": {
+  "content_sha": "a7f95427a32bc2bcb4aed674600c8cf63de6a47c52530779f58fb80212e4b7bf",
+  "before": {
+   "length": 6860,
+   "sha": "f11403481f3f0d26e971c0f1d0d113c1e1b3f005add1b065b1d32187180cbe83"
+  },
+  "after": {
+   "length": 2933,
+   "sha": "3325596bb24fc5f20df7bfa8f05093e6db15685e58818847baff904d06d9b52c"
+  },
+  "unchanged": {
+   "evidence-records.json": "fd296d37dc2a7ffccf3b25e71a57bb4f9f382a06a6da5acb907facea54ab8e99",
+   "evidence-stats.json": "251a82d62ad508488f64c0ac90952905c79824e401f9ff829c78263efff47f49",
+   "module-outputs.json": "478e0bf13b809a0fa7bab711779c4002c51328d5f8401e1f01fb9a5adc5f3468",
+   "research-portfolio.json": "735e0e667154d00d54abbc430746c583b0e619692d4454a1ae666b732b6be67b"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 16,
+   "excludedRecords": [
+    {
+     "id": "1000",
+     "title": "Study 0 of renal and target",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1003",
+     "title": "Study 3 of dose and renal",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1004",
+     "title": "Study 4 of dose and safety",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1014",
+     "title": "Study 14 of adherence and target",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "6 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": ">35mg",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[1]",
+     "offset": 63
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[3]",
+     "offset": 62
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[5]",
+     "offset": 41
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M3_EVIDENCE_SYSTEM.key_insights[0]",
+     "offset": 30
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M3_EVIDENCE_SYSTEM.key_insights[3]",
+     "offset": 32
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M6_RESEARCH_AGENDA.data.research_topics[0].hypothesis",
+     "offset": 34
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "8a0e31e1074ebbf9c2226723c29436a3a343063c893f72e57854c89705e986ec",
+  "run_core_sha": "9da95785a2d0cd54589cbc73bd79e87dfb68a7112fb1c8a0c2b21ac85b6a0ff4",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": ">35mg",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[1]",
+     "offset": 63
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[3]",
+     "offset": 62
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[5]",
+     "offset": 41
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M3_EVIDENCE_SYSTEM.key_insights[0]",
+     "offset": 30
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M3_EVIDENCE_SYSTEM.key_insights[3]",
+     "offset": 32
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M6_RESEARCH_AGENDA.data.research_topics[0].hypothesis",
+     "offset": 34
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 20
+ },
+ "6": {
+  "content_sha": "f7cecbaaa14f88253e245bf9ea8e374e43cee197f6a8a9ad59e52cfd69e45828",
+  "before": {
+   "length": 3015,
+   "sha": "8d6fe07819cc630449e2e3ac85b5cc1c3632cdaf2138831c6749f65929e72e51"
+  },
+  "after": {
+   "length": 3299,
+   "sha": "35632b2119ee5b641cba70c4b043a0acd40bffdb312315c19999c0ae175aeb57"
+  },
+  "unchanged": {
+   "evidence-records.json": "76dff08da3f7de193a5f6c743b51024b0147d85b6946b0c4c38817fc27f62d92",
+   "evidence-stats.json": "03403e0baa008536a2b2ad609f5d9069ebf91a3b836211cee74db109c0f551fa",
+   "module-outputs.json": "cbc582df78480060f2b96892a0446fcb841617447b0f88817c862eaf538eab7b",
+   "research-portfolio.json": "ee309cd524f058888da8325f2ace2dd1174d4825977ff54ebbd78c1896e358a9"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 30,
+   "excludedRecords": [
+    {
+     "id": "1009",
+     "title": "Study 9 of cohort and cohort",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1022",
+     "title": "Study 22 of transport and trend",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1025",
+     "title": "Study 25 of target and renal",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1027",
+     "title": "Study 27 of trend and trend",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1032",
+     "title": "Study 32 of trend and clinic",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1033",
+     "title": "Study 33 of cohort and transport",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1035",
+     "title": "Study 35 of clinic and outcome",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1036",
+     "title": "Study 36 of clinic and safety",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1037",
+     "title": "Study 37 of gap and cohort",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1038",
+     "title": "Study 38 of renal and outcome",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "0b5958bc07562689dca1e2990e3c1481b497d7f0db4bc8d1f70547f9cd2a52b8",
+  "run_core_sha": "a07b3aeb91c69fb6c5d7bd7ec2676441ea283aae5cf799c704a7f79d7ddf15e8",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 40
+ },
+ "7": {
+  "content_sha": "9b8601a8ddd96567fe6fe3194fe5e191961930e3381e5bc7c8ce78d8b01d8ead",
+  "before": {
+   "length": 2970,
+   "sha": "1bf4c4baab8dceb1954f5296f35add1201fcd0bbb3dfe29162ca9abbcd539896"
+  },
+  "after": {
+   "length": 2520,
+   "sha": "0932c85a069da3ac612464e04b097e168991dca4f86c52a5672ac7ca37c0b7a5"
+  },
+  "unchanged": {
+   "evidence-records.json": "a99cc9dc28243bf5303217187cad14f03b3d1dabc544db565ace837f2222d3ac",
+   "evidence-stats.json": "2e5b49a6cb793f1b48106ddb48a9cf330cbf5718fd84ac7c31b8998ea521b9cc",
+   "module-outputs.json": "37d505fe131b76855712e485dff6fe778c5fdcd74e427c027084c83197e0d56a",
+   "research-portfolio.json": "e7bf12a9fa4841b36d4ca9c5b34ee368168201a8ccdee7af620c05ad73ccbf0d"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 22,
+   "excludedRecords": [
+    {
+     "id": "1015",
+     "title": "Study 15 of outcome and cohort",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1017",
+     "title": "Study 17 of trend and trend",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "126b41f474670122db985977aa9f78bd9869926b805e68b503718ab7db6f2546",
+  "run_core_sha": "8d8d9851e1a8e071a6a0f74f4362e82b7830d4fd425729577dc5ccf16ab6a871",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 24
+ },
+ "8": {
+  "content_sha": "c7c3580dca40c5cca481ac84faf037234d791d3bd1972f3d7247e5e6ae449629",
+  "before": {
+   "length": 6919,
+   "sha": "a3a935d6f01f09ac512b1b41f25239ecc4e2787e581bd7b30b0edbdfc508f95d"
+  },
+  "after": {
+   "length": 3315,
+   "sha": "106cbf791d5edea93925cc6c51c6a02bebcde779e6f3e6a10547d37fc4191fab"
+  },
+  "unchanged": {
+   "evidence-records.json": "71e1f45d17d7af2a0d1bed85e5fa6dc00f50dd589621065f6a396ea5b04bc79a",
+   "evidence-stats.json": "d1daf0bdd08224130db157650bd3cf3d1d3ca3996a3101ecb34d491941d50826",
+   "module-outputs.json": "e290b546de77ddac5e2344f56cb6e6be5194ed9541d92805702c9d66a3078554",
+   "research-portfolio.json": "b82993583c1397f6b66cb8a816b72f85802f85aea7538aa8940dfed01a3e6b32"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 17,
+   "excludedRecords": [
+    {
+     "id": "1009",
+     "title": "Study 9 of clinic and target",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "e03d2463c99bcaefd71207a75a5414ecdc49d536f17d63e098bd4265af5870e0",
+  "run_core_sha": "cffefa79eedcc62cc51c7349df6f861dba09d6c8f34b5f54267749d89f6658ff",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 18
+ },
+ "9": {
+  "content_sha": "1c0d91ad7fd7f78d4b1d7cc4258bf309a508f80f92fbe83fb7ef24281b8a3009",
+  "before": {
+   "length": 3077,
+   "sha": "1628b82b89d11e0aff31f3ccb6b28459f3e18b300f1ecf934bd9750e3c99d03c"
+  },
+  "after": {
+   "length": 3180,
+   "sha": "3c392041555d86a33c6a5277372b616efa432148bcb4cc4ffa1269d60089f9b5"
+  },
+  "unchanged": {
+   "evidence-records.json": "59a2d2f39a5ff7706729840e05efc5c0eb13654591488c9a59260b48166bca7d",
+   "evidence-stats.json": "edbdaca23f0ea0b0a5a83a54c6073567ec07fa983c1aacd97d9fe9fce38fd09a",
+   "module-outputs.json": "734d4d3d977b9bcd66b908adad300556b0e88f050296c663662f28c39a91cdd7",
+   "research-portfolio.json": "84c4e882389f47a82a5ca0141d8606fc364d883a9ef7b5074b2d6571cd0ba475"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 26,
+   "excludedRecords": [
+    {
+     "id": "1001",
+     "title": "Study 1 of trend and gap",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1003",
+     "title": "Study 3 of adherence and gap",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1004",
+     "title": "Study 4 of adherence and gap",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1008",
+     "title": "Study 8 of cohort and cohort",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1016",
+     "title": "Study 16 of adherence and trend",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1017",
+     "title": "Study 17 of dose and clinic",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1027",
+     "title": "Study 27 of trend and target",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "1f666aed0cf0d0f7193b5c25591d719804aef4f82fb6aa5afe9d19d5d77a0c1a",
+  "run_core_sha": "0b093df53543ad684d9dfca6416c543992a9db66a69e7fe88e323b6c132d2a2e",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 33
+ },
+ "10": {
+  "content_sha": "bf8ee220b982ef2605632f44dd66c882a1ab185bf7bf462ac6078471eb716aba",
+  "before": {
+   "length": 3321,
+   "sha": "4955d302a87f7e3e3952716d0cb38df957c2b429f203f86f49c3755bfb22eac3"
+  },
+  "after": {
+   "length": 4235,
+   "sha": "ddf42295f23bccd03cf399aee1d30fb3e7aec6291bb1b29cb19084d8d2081493"
+  },
+  "unchanged": {
+   "evidence-records.json": "5c8e8b215a00bed64983c4845e7f63c15e506b7929a00a4d5f2a9e58368ad452",
+   "evidence-stats.json": "2baddbf4dbc01c4ad48cd981b92a5d2fec2c12078b60776676293623d43ea607",
+   "module-outputs.json": "19a6276a9ae30ea0f0399761dc0cf0f4c6a7d4795b8cad802d209b1f51a79120",
+   "research-portfolio.json": "1f657ece94031af346299b193eaa8be162bf4da9d3ac36bebb221236d09a4802"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 37,
+   "excludedRecords": [
+    {
+     "id": "1022",
+     "title": "Study 22 of safety and outcome",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1023",
+     "title": "Study 23 of cohort and gap",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1030",
+     "title": "Study 30 of renal and dose",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "1b125dae8600b4883f39575565502466185d356a4e0fd59f193cf452d7981893",
+  "run_core_sha": "e5e1cc41dde71428a48e0b0a9f5a5213208ac3a90c8d0ec0d909fcb94a4c42b4",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 40
+ },
+ "11": {
+  "content_sha": "a164e6145299df99e68beed555840c914317dd0218ae7673e1f8f147274d590f",
+  "before": {
+   "length": 3024,
+   "sha": "2f7eb9918c22240ce095f595b50dc816e989c8d2c01c76adc3960da27af898cf"
+  },
+  "after": {
+   "length": 3032,
+   "sha": "6c7962de6296211e965fb23db304570ebb17bdf3e5b967b58564608c7f7f0c20"
+  },
+  "unchanged": {
+   "evidence-records.json": "b507db0cbec1b43acd96522020fb298de6032e09deacfbc3029cdf93d43b5c49",
+   "evidence-stats.json": "a4c8873f8be38e186202da5961c404018c9421606d58eee99848ae5805591915",
+   "module-outputs.json": "ce9d649caa2c511c4b844bee4f3c2de310df7f2110b8db93009342d1f106798a",
+   "research-portfolio.json": "c5166171f52343affd89c17bac37f69ab964737cce3af88c16f87b8650005a7b"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 27,
+   "excludedRecords": [
+    {
+     "id": "1004",
+     "title": "Study 4 of transport and outcome",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1009",
+     "title": "Study 9 of adherence and adherence",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1016",
+     "title": "Study 16 of target and adherence",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1017",
+     "title": "Study 17 of adherence and safety",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1031",
+     "title": "Study 31 of safety and cohort",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "1546d54b38482f304ad3ec0dcc0ca223951029f4ae372a81af946aadfd21cf4e",
+  "run_core_sha": "2dac8ddaa5000ec69f0fb7d25861296f4e088dd286d7819c01523d910911eeba",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 32
+ },
+ "12": {
+  "content_sha": "9bf16908b01c90e02a4d95044225f41673c609361217fbc2cfe47918ee8b19e5",
+  "before": {
+   "length": 3222,
+   "sha": "1c9ac3c7f7b65b50bbf126aa43cee58d0b4cf0072ae9621bc3f5904def906c16"
+  },
+  "after": {
+   "length": 3960,
+   "sha": "dc078cfaeac487cbb61e3238535533e6867b87ecaaeeff99b8e3cc802ddda4f8"
+  },
+  "unchanged": {
+   "evidence-records.json": "cd5f8f5a25872ef992e9c05d53d3cd05d3fdf964c062f61fc91f879ee3f86d52",
+   "evidence-stats.json": "5d840ddb879a315d0d0c6e8fd89bd8812fc311556a2a4eefeb1dfbd47a9d65c2",
+   "module-outputs.json": "1dc15576c15a4a0e09eed3282d506861992faee212a8fad39275db17c985a6f4",
+   "research-portfolio.json": "8f20fff0a735fbda044613330db21136afae0dad91e3331b1120c655805b4faf"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 31,
+   "excludedRecords": [
+    {
+     "id": "1003",
+     "title": "Study 3 of adherence and clinic",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1014",
+     "title": "Study 14 of target and renal",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1033",
+     "title": "Study 33 of safety and outcome",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "198174783559c08c0520f441446ea979ce9ed0638596b745a06e0ae05b998120",
+  "run_core_sha": "846a593e35656ab13c2a9272392fc60449f573ce7acbaa131b57b10c1288e0bd",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 34
+ },
+ "13": {
+  "content_sha": "1c62e621414127a87373cee06148a4974422032f7f36b9c745d3df9b95dcbec6",
+  "before": {
+   "length": 3248,
+   "sha": "264707c680bb3835714fbfe802e6b6ec0458f29745312b96ff13cfb5f8385ddf"
+  },
+  "after": {
+   "length": 2413,
+   "sha": "04c336c883f401d429f43ab41352774bc6f41e31ae974aea0f2d195b71bfc1e3"
+  },
+  "unchanged": {
+   "evidence-records.json": "a98f286d8764cb6c82359c74e4b5ada689c60037a09ac877c8bb242b24b51923",
+   "evidence-stats.json": "c4053e32811db257cb13be7cebdf47ab49f1f021ec467a9d66f28a79c84aa72e",
+   "module-outputs.json": "d8a79fecb7774669bb5d1ef8f99559db3549d7950fa7a8696ec0ff37d72d592a",
+   "research-portfolio.json": "ac1c075fe3e914b9cb1904cbd37a768b82c17e654e1153114be88a75f54b1f95"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 18,
+   "excludedRecords": [
+    {
+     "id": "1007",
+     "title": "Study 7 of target and renal",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1010",
+     "title": "Study 10 of gap and dose",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "e98599789507dc9be7c980dadba6a816e22fd295547fd917b2d431fbef9d8ffc",
+  "run_core_sha": "817c55e19af20c4502cf6644a7587bea8c706b16de399d85e68651e859a737b9",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 20
+ },
+ "14": {
+  "content_sha": "370484a84c8635809d3c10165b08540ac6d68493e37b831df071f6bde4c7c16b",
+  "before": {
+   "length": 2798,
+   "sha": "b5d709bd483edd0525943a46d7b3dee76366eda7da985af1efa656011e3d0271"
+  },
+  "after": {
+   "length": 1500,
+   "sha": "7d23cd26d019c2d9b0da6043b2cf93a2866af718081c22c939edc516c2b8f1e6"
+  },
+  "unchanged": {
+   "evidence-records.json": "0bd077d5a78e10bbc4da1cf4c4ce7259e9fd2aebb841e16db9f094560015178e",
+   "evidence-stats.json": "030a99d1d278935486cba17ec4e1df43c02393004909d3a2f6bcf9247c2cfcae",
+   "module-outputs.json": "0c1ae41eb636e7c769f526abedd400c430f7f4f703b608246d941b00866ec42a",
+   "research-portfolio.json": "95be554205dd542f7070f7e35570f51a9d1e0b736c71fc9ee6a25ff9903209a0"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 9,
+   "excludedRecords": [
+    {
+     "id": "1002",
+     "title": "Study 2 of adherence and cohort",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "2 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": ">35mg",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.data.llm_deep_analysis",
+     "offset": 64
+    },
+    {
+     "value": ">35mg",
+     "where": "modules.M3_EVIDENCE_SYSTEM.data.llm_deep_analysis",
+     "offset": 60
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "713b5d49c1b2a4318153451e2593104aa0df6916b15a5a77d7ef9267a93aeb58",
+  "run_core_sha": "f6a51925dec2afc1208370739c505be3a0d079f2a36868aaec9dc21c98cb0f97",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": ">35mg",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.data.llm_deep_analysis",
+     "offset": 64
+    },
+    {
+     "value": ">35mg",
+     "where": "modules.M3_EVIDENCE_SYSTEM.data.llm_deep_analysis",
+     "offset": 60
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 10
+ },
+ "15": {
+  "content_sha": "22c9963fa3c9e0437176610977dfbf539c0e8816dcb1f2cbc851dc673e456b86",
+  "before": {
+   "length": 6796,
+   "sha": "8d5fa4ac1f168a0c35ec4373e20f482a2d644fbe1580ec82d05c64377a0003bd"
+  },
+  "after": {
+   "length": 3090,
+   "sha": "e0e386161e902021af0833829f25da24657ebbfda89566385836ff32258a3076"
+  },
+  "unchanged": {
+   "evidence-records.json": "ac3b1feb17fe43f998a0b6d291f3aad51ff1b2808688a337b6070ee2820f4d63",
+   "evidence-stats.json": "572dced91a113aa7689b2ee3bc7a8f1a358e6521791271e5c14e8cb4a0b8e4c8",
+   "module-outputs.json": "1fc281cfc568ee3ea5d0cd07a083c00e72efee85e24cde208b85ae9a98217106",
+   "research-portfolio.json": "6d1b4db2ba24c49e59ac6412f8fa5b4d236eec7825c2c4f6fa7cedbd2c27f4e2"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 16,
+   "excludedRecords": [
+    {
+     "id": "1013",
+     "title": "Study 13 of safety and renal",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "1 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": "6 g/day",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.key_insights[3]",
+     "offset": 44
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "a235a0b6a8ee2bcb50b0c58de8c4d1812f908be933b90819f2b8a1c14610dd6e",
+  "run_core_sha": "9e78ebf7b1b4b2b934a9bf6f6d16c96fdc7a0b9ae5add202b4fe85becc85ca40",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": "6 g/day",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.key_insights[3]",
+     "offset": 44
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 17
+ },
+ "16": {
+  "content_sha": "4c8d0821cb0ffe18815d4701e9436d60f672fa5545e1b69f7a7411d345bff337",
+  "before": {
+   "length": 6915,
+   "sha": "e89bcb7b0430c28fd9b8dd36207dd0791b81aa02ccaaa98e7237120d1d5e867f"
+  },
+  "after": {
+   "length": 3480,
+   "sha": "32d71b17db0522c0d862ad1887ad391fb036fdfe24b61212949505261f64ddbc"
+  },
+  "unchanged": {
+   "evidence-records.json": "cd419793d492f9695b6d66021dea1464624f9ad59452f423e97431a9160cf27f",
+   "evidence-stats.json": "b27d910b49f4863fd37fb07ec3fa8ed072972d4d2ef51f868ac825a8ad4ded56",
+   "module-outputs.json": "4c6c5abca851c7ac5e9a5fe7455221e826aa3eeb683c5be110fb27e288c6f533",
+   "research-portfolio.json": "4933c5b3f4ec5399e397bd8a2ce9ca1857908777673c1a7accd7cb1888dedc5a"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 20,
+   "excludedRecords": [
+    {
+     "id": "1001",
+     "title": "Study 1 of transport and gap",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1002",
+     "title": "Study 2 of adherence and dose",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1006",
+     "title": "Study 6 of safety and trend",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1012",
+     "title": "Study 12 of target and trend",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1018",
+     "title": "Study 18 of target and safety",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1021",
+     "title": "Study 21 of renal and clinic",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1022",
+     "title": "Study 22 of trend and dose",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "ba777c72c6b8886a49784574a05ca20aaa8875a33e1047f43a7faa80dd5bed49",
+  "run_core_sha": "7fb270b3da3c82e3ddfaa9cee71af3cfd35e2888350409054780dfea9ed4d87e",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 27
+ },
+ "17": {
+  "content_sha": "4b567d6a1cfd8ff00df20da90e52d8e854501135dcdfe3b24c06df377d4d4c12",
+  "before": {
+   "length": 2749,
+   "sha": "fe39789d5bde670b79ad8fe8d7d52f5e242a2de8b003f82861280d396df62c94"
+  },
+  "after": {
+   "length": 3756,
+   "sha": "43f644c9b7bffb843fc369b058a1334180a28bd8d2d9fd1db274e68c6a218335"
+  },
+  "unchanged": {
+   "evidence-records.json": "db9d71aa1d0e41c0538f47556480ee14702a72f966fac58746291d67cf522011",
+   "evidence-stats.json": "6c1892c194f90a91bd2eff22e596c2a9ee36ebcc2af1a9b9f44f7b1b0818c384",
+   "module-outputs.json": "afabf1e9154a6dd56cae0f81b5405eb40b6109a6c36ee00dab0a25cc064c1730",
+   "research-portfolio.json": "a066e6e5afcecfb3c958320ca03f1fc67c423ae0cfd16e829a9db83e151e0af7"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 35,
+   "excludedRecords": [
+    {
+     "id": "1023",
+     "title": "Study 23 of adherence and outcome",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1029",
+     "title": "Study 29 of renal and cohort",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "a3e63fb39fc19d80373388d322192138bb850da7517373c0460c779fdbfdecab",
+  "run_core_sha": "2091880b0a2fdef2a1eda8e1c8a325e5397349ab0b1a1ec15a4c39891f914152",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 37
+ },
+ "18": {
+  "content_sha": "48c7ece15fa6e14bf6d2880e977f40c97340f91e8be7989ba18505570e3e3fb4",
+  "before": {
+   "length": 3045,
+   "sha": "ebee8c46f85db159063c5b2027417defa53b75c360cebc3918565914bc47954a"
+  },
+  "after": {
+   "length": 2026,
+   "sha": "3db1378addd1be951a4126a28fbe40cdaf796bfb3a67385527737d4eda1cc81f"
+  },
+  "unchanged": {
+   "evidence-records.json": "0cfd1091fbb50a335a75862153fc93c813d7ec03bbe1f14ed283a9744879ffa5",
+   "evidence-stats.json": "8d2daba8908412756d9f943fd2697e82101af3fb067c2d01f04b48567c3de883",
+   "module-outputs.json": "14077f15ac0e2df22cefc7f3fb026588d2c8fd01e290f5840d1e1704bdc5867f",
+   "research-portfolio.json": "67c43f5e3bcdf672393d1ffaf9b69e2d43ac7157a7dd85b3fbe87e4864b7852d"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 14,
+   "excludedRecords": [
+    {
+     "id": "1002",
+     "title": "Study 2 of gap and trend",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "d455b8680d51a44702056181447e53897889640bfd2f730789c0610818c8c923",
+  "run_core_sha": "bf26bf6b7950f6a23fca75b05423e1f99402ca39c9c94a1f61e802025e958b50",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 15
+ },
+ "19": {
+  "content_sha": "6d43479bc7a4768cd1dafef9c791bc07a201aa1a27894b26eea6ccbcae1506c7",
+  "before": {
+   "length": 7021,
+   "sha": "a72dd50c0cb49b42d544cbf6ba441b84bc1cabae083bf7fd7d7760f491d5c2e4"
+  },
+  "after": {
+   "length": 2457,
+   "sha": "3499f0f80d17b8edc31009928d02954252b5e6981790a6e2c317b2392d9efcdb"
+  },
+  "unchanged": {
+   "evidence-records.json": "b899a788668c80870e2cbc93a188403390a394077f5b7855ed125bedf656730d",
+   "evidence-stats.json": "4b8b76069e967778923e44cb3953ad58b05f54af9e2f12709486e95114f1bee3",
+   "module-outputs.json": "b3acda6b7a7f9af923708f91fffba6490a82bdcd36c39d75d84c00a1c1aa676f",
+   "research-portfolio.json": "155b512e0463503eb4076fb981f5d54ce0d725626e9e75f2dd70d37925d5dfef"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 6,
+   "excludedRecords": [],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "2 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": "60-90 mL/min",
+     "where": "modules.M3_EVIDENCE_SYSTEM.key_insights[0]",
+     "offset": 61
+    },
+    {
+     "value": "60-90 mL/min",
+     "where": "modules.M5_BREAKTHROUGH_OPPORTUNITY.data.opportunities[0].support_rationale",
+     "offset": 41
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "4f11f64b5eef99760de3eb8809712a63d4f122c9d3c96ab2230c017f406776f5",
+  "run_core_sha": "4d366b92082a9277a90ad4bab17fe2a7f6ab35ea3504b83dc27d70191140382b",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": "60-90 mL/min",
+     "where": "modules.M3_EVIDENCE_SYSTEM.key_insights[0]",
+     "offset": 61
+    },
+    {
+     "value": "60-90 mL/min",
+     "where": "modules.M5_BREAKTHROUGH_OPPORTUNITY.data.opportunities[0].support_rationale",
+     "offset": 41
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 6
+ },
+ "20": {
+  "content_sha": "af83080bd43265f647a671e2a878e99fb8d511ee578ba37ced016c0cd0d64195",
+  "before": {
+   "length": 6865,
+   "sha": "652f14ce53b49c91c08edf54446e86732bbfb5c566d36da8b5645aa73a53c04b"
+  },
+  "after": {
+   "length": 2614,
+   "sha": "f9bcb78f4220eaea20d2302aef210eb8b0c7703a0a886e41d0c33c7175394e6e"
+  },
+  "unchanged": {
+   "evidence-records.json": "a91c86e718464ef000aee9f078ec656a3df55598afd42f03c79491bd0ee8161e",
+   "evidence-stats.json": "0534b50b695dc59efd831f5b17dae596272d6f73ace375e1302234008919b567",
+   "module-outputs.json": "ae11cb880f2a173e421a544a43329f80fad1e2f47bc908b9aad6c02cbfccde56",
+   "research-portfolio.json": "cabad16ad248b7cae6c6008404bb125852fde8218a76612826fb1dc9d88061b4"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 13,
+   "excludedRecords": [],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "3 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": "12 例",
+     "where": "modules.M3_EVIDENCE_SYSTEM.data.llm_deep_analysis",
+     "offset": 37
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M3_EVIDENCE_SYSTEM.key_insights[2]",
+     "offset": 63
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M3_EVIDENCE_SYSTEM.key_insights[4]",
+     "offset": 62
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "272b7b776d9b2a69e11cdc0add85a09807cd764bf86ed706a931f7704f71d089",
+  "run_core_sha": "336e0b3ffdf0b1eb76aca99369b2203dbf17ad8c0aee25208b4e7997b5710fc8",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": "12 例",
+     "where": "modules.M3_EVIDENCE_SYSTEM.data.llm_deep_analysis",
+     "offset": 37
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M3_EVIDENCE_SYSTEM.key_insights[2]",
+     "offset": 63
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M3_EVIDENCE_SYSTEM.key_insights[4]",
+     "offset": 62
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 13
+ },
+ "21": {
+  "content_sha": "ea3a213f1c8ef76ba864b945f864b8cf7df318b0f45d5727d332967dc57b375f",
+  "before": {
+   "length": 6565,
+   "sha": "7f56410cedcc1da55f0688e05ba6a6126fb868b21bbe811971d81a78c6f9f3bd"
+  },
+  "after": {
+   "length": 2530,
+   "sha": "c6af6a83511b70b7571d1c71215529ada242a36c3d5647fe947ff3e2a6e1c547"
+  },
+  "unchanged": {
+   "evidence-records.json": "39d6b6e2e35c65a794c0de26dc55d18c89ead474b5bb2a4d8db572ab884f120d",
+   "evidence-stats.json": "6a8f2f9d743c113d807742eb1acf948031198a6cc2c3b4dd150ce44afc9354c5",
+   "module-outputs.json": "365df822a64899b8c1e5d237fb0d8e0cf56eed8d4c0926560a4d9b2f39ddee91",
+   "research-portfolio.json": "6612a37204dc3b80cc4898f08c051afd59c78bff563cb48960dd69162f71a065"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 13,
+   "excludedRecords": [
+    {
+     "id": "1009",
+     "title": "Study 9 of transport and safety",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "2 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": "6 g/day",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[1]",
+     "offset": 71
+    },
+    {
+     "value": "6 g/day",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.key_insights[0]",
+     "offset": 40
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "6b32ec1e432cac5a7d7ac39d5b793d88d0ead522971f3ff0797e00cd7ac5219b",
+  "run_core_sha": "2810344f6423aaa66d64dfc67eb592aa0aedc0638bbddaef23fae385066a8c51",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": "6 g/day",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[1]",
+     "offset": 71
+    },
+    {
+     "value": "6 g/day",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.key_insights[0]",
+     "offset": 40
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 14
+ },
+ "22": {
+  "content_sha": "1fe998032eb61c29d0041437d07c0a91ac331983ebdb788b7dfdce23a4d0272a",
+  "before": {
+   "length": 7017,
+   "sha": "a99ae4686cd2e6a8b8c3db02493c7c2dc3b1f09b41fb68bcd9a6c2baae83c0b4"
+  },
+  "after": {
+   "length": 2912,
+   "sha": "0fa77f6c8668a8c7495c4166cb2b61d68139ac5d8ba2c2a4d7d47a4232d077ef"
+  },
+  "unchanged": {
+   "evidence-records.json": "511b1720ab8490cd57eee1ce05af6e502971101a667230f71940575db77cba51",
+   "evidence-stats.json": "beff36bbff4ea60723002bdc92176a69e321ab8dd28f45f1d3e5a20c6bbbfb1c",
+   "module-outputs.json": "7bf162fa51bd556b63adacdffde90e0a6f4c735c2743e35c0b04bf7b55e92162",
+   "research-portfolio.json": "5ad6f591224181ab667c8ea3d09bb78dc9d789e2524ccaf246cb65c4b19daf84"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 12,
+   "excludedRecords": [],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "1 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": "60-90 mL/min",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[3]",
+     "offset": 29
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "2df161e568075793e17967c4512f980e229e53a79e43fdbc3668945149a4fc0e",
+  "run_core_sha": "138974220bcd958dc89cc8a3e23b1b5ac9138737fb4a4a091bbf74f5f34658a3",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": "60-90 mL/min",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[3]",
+     "offset": 29
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 12
+ },
+ "23": {
+  "content_sha": "aaa67c424264bf81d145c843f09e3e023eed154560dbb9f4378304fedee99a11",
+  "before": {
+   "length": 3068,
+   "sha": "51cead7c3ddb61c882c74041002d6e53645cb9acc8287bcd2741a5fdc6d166e8"
+  },
+  "after": {
+   "length": 2402,
+   "sha": "3b3f230a46bd6f3aa58cbd277d3e34b59d4aeb8b960d38fb6eec056b5eab21d5"
+  },
+  "unchanged": {
+   "evidence-records.json": "6b1fb8f96a40c58d8f32ee21480a7c459a678065af8877e13d4c8672a89dd0c3",
+   "evidence-stats.json": "b37d5ff2efa083846c9fa34782ac3c61617f01420d25610f1247813ec9663321",
+   "module-outputs.json": "e6874e2ee056a18df11cf4d1c47f0fb699b4cc410db31cfadf2e29265df1b350",
+   "research-portfolio.json": "461cf2b79c7e899c2e7298adbedff72a41da470e20ec44f5a37298b819626ada"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 19,
+   "excludedRecords": [
+    {
+     "id": "1009",
+     "title": "Study 9 of clinic and gap",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1011",
+     "title": "Study 11 of outcome and renal",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1019",
+     "title": "Study 19 of trend and target",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "66ce9dd37170a95b73f1cbd9f7d50dd33d67f05ca763902a3631bd78d88aa1aa",
+  "run_core_sha": "4cdba0ea73cb109855e1790b11f8b54478400a9413ada3f6ea6d953d14ff9a62",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 22
+ },
+ "24": {
+  "content_sha": "9e1f67bc48a1941e006d093b06fbfceacb21a1a54756e636a6bfc1c0439eec56",
+  "before": {
+   "length": 3163,
+   "sha": "9e45b4464caa6210d8205be672bb17ecf197ba6b6a2e78990d155f8b6c7b4633"
+  },
+  "after": {
+   "length": 2841,
+   "sha": "c8aad8bbff1134e95e0973f481f33266e0337f62f1ff214aaae71fc2c860e5e9"
+  },
+  "unchanged": {
+   "evidence-records.json": "c38984f18a79e23fe1d73e01cb6a42b260d49f301a701af7a64770923be7afd2",
+   "evidence-stats.json": "d1f62d662365597dfdf8d156d67b7a35131273cda18638fafe6712cb70fe6e74",
+   "module-outputs.json": "9ce3e22ba83471872ae823d8df90064617463b16887eaf4e2a56a094907a73c2",
+   "research-portfolio.json": "3517c052fbc794e921856c5fa40bf2f2b075ecc114e9cecc83dbd8777309327c"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 24,
+   "excludedRecords": [
+    {
+     "id": "1006",
+     "title": "Study 6 of adherence and dose",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1007",
+     "title": "Study 7 of cohort and cohort",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1008",
+     "title": "Study 8 of transport and transport",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1019",
+     "title": "Study 19 of outcome and transport",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "4c26e5737e2a7de783f1ca76e3d0ff155933b29a3922b3ae8fcd8783d4490584",
+  "run_core_sha": "8064c50e4df862abb5facdda3ae16b17ac9d6f8ddaa830307604a6fa678df636",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 28
+ },
+ "25": {
+  "content_sha": "da8ae88f9f3ec1b7b8b316ced4f30e9b6e6c303e25f835ebe70a0f05135c8ed7",
+  "before": {
+   "length": 2727,
+   "sha": "031b097ccbfceac01158c54e3e4564eadf544dcd0dfdc33618f7efc64a02a478"
+  },
+  "after": {
+   "length": 2585,
+   "sha": "1725b191a7671915fbaef86fd3ab7e3408acdcf6ec888b6b71417b1c4b03329b"
+  },
+  "unchanged": {
+   "evidence-records.json": "ee54b6f261f2916b22c6b989602ca1db84fe45dca393d66fa2503d78f7850100",
+   "evidence-stats.json": "e932f76dd203fca7e83fb95059f4f7a0ee1bcf5b67d01ffc465006718288b6d7",
+   "module-outputs.json": "1d4f61d80deae4eaa04a58dfab15bc8c6e5076ec195558315b0315df724064c9",
+   "research-portfolio.json": "db422a32e70b885581ecd27c7325f737115fcdeace00f1a8f2ae08398cf52319"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 24,
+   "excludedRecords": [
+    {
+     "id": "1002",
+     "title": "Study 2 of gap and transport",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1017",
+     "title": "Study 17 of target and adherence",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1018",
+     "title": "Study 18 of clinic and dose",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1023",
+     "title": "Study 23 of outcome and adherence",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "2 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": ">35mg",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.data.llm_deep_analysis",
+     "offset": 39
+    },
+    {
+     "value": ">35mg",
+     "where": "modules.M6_RESEARCH_AGENDA.data.research_topics[0].hypothesis",
+     "offset": 65
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "ad3b4360cbacab2634d03b08c4e33da21280d9d0c7b5705847505cc696bcc39c",
+  "run_core_sha": "84341d0d944914221c3fd368116ac50bf405f72a29127d8e39129a6769ecf083",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": ">35mg",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.data.llm_deep_analysis",
+     "offset": 39
+    },
+    {
+     "value": ">35mg",
+     "where": "modules.M6_RESEARCH_AGENDA.data.research_topics[0].hypothesis",
+     "offset": 65
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 28
+ },
+ "26": {
+  "content_sha": "81b33eabb99cddd0a78aabec4f31e276addcfc74b58c2b77760d32f8c0ac07f6",
+  "before": {
+   "length": 3037,
+   "sha": "28862ea0cc6574a3e1498355fdafc0b1f4b4dee44dcb47479018e34043fb8cd6"
+  },
+  "after": {
+   "length": 1652,
+   "sha": "f71af758a4e630e1e6e8287912a308d687d61ee89ae7040788b29e59dec3703c"
+  },
+  "unchanged": {
+   "evidence-records.json": "5cb34a0756e4f89b8f15dfd2729a36890fd7d8b1bac6f3b0d445a86fb5148d36",
+   "evidence-stats.json": "37496ae682271eaeb604e66e11e0be46132fbcd5c345546dd33ca4ecc01f51c3",
+   "module-outputs.json": "da8268f906173b7b4661fe48de00aba8192b5a0bfbb586721adc677e19b1cbcf",
+   "research-portfolio.json": "9c711316978efbab1d38970626d9c087489d7f0f4a1631e3663c81c623cef806"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 13,
+   "excludedRecords": [
+    {
+     "id": "1001",
+     "title": "Study 1 of gap and cohort",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1005",
+     "title": "Study 5 of clinic and cohort",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1014",
+     "title": "Study 14 of gap and trend",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "2 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": "6 g/day",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.key_insights[2]",
+     "offset": 34
+    },
+    {
+     "value": "6 g/day",
+     "where": "modules.M4_SCIENTIFIC_CONTRADICTION.data.identified_contradictions[0].title",
+     "offset": 64
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "b2f1e7576829110769bad8f1fa14f3effff9d8ccf1787a0cac549726e5059cb6",
+  "run_core_sha": "bb16a84dc8c0b6b83467e1230f62c5266162c933e58704fe764d49650ac4108d",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": "6 g/day",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.key_insights[2]",
+     "offset": 34
+    },
+    {
+     "value": "6 g/day",
+     "where": "modules.M4_SCIENTIFIC_CONTRADICTION.data.identified_contradictions[0].title",
+     "offset": 64
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 16
+ },
+ "27": {
+  "content_sha": "5387eb0d3c5739d08ae2fb2ee18c0e5fa1d28f2f93dc036035e3a78b98c8fa6d",
+  "before": {
+   "length": 2849,
+   "sha": "9ffed7d5e6770b55b6069308c2c682f55d40989f9fc3f2832d6dbc690ba33a22"
+  },
+  "after": {
+   "length": 2976,
+   "sha": "ff20bbaeb0f0dd15dd1eeacf3f65e22479fb8f39f4c28ab66b1de80e571c3ee8"
+  },
+  "unchanged": {
+   "evidence-records.json": "89107517b21128ca453b43c3a455526adfa097c93ccae6c27073e2c8a16e27a1",
+   "evidence-stats.json": "ccf2a1012d91c681d251ac2162db8a7f1ac850b30f01dd3a9ed2a960dd34c336",
+   "module-outputs.json": "3f83eb861ae83580252481e42dfce014cd9b6a0a0ea858beaa36e4ad7db23ffd",
+   "research-portfolio.json": "8167a5744faa0a530fdf1301f7a20efbc092072a2c0d9c48ed3112d2eabac9a0"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 25,
+   "excludedRecords": [
+    {
+     "id": "1004",
+     "title": "Study 4 of target and adherence",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1007",
+     "title": "Study 7 of outcome and adherence",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1009",
+     "title": "Study 9 of gap and cohort",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1013",
+     "title": "Study 13 of target and dose",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1015",
+     "title": "Study 15 of safety and dose",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1022",
+     "title": "Study 22 of adherence and transport",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1026",
+     "title": "Study 26 of cohort and clinic",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1029",
+     "title": "Study 29 of target and cohort",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1031",
+     "title": "Study 31 of adherence and cohort",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "9c3caf6ebf3fcad7acbdaf562fcfde47b63abfb55ff9bcc222f8dc45d89127a2",
+  "run_core_sha": "bcc97d0ac55cfb610addd9ad468b90f803eb80341effae9851ae37889f51c6d4",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 34
+ },
+ "28": {
+  "content_sha": "8da6eebdd73e8c8beb0493ef480bdd63b5e6d9b1123fbb44c2d35f1de1f4c3ce",
+  "before": {
+   "length": 3381,
+   "sha": "494c073317d6814700ee068ee11a62342708f77932ffab7b2a94580dbd45c776"
+  },
+  "after": {
+   "length": 1837,
+   "sha": "98a2e551cf1abf02ff07e9359db95b735dc04e413a17792fe8214ac95b188a03"
+  },
+  "unchanged": {
+   "evidence-records.json": "4e7ad244848431cf1f70fa2653eda7b2d7547fca19a039b317b9dcca7cc5ec73",
+   "evidence-stats.json": "ba80f0ab9aa967e67e073e6f4a2a4e4d122c7bcb12b64a8640aa0e3cde0b436b",
+   "module-outputs.json": "535e937fc1bcf8891969cdc185619cf504f78f816acdba1962b5f6c32539d9ba",
+   "research-portfolio.json": "c99b5a0d29bb909d53d3cbad24740443d9892a8af4714eac7673db8ad86c2641"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 10,
+   "excludedRecords": [
+    {
+     "id": "1006",
+     "title": "Study 6 of adherence and target",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "8 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "report",
+     "offset": 638
+    },
+    {
+     "value": "<5 mg/L",
+     "where": "report",
+     "offset": 740
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[0]",
+     "offset": 58
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[1]",
+     "offset": 46
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[2]",
+     "offset": 43
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M4_SCIENTIFIC_CONTRADICTION.data.identified_contradictions[0].title",
+     "offset": 41
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M4_SCIENTIFIC_CONTRADICTION.key_insights[1]",
+     "offset": 32
+    },
+    {
+     "value": "<5 mg/L",
+     "where": "modules.M5_BREAKTHROUGH_OPPORTUNITY.data.opportunities[0].title",
+     "offset": 40
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "61482883c8c2779049bcaca9109549de9e59145705578bde65c81149eedd6a5e",
+  "run_core_sha": "9053e395b71051bd0cb47ad77e9a3329eb2106fe71acb6df92cad16b8bbb20cd",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "report",
+     "offset": 638
+    },
+    {
+     "value": "<5 mg/L",
+     "where": "report",
+     "offset": 740
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[0]",
+     "offset": 58
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[1]",
+     "offset": 46
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[2]",
+     "offset": 43
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M4_SCIENTIFIC_CONTRADICTION.data.identified_contradictions[0].title",
+     "offset": 41
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M4_SCIENTIFIC_CONTRADICTION.key_insights[1]",
+     "offset": 32
+    },
+    {
+     "value": "<5 mg/L",
+     "where": "modules.M5_BREAKTHROUGH_OPPORTUNITY.data.opportunities[0].title",
+     "offset": 40
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 11
+ },
+ "29": {
+  "content_sha": "b1f3315bbf216dddc7ee96b910f7af9244e6f6de90057d20129622bb7b1d1bb0",
+  "before": {
+   "length": 7090,
+   "sha": "2e099da581738a5b0ef9daebfe475e32b8977f8f899fd1200844a46bebd27d81"
+  },
+  "after": {
+   "length": 4553,
+   "sha": "09a34495ed7c04afc40e38e426a161903768b88fb435e27bc993b761d9491e71"
+  },
+  "unchanged": {
+   "evidence-records.json": "6e4da7b6a749a90c3f7af49e73384e63dfff1c19339c0b4e4537ecc0ea9cca48",
+   "evidence-stats.json": "3992c622d00b305d33aaaa88111bb92463111180cc10989a1d0789ae5b464246",
+   "module-outputs.json": "68a166fb9b9bbafa61254ac2cea7b9f9cc63bf805cf31a302410677cca0336d4",
+   "research-portfolio.json": "7ab36bc673af3612160c3db496667933c2f1095a29426b3d76584fcd26388be5"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 30,
+   "excludedRecords": [
+    {
+     "id": "1005",
+     "title": "Study 5 of outcome and clinic",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1011",
+     "title": "Study 11 of safety and outcome",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1012",
+     "title": "Study 12 of trend and cohort",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1013",
+     "title": "Study 13 of clinic and clinic",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1018",
+     "title": "Study 18 of transport and gap",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1019",
+     "title": "Study 19 of dose and safety",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1024",
+     "title": "Study 24 of trend and trend",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1027",
+     "title": "Study 27 of gap and trend",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1038",
+     "title": "Study 38 of dose and cohort",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "4f39d0d54877daed8431ed77f4fa99498721b8fdbb8efe227a44c97261a53d24",
+  "run_core_sha": "8d1698a80f22edbcec32f2c7350c6945c3a12ddbba3b9e8fc44a1301b56b3a7a",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 39
+ },
+ "30": {
+  "content_sha": "95c77de03f8939e391e3b6879e3f92c7388675530e7cfe9eacca6661739df14c",
+  "before": {
+   "length": 6830,
+   "sha": "ff7b96e4ac343e3663ec95219421aacf8969090d2374817050ad13582f172190"
+  },
+  "after": {
+   "length": 4384,
+   "sha": "8d62a7997c347be39aea89813374d4640e46d5f148731e52dcaaeddc18b8d0be"
+  },
+  "unchanged": {
+   "evidence-records.json": "1c23193dfc35610c450b3ebc201873fb37b76bafb5468085140ac1c4d41e6952",
+   "evidence-stats.json": "7dbc17bf7426d6a78b97964eae2289d6653c111d460b5f9814e8cddd6c73884f",
+   "module-outputs.json": "9cefd034df3971bacbc19861a4d9798ca9aebeecb977f451b596f19d4742eb3a",
+   "research-portfolio.json": "263c873ecde40107c0d935d454e08c9f781f8219d2a06f5e0937cfd4b91ab998"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 34,
+   "excludedRecords": [
+    {
+     "id": "1013",
+     "title": "Study 13 of target and adherence",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1029",
+     "title": "Study 29 of dose and safety",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1032",
+     "title": "Study 32 of transport and cohort",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1034",
+     "title": "Study 34 of dose and trend",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "d49f1155c37ff146644e9fd28e1dff51c10d5045adef9cc7205b95d15fb800e4",
+  "run_core_sha": "ee2c0ec9c4ae9b69b2a2e886e704a0a88e5af1761c17f7896e4c600da00cab21",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 38
+ },
+ "31": {
+  "content_sha": "988d283537b168ff6a46ff56f6399afc88e86ca756dfff16d8e796cc4d6cf865",
+  "before": {
+   "length": 3122,
+   "sha": "6acef40ee2c2800446817fc7715aa4e8357cd352ea5a75a151e5a54e0c07e2cd"
+  },
+  "after": {
+   "length": 1120,
+   "sha": "caf3fc4838247b8697f6dbc98e2131b733b27ad2648d0f531c3dbd39779203f4"
+  },
+  "unchanged": {
+   "evidence-records.json": "c1c704ea68d0150f7a2a3ca86155950b2d853fe9b0da630cafb6466077f7499c",
+   "evidence-stats.json": "29e013afb7ae44701a057eebf5af650c0a9ce70d5907b302815974638d7f0458",
+   "module-outputs.json": "9830af614e8ef685d5633eabee8657b37231e04886fd2fa1013048a0bceea737",
+   "research-portfolio.json": "d8408a40028e11a47533f84824e6c2411330cb5e79571f6ae85dfe3f6d905aee"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 4,
+   "excludedRecords": [],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "degraded",
+     "reason": "仅纳入4篇相关文献，证据基础薄弱；报告基于这4篇生成，并在开头标注证据不足。"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "5 item(s) listed for verification"
+    }
+   },
+   "degraded": true,
+   "unsupportedValues": [
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.data.llm_deep_analysis",
+     "offset": 35
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[0]",
+     "offset": 38
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.key_insights[1]",
+     "offset": 45
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M3_EVIDENCE_SYSTEM.data.llm_deep_analysis",
+     "offset": 51
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M3_EVIDENCE_SYSTEM.key_insights[0]",
+     "offset": 64
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "edf5ce5c73b8cc91b34a9f0f6d327bf50f3bdb35348ba4e529db123adaebd244",
+  "run_core_sha": "062fb4154f44c1b6c1bd49f2872393fa58106c988c614630778986aa6c1c6876",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.data.llm_deep_analysis",
+     "offset": 35
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[0]",
+     "offset": 38
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.key_insights[1]",
+     "offset": 45
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M3_EVIDENCE_SYSTEM.data.llm_deep_analysis",
+     "offset": 51
+    },
+    {
+     "value": "AUC/MIC >= 400",
+     "where": "modules.M3_EVIDENCE_SYSTEM.key_insights[0]",
+     "offset": 64
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 4
+ },
+ "32": {
+  "content_sha": "b877166553cae61b55d5231748a53778ac2da1cc09bcc4dfe3a49394b4d72ae8",
+  "before": {
+   "length": 3094,
+   "sha": "71ad82203fdd882c04d638ec830d75e0163d871da95b8c41ab372631842d81bf"
+  },
+  "after": {
+   "length": 1585,
+   "sha": "248dc4743429972ae1794d196e61ee3c9f70a28ea999decaf5ec1f85ad191d3b"
+  },
+  "unchanged": {
+   "evidence-records.json": "518dc7e7166451cfe419fc9fa4158124e3f4ab14691704d6a60de692fcad91ac",
+   "evidence-stats.json": "517826ae8a44c6c8155e06538bf0ed71f5fedffb3cd88d89a35d560b60f0c8a2",
+   "module-outputs.json": "2861ffa59cdda1a0844b803bdc2a7bbe02cdbc545bdafbc8cf047d1815dc681b",
+   "research-portfolio.json": "c7a0246be1d230ddc5a6ab6a1aab846cd6f8d6f598d3d3617d8ebe50cb528cc6"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 8,
+   "excludedRecords": [],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "3 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": ">35mg",
+     "where": "modules.M3_EVIDENCE_SYSTEM.data.summary",
+     "offset": 27
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M3_EVIDENCE_SYSTEM.data.llm_deep_analysis",
+     "offset": 50
+    },
+    {
+     "value": ">35mg",
+     "where": "modules.M6_RESEARCH_AGENDA.key_insights[1]",
+     "offset": 47
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "ad77a150464fa3ff6d551f29dacec1327c9961de12763ff121ddaa74c28093b1",
+  "run_core_sha": "c007c7de1025dd2585cd9ca8c63c5530fe5b62e25ee8cefe415b133ca535ee89",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": ">35mg",
+     "where": "modules.M3_EVIDENCE_SYSTEM.data.summary",
+     "offset": 27
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M3_EVIDENCE_SYSTEM.data.llm_deep_analysis",
+     "offset": 50
+    },
+    {
+     "value": ">35mg",
+     "where": "modules.M6_RESEARCH_AGENDA.key_insights[1]",
+     "offset": 47
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 8
+ },
+ "33": {
+  "content_sha": "a651a31b85c4a49436b76ed59e0fdcca221178ad22ed65c144a7d25479eec450",
+  "before": {
+   "length": 3308,
+   "sha": "4586a4ff81dff888245834e166a46d42a931663061ef669f3723ac3f82ed0110"
+  },
+  "after": {
+   "length": 4093,
+   "sha": "6ac1cc713d8e7f75089445fe9eb1d21158fec8504bb43fa9f4dd709eae0b83a9"
+  },
+  "unchanged": {
+   "evidence-records.json": "72537ff5e65b65e633b947e218b4214e0aab35a0df915a991b396149d7288ce7",
+   "evidence-stats.json": "05c4ef53ff17c4038386a69b841f9d99e96a8f1be309d6e9e7b0fe0de92d6e00",
+   "module-outputs.json": "00295353378a8fbd2be26eb3c02c6c215a81687ad9688fcb3db901b2fa3644c2",
+   "research-portfolio.json": "7d1cb839100462684a797a31aa5cbe60e26f209968f4a20a262467ef4a762e4e"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 35,
+   "excludedRecords": [
+    {
+     "id": "1009",
+     "title": "Study 9 of clinic and transport",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1012",
+     "title": "Study 12 of gap and trend",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1018",
+     "title": "Study 18 of adherence and dose",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1030",
+     "title": "Study 30 of adherence and clinic",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1036",
+     "title": "Study 36 of clinic and cohort",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "6861dafcb73683a38cc0e9e08e22b1eff08d0b092096733fc1220c1ae5cee067",
+  "run_core_sha": "9658d42a5d8d865bf52fa7f26b431632131fca7d8de18fe99604921dc662cd48",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 40
+ },
+ "34": {
+  "content_sha": "155727ccfb3328a923f8e2be71310f131556654049001d6cd93472f16bfbba91",
+  "before": {
+   "length": 7035,
+   "sha": "23076af4f389dce6f4382c84a69dbbd2b249c6dc2eaebbfcfe8232b23a321aea"
+  },
+  "after": {
+   "length": 4822,
+   "sha": "4dc1f3d2a20220355962945fad7f9769070e0347c3b9e6721e92d67e657f7261"
+  },
+  "unchanged": {
+   "evidence-records.json": "ad252a078651b982caf2026b4916302bdfd2497d3fd19526c7a10e54d55c3185",
+   "evidence-stats.json": "592072d81c1f5bf2c1b46eba2781a1226e81354e790915e3947a1993faf82dce",
+   "module-outputs.json": "961a6edeb116045b9aced58918818d12a55dbac56275a9ec21314993f73421c9",
+   "research-portfolio.json": "89d93adec716fcf6d1c7ff093d296fedf024b1f5a6dd9b070c8457ae5880d9b2"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 33,
+   "excludedRecords": [
+    {
+     "id": "1000",
+     "title": "Study 0 of renal and gap",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1011",
+     "title": "Study 11 of safety and adherence",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1028",
+     "title": "Study 28 of adherence and gap",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1035",
+     "title": "Study 35 of gap and transport",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "d54f863a6342329d20593fa77716ea85931e510bd2663b9736b4bc14f694f930",
+  "run_core_sha": "8e19530970e558e1d6f1422ec369c88a0bb923b832a854c272e641ea2777d06d",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 37
+ },
+ "35": {
+  "content_sha": "3a195a48dd441f327f51e88d8f9454c05652312104e2b3bd98367401ffd006b2",
+  "before": {
+   "length": 6695,
+   "sha": "2f631276afb0406e1db28cb417e45b51cb33c58299ad0925fdd494c65ba61f51"
+  },
+  "after": {
+   "length": 4303,
+   "sha": "3c35794e7e2450aaf922ddb8bcbc8aa6edf3eaf079f651e241b8d9be20e20e82"
+  },
+  "unchanged": {
+   "evidence-records.json": "94ab2186119d089c2808214a7a0273447654710aeb59a5a9290aecd89a573cfa",
+   "evidence-stats.json": "5227fb4c47dc940d2fa38c187fd5a4b5e8e6f7c10d67456e78b94611ba9ffb62",
+   "module-outputs.json": "02c26a3c5ff1000a226a39bd64dd7fd8e675a09afa03f03c11fa4c8a501885df",
+   "research-portfolio.json": "b229bf189f426c71f08c75ddb3f64f18c6d5542aa1f7615914f055bd28487e64"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 30,
+   "excludedRecords": [
+    {
+     "id": "1000",
+     "title": "Study 0 of renal and outcome",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1002",
+     "title": "Study 2 of gap and cohort",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1006",
+     "title": "Study 6 of target and trend",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1025",
+     "title": "Study 25 of adherence and clinic",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1029",
+     "title": "Study 29 of cohort and adherence",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1031",
+     "title": "Study 31 of clinic and trend",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1032",
+     "title": "Study 32 of clinic and transport",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1033",
+     "title": "Study 33 of cohort and transport",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1037",
+     "title": "Study 37 of renal and trend",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "1 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": "<5 mg/L",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[0]",
+     "offset": 36
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "955b60f5d3ac36812765d4e22a6f87324b57c098c49475495ccfb33e6be2e53d",
+  "run_core_sha": "ce73a95aad6e3e81ac898a7abaeeb540157bab013283e5845a51fa1f7687743f",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": "<5 mg/L",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[0]",
+     "offset": 36
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 39
+ },
+ "36": {
+  "content_sha": "bfca766b71aca784901201f4ebd7171f514b48b346213453101681662dea53c5",
+  "before": {
+   "length": 7106,
+   "sha": "94cdef5ebce13a466a91fe3f7c94bf140c623a5932ec20d1833540ee0e9b7d67"
+  },
+  "after": {
+   "length": 3713,
+   "sha": "17a11209c714fe0e287235dc84ea85b89c1a47b7c289d882e1193c3e83279bc2"
+  },
+  "unchanged": {
+   "evidence-records.json": "d07d153cc177dde4154a1f23c5208177297d8c740765e523f288961c509ef43e",
+   "evidence-stats.json": "7d6e18d84f65064c85af44d77ab68b4f5c1837b82b691a4cfff9e557a8a2d4e1",
+   "module-outputs.json": "2bc1ef4ec267f6d645df3a38ada5945f4eaa7077bb98e1df1f663c6d4dc5b403",
+   "research-portfolio.json": "278c1211b913c4753375624b2ddae696c8669393102110b7d395c5673632dab5"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 22,
+   "excludedRecords": [
+    {
+     "id": "1007",
+     "title": "Study 7 of safety and gap",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1020",
+     "title": "Study 20 of dose and cohort",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1022",
+     "title": "Study 22 of cohort and dose",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "2 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": "60-90 mL/min",
+     "where": "modules.M3_EVIDENCE_SYSTEM.data.summary",
+     "offset": 54
+    },
+    {
+     "value": "60-90 mL/min",
+     "where": "modules.M5_BREAKTHROUGH_OPPORTUNITY.data.opportunities[2].support_rationale",
+     "offset": 28
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "6751c7f3cae764be8f49b0a4a43d451cf84cf1f46a59efea407734285b88ac62",
+  "run_core_sha": "9c911363d612fd7eb824d73e498c0a954d30e92afc037b2f14381b70a604ee53",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": "60-90 mL/min",
+     "where": "modules.M3_EVIDENCE_SYSTEM.data.summary",
+     "offset": 54
+    },
+    {
+     "value": "60-90 mL/min",
+     "where": "modules.M5_BREAKTHROUGH_OPPORTUNITY.data.opportunities[2].support_rationale",
+     "offset": 28
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 25
+ },
+ "37": {
+  "content_sha": "b5696306de69373a129d775c8d4e4863833edf3a356e0bc35d921e25b0e7ef03",
+  "before": {
+   "length": 6856,
+   "sha": "7e754958bc9a5a5ee239a91b3d026ec3b484031f469259d7bababf9210f5d4d1"
+  },
+  "after": {
+   "length": 2564,
+   "sha": "54c7a69756d0a2f58016618dad07293a7814a27ed02ee194d51d8613feac3a84"
+  },
+  "unchanged": {
+   "evidence-records.json": "69bdfaeb79ce032ed05fcce3c7a6af7345ff97d878e6fdfeaee4e325404dfda9",
+   "evidence-stats.json": "4c11f40dec5c2da5f7afb886c2729eddbc1dc854a9c3d33ce891a9e9cbde7fca",
+   "module-outputs.json": "d6cdda226cac3d6d2e7e33dfe347aaca110e341bb37da8fda7eec161eb1179f1",
+   "research-portfolio.json": "29c9c807c445747c23301cdd852be2d916d99671ee073a938bc9f34bfa135fb5"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 9,
+   "excludedRecords": [],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "3 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": ">35mg",
+     "where": "report",
+     "offset": 1937
+    },
+    {
+     "value": "6 g/day",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.data.llm_deep_analysis",
+     "offset": 55
+    },
+    {
+     "value": ">35mg",
+     "where": "modules.M6_RESEARCH_AGENDA.data.research_topics[2].title",
+     "offset": 33
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "c50474a32204ebf70c19d8d574d574f1a9871ab26dd93d6d75365033996e7f32",
+  "run_core_sha": "7e3cd729e2e8288d2e4364a2b4136fab0c55a01f180254e7095d55157c6fbe94",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": ">35mg",
+     "where": "report",
+     "offset": 1937
+    },
+    {
+     "value": "6 g/day",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.data.llm_deep_analysis",
+     "offset": 55
+    },
+    {
+     "value": ">35mg",
+     "where": "modules.M6_RESEARCH_AGENDA.data.research_topics[2].title",
+     "offset": 33
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 9
+ },
+ "38": {
+  "content_sha": "6d4df3dd1be6e8bd89c657ac6d80a0a8cc10a551a3c507b1cec063fcc252ad83",
+  "before": {
+   "length": 7082,
+   "sha": "2c48154914389f3549b57898cf2f264a6472b2002c7c79d1b140f92f38bc0d54"
+  },
+  "after": {
+   "length": 4104,
+   "sha": "8e74157a106c758facd8d367da1c64fce4c041771e56dea13dd5ca5e97407931"
+  },
+  "unchanged": {
+   "evidence-records.json": "395bab2f8b29067b1ca5eff5e3b7f4c4b321105b5c3fa8a9d6b250b4fb59409c",
+   "evidence-stats.json": "47e8edf71dfca711d604b5fc72e27766037854d1e6eb7706474616b02d16ddc9",
+   "module-outputs.json": "1196ffaf7669425cd003a58a4c2cb8d585cd8126ff671d36e512124a1dfbc427",
+   "research-portfolio.json": "4d4db27184a785e91291c4d5b1642631c2d01c2586bb22fbe2b9227965f0e6da"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 26,
+   "excludedRecords": [
+    {
+     "id": "1013",
+     "title": "Study 13 of clinic and dose",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1015",
+     "title": "Study 15 of trend and transport",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1017",
+     "title": "Study 17 of gap and outcome",
+     "reason": "judged_unrelated"
+    },
+    {
+     "id": "1024",
+     "title": "Study 24 of outcome and transport",
+     "reason": "judged_unrelated"
+    }
+   ],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "e75d08e3dfc93a3fd0d6c396c1ae10adbe87fc65bb564b1c1802193c455c1cc9",
+  "run_core_sha": "fde40e1677acbbd12b10ec17d66945b8deea71441d30c2294b1de8b8a936d0a9",
+  "release_review": {
+   "unsupportedValues": [],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 30
+ },
+ "39": {
+  "content_sha": "f3e6b26e59ea125dcc3328123e112e7b17c46dc78e3eb50c588f21df9c68d42e",
+  "before": {
+   "length": 7082,
+   "sha": "ac66e4ebc9ba24f59ff5dc0f9c6921c5c8d0453ac25505a7973cb1f150efb5f8"
+  },
+  "after": {
+   "length": 3267,
+   "sha": "bce925b11d123525ddee31d27458ea387623313ca7b475c5ed99454373e8c7c8"
+  },
+  "unchanged": {
+   "evidence-records.json": "1a7666d6a1eba2a98de533d2b0579680b1f5f77592737237b5e382e3432aff3b",
+   "evidence-stats.json": "eeffe8e8dc80f3de3872710599c6bdc11b13f3667020bb338fb1e7e4ad5f8f9e",
+   "module-outputs.json": "433be6c79022ec296988f9f4e80a0931ccee68df1d43e4ee41b318efd6f48fa1",
+   "research-portfolio.json": "260e7c6351e3b7ec3bee415924322c75fa1976bd559b826816ae45ac6f04f247"
+  },
+  "result": {
+   "status": "succeeded",
+   "report": "research-topic-report.md",
+   "evidenceCount": 17,
+   "excludedRecords": [],
+   "relevanceUnjudged": 0,
+   "modules": {
+    "M1_PROBLEM_LANDSCAPE": {
+     "status": "ok"
+    },
+    "M2_RESEARCH_ECOSYSTEM": {
+     "status": "ok"
+    },
+    "M3_EVIDENCE_SYSTEM": {
+     "status": "ok"
+    },
+    "M4_SCIENTIFIC_CONTRADICTION": {
+     "status": "ok"
+    },
+    "M5_BREAKTHROUGH_OPPORTUNITY": {
+     "status": "ok"
+    },
+    "M6_RESEARCH_AGENDA": {
+     "status": "ok"
+    },
+    "evidenceRetrieval": {
+     "status": "ok"
+    },
+    "report": {
+     "status": "ok",
+     "reason": "6 item(s) listed for verification"
+    }
+   },
+   "degraded": false,
+   "unsupportedValues": [
+    {
+     "value": "12 例",
+     "where": "report",
+     "offset": 1235
+    },
+    {
+     "value": "<5 mg/L",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[1]",
+     "offset": 33
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.key_insights[0]",
+     "offset": 36
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M4_SCIENTIFIC_CONTRADICTION.data.identified_contradictions[0].title",
+     "offset": 29
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M4_SCIENTIFIC_CONTRADICTION.key_insights[2]",
+     "offset": 48
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M5_BREAKTHROUGH_OPPORTUNITY.key_insights[1]",
+     "offset": 45
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": [],
+   "artifacts": [
+    "research-topic-report.md",
+    "research-topic-run.json",
+    "evidence-records.json",
+    "evidence-stats.json",
+    "module-outputs.json",
+    "research-portfolio.json"
+   ]
+  },
+  "run_sha": "79da7dc106f7679ed63d2195ecd7d8df18bd54b70aef06661347c9b4bca54433",
+  "run_core_sha": "a67ef4861d11079f38da0390e33edcd58c7f149e0e5acbc6689b1261cf6b5ee2",
+  "release_review": {
+   "unsupportedValues": [
+    {
+     "value": "12 例",
+     "where": "report",
+     "offset": 1235
+    },
+    {
+     "value": "<5 mg/L",
+     "where": "modules.M1_PROBLEM_LANDSCAPE.key_insights[1]",
+     "offset": 33
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M2_RESEARCH_ECOSYSTEM.key_insights[0]",
+     "offset": 36
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M4_SCIENTIFIC_CONTRADICTION.data.identified_contradictions[0].title",
+     "offset": 29
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M4_SCIENTIFIC_CONTRADICTION.key_insights[2]",
+     "offset": 48
+    },
+    {
+     "value": "12 例",
+     "where": "modules.M5_BREAKTHROUGH_OPPORTUNITY.key_insights[1]",
+     "offset": 45
+    }
+   ],
+   "malformedPmids": [],
+   "placeholders": [],
+   "uncalibratedScores": [],
+   "notices": []
+  },
+  "model_calls": 7,
+  "judge_calls": 17
+ }
+}

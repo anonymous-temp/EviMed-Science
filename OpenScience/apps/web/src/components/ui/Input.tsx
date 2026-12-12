@@ -27,7 +27,7 @@ function borderClasses(error: boolean): string {
     ? "border-error focus:border-error focus:outline-focus-input"
     // `border-control`: a text field's edge is the only thing that says where
     // it is, so it gets the 3:1 control boundary, not the decorative hairline.
-    : "border-border-control focus:border-focus-input focus:outline-focus-input";
+    : "border-border-control hover:border-text-3 disabled:hover:border-border-control focus:border-focus-input focus:outline-focus-input";
 }
 
 export function inputClasses({ error = false, size = "md", className }: {

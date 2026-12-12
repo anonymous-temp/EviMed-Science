@@ -5,13 +5,16 @@
 
 from __future__ import annotations
 
-from mr_agent.source_context import scale_sentence, scientific_context
+from mr_agent.source_context import (
+    effect_type_sentence, exposure_unit_sentence, scale_sentence, scientific_context, threshold_sentence,
+)
 
 import logging
 from pathlib import Path
 from typing import Callable
 
 from mr_agent.llm.client import LLMClient
+from mr_agent import verdict as rules
 from mr_agent.models import DataSourceType, MRAnalysisResult, PaperReference, SessionState, find_ivw
 from mr_agent.paper import references, sections
 from mr_agent.tools import pubmed
@@ -19,11 +22,6 @@ from mr_agent.tools import pubmed
 logger = logging.getLogger(__name__)
 
 ProgressCallback = Callable[[str, float], None]
-
-# Significance level for the MR-Egger intercept. The results section used to
-# write "no significant directional pleiotropy" whenever a pleiotropy row
-# existed at all, including for p < 0.05.
-_PLEIOTROPY_ALPHA = 0.05
 
 SECTION_ORDER = [
     "title", "abstract", "introduction", "methods", "results",
@@ -49,109 +47,43 @@ class PaperGenerator:
         self.language = language
         self.strobe_report = None
 
-    def generate_outline(self, feedback: str = "") -> dict:
-        """Generate paper outline for user confirmation."""
-        exp, out = self.state.slots.exposure, self.state.slots.outcome
-        results = self.state.analysis_results
-        return sections.generate_outline(
-            self.llm, exp, out, results,
-            bidirectional=self.state.slots.bidirectional,
-            feedback=feedback,
-        )
-
-    def format_outline(self, outline: dict) -> str:
-        """Format outline dict as readable text."""
-        lines = [f"Title: {outline.get('title', '')}"]
-        for sec in outline.get("sections", []):
-            lines.append(f"\n## {sec['name']}")
-            for point in sec.get("key_points", []):
-                lines.append(f"  - {point}")
-        if outline.get("tables"):
-            lines.append("\n## Tables")
-            for t in outline["tables"]:
-                lines.append(f"  - {t}")
-        if outline.get("figures"):
-            lines.append("\n## Figures")
-            for f in outline["figures"]:
-                lines.append(f"  - {f}")
-        return "\n".join(lines)
-
     def generate(self) -> dict[str, str]:
-        """Generate all paper sections with multi-pass review."""
+        """The paper: every section from the structured results, the introduction from the model.
+
+        Methods, Results, Discussion, Limitations, Conclusion, the abstract, the
+        data and ethics statements and both tables state the analysis, so code
+        builds them from the results (``verdict.py`` decides what a finding
+        means) and the model is not asked for them. The introduction is the one
+        section that is not a statement of the analysis: the model writes it from
+        the literature, then reads it once against the sections that ship, and
+        the STROBE-MR checklist is read against the same paper. Both reads can
+        only change the introduction, because it is the only section they are
+        allowed to touch.
+        """
         from mr_agent.analysis.delivery import require_report_ready
         require_report_ready(self.state.analysis_results)
         self.on_progress("收集参考文献...", 0.0)
         refs = self._gather_references()
         self.state.references = refs
-        body = self._write_body_sections(refs)
-        tables = self._write_tables()
+        exp, out = self.state.slots.exposure, self.state.slots.outcome
+        self.on_progress("撰写引言...", 0.10)
+        introduction = self._safe_write(
+            sections.write_introduction, self.llm, exp, out, refs, language=self.language
+        )
+        self.on_progress("生成各部分...", 0.40)
+        paper = self._assemble_dict(introduction, refs)
         self.on_progress("一致性审查...", 0.82)
-        body = self._review_coherence(body)
+        paper["introduction"] = self._review_coherence(paper)
         self.on_progress("STROBE-MR合规检查...", 0.85)
-        body = self._fix_strobe_gaps(body)
-        abstract = self._write_connected_abstract(body)
-        extras = self._write_extra_sections()
-        paper = self._assemble_dict(abstract, body, tables, extras, refs)
-        paper = self._enforce_numerical_consistency(paper)
-        # The LLM is useful for narrative synthesis, but Methods, Results, core
-        # tables, and Limitations are release-critical factual surfaces.  Build
-        # those sections from the structured runtime result so a fluent rewrite
-        # cannot invent cohort overlap, intermediate SNP counts, sensitivity
-        # analyses, or metadata that the analysis did not produce.
-        paper = self._enforce_structured_grounding(paper)
-        paper = references.apply_citation_numbers(paper, refs)
-        # Fallback: if all LLM calls failed, generate deterministic report from data
-        non_empty = sum(1 for v in paper.values() if v and v.strip())
-        if non_empty <= 1:
-            logger.warning("所有 LLM 论文生成调用均失败，使用确定性数据回退报告")
+        paper["introduction"] = self._check_strobe(paper)
+        if not paper["introduction"].strip():
+            # The model wrote nothing (unreachable, or every call failed): the paper still ships.
+            logger.warning("引言生成失败，使用确定性数据回退报告")
             paper = self._deterministic_fallback_paper(paper)
+        paper = references.apply_citation_numbers(paper, refs)
         self.state.paper_sections = paper
         self.on_progress("论文撰写完成!", 1.0)
         return paper
-
-    def _write_body_sections(self, refs: list[PaperReference]) -> dict[str, str]:
-        """Write intro, methods, results, discussion, limitations, conclusion."""
-        exp, out = self.state.slots.exposure, self.state.slots.outcome
-        results = self.state.analysis_results
-        lang = self.language
-        self.on_progress("撰写引言...", 0.10)
-        intro = self._safe_write(
-            sections.write_introduction, self.llm, exp, out, refs, language=lang
-        )
-        self.on_progress("撰写方法...", 0.25)
-        methods = self._safe_write(
-            sections.write_methods, self.llm, results, exp, out, language=lang
-        )
-        self.on_progress("撰写结果...", 0.40)
-        results_text = self._safe_write(
-            sections.write_results, self.llm, results, language=lang
-        )
-        self.on_progress("撰写讨论...", 0.55)
-        discussion = self._safe_write(
-            sections.write_discussion, self.llm, exp, out, results, refs, language=lang,
-        )
-        self.on_progress("撰写局限性...", 0.65)
-        populations = list(dict.fromkeys(
-            str(result.exposure_metadata.get("population") or "").strip()
-            for result in results
-            if result.exposure_metadata.get("population")
-        ))
-        limitations = self._safe_write(
-            sections.write_limitations,
-            self.llm, exp, out, results,
-            bidirectional=self.state.slots.bidirectional,
-            population=self.state.slots.population or ", ".join(populations) or "N/A",
-            language=lang,
-        )
-        self.on_progress("撰写结论...", 0.72)
-        conclusion = self._safe_write(
-            sections.write_conclusion, self.llm, exp, out, results, language=lang,
-        )
-        return {
-            "introduction": intro, "methods": methods,
-            "results": results_text, "discussion": discussion,
-            "limitations": limitations, "conclusion": conclusion,
-        }
 
     def _zh_system(self) -> str:
         """Build system prompt with language requirement enforced."""
@@ -201,252 +133,78 @@ class PaperGenerator:
             logger.warning(f"Section write failed ({fn.__name__}): {e}")
             return ""
 
-    def _write_tables(self) -> dict[str, str]:
-        """Write Table 1 and Table 2."""
-        exp, out = self.state.slots.exposure, self.state.slots.outcome
-        results = self.state.analysis_results
-        lang = self.language
-        self.on_progress("生成表格...", 0.78)
-        table1 = self._safe_write(
-            sections.write_table1, self.llm, results, exp, out, language=lang,
-        )
-        table2 = self._safe_write(
-            sections.write_table2, self.llm, results, language=lang,
-        )
-        return {"table1": table1, "table2": table2}
+    #: The one section the reviews may change: every other section is built from the results.
+    _REVIEWABLE_SECTIONS = ("introduction",)
 
-    def _write_connected_abstract(self, body: dict[str, str]) -> str:
-        """Write abstract from actual section content (not hardcoded briefs)."""
-        self.on_progress("撰写摘要...", 0.88)
-        from mr_agent.paper.sections import _format_key_findings
-        results = self.state.analysis_results
-        key_data = _format_key_findings(results)
-        return self._safe_write(
-            sections.write_abstract_connected,
-            self.llm,
-            intro_text=body.get("introduction", "")[:500],
-            methods_text=body.get("methods", "")[:500],
-            results_text=body.get("results", "")[:500],
-            conclusion_text=body.get("conclusion", "")[:300],
-            key_data=key_data,
-            language=self.language,
-        )
+    #: What the coherence review reads of the paper, in the order it ships.
+    _REVIEW_CONTEXT = ("introduction", "methods", "results", "discussion", "limitations", "conclusion")
 
-    def _review_coherence(self, body: dict[str, str]) -> dict[str, str]:
-        """Multi-pass: review paper for coherence, apply feedback."""
+    def _review_coherence(self, paper: dict[str, str]) -> str:
+        """The introduction after one review against the sections that ship (unchanged when it is consistent)."""
         from mr_agent.llm.prompts import PAPER_COHERENCE_REVIEW
+        introduction = paper["introduction"]
+        if not introduction.strip():
+            return introduction
         try:
             sections_text = "\n\n".join(
-                f"## {k.upper()}\n{v[:800]}" for k, v in body.items() if v
+                f"## {k.upper()}\n{paper[k][:800]}" for k in self._REVIEW_CONTEXT if paper.get(k)
             )
-            feedback = self._llm_chat(
-                PAPER_COHERENCE_REVIEW.format(sections_text=sections_text),
+            review = self.llm.chat_json(
+                [{"role": "user", "content": PAPER_COHERENCE_REVIEW.format(
+                    sections_text=sections_text, section_keys=", ".join(self._REVIEWABLE_SECTIONS))}],
+                system=self._zh_system(),
                 max_tokens=1000,
             )
-            if "no inconsistencies" in feedback.lower():
-                return body
-            logger.info(f"Coherence review feedback: {feedback[:300]}")
-            affected = self._detect_affected_sections(feedback, body)
-            for section_name in affected:
-                body[section_name] = self._revise_section(
-                    section_name, body[section_name], feedback,
-                )
+            issues = self._section_issues(review, paper)
+            logger.info("Coherence review: %d section(s) to revise", len(issues))
+            for section_name, feedback in issues.items():
+                paper[section_name] = introduction = self._revise_section(section_name, paper[section_name], feedback)
         except Exception as e:
             logger.warning(f"Coherence review failed, skipping: {e}")
-        return body
+        return introduction
 
-    # Sections that need numerical consistency checking (NOT results/table2)
-    _NUM_CHECK_SECTIONS = ("abstract", "discussion", "conclusion", "limitations")
+    def _section_issues(self, review: object, body: dict[str, str]) -> dict[str, str]:
+        """The reviewer's issues grouped by section key; a key outside the closed list is logged, not guessed at."""
+        rows = review.get("issues") if isinstance(review, dict) else review
+        issues: dict[str, list[str]] = {}
+        for row in rows if isinstance(rows, list) else []:
+            if not isinstance(row, dict):
+                continue
+            key, text = str(row.get("section") or "").strip().lower(), str(row.get("issue") or "").strip()
+            if key in self._REVIEWABLE_SECTIONS and body.get(key) and text:
+                issues.setdefault(key, []).append(text)
+            elif text:
+                logger.info("Coherence review named no revisable section (%r); issue not applied", key)
+        return {key: "\n".join(f"- {line}" for line in lines) for key, lines in issues.items()}
 
     def _deterministic_fallback_paper(self, paper: dict[str, str]) -> dict[str, str]:
-        """Generate a minimal but complete paper from raw analysis data (no LLM).
+        """The paper when the model wrote no introduction (e.g. the API is unreachable).
 
-        Used when all LLM calls fail (e.g. API unreachable).
+        Everything that states a method, a number, a population or a conclusion
+        is rebuilt from the structured results by the grounded builders; the
+        hand-written copy of that text used to assert methods that may not have
+        run, a 5×10⁻⁸ threshold that may have been relaxed, European ancestry
+        whatever the data were, and a causal effect whatever the p value was.
+        Only the title and a generic introduction are written here.
         """
-        from mr_agent.paper.sections import _build_results_summary, _format_key_findings
         exp = self.state.slots.exposure or "exposure"
         out = self.state.slots.outcome or "outcome"
-        results = self.state.analysis_results
         zh = self.language == "zh"
-
         if zh:
-            title = f"{exp}与{out}的因果关系：一项孟德尔随机化研究"
-            n_pairs = len(results)
-            n_ivs = sum(r.n_instruments for r in results) if results else 0
-            abstract = (
-                f"**背景**：探讨{exp}与{out}之间的因果关系。\n"
-                f"**方法**：采用两样本孟德尔随机化（Two-Sample MR）方法，"
-                f"共纳入{n_pairs}个暴露-结局分析对，使用{n_ivs}个工具变量（SNP）。"
-                f"主要分析方法包括IVW、MR-Egger和加权中位数法。\n"
-                f"**结果**：{_format_key_findings(results) if results else '详见结果章节。'}\n"
-                f"**结论**：基于孟德尔随机化分析的证据提示了{exp}对{out}的潜在因果关系。"
-            )
             introduction = (
-                f"孟德尔随机化（Mendelian Randomization, MR）是一种利用遗传变异作为工具变量"
-                f"来评估暴露因素与结局之间因果关系的流行病学方法。由于遗传变异在受孕时随机分配，"
-                f"且不随环境因素改变，MR分析可以有效避免传统观察性研究中的混杂因素和反向因果关系。"
-                f"\n\n本研究旨在利用两样本MR方法，评估{exp}对{out}的因果效应。"
-            )
-            methods = (
-                f"本研究采用两样本孟德尔随机化方法。\n\n"
-                f"**数据来源**：GWAS汇总统计数据来自公开数据库（IEU OpenGWAS）。\n"
-                f"**工具变量选择**：以P < 5×10⁻⁸为阈值筛选与{exp}显著相关的SNP作为工具变量，"
-                f"并去除连锁不平衡（LD clumping, r² < 0.001）。\n"
-                f"**分析方法**：主要采用逆方差加权法（IVW），辅以MR-Egger回归、"
-                f"加权中位数法（Weighted Median）进行敏感性分析。\n"
-                f"**异质性与多效性检验**：使用Cochran's Q检验评估异质性，"
-                f"MR-Egger截距检验评估水平多效性，MR-PRESSO检测潜在异常值。"
+                "孟德尔随机化（Mendelian Randomization, MR）利用遗传变异作为工具变量，评估暴露与结局之间的关联。"
+                f"本分析在两样本设计下评估遗传预测的{exp}与{out}的关系。"
             )
         else:
-            title = (
-                f"Causal relationship between {exp} and {out}: "
-                f"a Mendelian randomization study"
-            )
-            n_pairs = len(results)
-            n_ivs = sum(r.n_instruments for r in results) if results else 0
-            abstract = (
-                f"**Background**: To investigate the causal relationship between "
-                f"{exp} and {out}.\n"
-                f"**Methods**: Two-sample Mendelian randomization (MR) was performed "
-                f"using {n_pairs} exposure-outcome pairs with {n_ivs} instrumental variables (SNPs). "
-                f"Primary analysis used IVW, with MR-Egger and Weighted Median as sensitivity analyses.\n"
-                f"**Results**: {_format_key_findings(results) if results else 'See Results section.'}\n"
-                f"**Conclusion**: MR evidence suggests a potential causal effect of "
-                f"{exp} on {out}."
-            )
             introduction = (
-                f"Mendelian Randomization (MR) is an epidemiological method that uses "
-                f"genetic variants as instrumental variables to assess causal relationships "
-                f"between exposures and outcomes. Since genetic variants are randomly assigned "
-                f"at conception and remain constant throughout life, MR can avoid confounding "
-                f"and reverse causation inherent in observational studies.\n\n"
-                f"This study aims to evaluate the causal effect of {exp} on {out} "
-                f"using a two-sample MR approach."
+                "Mendelian randomization (MR) uses genetic variants as instrumental variables to assess the "
+                f"association between an exposure and an outcome. This analysis evaluates genetically predicted {exp} "
+                f"in relation to {out} in a two-sample design."
             )
-            methods = (
-                f"A two-sample Mendelian randomization approach was employed.\n\n"
-                f"**Data sources**: GWAS summary statistics were obtained from "
-                f"public databases (IEU OpenGWAS).\n"
-                f"**Instrument selection**: SNPs significantly associated with {exp} "
-                f"(P < 5×10⁻⁸) were selected as instrumental variables, with LD clumping "
-                f"(r² < 0.001) to ensure independence.\n"
-                f"**Analysis methods**: Inverse variance weighted (IVW) was used as the "
-                f"primary method, supplemented by MR-Egger regression and Weighted Median "
-                f"for sensitivity analysis.\n"
-                f"**Heterogeneity and pleiotropy**: Cochran's Q test assessed heterogeneity, "
-                f"MR-Egger intercept test evaluated horizontal pleiotropy, and MR-PRESSO "
-                f"detected potential outliers."
-            )
-
-        results_text = _build_results_summary(results) if results else ""
-        has_significant_ivw = any(
-            (ivw := find_ivw(result.mr_results or [])) is not None
-            and ivw.pval is not None
-            and ivw.pval < 0.05
-            for result in results
-        )
-
-        if zh:
-            discussion = (
-                f"本研究通过孟德尔随机化方法评估了{exp}对{out}的因果效应。"
-                f"IVW分析结果显示{'存在' if has_significant_ivw else '未发现'}显著的因果关联。\n\n"
-                f"本研究结果需要结合现有流行病学证据进行综合解读。"
-                f"MR分析的优势在于利用遗传变异作为工具变量，减少了混杂因素的影响；"
-                f"但同时也存在局限性，包括潜在的水平多效性、工具变量强度不足等。"
-            )
-            conclusion = (
-                f"基于孟德尔随机化分析，本研究{'发现' if has_significant_ivw else '未发现'}"
-                f"{exp}对{out}{'存在显著的因果关联' if has_significant_ivw else '的显著因果关联'}。"
-                f"结果需要在更大样本量和不同人群的研究中进一步验证。"
-            )
-            limitations = (
-                "本研究存在以下局限性：(1) MR分析假设工具变量满足相关性、独立性和排他性三大假设，"
-                "可能存在残余的水平多效性；(2) 分析主要基于欧洲人群GWAS数据，结果外推至其他人群需谨慎；"
-                "(3) 无法排除终生效应与短期效应的差异。"
-            )
-        else:
-            discussion = (
-                f"This study evaluated the causal effect of {exp} on {out} using "
-                f"Mendelian randomization. The IVW analysis "
-                f"{'identified' if has_significant_ivw else 'did not identify'} "
-                f"a significant causal association.\n\n"
-                f"These findings should be interpreted alongside existing epidemiological evidence. "
-                f"MR analysis leverages genetic variants to reduce confounding, but has limitations "
-                f"including potential horizontal pleiotropy and insufficient instrument strength."
-            )
-            conclusion = (
-                f"Based on Mendelian randomization analysis, this study "
-                f"{'found' if has_significant_ivw else 'did not find'} "
-                f"a significant causal relationship between {exp} and {out}. "
-                f"Further validation in larger samples and diverse populations is warranted."
-            )
-            limitations = (
-                "This study has several limitations: (1) MR assumes relevance, independence, "
-                "and exclusion restriction for instrumental variables, but residual horizontal "
-                "pleiotropy may exist; (2) analyses are primarily based on European-ancestry "
-                "GWAS data, limiting generalizability; (3) lifelong genetic effects may differ "
-                "from short-term interventions."
-            )
-
-        # Only override empty sections — preserve any LLM-generated content
-        fallback = {
-            "title": title,
-            "abstract": abstract,
-            "introduction": introduction,
-            "methods": methods,
-            "results": results_text,
-            "discussion": discussion,
-            "limitations": limitations,
-            "conclusion": conclusion,
-            "data_availability": (
-                "Data and code available from the corresponding author upon reasonable request."
-            ),
-            "ethics_statement": (
-                "This study uses publicly available summary-level data; no individual-level "
-                "data was used, thus no ethical approval was required."
-            ),
-        }
-        for key, value in fallback.items():
+        for key, value in {"title": self._generate_title(exp, out), "introduction": introduction}.items():
             if not paper.get(key, "").strip():
                 paper[key] = value
-
-        return paper
-
-    def _enforce_numerical_consistency(self, paper: dict[str, str]) -> dict[str, str]:
-        """Post-generation pass: force all numbers to match the Results section.
-
-        Uses the raw MR analysis data as the single source of truth.
-        For each section in _NUM_CHECK_SECTIONS, sends the text and canonical
-        data to the LLM and asks it to fix/delete any inconsistent values.
-        """
-        from mr_agent.llm.prompts import PAPER_NUMBER_CONSISTENCY
-        from mr_agent.paper.sections import _build_results_summary, _format_key_findings
-        results = self.state.analysis_results
-        if not results:
-            return paper
-        # Build canonical data: combine detailed summary + key findings
-        canonical = (
-            _build_results_summary(results)
-            + "\n\n---\n\n"
-            + _format_key_findings(results)
-        )
-        for sec_name in self._NUM_CHECK_SECTIONS:
-            text = paper.get(sec_name, "")
-            if not text or len(text) < 50:
-                continue
-            try:
-                prompt = PAPER_NUMBER_CONSISTENCY.format(
-                    canonical_data=canonical,
-                    section_name=sec_name,
-                    section_text=text,
-                )
-                revised = self._llm_chat(prompt, max_tokens=4000)
-                if revised and len(revised) > len(text) * 0.5:
-                    paper[sec_name] = revised
-                    logger.info(f"数值一致性修正: {sec_name}")
-            except Exception as e:
-                logger.warning(f"数值一致性修正失败 ({sec_name}): {e}")
-        return paper
+        return self._enforce_structured_grounding(paper)
 
     @staticmethod
     def _metadata_value(metadata: dict, key: str) -> str:
@@ -461,26 +219,64 @@ class PaperGenerator:
         return str(value)
 
     @staticmethod
+    def _opengwas_clumping_sentence(selection: dict, zh: bool) -> str:
+        """OpenGWAS LD clumping, naming the panel it used and whether it matched the exposure ancestry."""
+        panel = selection.get("reference")
+        label = selection.get("exposure_population") or "unreported"
+        if not panel:
+            return (
+                "已完成OpenGWAS LD clumping（r² < 0.001，窗口10,000 kb）；结构化结果未记录所用LD参考面板。"
+                if zh else
+                "OpenGWAS LD clumping was completed (r² < 0.001; 10,000 kb); the structured output did not record the LD panel. "
+            )
+        if selection.get("reference_status") == "matched":
+            return (
+                f"已完成OpenGWAS LD clumping（r² < 0.001，窗口10,000 kb，{panel}参考面板，与暴露GWAS人群{label}一致）。"
+                if zh else
+                f"OpenGWAS LD clumping was completed (r² < 0.001; 10,000 kb; {panel} reference panel, matching the "
+                f"exposure GWAS population {label}). "
+            )
+        return (
+            f"已完成OpenGWAS LD clumping（r² < 0.001，窗口10,000 kb），但暴露GWAS人群（{label}）没有对应的LD参考面板，"
+            f"使用的是{panel}面板；这是人群不匹配的近似，工具变量的独立性在该人群中未获核验。"
+            if zh else
+            f"OpenGWAS LD clumping was completed (r² < 0.001; 10,000 kb), but the exposure GWAS population "
+            f"({label}) has no matching LD reference panel, so the {panel} panel was used; this is an ancestry-mismatch "
+            "approximation and instrument independence in that population is not verified. "
+        )
+
+    @staticmethod
     def _catalog_clumping_sentence(selection: dict, zh: bool) -> str:
         """What the open-data path recorded about its own instrument selection."""
         window = selection.get("windowKb", "N/A")
         total = selection.get("genomeWideSignificantVariants", "N/A")
         kept = selection.get("afterClumping", "N/A")
         threshold = selection.get("pThreshold", "N/A")
+        listed = selection.get("candidatesListed")
+        # With a tabix index the candidates were the study's curated associations,
+        # re-read from its harmonised file, not a genome-wide scan: the count is
+        # of those leads, not of every variant below the threshold.
+        if selection.get("candidateSource"):
+            found = (f"研究的{listed}个策展关联变异（GWAS Catalog整理的位点）中，p<{threshold}的有{total}个"
+                     if zh else
+                     f"of the study's {listed} curated lead associations (GWAS Catalog loci, re-read from its harmonised "
+                     f"file; not a genome-wide scan) {total} were at p<{threshold}")
+        else:
+            found = (f"p<{threshold}的变异{total}个" if zh else f"{total} variants at p<{threshold}")
         if selection.get("method") == "plink_ld_clumping":
             if zh:
-                return (f"工具变量由本次运行从GWAS Catalog汇总统计中选取：p<{threshold}的变异{total}个，"
+                return (f"工具变量由本次运行从GWAS Catalog汇总统计中选取：{found}，"
                         f"经PLINK LD clumping（r²<{selection.get('r2')}，窗口{window} kb，参考面板"
                         f"{selection.get('reference')}）保留{kept}个。")
-            return (f"Instruments were selected by this run from GWAS Catalog summary statistics: {total} variants "
-                    f"at p<{threshold}, PLINK LD clumping (r²<{selection.get('r2')}, {window} kb, reference "
+            return (f"Instruments were selected by this run from GWAS Catalog summary statistics: {found}; "
+                    f"PLINK LD clumping (r²<{selection.get('r2')}, {window} kb, reference "
                     f"{selection.get('reference')}) kept {kept}. ")
         if zh:
-            return (f"工具变量由本次运行从GWAS Catalog汇总统计中选取：p<{threshold}的变异{total}个，"
+            return (f"工具变量由本次运行从GWAS Catalog汇总统计中选取：{found}，"
                     f"按距离修剪（每{window} kb窗口保留最显著的一个变异，未使用LD参考面板）保留{kept}个；"
                     "该近似方法并未实测LD，不能据此认定工具变量相互独立。")
-        return (f"Instruments were selected by this run from GWAS Catalog summary statistics: {total} variants at "
-                f"p<{threshold}, distance pruning (the most significant variant per {window} kb window, no LD "
+        return (f"Instruments were selected by this run from GWAS Catalog summary statistics: {found}; "
+                f"distance pruning (the most significant variant per {window} kb window, no LD "
                 f"reference panel) kept {kept}; this approximation does not measure LD or establish instrument independence. ")
 
     @staticmethod
@@ -519,6 +315,8 @@ class PaperGenerator:
                 sensitivity.append("leave-one-out plot")
             sensitivity_text = ", ".join(sensitivity) or "N/A"
             threshold = f"{result.pval_threshold:.1e}"
+            relaxed = threshold_sentence(result, zh=zh)
+            relaxed = relaxed + (" " if relaxed and not zh else "")
             selection = result.instrument_selection
             if selection.get("mode") == "provided_preclumped" and selection.get("ld_rechecked") is False:
                 clumping = (
@@ -530,10 +328,7 @@ class PaperGenerator:
             elif selection.get("mode") == "gwas_catalog":
                 clumping = self._catalog_clumping_sentence(selection, zh)
             elif selection.get("mode") == "opengwas" and selection.get("ld_rechecked") is True:
-                clumping = (
-                    "已完成OpenGWAS LD clumping（r² < 0.001，窗口10,000 kb）。"
-                    if zh else "OpenGWAS LD clumping was completed (r² < 0.001; 10,000 kb). "
-                )
+                clumping = self._opengwas_clumping_sentence(selection, zh)
             else:
                 clumping = (
                     "结构化结果未记录LD筛选过程，不据此声明工具变量独立性已获核验。"
@@ -556,7 +351,7 @@ class PaperGenerator:
                     f"样本量：{self._metadata_value(om, 'sample_size')}；人群：{self._metadata_value(om, 'population')}；"
                     f"年份：{self._metadata_value(om, 'year')}；SNP总数：{self._metadata_value(om, 'nsnp')}）。{metadata_note}{overlap}\n\n"
                     f"### {analysis_section}. 工具变量与统计分析\n"
-                    f"暴露相关SNP的筛选阈值为p < {threshold}。{clumping}"
+                    f"暴露相关SNP的筛选阈值为p < {threshold}。{relaxed}{clumping}"
                     f"经等位基因协调，最终进入分析的工具变量为{result.n_instruments}个。"
                     f"当前结构化结果仅记录平均F统计量"
                     f"{f'{result.f_statistic_mean:.3f}' if result.f_statistic_mean is not None else 'N/A'}，"
@@ -582,7 +377,7 @@ class PaperGenerator:
                     f"sample size: {self._metadata_value(om, 'sample_size')}; population: {self._metadata_value(om, 'population')}; "
                     f"year: {self._metadata_value(om, 'year')}; total SNPs: {self._metadata_value(om, 'nsnp')}). {metadata_note}{overlap}\n\n"
                     f"### {analysis_section}. Instruments and analysis\n"
-                    f"Exposure-associated variants were selected at p < {threshold}. {clumping}"
+                    f"Exposure-associated variants were selected at p < {threshold}. {relaxed}{clumping}"
                     f"After allele harmonization, the analysis retained "
                     f"{result.n_instruments} instruments. The runtime recorded a mean F-statistic of "
                     f"{f'{result.f_statistic_mean:.3f}' if result.f_statistic_mean is not None else 'N/A'}; "
@@ -596,6 +391,10 @@ class PaperGenerator:
         """Render the complete statistical result without model-authored facts."""
         zh = self.language == "zh"
         blocks: list[str] = []
+        findings = rules.findings(results)
+        multiplicity = rules.multiplicity_sentence(rules.pair_count(results), zh)
+        if multiplicity:
+            blocks.append(multiplicity)
         for index, result in enumerate(results, start=1):
             exp = result.exposure_name or result.exposure_id
             out = result.outcome_name or result.outcome_id
@@ -620,21 +419,21 @@ class PaperGenerator:
                 if method.or_value is not None:
                     ci = (
                         f"OR={method.or_value:.3f}，95% CI {method.ci_lower:.3f}–{method.ci_upper:.3f}"
+                        if zh and method.ci_lower is not None and method.ci_upper is not None else
+                        f"OR={method.or_value:.3f}, 95% CI {method.ci_lower:.3f}–{method.ci_upper:.3f}"
                         if method.ci_lower is not None and method.ci_upper is not None else
                         f"OR={method.or_value:.3f}"
                     )
                     estimate += (f"，{ci}" if zh else f", {ci}")
-                lines.append(f"- {method.method}：{estimate}" if zh else f"- {method.method}: {estimate}")
-            ivw = find_ivw(result.mr_results)
-            if ivw:
-                if zh:
-                    direction = "正向" if ivw.beta > 0 else "负向"
-                    significance = "统计学显著" if ivw.pval < 0.05 else "未达统计学显著"
-                    lines.append(f"主分析效应为{direction}且{significance}；该结果提示关联方向，不单独等同于无条件因果证明。")
+                elif method.beta_ci_lower is not None and method.beta_ci_upper is not None:
+                    ci = f"95% CI {method.beta_ci_lower:.4f}–{method.beta_ci_upper:.4f}"
+                    estimate += (f"，{ci}" if zh else f", {ci}")
                 else:
-                    direction = "positive" if ivw.beta > 0 else "negative"
-                    significance = "statistically significant" if ivw.pval < 0.05 else "not statistically significant"
-                    lines.append(f"The primary estimate was {direction} and {significance}; it supports an association direction but is not unconditional proof of causation.")
+                    estimate += ("，95% CI未记录" if zh else ", 95% CI not recorded")
+                lines.append(f"- {method.method}：{estimate}" if zh else f"- {method.method}: {estimate}")
+            primary = findings[index - 1]
+            if primary is not None:
+                lines.append(rules.results_sentence(primary, zh))
             if result.heterogeneity:
                 lines.append("异质性：" if zh else "Heterogeneity:")
                 for item in result.heterogeneity:
@@ -643,47 +442,16 @@ class PaperGenerator:
                         if zh else
                         f"- {item.method}: Q={item.q:.2f}, df={item.q_df}, p={self._fmt_p(item.q_pval)}"
                     )
-            if result.pleiotropy:
-                p = result.pleiotropy
-                directional = p.pval < _PLEIOTROPY_ALPHA
-                if zh:
-                    verdict = (
-                        "存在方向性多效性证据，效应估计可能受水平多效性影响。"
-                        if directional else
-                        "未检出显著方向性多效性，但不能排除平衡多效性。"
-                    )
-                    lines.append(
-                        f"MR-Egger截距={p.egger_intercept:.4f}，SE={p.se:.4f}，"
-                        f"p={self._fmt_p(p.pval)}；{verdict}"
-                    )
-                else:
-                    verdict = (
-                        "this is evidence of directional pleiotropy, so the estimate may be "
-                        "affected by horizontal pleiotropy."
-                        if directional else
-                        "no significant directional pleiotropy was detected, although balanced "
-                        "pleiotropy remains possible."
-                    )
-                    lines.append(
-                        f"MR-Egger intercept={p.egger_intercept:.4f}, SE={p.se:.4f}, "
-                        f"p={self._fmt_p(p.pval)}; {verdict}"
-                    )
-            if result.steiger_correct is not None:
-                lines.append(
-                    f"Steiger方向检验：correct_causal_direction={str(result.steiger_correct).lower()}，"
-                    f"p={self._fmt_p(result.steiger_pval) if result.steiger_pval is not None else 'N/A'}。"
-                    if zh else
-                    f"Steiger directionality: correct_causal_direction={str(result.steiger_correct).lower()}, "
-                    f"p={self._fmt_p(result.steiger_pval) if result.steiger_pval is not None else 'N/A'}."
-                )
-            if result.presso_global_pval is not None:
-                lines.append(
-                    f"MR-PRESSO全局检验p{result.presso_global_pval_relation}{self._fmt_p(result.presso_global_pval)}，"
-                    f"候选离群值={result.presso_n_outliers if result.presso_n_outliers is not None else 'N/A'}。"
-                    if zh else
-                    f"MR-PRESSO global p{result.presso_global_pval_relation}{self._fmt_p(result.presso_global_pval)}; candidate outliers="
-                    f"{result.presso_n_outliers if result.presso_n_outliers is not None else 'N/A'}."
-                )
+            pleiotropy_line = rules.pleiotropy_results_sentence(result, zh, self._fmt_p)
+            if pleiotropy_line:
+                lines.append(pleiotropy_line)
+            lines.extend(self._steiger_lines(result, zh))
+            nome = rules.i2gx_sentence(result, zh)
+            if nome:
+                lines.append(nome)
+            presso = rules.presso_sentence(result, zh, self._fmt_p)
+            if presso:
+                lines.append(presso)
             elif result.presso_n_outliers is not None:
                 lines.append(
                     f"MR-PRESSO运行记录了{result.presso_n_outliers}个候选离群值，但全局检验p值未被解析；不据此声称全局检验阴性。"
@@ -719,11 +487,38 @@ class PaperGenerator:
             blocks.append("\n".join(lines))
         return "\n\n".join(blocks)
 
+    def _steiger_lines(self, result: MRAnalysisResult, zh: bool) -> list[str]:
+        """The Steiger result with its scale, or the reason it was not computed.
+
+        A binary trait's variance explained is a liability-scale quantity; the
+        test is computed on it or declined, never approximated as quantitative.
+        """
+        if result.steiger_correct is not None:
+            scale = (
+                ("（二分类性状：按病例数、对照数与患病率换算的liability尺度）" if zh else " (liability scale)")
+                if result.steiger_scale == "liability" else
+                ("（连续性状的p值与样本量近似）" if zh else " (quantitative approximation from p values and sample sizes)")
+                if result.steiger_scale == "quantitative" else ""
+            )
+            p = self._fmt_p(result.steiger_pval) if result.steiger_pval is not None else "N/A"
+            return [
+                f"Steiger方向检验{scale}：correct_causal_direction={str(result.steiger_correct).lower()}，p={p}。"
+                if zh else
+                f"Steiger directionality{scale}: correct_causal_direction={str(result.steiger_correct).lower()}, p={p}."
+            ]
+        if result.steiger_status in ("not_computable", "failed") and result.steiger_reason:
+            return [
+                f"Steiger方向检验未计算：{result.steiger_reason}。" if zh else
+                f"Steiger directionality was not computed: {result.steiger_reason}."
+            ]
+        return []
+
     def _grounded_abstract(self, results: list[MRAnalysisResult]) -> str:
         """Render an abstract whose design, estimates, and caveats are runtime facts."""
         zh = self.language == "zh"
         blocks: list[str] = []
-        for result in results:
+        findings = rules.findings(results)
+        for result, primary in zip(results, findings):
             exp = result.exposure_name or result.exposure_id
             out = result.outcome_name or result.outcome_id
             ivw = find_ivw(result.mr_results)
@@ -736,8 +531,12 @@ class PaperGenerator:
                     )
                     estimate = f"OR={ivw.or_value:.3f}{ci}, p={self._fmt_p(ivw.pval)}"
                 else:
-                    estimate = f"beta={ivw.beta:.4f}, SE={ivw.se:.4f}, p={self._fmt_p(ivw.pval)}"
-            heterogeneity = any(item.q_pval < 0.05 for item in result.heterogeneity)
+                    ci = (
+                        f"95% CI {ivw.beta_ci_lower:.4f}–{ivw.beta_ci_upper:.4f}"
+                        if ivw.beta_ci_lower is not None and ivw.beta_ci_upper is not None else "95% CI not recorded"
+                    )
+                    estimate = f"beta={ivw.beta:.4f}, {ci}, SE={ivw.se:.4f}, p={self._fmt_p(ivw.pval)}"
+            method = ivw.method if ivw else "IVW"
             pleiotropy = (
                 f"MR-Egger intercept p={self._fmt_p(result.pleiotropy.pval)}"
                 if result.pleiotropy else "MR-Egger intercept=N/A"
@@ -749,22 +548,19 @@ class PaperGenerator:
                 if result.presso_n_outliers is not None else
                 "MR-PRESSO=N/A"
             )
+            mean_f = f"{result.f_statistic_mean:.3f}" if result.f_statistic_mean is not None else "N/A"
+            conclusion = rules.abstract_conclusion(primary, zh)
             if zh:
-                heterogeneity_label = "显著" if heterogeneity else "未达统计学显著"
-                direction_label = "正" if ivw and ivw.beta > 0 else "负" if ivw else "无法判定"
                 blocks.append(
                     f"背景：本分析评估遗传预测的{exp}与{out}之间的关联。\n"
                     f"方法：采用两样本孟德尔随机化；暴露GWAS {result.exposure_id}"
                     f"（n={self._metadata_value(result.exposure_metadata, 'sample_size')}）与结局GWAS {result.outcome_id}"
                     f"（n={self._metadata_value(result.outcome_metadata, 'sample_size')}）经等位基因协调后保留"
-                    f"{result.n_instruments}个工具变量，以IVW为主分析。\n"
-                    f"结果：IVW估计为{estimate}；平均F统计量为"
-                    f"{f'{result.f_statistic_mean:.3f}' if result.f_statistic_mean is not None else 'N/A'}。"
-                    + (f"异质性检验{heterogeneity_label}；" if result.heterogeneity else "未完成异质性检验；")
+                    f"{result.n_instruments}个工具变量，以{method}为主分析。\n"
+                    f"结果：{method}估计为{estimate}；平均F统计量为{mean_f}。"
+                    + rules.heterogeneity_sentence(result, zh, section="abstract")
                     + f"{pleiotropy}；{presso}。\n"
-                    f"结论：主分析提示{direction_label}向关联。"
-                    "该估计必须结合工具变量假设、异质性、多效性与样本重叠不确定性解读，"
-                    "不单独等同于无条件因果证明。"
+                    + conclusion
                 )
             else:
                 blocks.append(
@@ -772,16 +568,11 @@ class PaperGenerator:
                     f"Methods: A two-sample Mendelian randomization design used exposure GWAS {result.exposure_id} "
                     f"(n={self._metadata_value(result.exposure_metadata, 'sample_size')}) and outcome GWAS "
                     f"{result.outcome_id} (n={self._metadata_value(result.outcome_metadata, 'sample_size')}); "
-                    f"{result.n_instruments} harmonized instruments entered an IVW primary analysis.\n"
-                    f"Results: The IVW estimate was {estimate}; the mean F-statistic was "
-                    f"{f'{result.f_statistic_mean:.3f}' if result.f_statistic_mean is not None else 'N/A'}. "
-                    + (f"Heterogeneity was {'statistically significant' if heterogeneity else 'not statistically significant'}; "
-                       if result.heterogeneity else "Heterogeneity was not assessed; ")
+                    f"{result.n_instruments} harmonized instruments entered the primary analysis ({method}).\n"
+                    f"Results: The {method} estimate was {estimate}; the mean F-statistic was {mean_f}. "
+                    + rules.heterogeneity_sentence(result, zh, section="abstract")
                     + f"{pleiotropy}; {presso}.\n"
-                    f"Conclusion: The primary estimate indicated a "
-                    f"{'positive' if ivw and ivw.beta > 0 else 'negative' if ivw else 'not estimable'} association. "
-                    "It must be interpreted with the instrument assumptions, heterogeneity, pleiotropy, and overlap uncertainty; "
-                    "it is not unconditional proof of causation."
+                    + conclusion
                 )
         return "\n\n".join(blocks)
 
@@ -795,31 +586,22 @@ class PaperGenerator:
             ivw = find_ivw(result.mr_results)
             if not ivw:
                 continue
-            sensitivity = [item for item in result.mr_results if item is not ivw]
+            primary = rules.finding(result, rules.pair_count(results))
+            sensitivity = [item for item in result.mr_results if item is not ivw and not item.method.startswith("Wald ratio (")]
             same_direction = bool(sensitivity) and all(item.beta * ivw.beta > 0 for item in sensitivity)
-            significant_heterogeneity = any(item.q_pval < 0.05 for item in result.heterogeneity)
-            directional = result.pleiotropy is not None and result.pleiotropy.pval < 0.05
             if zh:
-                association = "正向" if ivw.beta > 0 else "负向"
-                significance = "达统计学显著" if ivw.pval < 0.05 else "未达统计学显著"
                 concordance = "方向一致" if same_direction else "未全部呈一致方向"
-                heterogeneity_label = "显著" if significant_heterogeneity else "未达统计学显著"
-                pleiotropy_label = (
-                    "提示方向性多效性" if directional else
-                    "未检出显著方向性多效性" if result.pleiotropy else
-                    "未提供"
+                paragraphs.append(
+                    rules.discussion_lead(primary, zh, exposure=exp, outcome=out)
+                    + (
+                        f"其他{len(sensitivity)}种已实际运行的估计方法{concordance}。"
+                        "这种方法间的一致性可作为稳健性信号，但不能修复共享偏倚或无效工具变量。"
+                        if sensitivity and primary.nominal else ""
+                    )
                 )
                 paragraphs.append(
-                    f"主分析显示遗传预测的{exp}与{out}呈{association}关联，"
-                    f"IVW估计{significance}（beta={ivw.beta:.4f}，p={self._fmt_p(ivw.pval)}）。"
-                    f"其他{len(sensitivity)}种已实际运行的估计方法"
-                    f"{concordance}。"
-                    "这种方法间的一致性可作为稳健性信号，但不能修复共享偏倚或无效工具变量。"
-                )
-                paragraphs.append(
-                    (f"异质性检验{heterogeneity_label}。" if result.heterogeneity else "未完成异质性检验。")
-                    + f"MR-Egger截距{pleiotropy_label}，"
-                    "但不显著截距不排除平衡多效性。"
+                    rules.heterogeneity_sentence(result, zh, section="discussion")
+                    + rules.pleiotropy_clause(result, zh)
                     + (f"MR-PRESSO记录{result.presso_n_outliers}个候选离群值，但全局p值不可用，因此不作阴性结论。"
                        if result.presso_n_outliers is not None and result.presso_global_pval is None else "")
                 )
@@ -831,20 +613,18 @@ class PaperGenerator:
                     + "不直接生成个体诊疗建议或具体干预阈值。"
                 )
             else:
-                association = "positive" if ivw.beta > 0 else "negative"
-                significance = "statistically significant" if ivw.pval < 0.05 else "not statistically significant"
                 paragraphs.append(
-                    f"The IVW analysis indicated a {association} association between genetically predicted {exp} and {out}; "
-                    f"the estimate was {significance} (beta={ivw.beta:.4f}, p={self._fmt_p(ivw.pval)}). "
-                    f"The {len(sensitivity)} other executed estimators were "
-                    f"{'directionally concordant' if same_direction else 'not uniformly directionally concordant'}. "
-                    "Concordance is a robustness signal but cannot repair shared bias or invalid instruments."
+                    rules.discussion_lead(primary, zh, exposure=exp, outcome=out)
+                    + (
+                        f"The {len(sensitivity)} other executed estimators were "
+                        f"{'directionally concordant' if same_direction else 'not uniformly directionally concordant'}. "
+                        "Concordance is a robustness signal but cannot repair shared bias or invalid instruments."
+                        if sensitivity and primary.nominal else ""
+                    )
                 )
                 paragraphs.append(
-                    (f"Heterogeneity was {'statistically significant' if significant_heterogeneity else 'not statistically significant'}. "
-                     if result.heterogeneity else "Heterogeneity was not assessed. ")
-                    + f"The MR-Egger intercept {'suggested directional pleiotropy' if directional else 'did not detect significant directional pleiotropy' if result.pleiotropy else 'was unavailable'}; "
-                    "a non-significant intercept does not exclude balanced pleiotropy. "
+                    rules.heterogeneity_sentence(result, zh, section="discussion")
+                    + rules.pleiotropy_clause(result, zh)
                     + (f"MR-PRESSO recorded {result.presso_n_outliers} candidate outliers, but its global p-value was unavailable and no negative conclusion is drawn. "
                        if result.presso_n_outliers is not None and result.presso_global_pval is None else "")
                 )
@@ -898,18 +678,18 @@ class PaperGenerator:
                 "executed, but no IVW estimate was parsed, so no reversal conclusion is "
                 "drawn from it. "
             )
+        reverse_finding = rules.finding(reverse, rules.pair_count(self.state.analysis_results))
+        wording = rules.significance_word(reverse_finding, zh)
         if zh:
-            verdict = "达统计学显著" if ivw.pval < 0.05 else "未达统计学显著"
             return (
                 f"反向MR（{exp}→{out}，{reverse.n_instruments}个工具变量）已执行，"
-                f"IVW估计beta={ivw.beta:.4f}，p={self._fmt_p(ivw.pval)}，{verdict}。"
+                f"{ivw.method}估计beta={ivw.beta:.4f}，p={self._fmt_p(ivw.pval)}，{wording}。"
                 "多变量MR、非线性MR与正式功效分析未执行，不对独立性、剂量阈值或"
                 "最小可检测效应作额外声称。"
             )
-        verdict = "statistically significant" if ivw.pval < 0.05 else "not statistically significant"
         return (
             f"Reverse MR ({exp} to {out}, {reverse.n_instruments} instruments) was executed; "
-            f"the IVW estimate was beta={ivw.beta:.4f}, p={self._fmt_p(ivw.pval)}, {verdict}. "
+            f"the {ivw.method} estimate was beta={ivw.beta:.4f}, p={self._fmt_p(ivw.pval)}, {wording}. "
             "Multivariable and nonlinear MR and formal power analysis were not executed, so no "
             "additional claims are made about independence, thresholds, or minimum detectable "
             "effects. "
@@ -918,29 +698,15 @@ class PaperGenerator:
     def _grounded_conclusion(self, results: list[MRAnalysisResult]) -> str:
         zh = self.language == "zh"
         conclusions: list[str] = []
-        for result in results:
+        findings = rules.findings(results)
+        for result, primary in zip(results, findings):
+            if primary is None:
+                continue
             exp = result.exposure_name or result.exposure_id
             out = result.outcome_name or result.outcome_id
-            ivw = find_ivw(result.mr_results)
-            if not ivw:
-                continue
-            direction = (
-                "正向" if zh and ivw.beta > 0 else "负向" if zh else
-                "positive" if ivw.beta > 0 else "negative"
-            )
-            if zh:
-                conclusions.append(
-                    f"在{result.n_instruments}个协调后工具变量的两样本MR中，{exp}与{out}的IVW估计呈{direction}关联"
-                    f"（beta={ivw.beta:.4f}，p={self._fmt_p(ivw.pval)}）。"
-                    "该结果在遗传工具假设成立时支持相应方向的因果解释，但必须保留对异质性、"
-                    "多效性、样本重叠和未运行扩展分析的限制；不由此推导具体剂量、阈值或个体化治疗决策。"
-                )
-            else:
-                conclusions.append(
-                    f"In this two-sample MR analysis of {result.n_instruments} harmonized instruments, the IVW estimate for {exp} and {out} was {direction} "
-                    f"(beta={ivw.beta:.4f}, p={self._fmt_p(ivw.pval)}). Under the instrumental-variable assumptions, the result supports a causal interpretation in that direction, "
-                    "but heterogeneity, pleiotropy, overlap uncertainty, and unexecuted extension analyses remain limitations; no dose, threshold, or patient-level treatment decision is inferred."
-                )
+            conclusions.append(rules.conclusion(
+                primary, zh, n_instruments=result.n_instruments, exposure=exp, outcome=out,
+            ))
         return "\n\n".join(conclusions)
 
     def _grounded_data_availability(self, results: list[MRAnalysisResult]) -> str:
@@ -983,15 +749,39 @@ class PaperGenerator:
             "Before submission or institutional use, authors remain responsible for confirming whether local and journal policies require additional review for this secondary analysis."
         )
 
+    @staticmethod
+    def _ancestry_sentence(result: MRAnalysisResult, zh: bool) -> str:
+        """Whether the exposure and outcome GWAS come from the same ancestry (two-sample MR assumes they do)."""
+        match = result.ancestry_match
+        exposure, outcome = match["exposure"], match["outcome"]
+        if match["status"] == "matched":
+            return (f"暴露与结局GWAS的人群一致（{exposure}）。" if zh else
+                    f"The exposure and outcome GWAS populations match ({exposure}).")
+        if match["status"] == "mismatched":
+            return (f"暴露GWAS人群（{exposure}）与结局GWAS人群（{outcome}）不一致：两样本MR假设工具变量—暴露关联适用于结局人群，"
+                    "该假设在此不成立，估计应作为人群不匹配的结果解读。" if zh else
+                    f"The exposure GWAS population ({exposure}) and the outcome GWAS population ({outcome}) differ: "
+                    "two-sample MR assumes the instrument-exposure association carries over to the outcome population, "
+                    "which does not hold here, so the estimate is read as one with an ancestry mismatch.")
+        return (f"暴露（{exposure}）与结局（{outcome}）GWAS人群无法比较（混合、未报告或无对应参考面板），"
+                "工具变量在结局人群中的适用性未获核验。" if zh else
+                f"The exposure ({exposure}) and outcome ({outcome}) GWAS populations could not be compared (mixed, "
+                "unreported or without a reference panel), so the instruments' applicability to the outcome "
+                "population is not verified.")
+
     def _grounded_limitations(self, results: list[MRAnalysisResult]) -> str:
         zh = self.language == "zh"
         paragraphs: list[str] = []
         for result in results:
             paragraphs.append(scale_sentence(result, zh=zh))
+            for note in (exposure_unit_sentence(result, zh=zh), effect_type_sentence(result, zh=zh),
+                         threshold_sentence(result, zh=zh)):
+                if note:
+                    paragraphs.append(note)
             paragraphs.append("目录样本量与逐变异样本量属于不同观测，不能推算实际分析人群的精确血统比例。" if zh else "Catalogue and per-variant sample sizes are distinct observations; they do not establish exact analyzed ancestry proportions.")
             exp_pop = self._metadata_value(result.exposure_metadata, "population")
             out_pop = self._metadata_value(result.outcome_metadata, "population")
-            heterogeneity = any(item.q_pval < 0.05 for item in result.heterogeneity)
+            paragraphs.append(self._ancestry_sentence(result, zh))
             if zh:
                 paragraphs.append(
                     f"本分析仅记录平均F统计量"
@@ -1001,10 +791,8 @@ class PaperGenerator:
                     "对未报告的结局人群不作欧洲血统推断，跨人群外推性需另行验证。"
                 )
                 paragraphs.append(
-                    ("异质性检验显著，" if heterogeneity else "未检出显著异质性，" if result.heterogeneity else "未完成异质性检验，")
-                    + ("虽然MR-Egger截距未显著，仍不能排除平衡性或非相关多效性。"
-                       if result.pleiotropy and result.pleiotropy.pval >= 0.05 else
-                       "方向性多效性仍需审慎评估。")
+                    rules.heterogeneity_sentence(result, zh, section="limitations")
+                    + rules.pleiotropy_limitation(result, zh)
                     + (f"MR-PRESSO记录了{result.presso_n_outliers}个候选离群值，但全局p值不可用，因此不将其解读为“无多效性”。"
                        if result.presso_n_outliers is not None and result.presso_global_pval is None else "")
                 )
@@ -1024,10 +812,8 @@ class PaperGenerator:
                     "unreported ancestry is not inferred, and transportability requires external validation."
                 )
                 paragraphs.append(
-                    ("Heterogeneity was statistically significant. " if heterogeneity else "Significant heterogeneity was not detected. " if result.heterogeneity else "Heterogeneity was not assessed. ")
-                    + ("A non-significant MR-Egger intercept does not exclude balanced or uncorrelated pleiotropy. "
-                       if result.pleiotropy and result.pleiotropy.pval >= 0.05 else
-                       "Directional pleiotropy remains uncertain. ")
+                    rules.heterogeneity_sentence(result, zh, section="limitations")
+                    + rules.pleiotropy_limitation(result, zh)
                     + (f"MR-PRESSO recorded {result.presso_n_outliers} candidate outliers, but its global p-value was unavailable and is not interpreted as a negative test. "
                        if result.presso_n_outliers is not None and result.presso_global_pval is None else "")
                 )
@@ -1070,60 +856,61 @@ class PaperGenerator:
         return "\n".join(rows)
 
     def _grounded_table2(self, results: list[MRAnalysisResult]) -> str:
-        rows = [
-            "| Exposure GWAS | Outcome GWAS | Method | nSNP | beta | SE | OR | 95% CI | p-value |",
-            "|---|---|---|---:|---:|---:|---:|---|---:|",
-        ]
+        # The beta interval is in every row. Ratio columns are added when some
+        # row has an odds ratio (a binary outcome) and are empty for the others:
+        # one binary pair in a job used to remove the interval of every
+        # continuous pair beside it.
+        with_or = any(item.or_value is not None for result in results for item in result.mr_results)
+        header = "| Exposure GWAS | Outcome GWAS | Method | nSNP | beta | SE | beta 95% CI | p-value |"
+        rule = "|---|---|---|---:|---:|---:|---|---:|"
+        if with_or:
+            header += " OR | OR 95% CI |"
+            rule += "---:|---|"
+        rows = [header, rule]
         for result in results:
             for item in result.mr_results:
-                ci = (
-                    f"{item.ci_lower:.3f}–{item.ci_upper:.3f}"
-                    if item.ci_lower is not None and item.ci_upper is not None else "N/A"
-                )
-                or_value = f"{item.or_value:.3f}" if item.or_value is not None else "N/A"
-                rows.append(
+                if item.beta_ci_lower is not None and item.beta_ci_upper is not None:
+                    beta_ci = f"{item.beta_ci_lower:.4f}–{item.beta_ci_upper:.4f}"
+                else:
+                    beta_ci = "not recorded"
+                row = (
                     f"| {result.exposure_id} | {result.outcome_id} | {item.method} | {item.nsnp} | "
-                    f"{item.beta:.4f} | {item.se:.4f} | "
-                    f"{or_value} | {ci} | {self._fmt_p(item.pval)} |"
+                    f"{item.beta:.4f} | {item.se:.4f} | {beta_ci} | {self._fmt_p(item.pval)} |"
                 )
+                if with_or:
+                    if item.or_value is not None:
+                        or_ci = (
+                            f"{item.ci_lower:.3f}–{item.ci_upper:.3f}"
+                            if item.ci_lower is not None and item.ci_upper is not None else "not recorded"
+                        )
+                        row += f" {item.or_value:.3f} | {or_ci} |"
+                    else:
+                        row += " — | — |"
+                rows.append(row)
         return "\n".join(rows)
 
+    def _grounded_sections(self, results: list[MRAnalysisResult]) -> dict[str, str]:
+        """Every section that states the analysis, built from the structured results."""
+        return {
+            "abstract": self._grounded_abstract(results),
+            "methods": self._grounded_methods(results),
+            "results": self._grounded_results(results),
+            "discussion": self._grounded_discussion(results),
+            "limitations": self._grounded_limitations(results),
+            "conclusion": self._grounded_conclusion(results),
+            "data_availability": self._grounded_data_availability(results),
+            "ethics_statement": self._grounded_ethics_statement(),
+            "table1": self._grounded_table1(results),
+            "table2": self._grounded_table2(results),
+        }
+
     def _enforce_structured_grounding(self, paper: dict[str, str]) -> dict[str, str]:
+        """Put the built sections into ``paper`` (a parsed report is re-grounded this way)."""
         results = self.state.analysis_results
         if not results:
             return paper
-        paper["abstract"] = self._grounded_abstract(results)
-        paper["methods"] = self._grounded_methods(results)
-        paper["results"] = self._grounded_results(results)
-        paper["discussion"] = self._grounded_discussion(results)
-        paper["limitations"] = self._grounded_limitations(results)
-        paper["conclusion"] = self._grounded_conclusion(results)
-        paper["data_availability"] = self._grounded_data_availability(results)
-        paper["ethics_statement"] = self._grounded_ethics_statement()
-        paper["table1"] = self._grounded_table1(results)
-        paper["table2"] = self._grounded_table2(results)
+        paper.update(self._grounded_sections(results))
         return paper
-
-    def _detect_affected_sections(
-        self, feedback: str, body: dict[str, str],
-    ) -> list[str]:
-        """Identify which sections are explicitly mentioned in the feedback."""
-        import re
-        feedback_lower = feedback.lower()
-        affected = []
-        for k in body:
-            if not body[k]:
-                continue
-            # Match section name as a whole word to avoid false positives
-            # e.g. "results" won't match "the introduction presents results"
-            pattern = rf'\b{re.escape(k.lower())}\s+(section|部分)'
-            if re.search(pattern, feedback_lower):
-                affected.append(k)
-                continue
-            # Also match capitalized section headers like "Results:" or "RESULTS"
-            if k.upper() in feedback or k.capitalize() + ":" in feedback:
-                affected.append(k)
-        return affected
 
     def _revise_section(
         self, section_name: str, original: str, feedback: str,
@@ -1137,70 +924,47 @@ class PaperGenerator:
         )
         return self._llm_chat(prompt, max_tokens=3000)
 
-    def _write_extra_sections(self) -> dict[str, str]:
-        """Write data availability and ethics statement."""
-        self.on_progress("撰写数据声明...", 0.92)
-        results = self.state.analysis_results
-        lang = self.language
-        data_avail = self._safe_write(
-            sections.write_data_availability,
-            self.llm, results, self.state.slots, language=lang,
-        )
-        ethics = self._safe_write(
-            sections.write_ethics_statement, self.llm, results, language=lang,
-        )
-        return {
-            "data_availability": data_avail,
-            "ethics_statement": ethics,
-        }
+    #: STROBE-MR items whose gap the introduction can close (2: background, 3: objectives); the
+    #: other items concern sections that code builds, so a gap there is a statement about the paper, not a draft to patch.
+    _STROBE_INTRODUCTION_ITEMS = ("2", "3")
 
-    def _fix_strobe_gaps(self, body: dict[str, str]) -> dict[str, str]:
-        """Check STROBE-MR compliance and fix unaddressed items."""
+    def _check_strobe(self, paper: dict[str, str]) -> str:
+        """Read the paper against the STROBE-MR checklist; the introduction is patched for its own gaps."""
+        introduction = paper["introduction"]
         try:
             from mr_agent.analysis.strobe_mr import check_strobe_compliance
-            report = check_strobe_compliance(body, self.llm)
+            report = check_strobe_compliance(paper, self.llm)
             self.strobe_report = report
-            unaddressed = [i for i in report.items if not i.addressed]
-            if not unaddressed:
-                return body
-            section_gaps = _group_strobe_by_section(unaddressed)
-            for section_name, items in section_gaps.items():
-                if section_name not in body or not body[section_name]:
-                    continue
-                body[section_name] = self._patch_section_strobe(
-                    section_name, body[section_name], items,
-                )
+            gaps = [i for i in report.items if not i.addressed and i.item_id in self._STROBE_INTRODUCTION_ITEMS]
+            if gaps and introduction.strip():
+                introduction = self._patch_strobe(introduction, gaps)
         except Exception as e:
             logger.warning(f"STROBE-MR check failed, skipping: {e}")
-        return body
+        return introduction
 
-    def _patch_section_strobe(
-        self, section_name: str, text: str, items: list,
-    ) -> str:
-        """Patch a section to address missing STROBE-MR items."""
+    def _patch_strobe(self, text: str, items: list) -> str:
+        """The introduction with the missing STROBE-MR items added."""
         from mr_agent.llm.prompts import STROBE_FIX_PROMPT
-        missing = "\n".join(
-            f"- [{i.item_id}] {i.description}" for i in items
-        )
+        missing = "\n".join(f"- [{i.item_id}] {i.description}" for i in items)
         prompt = STROBE_FIX_PROMPT.format(
-            section_name=section_name,
+            section_name="introduction",
             section_text=text[:2000],
             missing_items=missing,
         )
         return self._llm_chat(prompt, max_tokens=3000)
 
-    def _assemble_dict(
-        self, abstract: str, body: dict, tables: dict,
-        extras: dict, refs,
-    ) -> dict[str, str]:
-        """Combine all sections into paper dict."""
+    def _assemble_dict(self, introduction: str, refs) -> dict[str, str]:
+        """The paper in section order: built sections around the introduction."""
         exp, out = self.state.slots.exposure, self.state.slots.outcome
+        built = self._grounded_sections(self.state.analysis_results)
         return {
             "title": self._generate_title(exp, out),
-            "abstract": abstract,
-            **body,
-            **extras,
-            **tables,
+            "abstract": built["abstract"],
+            "introduction": introduction,
+            **{key: built[key] for key in (
+                "methods", "results", "discussion", "limitations", "conclusion",
+                "data_availability", "ethics_statement", "table1", "table2",
+            )},
             "references": references.format_numbered(refs),
         }
 
@@ -1258,16 +1022,6 @@ class PaperGenerator:
             return f"{exposure}与{outcome}：两样本孟德尔随机化分析"
         return f"{exposure} and {outcome}: a two-sample Mendelian randomization analysis"
 
-    def _conclusion_brief(self, results: list[MRAnalysisResult]) -> str:
-        """Brief conclusion for title generation."""
-        sig_results = [
-            r for r in results
-            if (ivw := find_ivw(r.mr_results)) and ivw.pval < 0.05
-        ]
-        if sig_results:
-            return "Evidence supports a causal relationship."
-        return "No significant causal relationship was found."
-
     def _assemble_paper(self, paper: dict[str, str]) -> str:
         """Assemble all sections into a single document."""
         parts = []
@@ -1289,30 +1043,6 @@ def _write_docx(paper: dict[str, str], filepath: Path) -> None:
     _add_docx_sections(doc, paper)
     doc.save(str(filepath))
     logger.info(f"DOCX saved to {filepath}")
-
-
-# STROBE-MR item → most relevant paper section mapping
-_STROBE_SECTION_MAP = {
-    "1a": "abstract", "1b": "abstract",
-    "2": "introduction", "3": "introduction",
-    "4": "methods", "5": "methods", "6a": "methods", "6b": "methods",
-    "7": "methods", "8": "methods", "9": "methods", "10": "methods",
-    "11": "methods",
-    "12a": "results", "12b": "results", "13a": "results",
-    "13b": "results", "14": "results",
-    "15": "discussion", "16": "discussion", "17": "limitations",
-    "18": "discussion", "19": "discussion",
-    "20": "conclusion", "21": "results",
-}
-
-
-def _group_strobe_by_section(items: list) -> dict[str, list]:
-    """Group unaddressed STROBE items by target section."""
-    groups: dict[str, list] = {}
-    for item in items:
-        section = _STROBE_SECTION_MAP.get(item.item_id, "methods")
-        groups.setdefault(section, []).append(item)
-    return groups
 
 
 def _init_docx_doc():

@@ -211,7 +211,10 @@ const hasRetiredWord = (line: string, word: string) => (word === "合成对照" 
 describe("the words the product retired", () => {
   const files = sources(dirname(dirname(fileURLToPath(import.meta.url))));
   const texts = files.map((path) => ({ path, text: readFileSync(path, "utf8") }));
-  const relative = (path: string) => path.slice(path.indexOf("/src/") + 1);
+  const relative = (path: string) => {
+    const normalized = path.replaceAll("\\", "/");
+    return normalized.slice(normalized.indexOf("/src/") + 1);
+  };
 
   // A walk that found nothing proves nothing: a moved tree or a broken filter
   // would pass every assertion below by reading no file at all.
@@ -247,7 +250,10 @@ describe("the words the product retired", () => {
 
   const domainFiles = sources(DOMAIN_SOURCES, /\.(mjs|json)$/);
   const domainTexts = domainFiles.map((path) => ({ path, text: readFileSync(path, "utf8") }));
-  const domainRelative = (path: string) => path.slice(path.indexOf("/packages/domain/") + 1);
+  const domainRelative = (path: string) => {
+    const normalized = path.replaceAll("\\", "/");
+    return normalized.slice(normalized.indexOf("/packages/domain/") + 1);
+  };
 
   it("walks the domain's sources", () => {
     expect(domainFiles.length).toBeGreaterThan(40);

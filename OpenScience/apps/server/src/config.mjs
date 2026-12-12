@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import { resolveRuntimeControllerCallTimeouts } from "./runtimeControllerTimeouts.mjs";
+import { adaptiveCapacitySettings } from "./runtimeHostCapacity.mjs";
 import { defaultDeepSeekModel, supportedDeepSeekModels } from "./modelGateway.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,6 +61,10 @@ const bundledAgentPackagesDir = path.resolve(
 const bundledCapabilitiesDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../../capabilities",
+);
+const bundledCapabilitySkillsDir = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../../capability-skills",
 );
 const bundledEviMedMcpDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -146,6 +152,22 @@ export function parseDocumentParserEngine(value) {
  * @param {unknown} value
  * @returns {'attended'|'timed'}
  */
+
+/**
+ * An IANA zone name exactly as Intl writes it, or the fallback. A name it rejects or rewrites (a typo, a padded
+ * value, a legacy alias) would reach the kernel's clock row, which refuses a non-canonical zone at every step.
+ * @param {unknown} value @param {string} fallback
+ */
+export function canonicalTimeZone(value, fallback) {
+  if (typeof value !== "string" || value.trim() === "") return fallback;
+  try {
+    const resolved = new Intl.DateTimeFormat("en-US", { timeZone: value }).resolvedOptions().timeZone;
+    return resolved === value ? value : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export function parseAskUserMode(value) {
   const mode = String(value ?? '').trim().toLowerCase();
   if (mode === '' || mode === 'attended') return 'attended';
@@ -218,6 +240,94 @@ function readSecretFile(file, codePrefix, { allowGroupRead = false } = {}) {
   }
 }
 
+/** Validate MySQL read-only connection fields (shared between 0600 file and direct env config). @param {unknown} value */
+export function validateEvidenceCardMysqlConfig(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { value: null, error: "evidence_card_mysql_config_invalid" };
+  }
+  const obj = /** @type {Record<string, any>} */ (value);
+  const rawPort = obj.port === undefined || obj.port === null || obj.port === "" ? 3306 : Number(obj.port);
+  const host = typeof obj.host === "string" ? obj.host.trim() : "";
+  const user = typeof obj.user === "string" ? obj.user.trim() : "";
+  const password = typeof obj.password === "string" ? obj.password : "";
+  const database = typeof obj.database === "string" ? obj.database.trim() : "";
+  if (!host || host.length > 255 || /[\s/]/.test(host)
+    || !Number.isInteger(rawPort) || rawPort < 1 || rawPort > 65535
+    || !user || user.length > 128
+    || !password
+    || !/^[a-zA-Z0-9_]{1,64}$/.test(database)) {
+    return { value: null, error: "evidence_card_mysql_config_invalid" };
+  }
+  return { value: { host, port: rawPort, user, password, database }, error: null };
+}
+
+/** Read the operator-owned card database connection without accepting driver options from the file. @param {string} file */
+export function readEvidenceCardMysqlSecret(file) {
+  const loaded = readSecretFile(file, "evidence_card_mysql");
+  if (loaded.error) return { value: null, error: loaded.error };
+  try {
+    const parsed = JSON.parse(loaded.value);
+    const validated = validateEvidenceCardMysqlConfig(parsed);
+    if (!validated.value) return { value: null, error: "evidence_card_mysql_file_invalid" };
+    return validated;
+  } catch {
+    return { value: null, error: "evidence_card_mysql_file_invalid" };
+  }
+}
+
+/** Validate legacy Java sync account config (shared between 0600 file and direct env config). @param {unknown} value */
+export function validateEvidenceZoneSyncAccountConfig(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { value: null, error: "evidence_zone_sync_account_config_invalid" };
+  }
+  const obj = /** @type {Record<string, any>} */ (value);
+  const apiBaseUrl = typeof obj.apiBaseUrl === "string" ? obj.apiBaseUrl.trim() : "";
+  const token = typeof obj.token === "string" ? obj.token.trim() : "";
+  const loginUrl = typeof obj.loginUrl === "string" ? obj.loginUrl.trim() : "";
+  const username = typeof obj.username === "string" ? obj.username.trim() : "";
+  const password = typeof obj.password === "string" ? obj.password : "";
+  const defaultImagePath = typeof obj.defaultImagePath === "string" ? obj.defaultImagePath.trim() : "";
+  const generatePictureUrl = typeof obj.generatePictureUrl === "string" ? obj.generatePictureUrl.trim() : "";
+  const generatePicture = obj.generatePicture !== false;
+  const hasToken = token.length > 0;
+  const hasLogin = Boolean(loginUrl && username && password);
+  if (!hasToken && !hasLogin) {
+    return { value: null, error: "evidence_zone_sync_account_config_invalid" };
+  }
+  try {
+    for (const candidateUrl of [apiBaseUrl, loginUrl, generatePictureUrl].filter(Boolean)) {
+      const parsed = new URL(candidateUrl);
+      if (!["http:", "https:"].includes(parsed.protocol)) {
+        return { value: null, error: "evidence_zone_sync_account_config_invalid" };
+      }
+    }
+  } catch {
+    return { value: null, error: "evidence_zone_sync_account_config_invalid" };
+  }
+  return {
+    value: { apiBaseUrl, token, loginUrl, username, password, defaultImagePath, generatePictureUrl, generatePicture },
+    error: null,
+  };
+}
+
+/**
+ * Read the official service account credentials used by the background evidence-zone sync worker
+ * to call the legacy Java `topic/create` API. Supports either a static `token` or `loginUrl + username + password`.
+ * @param {string} file
+ */
+export function readEvidenceZoneSyncAccountSecret(file) {
+  const loaded = readSecretFile(file, "evidence_zone_sync_account");
+  if (loaded.error) return { value: null, error: loaded.error };
+  try {
+    const parsed = JSON.parse(loaded.value);
+    const validated = validateEvidenceZoneSyncAccountConfig(parsed);
+    if (!validated.value) return { value: null, error: "evidence_zone_sync_account_file_invalid" };
+    return validated;
+  } catch {
+    return { value: null, error: "evidence_zone_sync_account_file_invalid" };
+  }
+}
+
 function operatorMetricsSecret(overrides) {
   if (Object.hasOwn(overrides, "operatorMetricsToken")) {
     return { value: overrides.operatorMetricsToken ?? "", source: "override", error: null };
@@ -256,6 +366,62 @@ function configuredSecret(overrides, {
     return { ...loaded, source: "file" };
   }
   return { value: direct, source: direct ? "environment" : "none", error: null };
+}
+
+/** @param {unknown} raw @param {number} fallback @param {number} max */
+function positiveIntegerSetting(raw, fallback, max) {
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= 1 && value <= max ? value : fallback;
+}
+
+/**
+ * Unified access for the platform's services (serviceAccess.mjs): the Ed25519
+ * key access tokens are signed with, the services' credential digests, the role
+ * policy, the token lifetime and the audit retention. Every part is optional:
+ * without a signing key the token routes answer 503 by name and nothing else
+ * changes.
+ * @param {Record<string, any>} overrides
+ */
+function serviceAuthConfig(overrides) {
+  const signing = configuredSecret(overrides, {
+    overrideValue: "serviceTokenSigningKey",
+    overrideFile: "serviceTokenSigningKeyFile",
+    valueEnv: "OPEN_SCIENCE_SERVICE_TOKEN_SIGNING_KEY",
+    fileEnv: "OPEN_SCIENCE_SERVICE_TOKEN_SIGNING_KEY_FILE",
+    codePrefix: "service_token_signing_key",
+  });
+  const clients = configuredSecret(overrides, {
+    overrideValue: "serviceClients",
+    overrideFile: "serviceClientsFile",
+    valueEnv: "OPEN_SCIENCE_SERVICE_CLIENTS",
+    fileEnv: "OPEN_SCIENCE_SERVICE_CLIENTS_FILE",
+    codePrefix: "service_clients",
+  });
+  /** @type {unknown} */
+  let policy;
+  let policyError = null;
+  const policyFile = overrides.servicePolicyFile ?? process.env.OPEN_SCIENCE_SERVICE_POLICY_FILE ?? "";
+  if (Object.hasOwn(overrides, "servicePolicy")) {
+    policy = overrides.servicePolicy;
+  } else if (policyFile) {
+    try {
+      policy = JSON.parse(fs.readFileSync(policyFile, "utf8"));
+    } catch {
+      policyError = "service_policy_file_unavailable";
+    }
+  }
+  const ttl = Number(overrides.serviceTokenTtlSeconds ?? process.env.OPEN_SCIENCE_SERVICE_TOKEN_TTL_SECONDS ?? 900);
+  const retention = Number(overrides.serviceAuditRetentionDays ?? process.env.OPEN_SCIENCE_SERVICE_AUDIT_RETENTION_DAYS ?? 400);
+  return {
+    signingKey: signing.value,
+    signingKeyError: signing.error,
+    clients: clients.value,
+    clientsError: clients.error,
+    policy,
+    policyError,
+    ttlSeconds: Number.isSafeInteger(ttl) ? ttl : 900,
+    auditRetentionDays: Number.isSafeInteger(retention) && retention >= 0 ? retention : 400,
+  };
 }
 
 function preferredFileSecret(overrides, {
@@ -851,8 +1017,33 @@ function memorySharingSettings(overrides, frontierEnabled) {
     // (`evidenceZoneMembership.mjs`): a bound on the model spend one reader can cause, not an opinion about the word. 0 judges none again.
     evidenceZoneFeedbackRejudgesPerHour: integer("evidenceZoneFeedbackRejudgesPerHour", "OPEN_SCIENCE_EVIDENCE_ZONE_FEEDBACK_REJUDGES_PER_HOUR", 20, 0, 1000),
     // Where a zone's evidence cards come from (owner 2026-10-29: the platform writes none; a team interface will supply them).
-    // `none` shows no cards; `external` reads the interface once it exists.
+    // `none` shows no cards; `external` reads a configured supplier.
     evidenceCardProvider: evidenceCardProvider(overrides.evidenceCardProvider ?? process.env.OPEN_SCIENCE_EVIDENCE_CARD_PROVIDER),
+    evidenceCardMysqlCredentialsFile: overrides.evidenceCardMysqlCredentialsFile ?? process.env.OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_CREDENTIALS_FILE ?? "",
+    evidenceCardMysqlHost: String(overrides.evidenceCardMysqlHost ?? process.env.OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_HOST ?? "").trim(),
+    evidenceCardMysqlPort: integer("evidenceCardMysqlPort", "OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_PORT", 3306, 1, 65535),
+    evidenceCardMysqlUser: String(overrides.evidenceCardMysqlUser ?? process.env.OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_USER ?? "").trim(),
+    evidenceCardMysqlPassword: String(overrides.evidenceCardMysqlPassword ?? process.env.OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_PASSWORD ?? ""),
+    evidenceCardMysqlDatabase: String(overrides.evidenceCardMysqlDatabase ?? process.env.OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_DATABASE ?? "").trim(),
+    // Bidirectional public evidence-zone sync (PG <-> legacy Java API / read-only MySQL). Opt-in by default.
+    evidenceZoneSyncEnabled: frontierEnabled && (overrides.evidenceZoneSyncEnabled ?? boolEnv("OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_ENABLED", false)),
+    evidenceZoneSyncAccountFile: overrides.evidenceZoneSyncAccountFile ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_ACCOUNT_FILE ?? "",
+    evidenceZoneSyncApiBaseUrl: String(overrides.evidenceZoneSyncApiBaseUrl ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_API_BASE_URL ?? "").trim(),
+    evidenceZoneSyncToken: String(overrides.evidenceZoneSyncToken ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_TOKEN ?? "").trim(),
+    evidenceZoneSyncLoginUrl: String(overrides.evidenceZoneSyncLoginUrl ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_LOGIN_URL ?? "").trim(),
+    evidenceZoneSyncUsername: String(overrides.evidenceZoneSyncUsername ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_USERNAME ?? "").trim(),
+    evidenceZoneSyncPassword: String(overrides.evidenceZoneSyncPassword ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_PASSWORD ?? ""),
+    evidenceZoneSyncDefaultImagePath: String(overrides.evidenceZoneSyncDefaultImagePath ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_DEFAULT_IMAGE_PATH ?? "").trim(),
+    evidenceZoneSyncGeneratePictureUrl: String(overrides.evidenceZoneSyncGeneratePictureUrl ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_GENERATE_PICTURE_URL ?? "").trim(),
+    evidenceZoneSyncGeneratePicture: overrides.evidenceZoneSyncGeneratePicture ?? boolEnv("OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_GENERATE_PICTURE", true),
+    evidenceZoneSyncIntervalMs: integer("evidenceZoneSyncIntervalMs", "OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_INTERVAL_MS", 300_000, 10_000, 86_400_000),
+    evidenceZoneSyncInternalToken: configuredSecret(overrides, {
+      overrideValue: "evidenceZoneSyncInternalToken",
+      overrideFile: "evidenceZoneSyncInternalTokenFile",
+      valueEnv: "OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_INTERNAL_TOKEN",
+      fileEnv: "OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_INTERNAL_TOKEN_FILE",
+      codePrefix: "evidence_zone_sync_internal_token",
+    }).value,
     evidenceZoneSubscriptionEnabled: frontierEnabled && (overrides.evidenceZoneSubscriptionEnabled ?? boolEnv("OPEN_SCIENCE_EVIDENCE_ZONE_SUBSCRIPTION_ENABLED", false)),
     evidenceZoneSubscriptionMaxPerProject: integer("evidenceZoneSubscriptionMaxPerProject", "OPEN_SCIENCE_EVIDENCE_ZONE_SUBSCRIPTION_MAX_PER_PROJECT", 5, 1, 20),
     evidenceZoneSubscriptionMaxItems: integer("evidenceZoneSubscriptionMaxItems", "OPEN_SCIENCE_EVIDENCE_ZONE_SUBSCRIPTION_MAX_ITEMS", 6, 1, 30),
@@ -1019,6 +1210,14 @@ function geoSettings(overrides) {
     // answer. Off by default: the cited sentences are recorded and called neither good nor bad. Counted as
     // `open_science_geo_link_checks_total`.
     geoLinkCheckEnabled: overrides.geoLinkCheckEnabled ?? boolEnv("OPEN_SCIENCE_GEO_LINK_CHECK_ENABLED", false),
+    // A media order whose send outcome is unknown holds its money and blocks its outlet until it is settled (geoMarket.mjs
+    // `escalateUnknown`, E2 Liveness-4): the operators are alerted again at T, 2T, 4T … after it became unknown (T in hours), the
+    // project owner is told once after the second number of hours, and where the vendor's order number is known its status is read
+    // at most the third number of times. Counted as `open_science_geo_unknown_order_announcements_total{audience}` and
+    // `…_rechecks_total{outcome}`; the oldest is `open_science_geo_unknown_order_oldest_age_seconds`.
+    geoUnknownOrderRealertHours: integer("geoUnknownOrderRealertHours", "OPEN_SCIENCE_GEO_UNKNOWN_ORDER_REALERT_HOURS", 6, 1, 168),
+    geoUnknownOrderOwnerAfterHours: integer("geoUnknownOrderOwnerAfterHours", "OPEN_SCIENCE_GEO_UNKNOWN_ORDER_OWNER_AFTER_HOURS", 24, 1, 720),
+    geoUnknownOrderRechecksMax: integer("geoUnknownOrderRechecksMax", "OPEN_SCIENCE_GEO_UNKNOWN_ORDER_RECHECKS_MAX", 6, 0, 50),
     // The platform's own medication question bank (F22): about sixty neutral questions by drug class, measured monthly on the probe
     // host under the module's budget, in a GEO project the platform publisher holds. Off unless this and the module are on; an
     // engine that is down is skipped and retried the next round. Counted as `open_science_geo_question_bank_total`.
@@ -1855,6 +2054,7 @@ export function loadConfig(overrides = {}) {
       : [bundledAgentPackagesDir]);
   const capabilityDirs = overrides.capabilityDirs ?? (process.env.OPEN_SCIENCE_CAPABILITY_DIRS != null
     ? listEnv("OPEN_SCIENCE_CAPABILITY_DIRS") : [bundledCapabilitiesDir]);
+  const capabilitySkillsDir = overrides.capabilitySkillsDir ?? bundledCapabilitySkillsDir;
   const configuredMcpSourceDir =
     overrides.evimedMcpSourceDir ??
     process.env.OPEN_SCIENCE_EVIMED_MCP_SOURCE_DIR ??
@@ -1979,6 +2179,16 @@ export function loadConfig(overrides = {}) {
     fileEnv: "OPEN_SCIENCE_GEO_PROBE_SIGNING_SECRET_FILE",
     codePrefix: "geo_probe_signing_secret",
     defaultFile: localSecretFile("geo-probe.signing"),
+  });
+  // The probe host's Bearer token (B1-4b, 2026-12-11): the host answers 401 to a request without it, whatever its signature. Optional, like
+  // the signing secret: a host that wants none is sent none.
+  const geoProbeToken = preferredFileSecret(overrides, {
+    overrideValue: "geoProbeToken",
+    overrideFile: "geoProbeTokenFile",
+    valueEnv: "OPEN_SCIENCE_GEO_PROBE_TOKEN",
+    fileEnv: "OPEN_SCIENCE_GEO_PROBE_TOKEN_FILE",
+    codePrefix: "geo_probe_token",
+    defaultFile: localSecretFile("geo-probe.token"),
   });
   const materialsProjectSecret = preferredFileSecret(overrides, {
     overrideValue: "materialsProjectApiKey",
@@ -2157,6 +2367,12 @@ export function loadConfig(overrides = {}) {
   // container on this host behind the runtime controller; `agentbay` is one
   // Alibaba AgentBay cloud session per project, reached over its session link.
   const runtimeProvider = String(overrides.runtimeProvider ?? process.env.OPEN_SCIENCE_RUNTIME_PROVIDER ?? "docker").trim().toLowerCase();
+  const runtimeCapacityMode = String(overrides.runtimeCapacityMode ?? process.env.OPEN_SCIENCE_RUNTIME_CAPACITY_MODE ?? "fixed").trim().toLowerCase();
+  if (!["fixed", "adaptive"].includes(runtimeCapacityMode)) throw new Error("OPEN_SCIENCE_RUNTIME_CAPACITY_MODE must be fixed or adaptive.");
+  if (runtimeCapacityMode === "adaptive" && (runtimeMode !== "kernel" || runtimeProvider !== "docker" ||
+      (overrides.runtimeSandboxMode ?? process.env.OPEN_SCIENCE_RUNTIME_SANDBOX_MODE ?? "host") !== "docker")) {
+    throw new Error("Adaptive runtime capacity requires the Docker kernel sandbox.");
+  }
   if (!["docker", "agentbay"].includes(runtimeProvider)) {
     throw new Error(`OPEN_SCIENCE_RUNTIME_PROVIDER must be "docker" or "agentbay", got "${runtimeProvider}".`);
   }
@@ -2299,8 +2515,12 @@ export function loadConfig(overrides = {}) {
     // run together. Under `local` with this on, the operator accounts keep
     // signing in with a password while the shell's researchers arrive through
     // EviMed; flipping the whole mode would have locked the operators out of
-    // the deployment they run.
-    evimedAuthEnabled: overrides.evimedAuthEnabled ?? boolEnv("OPEN_SCIENCE_EVIMED_AUTH_ENABLED", authMode === "evimed"),
+    // the deployment they run. The `evimed` mode turns it on whatever the switch
+    // says (as host-preflight already reads it): with .env's documented `=0`
+    // under that mode nobody could sign in, which is why the evimed overlay
+    // used to pin the switch to a literal .env could not move.
+    evimedAuthEnabled: overrides.evimedAuthEnabled ?? (authMode === "evimed" || boolEnv("OPEN_SCIENCE_EVIMED_AUTH_ENABLED", false)),
+    evimedCredentialCookieName: overrides.evimedCredentialCookieName ?? process.env.OPEN_SCIENCE_EVIMED_CREDENTIAL_COOKIE_NAME,
     // The EviMed endpoint that turns that credential into an identity. Empty
     // means the mode cannot be used, which readiness says by name rather than
     // leaving every sign-in to fail at the first call.
@@ -2311,6 +2531,11 @@ export function loadConfig(overrides = {}) {
     // fixed paths under this base, on the same origin as identity introspection.
     evimedAccountApiBaseUrl: String(
       overrides.evimedAccountApiBaseUrl ?? process.env.OPEN_SCIENCE_EVIMED_ACCOUNT_API_BASE_URL ?? "",
+    ).trim(),
+    // The team's Python regeneration service is distinct from account/search APIs.
+    // Only its fixed process-batch path receives the current account credential.
+    evimedEvidenceFactoryApiBaseUrl: String(
+      overrides.evimedEvidenceFactoryApiBaseUrl ?? process.env.OPEN_SCIENCE_EVIMED_EVIDENCE_FACTORY_API_BASE_URL ?? "",
     ).trim(),
     // Verification codes the team's SMS sends for one phone number in a window (register, reset and login all count), so that the
     // number of someone else's phone cannot be flooded through this adapter: the per-IP auth limit is shared with every other sign-in and
@@ -2354,6 +2579,14 @@ export function loadConfig(overrides = {}) {
     databaseIdleInTransactionMs: Number(
       overrides.databaseIdleInTransactionMs ?? process.env.OPEN_SCIENCE_DATABASE_IDLE_IN_TRANSACTION_MS ?? 120_000,
     ),
+    // Startup parameters of every control-plane connection (2026-12-11, E2 no-deadlock 1): how long one statement may wait for a
+    // row, table or advisory lock (55P03 past it) and how long one statement may run (57014 past it). 0 = unbounded. Work that
+    // legitimately needs longer — migrations, retirements, rebuilds — raises them for its own transaction
+    // (`raiseMaintenanceBounds`, the two maintenance keys below), never the other way round.
+    databaseLockTimeoutMs: ((value) => Number.isFinite(value) ? Math.max(0, Math.min(3_600_000, Math.trunc(value))) : 60_000)(Number(overrides.databaseLockTimeoutMs ?? process.env.OPEN_SCIENCE_DATABASE_LOCK_TIMEOUT_MS ?? 60_000)),
+    databaseStatementTimeoutMs: ((value) => Number.isFinite(value) ? Math.max(0, Math.min(86_400_000, Math.trunc(value))) : 900_000)(Number(overrides.databaseStatementTimeoutMs ?? process.env.OPEN_SCIENCE_DATABASE_STATEMENT_TIMEOUT_MS ?? 900_000)),
+    databaseMaintenanceLockTimeoutMs: ((value) => Number.isFinite(value) ? Math.max(0, Math.min(86_400_000, Math.trunc(value))) : 600_000)(Number(overrides.databaseMaintenanceLockTimeoutMs ?? process.env.OPEN_SCIENCE_DATABASE_MAINTENANCE_LOCK_TIMEOUT_MS ?? 600_000)),
+    databaseMaintenanceStatementTimeoutMs: ((value) => Number.isFinite(value) ? Math.max(0, Math.min(86_400_000, Math.trunc(value))) : 3_600_000)(Number(overrides.databaseMaintenanceStatementTimeoutMs ?? process.env.OPEN_SCIENCE_DATABASE_MAINTENANCE_STATEMENT_TIMEOUT_MS ?? 3_600_000)),
     securityHeaders: overrides.securityHeaders ?? boolEnv("OPEN_SCIENCE_SECURITY_HEADERS", true),
     corsOrigins: overrides.corsOrigins ?? listEnv("OPEN_SCIENCE_CORS_ORIGINS"),
     maxJsonBytes: Number(overrides.maxJsonBytes ?? process.env.OPEN_SCIENCE_MAX_JSON_BYTES ?? 12 * 1024 * 1024),
@@ -2380,6 +2613,8 @@ export function loadConfig(overrides = {}) {
     ),
     maxLogReadBytes: Number(overrides.maxLogReadBytes ?? process.env.OPEN_SCIENCE_MAX_LOG_READ_BYTES ?? 1024 * 1024),
     maxLogFileBytes: Number(overrides.maxLogFileBytes ?? process.env.OPEN_SCIENCE_MAX_LOG_FILE_BYTES ?? 10 * 1024 * 1024),
+    // An operator may relax authenticated business request frequencies without changing auth, upstream, budget or capacity guards.
+    businessRateLimitsEnabled: overrides.businessRateLimitsEnabled ?? boolEnv("OPEN_SCIENCE_BUSINESS_RATE_LIMITS_ENABLED", true),
     rateLimitWindowMs: Number(overrides.rateLimitWindowMs ?? process.env.OPEN_SCIENCE_RATE_LIMIT_WINDOW_MS ?? 60_000),
     rateLimitMaxRequests: Number(overrides.rateLimitMaxRequests ?? process.env.OPEN_SCIENCE_RATE_LIMIT_MAX_REQUESTS ?? 600),
     authRateLimitWindowMs: Number(
@@ -2395,6 +2630,12 @@ export function loadConfig(overrides = {}) {
       overrides.commandRateLimitMaxRequests ?? process.env.OPEN_SCIENCE_COMMAND_RATE_LIMIT_MAX_REQUESTS ?? 120,
     ),
     trustProxy: overrides.trustProxy ?? boolEnv("OPEN_SCIENCE_TRUST_PROXY", false),
+    // How many proxies of ours stand in front of this server, counted from it
+    // outward: the client address is the X-Forwarded-For entry that many places
+    // from the right (server.mjs `clientAddress`). 1 is the bundled Caddy or the
+    // host nginx alone.
+    trustedProxyHops: positiveIntegerSetting(overrides.trustedProxyHops ?? process.env.OPEN_SCIENCE_TRUSTED_PROXY_HOPS, 1, 8),
+    serviceAuth: serviceAuthConfig(overrides),
     maxConcurrentCommands: Number(overrides.maxConcurrentCommands ?? process.env.OPEN_SCIENCE_MAX_CONCURRENT_COMMANDS ?? 8),
     maxConcurrentTasks: Number(overrides.maxConcurrentTasks ?? process.env.OPEN_SCIENCE_MAX_CONCURRENT_TASKS ?? 2),
     maxConcurrentTasksPerProject: Number(
@@ -2417,6 +2658,22 @@ export function loadConfig(overrides = {}) {
         ?? process.env.OPEN_SCIENCE_RUNTIME_READY_TIMEOUT_MS
         ?? 180_000,
     ),
+    // How long the controller looks for a just-started container to prove its mounts (B3, 2026-12-11): `docker run` returns before the
+    // container is visible and under load that takes longer than the five seconds the old fifty looks gave (a new account's start failed
+    // with "mount could not be inspected"). A deadline, not a count; the looks back off inside it.
+    runtimeMountInspectTimeoutMs: (() => {
+      const value = Number(overrides.runtimeMountInspectTimeoutMs ?? process.env.OPEN_SCIENCE_RUNTIME_MOUNT_INSPECT_TIMEOUT_MS ?? 30_000);
+      if (!Number.isSafeInteger(value) || value < 1_000 || value > 300_000) throw new Error("OPEN_SCIENCE_RUNTIME_MOUNT_INSPECT_TIMEOUT_MS must be a whole number from 1000 to 300000.");
+      return value;
+    })(),
+    // One `docker inspect` of that proof; the call blocks the controller, so it stays short.
+    runtimeInspectCallTimeoutMs: (() => {
+      const value = Number(overrides.runtimeInspectCallTimeoutMs ?? process.env.OPEN_SCIENCE_RUNTIME_INSPECT_CALL_TIMEOUT_MS ?? 5_000);
+      if (!Number.isSafeInteger(value) || value < 1_000 || value > 60_000) throw new Error("OPEN_SCIENCE_RUNTIME_INSPECT_CALL_TIMEOUT_MS must be a whole number from 1000 to 60000.");
+      return value;
+    })(),
+    // Each call of the control plane to the runtime controller has its own time-out and reason (runtimeControllerTimeouts.mjs).
+    runtimeControllerCallTimeoutsMs: resolveRuntimeControllerCallTimeouts(overrides.runtimeControllerCallTimeoutsMs ?? {}),
     runtimeProxyConnectTimeoutMs: Number(
       overrides.runtimeProxyConnectTimeoutMs ?? process.env.OPEN_SCIENCE_RUNTIME_PROXY_CONNECT_TIMEOUT_MS ?? 30_000,
     ),
@@ -2439,15 +2696,20 @@ export function loadConfig(overrides = {}) {
     runtimeProxyRequestTimeoutMs: Number(
       overrides.runtimeProxyRequestTimeoutMs ?? process.env.OPEN_SCIENCE_RUNTIME_PROXY_REQUEST_TIMEOUT_MS ?? 120_000,
     ),
-    // How long an idle runtime is kept warm: twelve hours since 2026-09-22, so
-    // a researcher who comes back to a conversation finds it running instead
-    // of waiting out a six-to-eight-second container start each time (it was
-    // thirty minutes, and every return after lunch paid for one). An idle
-    // runtime costs about 220 MB and holds no slot anyone needs: past
-    // `runtimeIdleYieldAfterMs` it gives way to any start that finds the
-    // deployment full (`makeRoomFor`).
+    // The deadline of a kernel call that brings none of its own: the event pump's unary calls and replies to kernel questions, and
+    // any `requestRuntime` with no signal (2026-12-11, E2 liveness 5). A call with its own signal keeps its own bound.
+    runtimeCallTimeoutMs: Math.max(1_000, Math.min(3_600_000, Math.trunc(Number(overrides.runtimeCallTimeoutMs ?? process.env.OPEN_SCIENCE_RUNTIME_CALL_TIMEOUT_MS ?? 120_000)) || 120_000)),
+    // The event pump's reconnect wait grows from two seconds to this while a runtime keeps refusing its downlink, and the
+    // supervisor that restarts an exited pump loop waits from the first to the second bound (doubling between them).
+    runtimeDownlinkReconnectMaxMs: Math.max(2_000, Math.min(600_000, Math.trunc(Number(overrides.runtimeDownlinkReconnectMaxMs ?? process.env.OPEN_SCIENCE_RUNTIME_DOWNLINK_RECONNECT_MAX_MS ?? 30_000)) || 30_000)),
+    runtimeEventPumpRestartBaseMs: Math.max(100, Math.min(60_000, Math.trunc(Number(overrides.runtimeEventPumpRestartBaseMs ?? process.env.OPEN_SCIENCE_RUNTIME_EVENT_PUMP_RESTART_BASE_MS ?? 1_000)) || 1_000)),
+    runtimeEventPumpRestartMaxMs: Math.max(1_000, Math.min(3_600_000, Math.trunc(Number(overrides.runtimeEventPumpRestartMaxMs ?? process.env.OPEN_SCIENCE_RUNTIME_EVENT_PUMP_RESTART_MAX_MS ?? 60_000)) || 60_000)),
+    // How long an idle runtime is kept warm: two hours (owner ruling 2026-12-10, B1-8: the 4 vCPU / 14 GiB host holds four
+    // 3 GiB runtimes, and twelve hours kept them resident for half a day). It was twelve hours from 2026-09-22 and thirty
+    // minutes before that. The compose default is the same number, so the two cannot disagree. An idle runtime holds no slot
+    // anyone needs: past `runtimeIdleYieldAfterMs` it gives way to any start that finds the deployment full (`makeRoomFor`).
     runtimeIdleTimeoutMs: Number(
-      overrides.runtimeIdleTimeoutMs ?? process.env.OPEN_SCIENCE_RUNTIME_IDLE_TIMEOUT_MS ?? 12 * 60 * 60_000,
+      overrides.runtimeIdleTimeoutMs ?? process.env.OPEN_SCIENCE_RUNTIME_IDLE_TIMEOUT_MS ?? 2 * 60 * 60_000,
     ),
     // Idle this long, a runtime yields its slot to another researcher's start
     // when the deployment is at its ceiling; the same researcher's other
@@ -2504,6 +2766,31 @@ export function loadConfig(overrides = {}) {
     agentRunMonitorTimeoutMs: Number(
       overrides.agentRunMonitorTimeoutMs ?? process.env.OPEN_SCIENCE_AGENT_RUN_MONITOR_TIMEOUT_MS ?? 24 * 60 * 60_000,
     ),
+    // The deadline of each step of a dispatch that has already been answered (R-PERF A1): the baseline read that wakes the runtime
+    // (and may stand in line for a slot, `runtimeStartWaitMs`) and the prompt's preparation and send. A cold start measured 48-132 s
+    // and a room wait is three minutes, so ten minutes only ever catches a hang - which then settles the run `failed` with
+    // `dispatch_timeout` instead of leaving it starting. Not an environment variable: nothing about it is a deployment's choice.
+    agentRunDispatchStepTimeoutMs: Number(overrides.agentRunDispatchStepTimeoutMs ?? 10 * 60_000),
+    // How long a dispatch whose prompt may or may not have reached the kernel (`unknown`) waits to see it in the kernel's log before the
+    // run is settled `failed` (`runtime_prompt_not_seen`). Fifteen minutes is past any start; it is what ends a run the monitor would
+    // otherwise watch for its 24-hour ceiling.
+    agentRunUnseenDispatchGraceMs: Number(overrides.agentRunUnseenDispatchGraceMs ?? 15 * 60_000),
+    // The run lifecycle sweep (E2-liveness-1, C-05, C-24): how often every project's running runs are compared with their stored
+    // deadline (`agentRunMonitorTimeoutMs` from their start), given a monitor if they have none, and a ledger that could not be read
+    // is read again. It also runs once at start. A minute: the bound it enforces is a day.
+    agentRunLifecycleSweepMs: boundedInteger(overrides.agentRunLifecycleSweepMs ?? process.env.OPEN_SCIENCE_AGENT_RUN_LIFECYCLE_SWEEP_MS,
+      60_000, 5_000, 3_600_000, "OPEN_SCIENCE_AGENT_RUN_LIFECYCLE_SWEEP_MS"),
+    // The durable run-finished job (C-02): how often terminal chargeable runs with no settlement row are looked for, and how far
+    // back. The window protects the platform from re-running the finish of old runs it never owed; older than it, a run is left as it is.
+    runFinishedSweepMs: boundedInteger(overrides.runFinishedSweepMs ?? process.env.OPEN_SCIENCE_RUN_FINISHED_SWEEP_MS,
+      15 * 60_000, 60_000, 86_400_000, "OPEN_SCIENCE_RUN_FINISHED_SWEEP_MS"),
+    runFinishedSweepWindowMs: boundedInteger(overrides.runFinishedSweepWindowMs ?? process.env.OPEN_SCIENCE_RUN_FINISHED_SWEEP_WINDOW_MS,
+      2 * 86_400_000, 3_600_000, 30 * 86_400_000, "OPEN_SCIENCE_RUN_FINISHED_SWEEP_WINDOW_MS"),
+    // How long one in-process exclusive section (a GEO project's or a study's pass, a state write) may be waited for before the
+    // waiter is refused (`keyedMutex.mjs`): the work holding it awaits engines and the database, and a hung holder must not
+    // queue every later operation on that key for the life of the process. Ten minutes is far above any measured pass.
+    keyedMutexWaitMs: boundedInteger(overrides.keyedMutexWaitMs ?? process.env.OPEN_SCIENCE_KEYED_MUTEX_WAIT_MS,
+      10 * 60_000, 1_000, 3_600_000, "OPEN_SCIENCE_KEYED_MUTEX_WAIT_MS"),
     maxRuntimeProxyConnections: Number(
       overrides.maxRuntimeProxyConnections ?? process.env.OPEN_SCIENCE_MAX_RUNTIME_PROXY_CONNECTIONS ?? 64,
     ),
@@ -2514,7 +2801,9 @@ export function loadConfig(overrides = {}) {
     ),
     // rt: an AgentBay session costs this host nothing, so its provider's
     // default is the plan's 100 (Pro allows 200 sessions); Docker keeps 8.
-    maxRunningRuntimes: Number(overrides.maxRunningRuntimes ?? process.env.OPEN_SCIENCE_MAX_RUNNING_RUNTIMES ?? (runtimeProvider === "agentbay" ? 100 : 8)),
+    runtimeCapacityMode,
+    ...(runtimeCapacityMode === "adaptive" ? adaptiveCapacitySettings(overrides) : {}),
+    maxRunningRuntimes: runtimeCapacityMode === "adaptive" ? null : Number(overrides.maxRunningRuntimes ?? process.env.OPEN_SCIENCE_MAX_RUNNING_RUNTIMES ?? (runtimeProvider === "agentbay" ? 100 : 8)),
     // Spend caps, in the price list's currency, per account. Zero means no
     // cap, which is the default: a limit nobody chose is a limit that fires at
     // the worst moment, and until the deployment has seen a month of real
@@ -2534,6 +2823,7 @@ export function loadConfig(overrides = {}) {
       ?? process.env.OPEN_SCIENCE_MODEL_GATEWAY_RESERVATION_MAX_OUTPUT_TOKENS
       ?? 65_536,
     ),
+    // Held in both capacity modes (B2-4): adaptive mode replaces only the global count by the host's headroom.
     maxRunningRuntimesPerUser: Number(
       overrides.maxRunningRuntimesPerUser ?? process.env.OPEN_SCIENCE_MAX_RUNNING_RUNTIMES_PER_USER ?? (runtimeProvider === "agentbay" ? 2 : 4),
     ),
@@ -2601,6 +2891,10 @@ export function loadConfig(overrides = {}) {
     // screening — and non-blocking delegation needs both, separately. Each
     // falls back to the old variable, so a deployment that set it keeps what
     // it had; unset, both are the old default.
+    // The wall-clock limit of one native sub-agent child (`subagent`), enforced by the run policy in the runtime: past it the child is
+    // interrupted and recorded. The kernel bounds a child by nothing else; 45 minutes is far above a child's measured work.
+    runtimeChildMaxMs: boundedInteger(overrides.runtimeChildMaxMs ?? process.env.OPEN_SCIENCE_RUNTIME_CHILD_MAX_MS,
+      45 * 60_000, 60_000, 24 * 3_600_000, "OPEN_SCIENCE_RUNTIME_CHILD_MAX_MS"),
     maxChildrenTotal: Number(
       overrides.maxChildrenTotal ?? overrides.maxParallelChildren
         ?? process.env.OPEN_SCIENCE_MAX_CHILDREN_TOTAL ?? process.env.OPEN_SCIENCE_MAX_PARALLEL_CHILDREN ?? 30,
@@ -2695,6 +2989,14 @@ export function loadConfig(overrides = {}) {
     // How long a runtime started for a task stays up with nothing to do. It stops at the usual idle timeout otherwise, and nobody is coming back to it.
     scheduleWakeRestAfterMs: Number(overrides.scheduleWakeRestAfterMs ?? process.env.OPEN_SCIENCE_SCHEDULE_WAKE_REST_AFTER_MS ?? 600_000),
     scheduleNewSessionIntervalSeconds: Math.min(604_800, Math.max(60, Number(overrides.scheduleNewSessionIntervalSeconds ?? process.env.OPEN_SCIENCE_SCHEDULE_NEW_SESSION_INTERVAL_SECONDS ?? 900) || 900)),
+    // The zone the kernel's clock (`time-context`) shows when a turn carries no browser zone: one the control plane
+    // dispatched rather than one typed in the kernel's own page, which sends the person's zone with every message. The
+    // runtime container runs in UTC; a name Intl does not accept falls back to the default instead of reaching the row.
+    runtimeTimeZone: canonicalTimeZone(overrides.runtimeTimeZone ?? process.env.OPEN_SCIENCE_RUNTIME_TIME_ZONE, "Asia/Shanghai"),
+    // How many turns in a row a finished background command may open with nobody writing in between (the kernel's
+    // `tool-jobs` `maxConsecutiveWakes`). Each is a model turn nobody dispatched; the count starts over at the next
+    // message the person sends. 1 to 20.
+    runtimeMaxConsecutiveJobWakes: Math.min(20, Math.max(1, Math.trunc(Number(overrides.runtimeMaxConsecutiveJobWakes ?? process.env.OPEN_SCIENCE_RUNTIME_MAX_CONSECUTIVE_JOB_WAKES ?? 3)) || 3)),
     // The socket plugins a runtime runs without (preset row ids, comma
     // separated). Empty — every plugin on — is the product; naming one is how
     // a plugin is measured against the kernel's own composition (principle 11).
@@ -2754,6 +3056,7 @@ export function loadConfig(overrides = {}) {
     runtimeSkillDirs: runtimeSkillDirs.map((dir) => (path.isAbsolute(dir) ? dir : path.join(rootDir, dir))),
     agentPackageDirs: agentPackageDirs.map((dir) => (path.isAbsolute(dir) ? dir : path.join(rootDir, dir))),
     capabilityDirs: capabilityDirs.map((dir) => (path.isAbsolute(dir) ? dir : path.join(rootDir, dir))),
+    capabilitySkillsDir: path.isAbsolute(capabilitySkillsDir) ? capabilitySkillsDir : path.join(rootDir, capabilitySkillsDir),
     evimedMcpSourceDir: path.isAbsolute(configuredMcpSourceDir)
       ? configuredMcpSourceDir
       : path.join(rootDir, configuredMcpSourceDir),
@@ -2865,6 +3168,7 @@ export function loadConfig(overrides = {}) {
       overrides.saasProfileUnconfigured ?? process.env.OPEN_SCIENCE_SAAS_PROFILE_UNCONFIGURED ?? "",
     requireMaterialsProject:
       overrides.requireMaterialsProject ?? boolEnv("OPEN_SCIENCE_REQUIRE_MATERIALS_PROJECT", true),
+    aiReactEvidenceEnabled: overrides.aiReactEvidenceEnabled ?? boolEnv("OPEN_SCIENCE_AI_REACT_EVIDENCE_ENABLED", false),
     publicSourceCredentials: Object.fromEntries(
       Object.entries(publicSourceCredentialSecrets).map(([profile, secret]) => [profile, secret.value]),
     ),
@@ -2928,6 +3232,14 @@ export function loadConfig(overrides = {}) {
     //    web reading's own).
     publicSourceProjectRatePerMinute: boundedInteger(overrides.publicSourceProjectRatePerMinute ?? process.env.OPEN_SCIENCE_PUBLIC_SOURCE_PROJECT_RATE_PER_MINUTE, 600, 0, 100_000, "OPEN_SCIENCE_PUBLIC_SOURCE_PROJECT_RATE_PER_MINUTE"),
     publicSourceProjectConcurrency: boundedInteger(overrides.publicSourceProjectConcurrency ?? process.env.OPEN_SCIENCE_PUBLIC_SOURCE_PROJECT_CONCURRENCY, 16, 0, 1_000, "OPEN_SCIENCE_PUBLIC_SOURCE_PROJECT_CONCURRENCY"),
+    // The cross-run public evidence cache (publicSourceGateway.mjs): what a public source answered to an unauthenticated read —
+    // a label, a guideline page, a DOI record, a PubMed answer — kept for every run of the process, so a repeat question does
+    // not fetch it again (audit 2026-12-11, E3 lever E8). It protects memory: 64 MiB in all and 4 MiB an answer bound what the
+    // process holds, and six hours bounds how stale a label or a page may be served (a source that changed is read again after
+    // that). 0 bytes turns it off. Counted in open_science_public_source_cache_total{event} and the _cache_bytes gauge.
+    publicSourceCacheMaxBytes: boundedInteger(overrides.publicSourceCacheMaxBytes ?? process.env.OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_MAX_BYTES, 64 * 1024 * 1024, 0, 1024 * 1024 * 1024, "OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_MAX_BYTES"),
+    publicSourceCacheMaxEntryBytes: boundedInteger(overrides.publicSourceCacheMaxEntryBytes ?? process.env.OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_MAX_ENTRY_BYTES, 4 * 1024 * 1024, 0, 64 * 1024 * 1024, "OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_MAX_ENTRY_BYTES"),
+    publicSourceCacheTtlMs: 1000 * boundedInteger(overrides.publicSourceCacheTtlSeconds ?? process.env.OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_TTL_SECONDS, 6 * 3600, 0, 7 * 24 * 3600, "OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_TTL_SECONDS"),
     // The self-hosted metasearch origin. Empty means the deployment has no
     // open-web channel; the tool then refuses with a stated reason instead of
     // the runtime silently getting nothing back.
@@ -3021,6 +3333,9 @@ export function loadConfig(overrides = {}) {
     geoProbeSigningSecret: geoProbeSecret.value,
     geoProbeSigningSecretSource: geoProbeSecret.source,
     geoProbeSigningSecretError: geoProbeSecret.error,
+    geoProbeToken: geoProbeToken.value,
+    geoProbeTokenSource: geoProbeToken.source,
+    geoProbeTokenError: geoProbeToken.error,
     // Idle time, not total time: the deadline is re-armed on every streamed
     // chunk. As a total it cut reasoning turns off mid-answer — one measured
     // run spent 68 of 87 minutes re-issuing calls killed while they were
@@ -3219,6 +3534,10 @@ export function loadConfig(overrides = {}) {
     memoryIndexLeaseMs: Number(
       overrides.memoryIndexLeaseMs ?? process.env.OPEN_SCIENCE_MEMORY_INDEX_LEASE_MS ?? 300_000,
     ),
+    // How many times one owed withdrawal of the memory index is tried (backoff thirty seconds doubling to an hour) before it stops
+    // being tried and is held as `stalled` — counted, exported and alertable — instead of retried silently for ever (2026-12-11,
+    // E2 A5). 72 is about three days.
+    memoryIndexWithdrawalMaxAttempts: Math.max(1, Math.min(10_000, Math.trunc(Number(overrides.memoryIndexWithdrawalMaxAttempts ?? process.env.OPEN_SCIENCE_MEMORY_INDEX_WITHDRAWAL_MAX_ATTEMPTS ?? 72)) || 72)),
     memoryIndexReconcileMs: Number(
       overrides.memoryIndexReconcileMs ?? process.env.OPEN_SCIENCE_MEMORY_INDEX_RECONCILE_MS ?? 300_000,
     ),
@@ -3610,10 +3929,6 @@ export function loadConfig(overrides = {}) {
     approvalMode: overrides.approvalMode ?? process.env.OPEN_SCIENCE_APPROVAL_MODE ?? "approve",
     sessionCookieName: overrides.sessionCookieName ?? "os_session",
     // --- S1 (run ledger & control-plane APIs, 2026-09-18) ---
-    // Automatic run titles: one metered deepseek-flash call per new run, off
-    // the critical path (runTitles.mjs). Off leaves every run named by its
-    // question, which is also what any failure leaves.
-    runTitlesEnabled: overrides.runTitlesEnabled ?? boolEnv("OPEN_SCIENCE_RUN_TITLES_ENABLED", true),
     // Per-run spend cap for interactive runs, in CNY; 0 = none. Enforceable
     // since the model gateway attributes an interactive runtime's calls to
     // the run (modelGateway.mjs `attributeRun`); bounded runtimes carry
@@ -3692,6 +4007,26 @@ export function loadConfig(overrides = {}) {
       dingtalk: overrides.channelEnabled?.dingtalk ?? boolEnv("OPEN_SCIENCE_CHANNEL_DINGTALK_ENABLED", false),
       wecom: overrides.channelEnabled?.wecom ?? boolEnv("OPEN_SCIENCE_CHANNEL_WECOM_ENABLED", false),
     }),
+    // Product user feedback automatic email forwarding. No recipient is built in: with none set the mail is off and the
+    // feedback is still kept (B2-9); `OPEN_SCIENCE_USER_FEEDBACK_TO_EMAIL` names who receives it.
+    userFeedbackEmail: Object.freeze((() => {
+      const rawPort = overrides.userFeedbackEmail?.smtpPort ?? process.env.OPEN_SCIENCE_SMTP_PORT;
+      const parsedPort = rawPort !== undefined && rawPort !== "" ? Number(rawPort) : Number.NaN;
+      const smtpSecure = overrides.userFeedbackEmail?.smtpSecure
+        ?? (process.env.OPEN_SCIENCE_SMTP_SECURE !== undefined && process.env.OPEN_SCIENCE_SMTP_SECURE !== ""
+          ? boolEnv("OPEN_SCIENCE_SMTP_SECURE", true)
+          : (Number.isSafeInteger(parsedPort) ? parsedPort === 465 : true));
+      const smtpPort = Number.isSafeInteger(parsedPort) && parsedPort > 0 ? parsedPort : (smtpSecure ? 465 : 587);
+      return {
+        toEmail: String(overrides.userFeedbackEmail?.toEmail ?? process.env.OPEN_SCIENCE_USER_FEEDBACK_TO_EMAIL ?? "").trim(),
+        smtpHost: String(overrides.userFeedbackEmail?.smtpHost ?? process.env.OPEN_SCIENCE_SMTP_HOST ?? "").trim(),
+        smtpPort,
+        smtpSecure,
+        smtpUser: String(overrides.userFeedbackEmail?.smtpUser ?? process.env.OPEN_SCIENCE_SMTP_USER ?? "").trim(),
+        smtpPass: String(overrides.userFeedbackEmail?.smtpPass ?? process.env.OPEN_SCIENCE_SMTP_PASS ?? ""),
+        from: String(overrides.userFeedbackEmail?.from ?? process.env.OPEN_SCIENCE_SMTP_FROM ?? "").trim(),
+      };
+    })()),
     // Bearer device tokens for a non-browser client (the own app, reserved).
     // Off: the API accepts only the browser session cookie, as it always has,
     // and the Authorization header is never read.
@@ -3811,10 +4146,19 @@ export function loadConfig(overrides = {}) {
     knowledgePagesTaskTimeoutMs: Math.max(60_000, Math.min(7_200_000, Math.trunc(Number(overrides.knowledgePagesTaskTimeoutMs ?? process.env.OPEN_SCIENCE_KNOWLEDGE_PAGES_TASK_TIMEOUT_MS ?? 1_800_000)) || 1_800_000)),
     knowledgePagesPollMs: Math.max(100, Math.min(86_400_000, Math.trunc(Number(overrides.knowledgePagesPollMs ?? process.env.OPEN_SCIENCE_KNOWLEDGE_PAGES_POLL_MS ?? 5_000)) || 5_000)),
     knowledgePagesLeaseMs: Math.max(1_000, Math.min(3_600_000, Math.trunc(Number(overrides.knowledgePagesLeaseMs ?? process.env.OPEN_SCIENCE_KNOWLEDGE_PAGES_LEASE_MS ?? 900_000)) || 900_000)),
+    // How long a compile holds its target against write-backs when nothing reads its task (knowledgeTargetLeases.mjs, E7 C-11): longer
+    // than the task timeout above, so a write-back never lands while the engine may still be writing the same pages. Counted as
+    // `open_science_knowledge_writeback_lease_total{outcome}`.
+    knowledgeCompileLeaseMs: Math.max(60_000, Math.min(14_400_000, Math.trunc(Number(overrides.knowledgeCompileLeaseMs ?? process.env.OPEN_SCIENCE_KNOWLEDGE_COMPILE_LEASE_MS ?? 3_600_000)) || 3_600_000)),
     knowledgeGraphEnabled: overrides.knowledgeGraphEnabled ?? boolEnv("OPEN_SCIENCE_KNOWLEDGE_GRAPH_ENABLED", true),
     // How often every project's documents are compared with the engine's copies and repaired (openVikingSourceSync.mjs).
     // A change to one document is pushed at once by its own job; this is the net under that.
     knowledgeSourceSyncReconcileMs: Math.max(60_000, Math.min(86_400_000, Math.trunc(Number(overrides.knowledgeSourceSyncReconcileMs ?? process.env.OPEN_SCIENCE_KNOWLEDGE_SOURCE_SYNC_RECONCILE_MS ?? 900_000)) || 900_000)),
+    // A source whose runtime replica is waiting (its project's runtime is not open) is deferred through the job ledger, not re-armed
+    // (2026-12-11, E7 C-14): at most this many deferrals, the wait between them doubling from five seconds to the cap; past it the job
+    // ends `product_job_deferrals_exhausted` and is counted. Defaults: 400 deferrals, one hour (about seventeen days in all).
+    knowledgeSourceReplicaMaxDeferrals: Math.max(1, Math.min(10_000, Math.trunc(Number(overrides.knowledgeSourceReplicaMaxDeferrals ?? process.env.OPEN_SCIENCE_OV_SOURCE_SYNC_REPLICA_MAX_DEFERRALS ?? 400)) || 400)),
+    knowledgeSourceReplicaDeferCapMs: Math.max(5_000, Math.min(86_400_000, Math.trunc(Number(overrides.knowledgeSourceReplicaDeferCapMs ?? process.env.OPEN_SCIENCE_OV_SOURCE_SYNC_REPLICA_DEFER_CAP_MS ?? 3_600_000)) || 3_600_000)),
     // The summary and key claims of each readable document, written into the memory capsule's `sources` layer
     // (libraryService.publishSourceUnderstanding). Off since 2026-10-13: cross-document knowledge now has a place a person can
     // see and edit — the compiled pages — and a hidden second channel that is recalled but cannot be read has no reason to be

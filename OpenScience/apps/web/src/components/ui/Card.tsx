@@ -5,7 +5,8 @@ import { cn } from "@/lib/cn";
  * A card, for content unlike its neighbours (a hot list above a feed, a tool
  * in a grid): `rounded-card` (12) + a hairline + the surface, no shadow — a
  * static card's border is its whole edge — 16 px padding. A list of like
- * things is a `List` of rows, and a settings group is a `Panel`.
+ * things is normally a `List` of rows, and a settings group is a `Panel`.
+ * Evidence-zone directories use the owner's scoped card-grid exception (2026-11-10, DESIGN.md).
  *
  * The header draws no rule under itself and carries no hint line (2026-09-23
  * plan §4): a card whose title needs a sentence of explanation is explaining

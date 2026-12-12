@@ -36,7 +36,9 @@ from .model import (
     SourceConfig,
 )
 from .policy import priority
+from .provinces import PROVINCES
 from .urltemplate import TemplateError, literal_dates, validate_template
+from .user_agents import validate_user_agent_config
 
 log = logging.getLogger("knowledge_plugin.registry")
 
@@ -51,6 +53,7 @@ OPTIONAL: dict[str, type | tuple] = {
     "disabled_reason": (str, type(None)), "category": (str, type(None)),
     # Contract 1.3.0: the content is produced by the platform that consumes the plugin (flywheel F09).
     "platform_produced": bool,
+    "province": (str, type(None)),
 }
 _URL_ENV = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
 FEED_URL_UNSET = "feed_url_unset"
@@ -130,6 +133,8 @@ def validate_row(row: dict) -> list[str]:
         return problems
     if not _ID.match(row["id"]):
         problems.append(f"{sid}: id must match {_ID.pattern}")
+    if row.get("province") is not None and (row.get("region") != "CN" or row["province"] not in PROVINCES):
+        problems.append(f"{sid}: province must be a supported code and requires region=CN")
     for key, vocabulary in (("lane", LANES), ("source_type", SOURCE_TYPES), ("access", ACCESSES), ("egress", EGRESSES),
                             ("launch_tier", LAUNCH_TIERS)):
         if row[key] not in vocabulary:
@@ -144,6 +149,13 @@ def validate_row(row: dict) -> list[str]:
     if homepage is not None and not homepage.startswith(("http://", "https://")):
         problems.append(f"{sid}: homepage must be an http(s) URL")
     config = row["config"]
+    problems.extend(f"{sid}: {problem}" for problem in validate_user_agent_config(config))
+    engine = config.get("browser_engine")
+    if engine is not None:
+        if engine != "playwright":
+            problems.append(f"{sid}: config.browser_engine must be playwright")
+        if row["egress"] != "browser":
+            problems.append(f"{sid}: config.browser_engine requires egress=browser")
     templates = ([config["url"]] if config.get("url") else []) + list(config.get("urls") or [])
     for template in templates:
         if not isinstance(template, str) or not template.startswith(("http://", "https://")):
@@ -209,7 +221,7 @@ def parse_registry(document: dict, environ: dict | os._Environ | None = None) ->
                 id=row["id"], name=row["name"].strip(), homepage=row.get("homepage"), lane=row["lane"],
                 source_type=row["source_type"], access=row["access"], egress=row["egress"], authority=row["authority"],
                 safety_feed=row["safety_feed"], owner_entity=row["owner_entity"].strip(), launch_tier=row["launch_tier"],
-                language=row.get("language"), region=row.get("region"), poll_floor_s=row["poll_floor_s"],
+                language=row.get("language"), region=row.get("region"), province=row.get("province"), poll_floor_s=row["poll_floor_s"],
                 poll_ceiling_s=row["poll_ceiling_s"], config=row["config"], platform_produced=bool(row.get("platform_produced", False)),
             ),
             enabled=row["enabled"],
@@ -233,18 +245,18 @@ def load_registry(path: str | Path, environ: dict | os._Environ | None = None) -
 _UPSERT = """
 INSERT INTO evimed_knowledge.sources AS s
   (id, name, homepage, lane, source_type, access, egress, authority, safety_feed, owner_entity, launch_tier, language,
-   region, config, registry_sha256, registry_enabled, enabled, disabled_reason, category, priority, poll_interval_s,
+   region, province, config, registry_sha256, registry_enabled, enabled, disabled_reason, category, priority, poll_interval_s,
    poll_floor_s, poll_ceiling_s, next_poll_at, health, retired_at, updated_at, host, platform_produced)
 VALUES
   (%(id)s, %(name)s, %(homepage)s, %(lane)s, %(source_type)s, %(access)s, %(egress)s, %(authority)s, %(safety_feed)s,
-   %(owner_entity)s, %(launch_tier)s, %(language)s, %(region)s, %(config)s, %(sha)s, %(enabled)s, %(enabled)s,
+   %(owner_entity)s, %(launch_tier)s, %(language)s, %(region)s, %(province)s, %(config)s, %(sha)s, %(enabled)s, %(enabled)s,
    %(disabled_reason)s, %(category)s, %(priority)s, %(floor)s, %(floor)s, %(ceiling)s, %(now)s,
    CASE WHEN %(enabled)s THEN 'new' ELSE 'disabled' END, NULL, %(now)s, %(host)s, %(platform_produced)s)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name, homepage = EXCLUDED.homepage, lane = EXCLUDED.lane, source_type = EXCLUDED.source_type,
   access = EXCLUDED.access, egress = EXCLUDED.egress, authority = EXCLUDED.authority,
   safety_feed = EXCLUDED.safety_feed, owner_entity = EXCLUDED.owner_entity, launch_tier = EXCLUDED.launch_tier,
-  language = EXCLUDED.language, region = EXCLUDED.region, config = EXCLUDED.config,
+  language = EXCLUDED.language, region = EXCLUDED.region, province = EXCLUDED.province, config = EXCLUDED.config,
   cursor = CASE WHEN s.registry_sha256 IS DISTINCT FROM EXCLUDED.registry_sha256 THEN '{}'::jsonb ELSE s.cursor END,
   registry_sha256 = EXCLUDED.registry_sha256, registry_enabled = EXCLUDED.registry_enabled,
   enabled = (EXCLUDED.disabled_reason IS DISTINCT FROM 'owner_excluded' AND coalesce(s.operator_enabled, EXCLUDED.registry_enabled)),
@@ -280,7 +292,7 @@ async def sync_registry(conn: AsyncConnection, rows: list[RegistryRow], now: dat
         "id": r.source.id, "name": r.source.name, "homepage": r.source.homepage, "lane": r.source.lane,
         "source_type": r.source.source_type, "access": r.source.access, "egress": r.source.egress,
         "authority": r.source.authority, "safety_feed": r.source.safety_feed, "owner_entity": r.source.owner_entity,
-        "launch_tier": r.source.launch_tier, "language": r.source.language, "region": r.source.region,
+        "launch_tier": r.source.launch_tier, "language": r.source.language, "region": r.source.region, "province": r.source.province,
         "config": Jsonb(r.source.config), "sha": r.sha256, "enabled": r.enabled, "disabled_reason": r.disabled_reason,
         "category": r.category,
         "priority": priority(safety_feed=r.source.safety_feed, source_type=r.source.source_type, access=r.source.access),
@@ -315,6 +327,6 @@ def source_from_row(row: dict) -> SourceConfig:
         id=row["id"], name=row["name"], homepage=row["homepage"], lane=row["lane"], source_type=row["source_type"],
         access=row["access"], egress=row["egress"], authority=row["authority"], safety_feed=row["safety_feed"],
         owner_entity=row["owner_entity"], launch_tier=row["launch_tier"], language=row["language"],
-        region=row["region"], poll_floor_s=row["poll_floor_s"], poll_ceiling_s=row["poll_ceiling_s"],
+        region=row["region"], province=row.get("province"), poll_floor_s=row["poll_floor_s"], poll_ceiling_s=row["poll_ceiling_s"],
         config=row["config"] or {}, platform_produced=bool(row.get("platform_produced")),
     )

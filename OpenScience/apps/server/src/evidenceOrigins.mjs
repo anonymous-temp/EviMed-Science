@@ -25,6 +25,7 @@
 import { EVIDENCE_CITATION_MILESTONES } from "./evidenceCitationGift.mjs";
 import { recordCardRun } from "./evidencePublishMetrics.mjs";
 import { migrateEvidenceZones } from "./evidenceZonePersistence.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 export const EVIDENCE_ORIGINS_SQL = `
 CREATE TABLE IF NOT EXISTS evimed_frontier.evidence_card_origins (
@@ -51,6 +52,7 @@ export async function migrateEvidenceOrigins(database) {
     migrations.set(database, (async () => {
       await migrateEvidenceZones(database);
       await database.transaction(async (/** @type {any} */ client) => {
+        await raiseMigrationBounds(database, client);
         await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-evidence-origins-v1'))");
         await client.query(EVIDENCE_ORIGINS_SQL);
       });

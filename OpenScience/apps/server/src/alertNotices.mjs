@@ -23,9 +23,11 @@
 export const ALERT_NOTICES = Object.freeze({
   // The deployment itself.
   OpenScienceApiMetricsUnavailable: { title: "监控读不到平台指标", sentence: "平台的指标接口两分钟没有回应，监控暂时看不到系统的运行情况。" },
+  OpenScienceApiTargetMissing: { title: "监控里没有平台这一项", sentence: "监控里找不到平台指标的抓取目标，所有平台告警都无法触发，看起来一切正常并不代表正常。" },
   OpenScienceHealthProbeFailed: { title: "平台没有响应", sentence: "监控网络两分钟连不上平台，用户此刻可能打不开页面。" },
   OpenScienceReadinessProbeFailed: { title: "平台没有准备好", sentence: "平台的就绪检查连续五分钟未通过，部分功能可能不可用。" },
   OpenScienceReadinessCheckFailed: { title: "一项就绪检查未通过", sentence: "平台的某一项自检持续失败，对应的功能可能受影响。" },
+  OpenScienceCoreMetricsMissing: { title: "平台的关键指标缺失", sentence: "平台在被监控，但就绪检查、记忆索引或运行环境的指标没有上报，相关告警暂时无法触发。" },
   OpenScienceApiServerErrors: { title: "接口持续出错", sentence: "平台接口十分钟里持续返回服务器错误。" },
   OpenScienceApiHighErrorRatio: { title: "接口出错比例偏高", sentence: "平台接口超过两成的回答是错误，已持续十五分钟。" },
   OpenScienceRateLimitPressure: { title: "请求被频繁限流", sentence: "十分钟内有大量请求因限流或并发上限被拒绝。" },
@@ -41,9 +43,12 @@ export const ALERT_NOTICES = Object.freeze({
   OpenScienceHostMemoryLow: { title: "服务器内存偏低", sentence: "生产服务器可用内存低于 2 GB，同机的构建任务可能把平台挤掉。" },
   OpenScienceHostMemoryCritical: { title: "服务器内存告急", sentence: "生产服务器可用内存低于 1 GB，系统随时可能强制结束进程，请立刻停掉正在构建的任务。" },
   OpenScienceRunFailureRatioHigh: { title: "研究运行大量失败", sentence: "最近一小时完成的研究运行里超过一半失败了。" },
+  OpenScienceNoRunsFinishing: { title: "六小时没有研究运行结束", sentence: "平台一直有人在用，但六小时里没有一个研究运行结束，可能有运行卡在进行中。" },
+  ProductJobsFailingTerminally: { title: "有后台任务彻底失败", sentence: "{kind} 类后台任务重试用尽后仍然失败，这部分工作不会再自动完成。" },
 
   // 前沿动态 and the knowledge-source plugin it reads.
   FrontierNoSuccessfulCollection: { title: "前沿动态一小时没有读到新内容", sentence: "知识源插件一小时里没有从任何信源读到内容。" },
+  FrontierCollectionNeverSucceeded: { title: "知识源插件从未读到内容", sentence: "前沿动态模块已开启一小时，知识源插件还没有从任何信源读到过内容。" },
   FrontierTierOneHealthLow: { title: "核心信源健康度偏低", sentence: "第一梯队信源的健康率低于 95%，已持续两小时。" },
   FrontierHostRateLimited: { title: "有信源在限制抓取", sentence: "某个站点一小时里拒绝了十次以上，抓取间隔可能过紧。" },
   FrontierHostBudgetNearCap: { title: "有站点的每日抓取额度快用完", sentence: "知识源插件今天对 {host} 的请求已用掉九成以上的每日额度，额度用完后依赖它的信源要等到北京时间 08:00 才继续读取，而各信源的健康状态不会显示这一点。" },

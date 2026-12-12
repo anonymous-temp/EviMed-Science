@@ -69,6 +69,8 @@ import {
 } from "@evimed/domain";
 import { isChineseTitle } from "./frontierEditor.mjs";
 import { frontierDayWindow } from "./frontierPipeline.mjs";
+import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -133,8 +135,11 @@ const migrations = new WeakMap();
 export async function migrateFrontierLeads(database) {
   if (migrations.has(database)) return migrations.get(database);
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-frontier-v1'))");
     await client.query(FRONTIER_LEADS_SQL);
+    // A word added to a list CHECK reaches a database that already has the table (E7 C-15).
+    await refreshVocabularyChecks(client, FRONTIER_LEADS_SQL, "evimed_frontier");
   });
   migrations.set(database, attempt);
   try { await attempt; } catch (error) { migrations.delete(database); throw error; }

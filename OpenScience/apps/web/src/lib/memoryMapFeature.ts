@@ -6,6 +6,7 @@
  */
 import type { WebMe } from "./apiClient";
 import { featureOffered, useMeFeature, type MeFeature } from "./meFeature";
+import { isMemoryShowcaseActive } from "./memoryShowcase";
 
 /** Whether `/api/me` offers it. A missing `features` is off. */
 export function memoryMapOffered(me: WebMe | null): boolean {
@@ -17,5 +18,6 @@ export type MemoryMapFeature = MeFeature;
 
 /** The answer, read once per mount from the shared `/api/me` (`useMeFeature`). */
 export function useMemoryMapFeature(): MemoryMapFeature {
-  return useMeFeature("memoryMap");
+  const remote = useMeFeature("memoryMap");
+  return isMemoryShowcaseActive() ? "on" : remote;
 }

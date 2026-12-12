@@ -245,7 +245,7 @@ export function MoleculeView({ filename, text }: { filename: string; text: strin
       </div>
 
       <div className="pointer-events-none relative order-3 ml-auto rounded-input border border-border bg-surface px-3 py-1.5 text-caption text-muted shadow-e2 backdrop-blur">
-        <span className="font-semibold text-text">{format.toUpperCase()}</span>
+        <span className="text-text">{format.toUpperCase()}</span>
         {atomCount !== null && <span className="ml-2">{atomCount} 个原子</span>}
       </div>
 

@@ -231,36 +231,6 @@ def test_adr_no_fallback_stays_unresolved():
     assert result.normalized is None
 
 
-# -- WS rule extraction ---------------------------------------------------------
-
-
-def test_ws_extract_basic_patterns():
-    from safety_agent.api.ws_client import extract_drug_and_reactions
-
-    assert extract_drug_and_reactions("帮我分析二甲双胍的不良反应") == ("二甲双胍", [])
-    assert extract_drug_and_reactions("分析阿托伐他汀的ADR") == ("阿托伐他汀", [])
-    assert extract_drug_and_reactions("分析阿托伐他汀的肌痛不良反应") == (
-        "阿托伐他汀",
-        ["肌痛"],
-    )
-    assert extract_drug_and_reactions("atorvastatin 的肌痛ADR") == (
-        "atorvastatin",
-        ["肌痛"],
-    )
-    assert extract_drug_and_reactions("metformin") == ("metformin", [])
-    assert extract_drug_and_reactions("  ") == ("", [])
-
-
-def test_ws_extract_suffixless_split_requires_known_pt():
-    from safety_agent.api.ws_client import extract_drug_and_reactions
-
-    # reaction part resolves to a known PT -> accept the split
-    assert extract_drug_and_reactions("rituximab 的肺炎") == ("rituximab", ["肺炎"])
-    # reaction part is not an ADR -> do not misread as drug+ADR
-    drug, reactions = extract_drug_and_reactions("二甲双胍的价格")
-    assert reactions == []
-
-
 # -- pipeline integration -------------------------------------------------------------
 
 

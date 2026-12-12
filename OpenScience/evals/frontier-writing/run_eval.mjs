@@ -157,6 +157,7 @@ async function main() {
   const wanted = cases.filter((/** @type {any} */ entry) => (!values.only || entry.id === values.only) && (!values.genre || values.genre.split(",").includes(entry.expectGenre))
     && (!values["sample-kind"] || entry.sampleKind === values["sample-kind"]))
     .slice(0, values.limit ? Number(values.limit) : undefined);
+  if (!wanted.length) throw new Error("no case selected (check --only, --genre, --sample-kind and --limit)");
   /** @type {any[]} */
   const results = [];
   const queue = [...wanted];

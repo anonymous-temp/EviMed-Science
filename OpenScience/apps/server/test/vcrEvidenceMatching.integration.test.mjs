@@ -536,7 +536,7 @@ test("C2-14 a single-study card takes only the arm its parameter needs: a contro
 });
 
 test("what the package skill tells a run to write on the cover is in what the reads return: the study's ceiling is the page's own, with its reasons", options, async () => {
-  const skill = await readFile(new URL("../../../capabilities/vcr-package/SKILL.md", import.meta.url), "utf8");
+  const skill = await readFile(new URL("../../../capability-skills/vcr-package/SKILL.md", import.meta.url), "utf8");
   for (const field of ["intendedUseCeiling", "useDowngrade", "intendedUse"]) assert.ok(skill.includes(field), `the skill names ${field}`);
   const read = await vcr.service.runtimeRead(study, "study", {});
   const page = await vcr.service.studyView({ id: USER }, study.id);

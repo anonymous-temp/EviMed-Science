@@ -51,12 +51,6 @@ def extract_nct_ids(text: str) -> list[str]:
     return ids
 
 
-def search_studies(query: str, max_results: int = 20, timeout: int = DEFAULT_TIMEOUT) -> list[dict]:
-    """Search ClinicalTrials.gov and return MetaAgent paper-like records."""
-    records, _ = search_studies_with_status(query, max_results=max_results, timeout=timeout)
-    return records
-
-
 def search_studies_with_status(
     query: str,
     max_results: int = 20,
@@ -114,10 +108,6 @@ def sanitize_query_term(query: str) -> str:
     if len(text) <= MAX_QUERY_TERM_CHARS and not any(ch in text for ch in "[],"):
         return text
 
-    focused = _focused_registry_query(text)
-    if focused:
-        return focused
-
     seen: set[str] = set()
     kept: list[str] = []
     for token in re.findall(r"[A-Za-z0-9][A-Za-z0-9.+-]*", text):
@@ -127,51 +117,13 @@ def sanitize_query_term(query: str) -> str:
         seen.add(normalized)
         kept.append(token)
 
-    priority_terms = [
-        token for token in kept
-        if re.search(
-            r"covid|coronavirus|nct\d+|dexamethasone|hydrocortisone|methylprednisolone|prednisone|prednisolone|corticosteroid|glucocorticoid|steroid|icu|ventilat|critical|mortality|death",
-            token,
-            flags=re.IGNORECASE,
-        )
-    ]
-    remainder = [token for token in kept if token not in priority_terms]
     compact: list[str] = []
-    for token in priority_terms + remainder:
+    for token in kept:
         candidate = " ".join(compact + [token])
         if len(candidate) > MAX_QUERY_TERM_CHARS:
             break
         compact.append(token)
     return " ".join(compact) or text[:MAX_QUERY_TERM_CHARS].strip()
-
-
-def _focused_registry_query(text: str) -> str:
-    """Build a conservative registry query from high-signal disease/drug terms."""
-    lower = text.lower()
-    disease = ""
-    if "covid" in lower or "sars" in lower or "coronavirus" in lower:
-        disease = "COVID-19"
-    drug_patterns = [
-        "dexamethasone",
-        "hydrocortisone",
-        "methylprednisolone",
-        "prednisone",
-        "prednisolone",
-        "corticosteroid",
-        "glucocorticoid",
-        "steroid",
-    ]
-    drugs = []
-    for term in drug_patterns:
-        if re.search(rf"\b{re.escape(term)}s?\b", lower) and term not in drugs:
-            drugs.append(term)
-    if not disease and not drugs:
-        return ""
-    terms = [disease, *drugs[:6]]
-    if "random" in lower or "rct" in lower or "clinical trial" in lower:
-        terms.extend(["randomized", "trial"])
-    query = " ".join(term for term in terms if term)
-    return query[:MAX_QUERY_TERM_CHARS].strip()
 
 
 def search_studies_cached(
@@ -199,12 +151,6 @@ def search_studies_cached(
             "cached_at": time.time(),
         })
     return records, status
-
-
-def fetch_study(nct_id: str, timeout: int = DEFAULT_TIMEOUT) -> dict | None:
-    """Fetch one ClinicalTrials.gov study by NCT ID."""
-    record, _ = fetch_study_with_status(nct_id, timeout=timeout)
-    return record
 
 
 def fetch_study_with_status(nct_id: str, timeout: int = DEFAULT_TIMEOUT) -> tuple[dict | None, dict]:

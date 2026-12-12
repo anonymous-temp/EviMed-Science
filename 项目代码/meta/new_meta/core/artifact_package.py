@@ -199,14 +199,6 @@ CITATION_AUDIT_SECTION_HEADINGS = {
     "Discussion": ["Discussion", "讨论"],
     "Conclusion": ["Conclusion", "Conclusions", "结论", "结语"],
 }
-SGLT2_TEXT_PATTERN = (
-    r"\b(?:sglt2|sglt-2|gliflozin|empagliflozin|dapagliflozin|canagliflozin|"
-    r"ertugliflozin|sotagliflozin)\b|"
-    r"\bsodium[- ]glucose\s+(?:co-?transporter|cotransporter)[- ]?2\b|"
-    r"\bsodium[- ]glucose\s+(?:co-?transporter|cotransporter)[- ]two\b"
-)
-
-
 def create_artifact_package(project: Project, package_name: str = "metaagent_export.zip") -> Path:
     """Create a compact handoff zip with manuscript, figures, and audit trail."""
     package_dir = project.base_dir / "package"
@@ -3145,7 +3137,7 @@ def _reference_source_type(fields: dict[str, str]) -> str:
         or "registry mirror" in haystack
     ):
         return "trial_registry"
-    if "covid-nma" in haystack or "living_data" in haystack:
+    if "living_data" in haystack:
         return "evidence_registry"
     if "medrxiv" in haystack or "biorxiv" in haystack:
         return "preprint"

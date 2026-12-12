@@ -1,3 +1,4 @@
+import { queryContentStatus } from "@/test/contentStatus";
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -38,9 +39,9 @@ describe("知识库", () => {
     mocks.getVcrHome.mockResolvedValue({ studies: [] });
   });
 
-  // 2026-10-07 plan §2.3, mockup k01: the title, a search and the one 「添加」; when empty, one sentence about what to put in — a place
+  // 2026-10-07 plan §2.3, mockup k01: the title, a search and the one 「添加资料」 (named for what it adds, 2026-12-11); when empty, one sentence about what to put in — a place
   // for whatever a researcher hands over, not a library of clinical papers. (2026-10-28: and no project to choose at the top.)
-  it("is its title, a search and one 「添加」, and when empty one sentence — nothing under the title, and no project to choose", async () => {
+  it("is its title, a search and one 「添加资料」, and when empty one sentence — nothing under the title, and no project to choose", async () => {
     render(<MemoryRouter><KnowledgePage /></MemoryRouter>);
     const heading = screen.getByRole("heading", { level: 1, name: "知识库" });
     expect(heading.closest("header")?.querySelectorAll("p")).toHaveLength(0);
@@ -50,11 +51,11 @@ describe("知识库", () => {
     expect(mocks.listSources).toHaveBeenCalledWith({ kind: "all" }, { q: "", limit: 50 });
 
     const empty = await screen.findByText("把文献、指南、方案、数据表、网页或笔记放进来，对话里会读它们并标出处。");
-    // The empty state is that one sentence and the one button, and the header carries none then: the page has one solid 「添加」
+    // The empty state is that one sentence and the one button, and the header carries none then: the page has one solid 「添加资料」
     // (review L-5 — it had two, with the same menu behind both). While the list is read the header's is the one.
     expect(within(empty.parentElement!).getAllByRole("button")).toHaveLength(1);
-    expect(screen.getAllByRole("button", { name: "添加" })).toHaveLength(1);
-    expect(within(heading.closest("header")!).queryByRole("button", { name: "添加" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "添加资料" })).toHaveLength(1);
+    expect(within(heading.closest("header")!).queryByRole("button", { name: "添加资料" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "资料类型" })).not.toBeInTheDocument();
     expect(screen.queryByText(/支持 PDF/)).not.toBeInTheDocument();
     expect(screen.queryByText(/临床/)).not.toBeInTheDocument();
@@ -68,6 +69,6 @@ describe("知识库", () => {
     expect(within(chips).getAllByRole("button").map((chip) => chip.textContent)).toEqual(["全部3", "文献与指南2", "文档1"]);
     expect(screen.queryByRole("group", { name: "资料状态" })).not.toBeInTheDocument();
     // No progress box above the list: a row says its own state.
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(queryContentStatus()).not.toBeInTheDocument();
   });
 });

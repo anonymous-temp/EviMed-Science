@@ -41,9 +41,7 @@ def remove_near_duplicate_sentences(manuscript: str, *, cross_section: bool = Fa
     blocks = re.split(r"(\n{2,})", body)
     cleaned: list[str] = []
     recent: list[str] = []
-    recent_semantic: list[str] = []
     body_seen: set[str] = set()
-    body_semantic_seen: set[str] = set()
     in_legit_zone = False
     for block in blocks:
         if not block or re.fullmatch(r"\n{2,}", block):
@@ -81,37 +79,22 @@ def remove_near_duplicate_sentences(manuscript: str, *, cross_section: bool = Fa
 
         kept: list[str] = []
         paragraph_seen: set[str] = set()
-        paragraph_semantic_seen: set[str] = set()
         for sentence in sentences:
             norm = _sentence_fingerprint(sentence)
-            semantic_norm = _sentence_semantic_fingerprint(sentence)
             if not norm:
                 kept.append(sentence)
                 continue
             seen_adjacent = norm in paragraph_seen or (recent and norm == recent[-1])
-            seen_semantic_adjacent = bool(
-                semantic_norm
-                and (semantic_norm in paragraph_semantic_seen or (recent_semantic and semantic_norm == recent_semantic[-1]))
-            )
             seen_cross = cross_section and (not in_legit_zone) and norm in body_seen
-            seen_semantic_cross = cross_section and (not in_legit_zone) and semantic_norm in body_semantic_seen
-            if seen_adjacent or seen_semantic_adjacent or seen_cross or seen_semantic_cross:
+            if seen_adjacent or seen_cross:
                 continue
             paragraph_seen.add(norm)
-            if semantic_norm:
-                paragraph_semantic_seen.add(semantic_norm)
             kept.append(sentence)
             recent.append(norm)
-            if semantic_norm:
-                recent_semantic.append(semantic_norm)
             if cross_section and not in_legit_zone:
                 body_seen.add(norm)
-                if semantic_norm:
-                    body_semantic_seen.add(semantic_norm)
             if len(recent) > 16:
                 recent.pop(0)
-            if len(recent_semantic) > 16:
-                recent_semantic.pop(0)
         cleaned.append(" ".join(item.strip() for item in kept if item.strip()))
     result = "".join(cleaned)
     if cross_section:
@@ -149,25 +132,6 @@ def _sentence_fingerprint(sentence: str) -> str:
     if len(tokens) < 5 and len(re.findall(r"[\u4e00-\u9fff]", raw)) < 12:
         return ""
     return " ".join(tokens)
-
-
-def _sentence_semantic_fingerprint(sentence: str) -> str:
-    """Return a conservative claim-level fingerprint for known repeated claims.
-
-    This is intentionally much narrower than a paraphrase detector.  It only
-    collapses sentences that repeat the same named benchmark/anchor claim in
-    adjacent prose, such as saying both that an estimate reconstructs WHO REACT
-    and that the same estimate was compared with the published WHO REACT result.
-    Generic clinical result restatements are left alone.
-    """
-    raw = re.sub(r"\[[0-9,\-\s]+\]", "", str(sentence or "")).lower()
-    raw = re.sub(r"\s+", " ", raw)
-    if "who react" in raw:
-        has_estimate = re.search(r"\b(estimate|result|effect|meta-analysis|meta analysis)\b", raw)
-        has_anchor_action = re.search(r"\b(reconstruct|reconstructed|reconstructs|reproduced|published|compared|matches|matched|benchmark)\b", raw)
-        if has_estimate and has_anchor_action:
-            return "benchmark:who-react:published-estimate"
-    return ""
 
 
 def main_publication_word_count(manuscript: str) -> int:
@@ -299,7 +263,6 @@ def manuscript_quality_gate(manuscript: str, facts: dict | None = None, *, style
     issues.extend(_quality_file_path_spacing_issues(text))
     issues.extend(_quality_heading_glue_issues(text))
     issues.extend(_quality_primary_source_issues(facts))
-    issues.extend(_quality_report_type_text_issues(text, facts))
     issues.extend(_quality_self_result_citation_issues(text))
     issues.extend(_quality_methodology_prose_issues(text))
     issues.extend(_quality_residual_sample_size_issues(text, facts))
@@ -681,38 +644,12 @@ def _quality_primary_source_issues(facts: dict) -> list[dict]:
             })
     if not offenders:
         return []
-    if report_type == "benchmark_reconstruction":
-        return [{
-            "code": "secondary_meta_source_declared_for_benchmark_reconstruction",
-            "kind": "manuscript_quality_gate",
-            "severity": "warning",
-            "message": (
-                "Selected rows include secondary meta-analysis figure provenance; this is allowed only because "
-                "the facts classify the run as benchmark_reconstruction."
-            ),
-            "rows": offenders[:20],
-        }]
     return [{
         "code": "secondary_meta_source_used_as_primary_row",
         "kind": "manuscript_quality_gate",
         "severity": "error",
         "message": "Selected primary-analysis rows still cite a secondary meta-analysis source.",
         "rows": offenders[:20],
-    }]
-
-
-def _quality_report_type_text_issues(manuscript: str, facts: dict) -> list[dict]:
-    report_type = str((facts or {}).get("report_type") or "").strip().lower()
-    if report_type != "benchmark_reconstruction":
-        return []
-    main = _body_before_references(manuscript)
-    if re.search(r"\bbenchmark reconstruction\b|\breconstruction\b|\bbenchmark\b|基准复现|复现", main, flags=re.I):
-        return []
-    return [{
-        "code": "benchmark_reconstruction_not_declared_in_text",
-        "kind": "manuscript_quality_gate",
-        "severity": "error",
-        "message": "Facts classify this run as benchmark_reconstruction, but the manuscript does not declare that positioning.",
     }]
 
 
@@ -849,8 +786,6 @@ def _quality_mechanical_phrase_issues(manuscript: str, facts: dict) -> list[dict
         r"subgroup analyses and were",
         r"(?:the\s+)?results pooled results",
         r"funnel plots or [’']s (?:test|regression test)",
-        r"without a prespecified for HFmrEF or HFpEF",
-        r"unless a prespecified for HFmrEF or HFpEF",
         r"sensitivity analyses\s+and\s+s\b",
         r"custom meta-analysis engine",
         r"Records were screened records",
@@ -934,8 +869,7 @@ def _looks_like_secondary_meta_source(text: str) -> bool:
     if not raw:
         return False
     return (
-        "who react" in raw
-        or "figure 2" in raw and "meta" in raw
+        "figure 2" in raw and "meta" in raw
         or "published meta-analysis" in raw
         or "secondary meta" in raw
     )

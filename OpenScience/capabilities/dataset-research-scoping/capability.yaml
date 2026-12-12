@@ -7,7 +7,7 @@
 # child is) and `produces` (which contract validates the result) are
 # required. `tools` uses the model-visible names.
 id: dataset-research-scoping
-version: 1.9.0
+version: 1.10.0
 title: Dataset Research Scoping
 category: Research Planning
 description: Start from a dataset the researcher already holds, profile it mechanically, map it against
@@ -20,7 +20,6 @@ skills:
 - dataset-research-scoping
 - deep-research
 - biomedical-database-search
-- research-topic-selection
 tools:
 - mcp__evimed__literature_search
 - mcp__evimed__kb_search
@@ -29,7 +28,6 @@ tools:
 - mcp__evimed__open_access_full_text
 - mcp__evimed__data_source_catalog
 - mcp__evimed__web_search
-- mcp__evimed__research_topic_selection
 - mcp__evimed__bibliometric_analysis
 - mcp__evimed__web_read
 - mcp__evimed__guideline_search
@@ -105,11 +103,10 @@ display:
   - "剖析我上传的住院数据，判断它到底能支撑哪些研究课题。"
   - "这是我们的治疗药物监测数据，看看能做哪些药代动力学研究。"
   materials: "需要先把数据文件上传到知识库"
-  estimatedMinutes:
-    min: 15
-    max: 60
   outputs:
-  - "数据剖析与质量报告"
-  - "课题可行性矩阵与研究方案草案"
+  - "研究组合报告：数据剖析、数据能支撑和不能支撑的课题（写明缺哪个字段）、下一步"
+  - "按需附：数据质量说明、可行性矩阵、研究方案草案"
   knownLimits:
   - "只判断这份数据能支撑什么；外部数据的链接与申请只作提示。"
+  - "没有数据文件就无法开始（会先向你要）；只有研究方向、没有数据时，请用「科研选题」。"
+  - "文献对照只覆盖本次实际检索到的来源，报告里会列出每条检索式和命中数；未检到不等于没人做过。"

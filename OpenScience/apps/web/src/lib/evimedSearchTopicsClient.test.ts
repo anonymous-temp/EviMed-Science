@@ -1,14 +1,17 @@
-import { beforeEach, expect, it, vi } from "vitest";
-import { productRequest } from "./productClient";
+import { expect, it, vi } from "vitest";
+import { fetchWithWebAuth } from "./apiClient";
 import { readEvimedSearchTopics } from "./evimedSearchTopicsClient";
 
-vi.mock("./productClient", () => ({ productRequest: vi.fn() }));
-beforeEach(() => { vi.resetAllMocks(); });
+vi.mock("./apiClient", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./apiClient")>(),
+  webApiBase: "https://science.example/api",
+  fetchWithWebAuth: vi.fn(),
+}));
 
 it("uses the authenticated control-plane project route, with a bounded topic count and cancellation", async () => {
   const response = { schemaVersion: 1, category: "guidelines", topics: [], count: 0 };
-  vi.mocked(productRequest).mockResolvedValue(response);
+  vi.mocked(fetchWithWebAuth).mockResolvedValue(new Response(JSON.stringify({ data: response })));
   const controller = new AbortController();
-  expect(await readEvimedSearchTopics("project/with space", "guidelines", controller.signal)).toBe(response);
-  expect(productRequest).toHaveBeenCalledWith("/projects/project%2Fwith%20space/evimed-search/topics?category=guidelines&limit=3", "GET", undefined, { signal: controller.signal });
+  expect(await readEvimedSearchTopics("project/with space", "guidelines", controller.signal)).toEqual(response);
+  expect(fetchWithWebAuth).toHaveBeenCalledWith("https://science.example/api/projects/project%2Fwith%20space/evimed-search/topics?category=guidelines&limit=3", { method: "GET", signal: controller.signal });
 });

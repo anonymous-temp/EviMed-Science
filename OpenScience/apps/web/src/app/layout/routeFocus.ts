@@ -7,10 +7,10 @@ import { isChatPath } from "@/lib/runLocation";
  */
 export const HEADING_WAIT_MS = 5000;
 
-/** The page's own heading: the first `h1` in the main area that is not inside the (hidden) conversation surface. */
+/** The page's own available heading, outside hidden surfaces and temporarily inert content. */
 function pageHeading(main: HTMLElement): HTMLElement | null {
   for (const heading of main.querySelectorAll<HTMLElement>("h1")) {
-    if (!heading.closest("[data-session-surface]")) return heading;
+    if (!heading.closest('[data-session-surface], [inert], [hidden], [aria-hidden="true"]')) return heading;
   }
   return null;
 }
@@ -77,7 +77,7 @@ export function useRouteFocus(pathname: string, main: RefObject<HTMLElement | nu
       observer.disconnect();
       window.clearTimeout(timer);
     }
-    observer.observe(container, { childList: true, subtree: true });
+    observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["inert", "hidden", "aria-hidden"] });
     return stop;
   }, [pathname, main, enabled]);
 }

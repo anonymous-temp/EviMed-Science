@@ -23,7 +23,8 @@ _CATEGORIES = {
     "eas": "EAS", "east asian": "EAS", "east asian ancestry": "EAS",
     "sas": "SAS", "south asian": "SAS", "south asian ancestry": "SAS",
     "afr": "AFR", "african": "AFR", "african ancestry": "AFR",
-    "amr": "AMR", "admixed american": "AMR",
+    "african american or afro-caribbean": "AFR",
+    "amr": "AMR", "admixed american": "AMR", "hispanic or latin american": "AMR",
 }
 
 
@@ -44,6 +45,41 @@ def _population(values: Any) -> tuple[str | None, str]:
             labels.append(code)
     unique = set(labels)
     return (labels[0], "matched") if len(unique) == 1 else (None, "mixed")
+
+
+def clumping_panel(label: Any) -> dict[str, str]:
+    """The 1000 Genomes super-population to clump an exposure GWAS against.
+
+    OpenGWAS and TwoSampleMR clump on the European panel unless told otherwise,
+    which leaves variants that are correlated in another ancestry "independent".
+    `label` is the exposure dataset's recorded population ("East Asian",
+    "European", "EAS", ...). A label naming exactly one super-population maps to
+    it (status "matched"); anything else (mixed, unreported, a population with
+    no panel) is clumped on the European panel and the status says so, so the
+    methods text never claims an ancestry-matched clump that did not happen.
+    """
+    text = " ".join(str(label).casefold().split()) if isinstance(label, str) else ""
+    code = _CATEGORIES.get(text)
+    if code is not None:
+        return {"panel": code, "status": "matched", "label": str(label)}
+    return {"panel": "EUR", "status": "unmatched_ancestry", "label": text and str(label) or "unreported"}
+
+
+def ancestry_match(exposure_label: Any, outcome_label: Any) -> dict[str, str]:
+    """Whether the exposure and outcome GWAS come from the same 1000 Genomes super-population.
+
+    Two-sample MR assumes the instrument-exposure association carries over to the
+    outcome population. "matched": both map to the same super-population;
+    "mismatched": both map and differ (an East-Asian exposure with a European
+    outcome); "unknown": either is mixed, unreported or has no panel. Never a gate:
+    the job runs and the report states the mismatch.
+    """
+    exposure, outcome = clumping_panel(exposure_label), clumping_panel(outcome_label)
+    if exposure["status"] == "matched" and outcome["status"] == "matched":
+        status = "matched" if exposure["panel"] == outcome["panel"] else "mismatched"
+    else:
+        status = "unknown"
+    return {"status": status, "exposure": exposure["label"], "outcome": outcome["label"]}
 
 
 def resolve_population(samples: dict[str, Any], discovery: list[Any]) -> dict[str, Any]:

@@ -75,7 +75,9 @@ export async function signedIn(overrides = {}) {
   };
   const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: false, authMode: "local",
     bootstrapUser: "", bootstrapPassword: "", stateStore: "postgres", requireSharedStateStore: true, databaseUrl,
-    sourceIngestionEnabled: true, sourceIngestionPollMs: 100, sourceIngestionLeaseMs: 1000,
+    // Search fixtures do not test lease expiry. Use the production lease so a
+    // real database reached over a tunnel cannot expire work before renewal.
+    sourceIngestionEnabled: true, sourceIngestionPollMs: 100, evolutionEnabled: false,
     documentParserUrl: "http://parser.test", documentParserToken: "sk-test-only", documentParserFetch,
     sourceMetadataFetch: async () => new Response("{}", { status: 404 }),
     kbEmbedder: fakeEmbedder, kbSmallLibraryTokens: 1, ...overrides });

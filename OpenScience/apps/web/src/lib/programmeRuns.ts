@@ -1,5 +1,5 @@
 /**
- * One step a module's programme ran for the person in the module's own project, as 「AI 运行」 lists it (虚拟临床研究's studies, 循证
+ * One step a module's programme ran for the person in the module's own project, as 「后台步骤记录」 lists it (虚拟临床研究's studies, 循证
  * GEO's projects). The programme's steps are not conversations — the server marks each `role: "programme"` and no list of
  * conversations draws them — so the module's page reads them as a record: what each was, whether it is still going, and when it began.
  * Each module's client turns its own answer into this one shape, and `components/runs/ProgrammeRunsDrawer.tsx` is the one drawer.

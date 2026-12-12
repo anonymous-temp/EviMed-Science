@@ -85,9 +85,3 @@ def load_synthesis_route(project) -> SynthesisRoutingDecision:
         raise FileNotFoundError("analysis/synthesis_route.json is required")
     return SynthesisRoutingDecision.model_validate(payload)
 
-
-def require_pairwise_aggregate_route(project) -> SynthesisRoutingDecision:
-    decision = load_synthesis_route(project)
-    if decision.route is not SynthesisRoute.PAIRWISE_AGGREGATE:
-        raise SynthesisRouteError(decision)
-    return decision

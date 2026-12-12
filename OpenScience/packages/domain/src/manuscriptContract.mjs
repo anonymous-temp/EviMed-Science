@@ -6,7 +6,7 @@
  * nothing here can tell whether the argument is any good. It cannot, and it
  * does not try — register, rhythm, whether the discussion earns its conclusion
  * and whether the section is the right length are the model's judgement and
- * live in `capabilities/manuscript-support/SKILL.md`. What code owns is the
+ * live in `capability-skills/manuscript-support/SKILL.md`. What code owns is the
  * half that survives rewriting: a section is edited three or four times, by
  * different passes with different context, and each pass is an opportunity for
  * a sentence to drift off the source it was bonded to. `[7]` still has to name

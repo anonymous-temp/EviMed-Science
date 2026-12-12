@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import { loadConfig } from "../src/config.mjs";
 import { buildRuntimeLaunchPlan, DockerRuntimeProvider } from "../src/runtimeManager.mjs";
+import { HttpError } from "../src/security.mjs";
 
 const bindProject = (dataDir, userId, id) => {
   const rootDir = path.join(dataDir, "users", userId, "projects", id);
@@ -47,6 +50,32 @@ test("short bind socket paths retain the existing project mount and socket locat
   assert.equal(plan.socketTrustRoot, project.rootDir);
   assert.ok(plan.args.includes("OPEN_SCIENCE_RUNTIME_SOCKET=/runtime/control/dsh.sock"));
   assert.equal(plan.args.some(arg => arg.includes("dst=/runtime-control")), false);
+});
+
+test("an unavailable search-topic image label does not block a lazy Docker launch", async (t) => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), "dsh-label-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const config = loadConfig({ dataDir, runtimeSandboxMode: "docker", runtimeProvider: "docker",
+    runtimeRequireImageLocal: false, searchTopicsEnabled: true, production: false });
+  const project = bindProject(dataDir, "alice", "paper");
+  const launchError = new HttpError(503, "runtime_docker_unavailable", "Docker launch failed.");
+  let inspections = 0;
+  const provider = new DockerRuntimeProvider({
+    config,
+    ensureKnowledgeBaseDir: async () => {},
+    ensureLibraryView: async () => {},
+    cleanupDocker: async () => ({ missing: true }),
+    inspectRuntimeImage: async () => {
+      inspections++;
+      throw new HttpError(503, "runtime_image_unavailable", "Image is not cached.");
+    },
+    runtimeController: { startRuntime: async () => { throw launchError; } },
+  });
+  const plan = await provider.prepare(project, { port: 4096, pluginConfig: null, capsuleMethodsMounted: 0 });
+  assert.equal(inspections, 1);
+  assert.equal(plan.searchTopics, null);
+  await assert.rejects(provider.launch(project, plan, { port: 4096, password: "test-password" }),
+    (error) => error === launchError);
 });
 
 test("long bind control directories remain private and reject symlinked sockets", async () => {

@@ -89,6 +89,17 @@ function dueDay(baselineDay: string | null | undefined, weeks: number | null | u
 
 /* ------------------------------------------------------------------ targets */
 
+/**
+ * Anatomy: tier choices, target bars and their measurement notes.
+ * Variants: supplied strategy tiers with permission-aware selection.
+ * States: empty tiers omit the block; selection has busy and failure feedback.
+ * Hit area: shared tier selection Buttons.
+ * Keyboard: native Buttons and supplied target controls.
+ * Long content: measurement notes wrap within their tier panels.
+ * Theme: semantic target roles with regular-weight caption notes.
+ * Responsive: tier panels follow the existing wrapping layout.
+ * Verification: GeoTypeScale.test.tsx covers the strategy fixture's type vocabulary.
+ */
 export function Targets({ geoId, plan, onChosen }: { geoId: string; plan: GeoStrategyView; onChosen: () => void }) {
   const currentLabel = plan.readingsKind === "frozen_basis" ? "方案时" : plan.readingsKind === "submitted_input" ? "本次依据" : "现在";
   const frame = useGeoFrame();
@@ -147,11 +158,11 @@ export function Targets({ geoId, plan, onChosen }: { geoId: string; plan: GeoStr
                 </ul>
                 {Boolean(tier.targetNotes?.length) && (
                   <div className="mt-4">
-                    <p className="text-caption font-semibold text-text">指标说明</p>
+                    <p className="text-caption text-text">指标说明</p>
                     <ul aria-label="指标说明" className="mt-1.5 flex flex-col gap-3 text-ui text-text-2">
                       {tier.targetNotes?.map((entry, index) => (
                         <li key={`${entry.metricId}|${entry.pool ?? ""}|${index}`}>
-                          <span className="block text-caption font-semibold text-text">{entry.name}{entry.pool ? `（${entry.pool}）` : ""}</span>
+                          <span className="block text-caption text-text">{entry.name}{entry.pool ? `（${entry.pool}）` : ""}</span>
                           <span className="block whitespace-pre-wrap break-words">{entry.note}</span>
                         </li>
                       ))}

@@ -53,7 +53,7 @@ import { OPEN_DOMAIN_ANSWER_AGENT_ID, routeOpenDomain } from "./specialistRoutin
 export const ROUTING_DECISION_PATH = "/api/routing/decision";
 
 /** How the decision was reached, for a caller that logs or measures: a structured choice, the model, the one medicine rule, or no specialist. */
-export const ROUTING_DECIDED_BY = Object.freeze(["named", "model", "rules", "default"]);
+export const ROUTING_DECIDED_BY = Object.freeze(["named", "model", "default"]);
 
 /**
  * A duration range in the reader's words — minutes, one unit, like the plan's
@@ -131,7 +131,7 @@ function summaryText(mode, title, minutes, credits, simulated = false) {
  *   credits: { min: number, max: number } | null,
  *   simulated?: true,
  *   summary: string,
- *   decidedBy: 'named' | 'model' | 'rules' | 'default',
+ *   decidedBy: 'named' | 'model' | 'default',
  *   modelConsulted: boolean,
  * }>}
  */
@@ -160,10 +160,8 @@ export async function decideRouting({
     };
   }
   // The dispatch's own estimate (`runEstimate`), so the line shown before the
-  // send and the one recorded on the run cannot disagree. Note that a
-  // capability declares two numbers — its manifest's `estimatedMinutes` and the
-  // larger `display.estimatedMinutes` the 科研工具 catalogue shows — and the
-  // registry carries only the first; this takes whichever the dispatch takes.
+  // send and the one recorded on the run cannot disagree. A capability has
+  // one range, its manifest's `estimatedMinutes`; the catalogue card shows it too.
   const minutes = runEstimate(capability);
   const title = capabilityTitle(capability.id);
   let credits = null;

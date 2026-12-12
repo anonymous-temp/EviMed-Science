@@ -129,7 +129,7 @@ def test_a_wrong_low_certainty_rating_is_still_unsupported(tmp_path: Path) -> No
 # ── fact repair must not delete source-location cells ────────────────────
 
 
-def test_undefined_reference_repair_keeps_rows_that_name_source_report_tables() -> None:
+def test_undefined_reference_is_labelled_and_rows_that_name_source_report_tables_are_kept() -> None:
     manuscript = "\n".join([
         "# 标题",
         "## 结果",
@@ -150,10 +150,11 @@ def test_undefined_reference_repair_keeps_rows_that_name_source_report_tables() 
     repaired, validation = validate_and_repair_manuscript(manuscript, {})
 
     assert repaired.count("| Montovanelli 2021 | Table 5 (Drained Blood, ml)") == 2
-    # A prose reference to a table this manuscript does not define is still removed.
-    assert "原研究资料另见表5" not in repaired
-    assert not [issue for issue in validation["issues"] if issue.get("severity") == "error"
-                and issue.get("kind") == "missing_table_reference"]
+    # A prose reference to a table this manuscript does not define is labelled; the sentence stays as written.
+    assert "原研究资料另见表5" in repaired
+    labelled = [issue for issue in validation["issues"] if issue.get("kind") == "missing_table_reference"]
+    assert labelled and all(issue.get("severity") == "warning" for issue in labelled)
+    assert validation["passed"] is True
 
 
 # ── primary_source_context: ledger result rows ───────────────────────────

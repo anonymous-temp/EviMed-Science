@@ -26,7 +26,7 @@ test("the project ceiling counts an ordinary account's acceptance-x project, and
   const kinds = [["an ordinary account", {}, 409], ["an operator", { operatorUsers: ["dev"] }, 200]];
   for (const [label, accounts, secondStatus] of kinds) {
     const dataDir = await mkdtemp(path.join(os.tmpdir(), "os-internal-accounts-"));
-    const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, runTitlesEnabled: false, maxProjectsPerUser: 2, ...accounts });
+    const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, maxProjectsPerUser: 2, ...accounts });
     const address = await app.listen(0, "127.0.0.1");
     const base = `http://127.0.0.1:${address.port}`;
     const create = (/** @type {any} */ body) => fetch(`${base}/api/projects`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

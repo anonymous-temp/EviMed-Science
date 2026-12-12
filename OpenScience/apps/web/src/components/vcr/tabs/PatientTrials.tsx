@@ -130,7 +130,7 @@ export function PatientTrials({ studyId, study, judged, picked, onPick, onChange
                   {trials.map((trial) => <TrialRow key={trial.id} trial={trial} current={wide && chosen === trial.id} onPick={() => onPick(trial.id)} />)}
                 </ul>
               )
-              : <EmptyState title="还没有判完的试验" />}
+              : <EmptyState title="还没有判完的试验" action={mayRun && !judged.search ? <Button variant="secondary" actionKind="start" loading={searching} onClick={search}>{FIND_TRIALS_LABEL}</Button> : undefined} />}
             <JudgedFailures failures={judged.failed} noun="个试验" titled />
           </div>
           {wide && detail && <Card>{detail}</Card>}

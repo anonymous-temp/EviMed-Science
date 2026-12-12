@@ -19,19 +19,15 @@ def build_review_positioning(
 ) -> dict[str, Any]:
     """Build a structured novelty/positioning payload for manuscript writing.
 
-    The payload is deterministic and conservative. It does not invent novelty:
-    if the run is backed by a declared benchmark comparator, it is labeled as a
-    reproduction/benchmark-aligned synthesis unless additional update evidence
-    is explicitly present.
+    The payload is deterministic and conservative. It does not invent novelty: a
+    run with earlier systematic reviews on record is a potential update, and one
+    without is "new or unclear".
     """
     extracted_studies = extracted_studies or []
-    known_source = _load_project_json(project, "known_source_reference_set.json", subdir="extraction") or []
-    known_prefs = _load_project_json(project, "known_source_protocol_preferences.json", subdir="extraction") or {}
     evidence_context = _load_project_json(project, "evidence_context.json", subdir="analysis")
     if evidence_context is None:
         evidence_context = _load_project_json(project, "evimed_evidence_context.json", subdir="analysis")
 
-    anchor = _anchor_from_known_source(known_source, known_prefs)
     prior_reviews = _merge_prior_reviews(
         _prior_review_candidates(evidence_context),
         _prior_reviews_from_search_results(project),
@@ -40,15 +36,7 @@ def build_review_positioning(
     extracted_ids = {_study_id(study) for study in extracted_studies if _study_id(study)}
     added_ids = sorted(extracted_ids - set(primary_ids)) if primary_ids else []
 
-    if anchor:
-        category = "reproduction_or_benchmark_alignment"
-        report_type = "benchmark_reconstruction"
-        manuscript_stance = (
-            "Benchmark-aligned reproduction: the analysis should explain that it tests whether the automated "
-            "pipeline can recover the trial set, effect measure, model choice, and pooled estimate of the declared "
-            "published synthesis while preserving primary-source provenance."
-        )
-    elif prior_reviews:
+    if prior_reviews:
         category = "potential_update_or_expansion"
         report_type = "updated_meta_analysis"
         manuscript_stance = (
@@ -67,12 +55,12 @@ def build_review_positioning(
         "schema_version": 1,
         "category": category,
         "report_type": report_type,
-        "anchor_review": anchor,
+        "anchor_review": None,  # kept for readers of older payloads; no step declares a benchmark comparator
         "prior_reviews": prior_reviews[:10],
         "primary_study_ids": primary_ids,
         "non_primary_extracted_ids": added_ids,
         "manuscript_stance": manuscript_stance,
-        "requires_human_novelty_review": category != "reproduction_or_benchmark_alignment",
+        "requires_human_novelty_review": True,
         "topic_terms": _topic_terms(protocol),
     }
 
@@ -103,35 +91,6 @@ def _load_project_json(project: Project | None, filename: str, subdir: str | Non
         return project.load_json(filename, subdir=subdir)
     except Exception:
         return None
-
-
-def _anchor_from_known_source(known_source: Any, known_prefs: Any) -> dict[str, Any] | None:
-    prefs = known_prefs if isinstance(known_prefs, dict) else {}
-    source_label = str(prefs.get("source_label") or prefs.get("source_id") or "").strip()
-    if isinstance(known_source, dict):
-        label = str(known_source.get("source_label") or known_source.get("title") or "").strip()
-        source_id = str(known_source.get("source_id") or "").strip()
-        if label or source_id or source_label:
-            return {
-                "source_id": source_id or str(prefs.get("source_id") or "").strip(),
-                "label": label or source_label,
-                "role": "published benchmark comparator",
-            }
-    if isinstance(known_source, list) and known_source:
-        first = known_source[0] if isinstance(known_source[0], dict) else {}
-        label = str(first.get("source_label") or first.get("title") or source_label or "").strip()
-        return {
-            "source_id": str(first.get("source_id") or prefs.get("source_id") or "").strip(),
-            "label": label,
-            "role": "published benchmark comparator",
-        }
-    if source_label:
-        return {
-            "source_id": str(prefs.get("source_id") or "").strip(),
-            "label": source_label,
-            "role": "published benchmark comparator",
-        }
-    return None
 
 
 def _prior_review_candidates(evidence_context: Any) -> list[dict[str, Any]]:

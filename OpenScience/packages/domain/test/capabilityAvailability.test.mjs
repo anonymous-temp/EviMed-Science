@@ -344,7 +344,7 @@ test('a module the account is not offered is a plain tag with no sentence', () =
 
 test('the reasons a card never draws are every one the deployment holds, and a skill adds only what its own package needs', () => {
   const cardReasons = domain.personAvailabilityReasons('capability')
-  assert.deepEqual([...cardReasons].sort(), ['data-source-not-configured', 'module-not-open', 'not-installed'])
+  assert.deepEqual([...cardReasons].sort(), ['data-source-not-configured', 'engine-not-configured', 'engine-not-ready', 'module-not-open', 'not-installed'])
   const skillReasons = domain.personAvailabilityReasons('skill')
   assert.deepEqual(skillReasons.filter((code) => !cardReasons.includes(code)).sort(),
     ['dependency-data-missing', 'dependency-software-missing', 'dependency-version-differs'])
@@ -357,4 +357,14 @@ test('the reasons a card never draws are every one the deployment holds, and a s
   for (const code of ['last-operation-failed', 'preparation-failed']) assert.equal(personAvailability({ kind: 'tool', state: 'limited', reason: { code, detail: 'specialist_required_output_missing', source: 'x' } }), null)
   assert.equal(personAvailability(null), null)
   assert.equal(personAvailability({ state: 'limited', reason: {} }), null)
+})
+
+test('W4-16b: an engine that is not ready or not configured is a label on the tool with one sentence that names no engine', () => {
+  for (const code of ['engine-not-ready', 'engine-not-configured']) {
+    const entry = { kind: 'capability', version: null, state: availabilityReasonState(code), reason: { code, detail: 'peer_review', source: 'engine-probe', facts: { engineState: 'unreachable' } } }
+    const drawn = personAvailability(entry)
+    assert.deepEqual(drawn, { label: '暂时不可用', text: '这项分析所需的计算服务暂时不可用，可以稍后再试，或直接提问。' }, code)
+    assert.doesNotMatch(drawn?.text ?? '', /引擎|分析引擎|peer_review/)
+    assert.equal(personAvailability(entry, 'skill'), null, 'a skill is not an engine-backed analysis')
+  }
 })

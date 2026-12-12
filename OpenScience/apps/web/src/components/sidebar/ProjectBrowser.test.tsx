@@ -1231,3 +1231,72 @@ describe("ProjectBrowser — a study of the 虚拟临床研究 group", () => {
     expect(screen.queryByText("生成虚拟患者")).toBeNull();
   });
 });
+
+
+it("hides the repeated project heading in embedded management while keeping project actions and names", async () => {
+  mocks.projects = [{ id: "default", name: "我的项目" }];
+  render(<MemoryRouter initialEntries={["/app/chat"]}><ProjectBrowser hideHeading /></MemoryRouter>);
+  expect(screen.getByRole("heading", { name: "项目" })).toHaveClass("sr-only");
+  expect(screen.getByRole("button", { name: "搜索对话" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "新建项目" })).toBeVisible();
+  expect(await screen.findByText("我的项目")).toBeVisible();
+});
+
+
+it("keeps logo project conversations collapsed until explicitly expanded even for the current saved project", async () => {
+  window.localStorage.setItem("ai4s.sidebar.projectGroups", JSON.stringify({ default: true, paper1: true }));
+  mocks.runs.default = [run({ id: "logo-run", question: "Only after expansion" })];
+  render(<MemoryRouter initialEntries={["/app/chat"]}><ProjectBrowser hideHeading initiallyCollapsed /></MemoryRouter>);
+  const current = await screen.findByRole("button", { name: /^我的研究\s*（当前项目）$/ });
+  expect(current).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByRole("button", { name: "Paper 1" })).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("Only after expansion")).not.toBeInTheDocument();
+  await userEvent.click(current);
+  expect(current).toHaveAttribute("aria-expanded", "true");
+  expect(await screen.findByText("Only after expansion")).toBeVisible();
+});
+
+
+it.each([false, true])("omits only the canonical default project in logo groups (custom same-name project: %s)", async custom => {
+  mocks.projects = [{ id: "default", name: "我的项目" }, ...(custom ? [{ id: "custom", name: "我的项目" }] : [])];
+  render(<MemoryRouter initialEntries={["/app/chat"]}><ProjectBrowser hideHeading initiallyCollapsed excludeDefault /></MemoryRouter>);
+  await waitFor(() => expect(useProjectStore.getState().projects.length).toBe(custom ? 2 : 1));
+  expect(screen.queryByRole("button", { name: /^我的项目\s*（当前项目）$/ })).not.toBeInTheDocument();
+  if (custom) expect(screen.getByRole("button", { name: "我的项目" })).toHaveAttribute("aria-expanded", "false");
+  else expect(await screen.findByText("暂无项目")).toBeVisible();
+  expect(screen.getByRole("button", { name: "新建项目" })).toBeVisible();
+  expect(useProjectStore.getState().projects.find(project => project.id === "default")?.name).toBe("我的项目");
+  expect(mocks.renameWebProject).not.toHaveBeenCalled();
+});
+
+
+it("keeps project creation while unified logo search replaces its local search", async () => {
+  render(<MemoryRouter initialEntries={["/app/chat"]}><ProjectBrowser hideHeading initiallyCollapsed excludeDefault hideSearch /></MemoryRouter>);
+  expect(screen.queryByRole("button", { name: "搜索对话" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "新建项目" }));
+  expect(await screen.findByRole("textbox", { name: "新项目名" })).toBeVisible();
+});
+
+it.each([0, 1, 5, 6, 10, 11])("bounds the logo project list with %i projects", async count => {
+  mocks.projects = [{ id: "default", name: "Default" }, ...Array.from({ length: count }, (_, index) => ({ id: `project-${index}`, name: `Project ${index}` }))];
+  render(<MemoryRouter initialEntries={["/app/chat"]}><ProjectBrowser hideHeading initiallyCollapsed excludeDefault hideSearch limitProjects /></MemoryRouter>);
+  await waitFor(() => expect(useProjectStore.getState().projects).toHaveLength(count + 1));
+  const rows = () => screen.queryAllByRole("button", { name: /^Project \d+$/ });
+  expect(rows()).toHaveLength(Math.min(count, 5));
+  if (count <= 5) {
+    expect(screen.queryByRole("button", { name: "全部展开" })).not.toBeInTheDocument();
+    return;
+  }
+  const expand = screen.getByRole("button", { name: "全部展开" });
+  expect(expand).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(expand);
+  expect(rows()).toHaveLength(count);
+  const list = screen.getByRole("list", { name: "项目列表" });
+  expect(list).toHaveClass("overflow-y-auto");
+  expect(list.style.maxHeight).toContain("var(--height-control)");
+  const collapse = screen.getByRole("button", { name: "收起项目" });
+  expect(collapse).toHaveAttribute("aria-expanded", "true");
+  await userEvent.click(collapse);
+  expect(rows()).toHaveLength(5);
+  expect(screen.getByRole("button", { name: "全部展开" })).toHaveFocus();
+});

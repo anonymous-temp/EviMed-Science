@@ -59,6 +59,22 @@ describe("MasterDetail", () => {
     expect(screen.getByText("详情并排")).toBeInTheDocument();
   });
 
+  it.each([1100, 700])("shares measured layout with a page-wide header without creating a second region at %spx", measured => {
+    width = measured;
+    render(<MasterDetail narrow="swap" selected={false} list={list} detail={detail} listLabel="列表" detailLabel="详情"
+      header={({ split }) => split ? <header><h1>知识库</h1><a href="/app/files">资料</a></header> : null} />);
+    const region = screen.getByRole("region", { name: "列表" });
+    if (measured < 1024) {
+      expect(screen.queryByRole("heading", { name: "知识库" })).toBeNull();
+      expect(region.parentElement).toHaveAttribute("data-master-detail", "single");
+    } else {
+      const heading = screen.getByRole("heading", { name: "知识库" });
+      expect(region).not.toContainElement(heading);
+      expect(heading.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getAllByRole("region")).toHaveLength(2);
+    }
+  });
+
   it("does not compile a drawer without a title and a way to close it", () => {
     // @ts-expect-error `narrow="drawer"` (the default) needs `detailTitle` and `onCloseDetail`
     const missing = <MasterDetail list={list} detail={detail} selected listLabel="列表" detailLabel="详情" />;

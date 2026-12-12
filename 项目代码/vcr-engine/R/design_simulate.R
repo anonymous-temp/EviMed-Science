@@ -294,6 +294,10 @@ vcr_scenario_runner <- function(scenario, extras = list()) {
   hyp <- vcr_hypothesis(scenario)     # 1.4.0: a non-inferiority test is run against its margin
   nl <- if (is.null(hyp)) 0 else hyp[["null"]]
   nh <- if (is.null(hyp)) 1 else hyp$nullHr
+  # which way a mean or a risk is better: a one-sided superiority test is oriented by it, and a scenario with a negative expected
+  # effect and no stated direction is declined here, never run against the wrong tail (E1-1)
+  dir <- vcr_direction(scenario, sided, refuse = TRUE)
+  dsign <- if (is.null(dir)) "higher_better" else dir$direction
   gs_design <- if (gs) vcr_group_sequential(vcr_num(design$informationRates), alpha / sided,
                                             design[["spending"]] %||% "obrien_fleming") else NULL
   acc <- scenario$accrual
@@ -307,9 +311,9 @@ vcr_scenario_runner <- function(scenario, extras = list()) {
     rho <- vcr_scalar(truth$baselineCorrelation, 0)
     return(list(estimand = effect, run = function(i) {
       d <- vcr_sim_continuous(n1, n0, effect, sd, rho)
-      r <- if (identical(method, "ancova")) vcr_analyse_ancova(d, alpha, sided) else vcr_analyse_ttest(d, alpha, sided, nl)
+      r <- if (identical(method, "ancova")) vcr_analyse_ancova(d, alpha, sided, direction = dsign) else vcr_analyse_ttest(d, alpha, sided, nl, dsign)
       c(r, sampleSize = n1 + n0, duration = duration_fixed)
-    }))
+    }, direction = dir))
   }
 
   if (identical(endpoint, "binary")) {
@@ -320,9 +324,9 @@ vcr_scenario_runner <- function(scenario, extras = list()) {
     estimand <- if (identical(method, "logistic")) log((p1 / (1 - p1)) / (p0 / (1 - p0))) else p1 - p0
     return(list(estimand = estimand, run = function(i) {
       d <- vcr_sim_binary(n1, n0, p0, p_treat = p1, covariate_logit = cl)
-      r <- if (identical(method, "logistic")) vcr_analyse_logistic(d, alpha, sided) else vcr_analyse_risk_difference(d, alpha, sided, nl)
+      r <- if (identical(method, "logistic")) vcr_analyse_logistic(d, alpha, sided, direction = dsign) else vcr_analyse_risk_difference(d, alpha, sided, nl, dsign)
       c(r, sampleSize = n1 + n0, duration = duration_fixed)
-    }))
+    }, direction = dir))
   }
 
   # time to event
@@ -649,6 +653,7 @@ vcr_run_simulation <- function(scenario, seed, replicates = NULL, cores = 1L,
 
   summary <- vcr_summarize_replicates(values, runner$estimand, scenario, done)
   if (!is.null(runner$frozenDesign)) summary$diagnostics$frozenDesign <- runner$frozenDesign
+  if (!is.null(runner$direction)) summary$diagnostics$direction <- vcr_direction_note(runner$direction)
   if(!is.null(runner$externalControl) && !is.null(values) && nrow(values)>0) {
     ec<-runner$externalControl;ec$sensitivity<-list()
     for(k in seq_along(ec$sensitivityDrifts)){
@@ -850,13 +855,13 @@ vcr_analytic_check <- function(scenario, measures) {
   if (identical(endpoint, "continuous") && fixed && !identical(method, "ancova")) {
     analytic <- list(name = if (is_null) "type_one_error" else "power",
                      value = if (is_null) null_alpha
-                             else vcr_power_means(vcr_scalar(truth$effect), vcr_scalar(truth$sd, 1), n1, n0, alpha, sided, nl))
+                             else vcr_power_means(vcr_scalar(truth$effect), vcr_scalar(truth$sd, 1), n1, n0, alpha, sided, nl, vcr_direction(scenario, sided)$direction))
   }
   if (identical(endpoint, "binary") && fixed && !identical(method, "logistic")) {
     p0 <- vcr_scalar(truth[["controlRate"]])
     p1 <- vcr_binary_treatment_rate(p0, vcr_scalar(truth[["treatmentRate"]], NULL), vcr_scalar(truth$riskDifference, NULL), vcr_scalar(truth$oddsRatio, NULL))
     analytic <- list(name = if (is_null) "type_one_error" else "power",
-                     value = if (is_null) null_alpha else vcr_power_proportions(p0, p1, n1, n0, alpha, sided, nl))
+                     value = if (is_null) null_alpha else vcr_power_proportions(p0, p1, n1, n0, alpha, sided, nl, vcr_direction(scenario, sided)$direction))
   }
   if (identical(endpoint, "time_to_event") && fixed && !(method %||% "logrank") %in% c("rmst", "maxcombo", "modestly_weighted") && is.null(truth$treatmentHazardRatios)) {
     hr <- vcr_scalar(truth$hazardRatio, 1)

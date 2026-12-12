@@ -161,8 +161,6 @@ print("=" * 60)
 from new_meta.core.evidence_gate import (
     _is_excluded_design,
     _classify_study_design,
-    outcome_matches,
-    _outcome_key_groups,
 )
 
 # --- _is_excluded_design ---
@@ -258,40 +256,6 @@ check("classify: '' -> untraceable", _classify_study_design("") == "untraceable"
 check("classify: None -> untraceable", _classify_study_design(None) == "untraceable")
 
 
-# ===========================================================================
-# Phase 3b: Outcome Matching
-# ===========================================================================
-print("\n" + "=" * 60)
-print("Phase 3b: Outcome Matching")
-print("=" * 60)
-
-# Exact match
-check("outcome: exact match", outcome_matches("HbA1c", "HbA1c"))
-check("outcome: exact match case-insensitive", outcome_matches("hba1c", "HbA1c"))
-
-# Substring
-check("outcome: substring", outcome_matches("HbA1c reduction", "HbA1c"))
-check("outcome: reverse substring", outcome_matches("HbA1c", "HbA1c reduction"))
-
-# Key group overlap
-check("outcome: key group overlap (hba1c aliases)",
-      outcome_matches("glycated hemoglobin", "HbA1c"))
-check("outcome: key group overlap (sbp)",
-      outcome_matches("systolic blood pressure", "SBP"))
-
-# Key group non-overlap — SBP vs DBP must NOT match
-check("outcome: SBP != DBP", not outcome_matches("systolic blood pressure", "diastolic blood pressure"))
-
-# Fuzzy threshold
-check("outcome: fuzzy match similar",
-      outcome_matches("all-cause mortality rate", "all-cause mortality"))
-check("outcome: fuzzy dissimilar",
-      not outcome_matches("HbA1c", "body weight"))
-
-# Empty guards
-check("outcome: empty name -> False", not outcome_matches("", "HbA1c"))
-check("outcome: empty target -> False", not outcome_matches("HbA1c", ""))
-check("outcome: both empty -> False", not outcome_matches("", ""))
 
 
 # ===========================================================================
@@ -758,7 +722,7 @@ check("P5: flags RoB table in evidence_gap",
 ms_p6 = "证据总体确定性为低。"
 ms_p6_fixed, issues_p6 = wa6._final_consistency_check(ms_p6, rs_p1, prisma_p1)
 check("P6: flags certainty claim", len(issues_p6) > 0)
-check("P6: auto-fixes certainty", "无直接证据" in ms_p6_fixed or "直接证据缺失" in ms_p6_fixed)
+check("P6: the text is left as written (the finding is an issue, not a rewrite)", ms_p6_fixed == ms_p6)
 
 # P7: Study count mismatch (n_direct > 0)
 rs_p7 = ReportState(
@@ -772,8 +736,8 @@ prisma_p7 = {
 ms_p7 = "本系统评价纳入了3项研究。这3项RCT的结果表明..."
 ms_p7_fixed, issues_p7 = wa6._final_consistency_check(ms_p7, rs_p7, prisma_p7)
 check("P7: flags count mismatch", len(issues_p7) > 0)
-check("P7: auto-fixes count 3→5", "5项研究" in ms_p7_fixed)
-check("P7: auto-fixes RCT count", "5 RCT" in ms_p7_fixed or "5项研究" in ms_p7_fixed)
+check("P7: the count sentence is left as written and the mismatch is listed", "3项研究" in ms_p7_fixed and any("mismatch" in i for i in issues_p7))
+check("P7: the RCT count sentence is left as written", "3项RCT" in ms_p7_fixed)
 
 # P7: correct count — should NOT flag
 ms_p7_ok = "本系统评价纳入了5项研究。"
@@ -1001,9 +965,6 @@ check("Chinese: '回顾性病例对照研究' -> observational",
 check("Mixed: 'Randomized controlled trial 随机对照' -> direct_eligible_rct",
       _classify_study_design("Randomized controlled trial 随机对照") == "direct_eligible_rct")
 
-# Unicode subscripts in outcome matching
-check("Outcome: HbA₁c matches HbA1c",
-      outcome_matches("HbA₁c reduction", "HbA1c"))
 
 # Very long study design string
 long_design = "a " * 500 + "randomized controlled trial"

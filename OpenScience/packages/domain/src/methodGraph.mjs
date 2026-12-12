@@ -1141,7 +1141,7 @@ export function bodyPreservation(source, afterBody) {
 /**
  * The methods of the library an abstract method abstracts: the names its `metadata.derived_from` lists, read only when its
  * `metadata.role` is `abstract` (the builder writes an `abstract_pattern` that way and does not list the members in
- * `depends_on`, `capabilities/method-relations/SKILL.md`), and only those that are names in `names`. On any other method
+ * `depends_on`, `capability-skills/method-relations/SKILL.md`), and only those that are names in `names`. On any other method
  * `derived_from` names the runs and feedback events it was learnt from, never methods, so it is not read at all.
  *
  * `derived_from` is a comma-separated list of identifiers; a member may be written as its name, as `method:<name>`, as its id

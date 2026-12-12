@@ -180,7 +180,7 @@ function RunLine({ run, projectId, teamId }: { run: NotebookRun; projectId: stri
   ].filter(Boolean).join(" · ");
   return <div className="rounded-card bg-surface-2 px-3 py-2">
     <div className="flex flex-wrap items-baseline gap-2">
-      <span className="text-caption font-semibold text-text">{run.runId}</span>
+      <span className="text-caption text-text">{run.runId}</span>
       <span className="min-w-0 text-caption text-text">{run.purpose || fileName(run.script) || run.engine}</span>
       <span className="text-caption text-text-3">{facts}</span>
       {run.rerun ? <Mark tone={run.rerun.outcome === "identical" || run.rerun.outcome === "within_tolerance" ? "ok" : "warn"}>{run.rerun.label}</Mark> : !run.engine && <Tag>待独立重跑</Tag>}

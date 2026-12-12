@@ -4,8 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { CATEGORIES, RECOMMENDATION_ALGORITHM, validateFeed } from '@evimed/dsh-search-topics/contract';
 import { frontierChannelSql } from './frontierService.mjs';
-import { SEARCH_TOPICS_MAX_BYTES as MAX_FEED_BYTES } from './searchTopicsRuntime.mjs';
-import { HttpError } from './security.mjs';
+import { SEARCH_TOPICS_MAX_BYTES as MAX_FEED_BYTES, SearchTopicsUnavailable } from './searchTopicsRuntime.mjs';
 import { createSearchTopicsTrialSource } from './searchTopicsTrialSource.mjs';
 
 const DAY = 86_400_000;
@@ -15,7 +14,7 @@ export const SEARCH_TOPICS_ALGORITHM = RECOMMENDATION_ALGORITHM;
 const MAX_TOPICS = 12;
 const CANDIDATES_PER_CATEGORY = 60;
 const REGISTRY_SOURCE = 'clinicaltrials-v2-interventional';
-const unavailable = () => new HttpError(503, 'evimed_search_topics_unavailable', 'Search topic recommendations are temporarily unavailable.');
+const unavailable = () => new SearchTopicsUnavailable('topics_publication_failed');
 const clip = (value, max) => [...String(value ?? '').replace(/\p{Cc}/gu, ' ').replace(/\s+/gu, ' ').trim()].slice(0, max).join('');
 const iso = value => value == null || !Number.isFinite(new Date(value).getTime()) ? null : new Date(value).toISOString();
 

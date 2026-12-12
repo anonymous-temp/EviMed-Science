@@ -24,6 +24,7 @@ vi.mock("@/components/settings/WebTasksCard", async () => {
 
 vi.mock("@/components/settings/GeoMarketCard", () => ({ GeoMarketCard: () => <div>循证 GEO 投放</div> }));
 vi.mock("@/components/settings/FrontierTagsCard", () => ({ FrontierTagsCard: () => <div>前沿标签</div> }));
+vi.mock("@/components/settings/UserFeedbackOpsCard", () => ({ UserFeedbackOpsCard: () => <div>用户反馈列表</div> }));
 
 beforeEach(() => {
   vi.clearAllMocks();

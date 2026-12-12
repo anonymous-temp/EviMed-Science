@@ -43,7 +43,7 @@ export function AddLinkDialog({ projectId, destinations = [], onClose, onAdded }
           error={error} disabled={busy} autoComplete="off" />
         <div className="flex justify-end gap-2">
           <Button variant="secondary" disabled={busy} onClick={requestClose}>取消</Button>
-          <Button actionKind="set" type="submit" loading={busy} disabled={!url.trim()}>添加</Button>
+          <Button actionKind="set" type="submit" loading={busy} disabled={!url.trim()}>添加网址</Button>
         </div>
       </form>}
     </FormDialog>

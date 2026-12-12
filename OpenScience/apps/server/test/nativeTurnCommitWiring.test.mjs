@@ -24,7 +24,7 @@ async function finishOneRun({ automated = false } = {}) {
     async settings() { return { learningPaused: false, recallPaused: false, pausedProjects: [] }; },
   };
   const app = createWebApiApp({
-    dataDir, port: 0, runtimeMode: "mock", devAuth: true, runTitlesEnabled: false,
+    dataDir, port: 0, runtimeMode: "mock", devAuth: true,
     memorySettings, memoryEngineEnabled: true, nativeMemoryTurnCommitDebounceMs: 600_000,
     openVikingSessions: { configured: true, async readSession() { throw Object.assign(new Error("no session"), { code: "memory_index_not_found" }); } },
   });

@@ -1,3 +1,4 @@
+import { findContentStatus } from "@/test/contentStatus";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -74,7 +75,7 @@ describe("the corrections made to a version", () => {
   it("refuses an answer for another version", async () => {
     api.corrections.mockResolvedValue({ versionId: `rv_${"9".repeat(64)}`, items: [entry()] });
     mount();
-    expect(await screen.findByRole("status")).toHaveTextContent("修改记录");
+    expect(await findContentStatus()).toHaveTextContent("修改记录");
     expect(screen.queryByRole("region", { name: "一次修改" })).toBeNull();
   });
 });

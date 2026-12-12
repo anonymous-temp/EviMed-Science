@@ -13,7 +13,7 @@
     "backgroundColor": "transparent",
     "textStyle": {
       "fontFamily": "\"EviMed CJK Punct\", Inter, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", \"Noto Sans CJK SC\", system-ui, sans-serif",
-      "color": "#24211e"
+      "color": "#1a1f25"
     },
     "title": {
       "show": false
@@ -29,7 +29,7 @@
       "axisLine": {
         "show": true,
         "lineStyle": {
-          "color": "#8c8173",
+          "color": "#7a8693",
           "width": 1
         }
       },
@@ -37,14 +37,14 @@
         "show": false
       },
       "axisLabel": {
-        "color": "#686157",
+        "color": "#5f686f",
         "fontSize": 12,
         "fontFamily": "\"EviMed CJK Punct\", Inter, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", \"Noto Sans CJK SC\", system-ui, sans-serif"
       },
       "splitLine": {
         "show": true,
         "lineStyle": {
-          "color": "#e3ded3",
+          "color": "#dee1e8",
           "width": 1,
           "type": "solid"
         }
@@ -57,7 +57,7 @@
       "axisLine": {
         "show": true,
         "lineStyle": {
-          "color": "#8c8173",
+          "color": "#7a8693",
           "width": 1
         }
       },
@@ -65,7 +65,7 @@
         "show": false
       },
       "axisLabel": {
-        "color": "#686157",
+        "color": "#5f686f",
         "fontSize": 12,
         "fontFamily": "\"EviMed CJK Punct\", Inter, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", \"Noto Sans CJK SC\", system-ui, sans-serif"
       },
@@ -80,7 +80,7 @@
       "axisLine": {
         "show": true,
         "lineStyle": {
-          "color": "#8c8173",
+          "color": "#7a8693",
           "width": 1
         }
       },
@@ -88,14 +88,14 @@
         "show": false
       },
       "axisLabel": {
-        "color": "#686157",
+        "color": "#5f686f",
         "fontSize": 12,
         "fontFamily": "\"EviMed CJK Punct\", Inter, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", \"Noto Sans CJK SC\", system-ui, sans-serif"
       },
       "splitLine": {
         "show": true,
         "lineStyle": {
-          "color": "#e3ded3",
+          "color": "#dee1e8",
           "width": 1,
           "type": "solid"
         }
@@ -108,7 +108,7 @@
       "axisLine": {
         "show": true,
         "lineStyle": {
-          "color": "#8c8173",
+          "color": "#7a8693",
           "width": 1
         }
       },
@@ -116,14 +116,14 @@
         "show": false
       },
       "axisLabel": {
-        "color": "#686157",
+        "color": "#5f686f",
         "fontSize": 12,
         "fontFamily": "\"EviMed CJK Punct\", Inter, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", \"Noto Sans CJK SC\", system-ui, sans-serif"
       },
       "splitLine": {
         "show": true,
         "lineStyle": {
-          "color": "#e3ded3",
+          "color": "#dee1e8",
           "width": 1,
           "type": "solid"
         }
@@ -134,7 +134,7 @@
     },
     "legend": {
       "textStyle": {
-        "color": "#494239",
+        "color": "#3e454d",
         "fontSize": 12,
         "fontFamily": "\"EviMed CJK Punct\", Inter, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", \"Noto Sans CJK SC\", system-ui, sans-serif"
       },
@@ -144,25 +144,25 @@
       "itemGap": 16
     },
     "tooltip": {
-      "backgroundColor": "#fffdf8",
-      "borderColor": "#e3ded3",
+      "backgroundColor": "#ffffff",
+      "borderColor": "#dee1e8",
       "borderWidth": 1,
       "padding": [
         8,
         12
       ],
-      "extraCssText": "border-radius:8px;box-shadow:0 6px 24px rgba(36, 33, 30, 0.06), 0 1px 3px rgba(36, 33, 30, 0.06), 0 0 0 1px rgba(36, 33, 30, 0.05);",
+      "extraCssText": "border-radius:8px;box-shadow:0 6px 24px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.05);",
       "textStyle": {
-        "color": "#24211e",
+        "color": "#1a1f25",
         "fontSize": 13,
         "fontFamily": "\"EviMed CJK Punct\", Inter, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", \"Noto Sans CJK SC\", system-ui, sans-serif"
       },
       "axisPointer": {
         "lineStyle": {
-          "color": "#8c8173"
+          "color": "#7a8693"
         },
         "crossStyle": {
-          "color": "#8c8173"
+          "color": "#7a8693"
         }
       }
     },
@@ -186,7 +186,7 @@
     },
     "pie": {
       "itemStyle": {
-        "borderColor": "#fffdf8",
+        "borderColor": "#ffffff",
         "borderWidth": 1
       }
     },
@@ -202,12 +202,12 @@
         ]
       },
       "textStyle": {
-        "color": "#686157"
+        "color": "#5f686f"
       }
     },
     "heatmap": {
       "itemStyle": {
-        "borderColor": "#fffdf8",
+        "borderColor": "#ffffff",
         "borderWidth": 1,
         "borderRadius": 3
       }
@@ -227,7 +227,7 @@
     "backgroundColor": "transparent",
     "textStyle": {
       "fontFamily": "\"EviMed CJK Punct\", Inter, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", \"Noto Sans CJK SC\", system-ui, sans-serif",
-      "color": "#f2eee6"
+      "color": "#e3eaf3"
     },
     "title": {
       "show": false
@@ -243,7 +243,7 @@
       "axisLine": {
         "show": true,
         "lineStyle": {
-          "color": "#81766a",
+          "color": "#858e97",
           "width": 1
         }
       },
@@ -251,14 +251,14 @@
         "show": false
       },
       "axisLabel": {
-        "color": "#a99e8f",
+        "color": "#aebdce",
         "fontSize": 12,
         "fontFamily": "\"EviMed CJK Punct\", Inter, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", \"Noto Sans CJK SC\", system-ui, sans-serif"
       },
       "splitLine": {
         "show": true,
         "lineStyle": {
-          "color": "#342f29",
+          "color": "#262d35",
           "width": 1,
           "type": "solid"
         }
@@ -271,7 +271,7 @@
       "axisLine": {
         "show": true,
         "lineStyle": {
-          "color": "#81766a",
+          "color": "#858e97",
           "width": 1
         }
       },
@@ -279,7 +279,7 @@
         "show": false
       },
       "axisLabel": {
-        "color": "#a99e8f",
+        "color": "#aebdce",
         "fontSize": 12,
         "fontFamily": "\"EviMed CJK Punct\", Inter, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", \"Noto Sans CJK SC\", system-ui, sans-serif"
       },
@@ -294,7 +294,7 @@
       "axisLine": {
         "show": true,
         "lineStyle": {
-          "color": "#81766a",
+          "color": "#858e97",
           "width": 1
         }
       },
@@ -302,14 +302,14 @@
         "show": false
       },
       "axisLabel": {
-        "color": "#a99e8f",
+        "color": "#aebdce",
         "fontSize": 12,
         "fontFamily": "\"EviMed CJK Punct\", Inter, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", \"Noto Sans CJK SC\", system-ui, sans-serif"
       },
       "splitLine": {
         "show": true,
         "lineStyle": {
-          "color": "#342f29",
+          "color": "#262d35",
           "width": 1,
           "type": "solid"
         }
@@ -322,7 +322,7 @@
       "axisLine": {
         "show": true,
         "lineStyle": {
-          "color": "#81766a",
+          "color": "#858e97",
           "width": 1
         }
       },
@@ -330,14 +330,14 @@
         "show": false
       },
       "axisLabel": {
-        "color": "#a99e8f",
+        "color": "#aebdce",
         "fontSize": 12,
         "fontFamily": "\"EviMed CJK Punct\", Inter, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", \"Noto Sans CJK SC\", system-ui, sans-serif"
       },
       "splitLine": {
         "show": true,
         "lineStyle": {
-          "color": "#342f29",
+          "color": "#262d35",
           "width": 1,
           "type": "solid"
         }
@@ -348,7 +348,7 @@
     },
     "legend": {
       "textStyle": {
-        "color": "#d1c8ba",
+        "color": "#c8d2df",
         "fontSize": 12,
         "fontFamily": "\"EviMed CJK Punct\", Inter, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", \"Noto Sans CJK SC\", system-ui, sans-serif"
       },
@@ -358,25 +358,25 @@
       "itemGap": 16
     },
     "tooltip": {
-      "backgroundColor": "#211e1a",
-      "borderColor": "#342f29",
+      "backgroundColor": "#161b21",
+      "borderColor": "#262d35",
       "borderWidth": 1,
       "padding": [
         8,
         12
       ],
-      "extraCssText": "border-radius:8px;box-shadow:0 6px 24px rgba(36, 33, 30, 0.06), 0 1px 3px rgba(36, 33, 30, 0.06), 0 0 0 1px rgba(36, 33, 30, 0.05);",
+      "extraCssText": "border-radius:8px;box-shadow:0 6px 24px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.05);",
       "textStyle": {
-        "color": "#f2eee6",
+        "color": "#e3eaf3",
         "fontSize": 13,
         "fontFamily": "\"EviMed CJK Punct\", Inter, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", \"Noto Sans CJK SC\", system-ui, sans-serif"
       },
       "axisPointer": {
         "lineStyle": {
-          "color": "#81766a"
+          "color": "#858e97"
         },
         "crossStyle": {
-          "color": "#81766a"
+          "color": "#858e97"
         }
       }
     },
@@ -400,7 +400,7 @@
     },
     "pie": {
       "itemStyle": {
-        "borderColor": "#211e1a",
+        "borderColor": "#161b21",
         "borderWidth": 1
       }
     },
@@ -416,12 +416,12 @@
         ]
       },
       "textStyle": {
-        "color": "#a99e8f"
+        "color": "#aebdce"
       }
     },
     "heatmap": {
       "itemStyle": {
-        "borderColor": "#211e1a",
+        "borderColor": "#161b21",
         "borderWidth": 1,
         "borderRadius": 3
       }

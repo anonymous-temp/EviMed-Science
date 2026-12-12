@@ -226,15 +226,6 @@ class MultiDimensionalScore(BaseModel):
         description="Scientific contribution: impact and advancement of knowledge (based on cognitive review)"
     )
 
-    def to_dict(self) -> Dict[str, float]:
-        return {
-            "reporting": self.reporting,
-            "rigor": self.rigor,
-            "novelty": self.novelty,
-            "contribution": self.contribution
-        }
-
-
 class UncertaintyMetrics(BaseModel):
     """Metrics about retrieval uncertainty and potential false positives"""
     total_items_evaluated: int = Field(..., description="Total rubric items evaluated")
@@ -469,14 +460,6 @@ class AuthorReport(BaseModel):
                 f"",
             ]
         return lines
-
-
-class EditorDecision(str):
-    """Recommended decision for editor"""
-    REJECT = "REJECT"
-    MAJOR_REVISION = "MAJOR_REVISION"
-    MINOR_REVISION = "MINOR_REVISION"
-    SEND_FOR_REVIEW = "SEND_FOR_REVIEW"
 
 
 class EditorReport(BaseModel):

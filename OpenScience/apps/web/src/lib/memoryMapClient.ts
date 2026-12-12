@@ -6,6 +6,9 @@
  * and the request that asks for a regrouping.
  */
 import { DEFAULT_TIME_ZONE } from "./format";
+import {
+  editShowcaseTopic, getShowcaseMemoryMap, getShowcaseRecordLinks, hideShowcaseEdge, isMemoryShowcaseActive,
+} from "./memoryShowcase";
 import { productRequest } from "./productClient";
 
 export type MapNodeType = "you" | "project" | "memory" | "document" | "reference" | "method" | "entity" | "page" | "cluster";
@@ -113,6 +116,7 @@ export const MAP_INCLUDE_DASHBOARD = "summary,facets,nodes,edges,buckets,events"
 
 /** The whole document, as the dashboard reads it; a page may name fewer blocks. */
 export function fetchMemoryMap(query: MapQuery, timeZone = DEFAULT_TIME_ZONE, include = MAP_INCLUDE_DASHBOARD): Promise<MemoryMap> {
+  if (isMemoryShowcaseActive()) return Promise.resolve(getShowcaseMemoryMap(query, timeZone));
   const params = new URLSearchParams({ include, timeZone });
   if (query.projectId) params.set("projectId", query.projectId);
   if (query.range && query.range !== "all") params.set("range", query.range);
@@ -130,6 +134,7 @@ export interface TopicsState {
 
 /** Ask for a regrouping of the topics; the server groups only if the memories changed and the day's bound allows. */
 export function refreshTopics() {
+  if (isMemoryShowcaseActive()) return Promise.resolve({ status: "ready" as const, made: false });
   return productRequest<{ status: TopicsState["status"]; made: boolean; bounded?: boolean }>("/memory/topics/refresh", "POST");
 }
 
@@ -137,6 +142,7 @@ export type TopicEdit = { label: string } | { mergeInto: string } | { dismiss: t
 
 /** The researcher's word about a topic: a rename, a merge, a topic dismissed, a memory taken out. Costs no model call. */
 export function editTopic(id: string, edit: TopicEdit) {
+  if (isMemoryShowcaseActive()) return Promise.resolve(editShowcaseTopic(id, edit));
   return productRequest<TopicsState>(`/memory/topics/${encodeURIComponent(id)}`, "PATCH", edit);
 }
 
@@ -159,6 +165,7 @@ export interface RecordLinks {
 
 /** What one memory is tied to, read when its drawer opens. */
 export function fetchRecordLinks(recordId: string) {
+  if (isMemoryShowcaseActive()) return Promise.resolve(getShowcaseRecordLinks(recordId));
   return productRequest<RecordLinks>(`/memory/records/${encodeURIComponent(recordId)}/links`);
 }
 
@@ -167,5 +174,6 @@ export function fetchRecordLinks(recordId: string) {
  * (`hidden: false`). The source of the line is untouched; it is a correction about what this person is shown.
  */
 export function hideMapEdge(edgeId: string, hidden: boolean) {
+  if (isMemoryShowcaseActive()) return Promise.resolve(hideShowcaseEdge(edgeId, hidden));
   return productRequest<{ hidden: boolean }>(`/memory/map/edges/${encodeURIComponent(edgeId)}`, "PUT", { hidden });
 }

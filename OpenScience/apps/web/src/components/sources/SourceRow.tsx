@@ -10,7 +10,7 @@ import { formatDay } from "@/lib/format";
 import { sourceFailureMessage, type SourcePassage, type SourceRecord } from "@/lib/sourceClient";
 import { useOperator } from "@/lib/useOperator";
 import { AppliesTo } from "./AppliesTo";
-import { RETRYABLE, highlightParts, isReading, isUsable, kindIcon, metaLine, stateLabel } from "./sourceView";
+import { KIND_LABEL, RETRYABLE, highlightParts, isReading, isUsable, kindIcon, metaLine, stateLabel } from "./sourceView";
 
 /**
  * What one can do to a document, in the order a menu offers it: read it again (a saved page, or one that did not read), settle a suspected
@@ -44,7 +44,7 @@ export function sourceMenuItems(source: SourceRecord, {
  * document: each is the page it is on and one line around the match, with what was typed marked, and is a link that opens
  * the document at that page (`passageTo`).
  */
-export function SourceRow({ source, busy, labels, to, onOpen, current = false, passages = [], query = "", passageTo, selected, onSelect, onRetry, onApplies, onDelete }: {
+export function SourceRow({ source, busy, labels, to, onOpen, current = false, variant = "row", passages = [], query = "", passageTo, selected, onSelect, onRetry, onApplies, onDelete }: {
   source: SourceRecord;
   busy: boolean;
   /** The names the account's projects are read by, for saying where the document takes effect. */
@@ -54,6 +54,8 @@ export function SourceRow({ source, busy, labels, to, onOpen, current = false, p
   onOpen?: () => void;
   /** The document open in the pane beside the list. */
   current?: boolean;
+  /** Row layout for split rails, or standalone optical glass card for the full-width gallery wall. */
+  variant?: "row" | "card";
   selected?: boolean;
   onSelect?: () => void;
   /** Where the search matched inside the document's text, when it did. */
@@ -69,13 +71,85 @@ export function SourceRow({ source, busy, labels, to, onOpen, current = false, p
   const { display } = source;
   const Icon = kindIcon(display.kind);
   const menu = sourceMenuItems(source, { duplicate: false, busy, onRetry, onDelete });
+  if (variant === "card") {
+    return (
+      <li
+        data-kb-card=""
+        data-selected={selected ? "true" : undefined}
+        className={cn("kb-doc-card relative isolate flex min-w-0 flex-col rounded-panel p-5", (selected || current) && "bg-accent-soft")}
+      >
+        <div className="relative z-sticky mb-3 flex items-center justify-between gap-2">
+          <span data-kb-kind-pill={display.kind} className="inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-caption">
+            <Icon size={16} aria-hidden="true" />
+            <span>{KIND_LABEL[display.kind] ?? "资料"}</span>
+          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            <span className="mr-1 text-caption tabular-nums text-text-3">{formatDay(source.createdAt)}</span>
+            {onSelect && (
+              <IconButton
+                icon={selected ? SquareCheck : Square}
+                size="sm"
+                label={`选择“${display.title}”`}
+                role="checkbox"
+                aria-checked={selected === true}
+                disabled={!isUsable(source)}
+                onClick={onSelect}
+                className={cn("z-sticky", selected && "text-accent")}
+              />
+            )}
+            <Menu label={`“${display.title}”的操作`} items={menu} />
+          </div>
+        </div>
+        <Link
+          to={to}
+          onClick={onOpen}
+          data-row-title=""
+          className="min-w-0 rounded text-left text-body font-semibold leading-snug text-text after:absolute after:inset-0 after:rounded-panel after:content-['']"
+        >
+          <Tooltip content={display.title} kind="label" whenTruncated>
+            <span className="line-clamp-2 break-words">{display.title}</span>
+          </Tooltip>
+        </Link>
+        <div className="pointer-events-none relative z-page mt-2 flex-1 text-ui leading-relaxed text-text-2 [&_:is(a,button)]:pointer-events-auto">
+          <SourceLine source={source} busy={busy} onRetry={onRetry} multiline />
+          {passages.length > 0 && (
+            <ul aria-label="正文里的匹配" className="mt-2.5 space-y-1.5 border-t border-border pt-2">
+              {passages.map((passage) => (
+                <li key={`${passage.start}:${passage.end}`} className="relative z-sticky flex min-w-0 gap-2 text-caption">
+                  {passageTo ? (
+                    <Link to={passageTo(passage)} onClick={onOpen} className="flex min-w-0 gap-2 rounded text-text-2 hover:text-text">
+                      <PassageLine passage={passage} query={query} />
+                    </Link>
+                  ) : <PassageLine passage={passage} query={query} />}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="pointer-events-none relative z-sticky mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-caption text-text-3 [&_:is(a,button)]:pointer-events-auto">
+          <span className="min-w-0 truncate">{metaLine(source)}</span>
+          <AppliesTo source={source} labels={labels} disabled={busy} onOpen={onApplies} />
+        </div>
+      </li>
+    );
+  }
   return (
     <ListRow
+      className="kb-source-row"
       leading={onSelect ? <IconButton icon={selected ? SquareCheck : Square} size="sm" label={`选择“${display.title}”`}
         role="checkbox" aria-checked={selected === true} disabled={!isUsable(source)} onClick={onSelect} className="z-sticky" />
-        : <span className="grid h-8 w-8 place-items-center rounded bg-surface-2 text-text-3"><Icon size={16} aria-hidden="true" /></span>}
+        : <span data-kb-kind-icon={display.kind} className="grid h-8 w-8 place-items-center rounded-lg bg-surface-2 text-text-3"><Icon size={16} aria-hidden="true" /></span>}
       selected={selected || current}
-      title={<Tooltip content={display.title} kind="label" whenTruncated><span className="block truncate">{display.title}</span></Tooltip>}
+      title={
+        <span className="flex min-w-0 items-center gap-2">
+          {onSelect && (
+            <span aria-hidden="true" data-kb-kind-icon={display.kind} className="inline-flex size-6 shrink-0 items-center justify-center rounded-lg">
+              <Icon size={16} />
+            </span>
+          )}
+          <Tooltip content={display.title} kind="label" whenTruncated><span className="block min-w-0 truncate">{display.title}</span></Tooltip>
+        </span>
+      }
       to={to}
       onOpen={onOpen}
       meta={<>
@@ -108,7 +182,7 @@ export function SourceRow({ source, busy, labels, to, onOpen, current = false, p
  * The row's second line: where a state is said, or one line of what the document says once it has been understood.
  * Nothing at all for a usable document that has no understanding (an image, a document still being understood).
  */
-function SourceLine({ source, busy, onRetry }: { source: SourceRecord; busy: boolean; onRetry: () => void }) {
+function SourceLine({ source, busy, onRetry, multiline = false }: { source: SourceRecord; busy: boolean; onRetry: () => void; multiline?: boolean }) {
   // `/api/me` is read once and shared, so a row asking costs nothing more.
   const operator = useOperator();
   const label = stateLabel(source);
@@ -132,7 +206,7 @@ function SourceLine({ source, busy, onRetry }: { source: SourceRecord; busy: boo
     return why ? <Tooltip content={why}><span className="block">{label}</span></Tooltip> : <span className="block">{label}</span>;
   }
   if (label) return <span className="block">{label}</span>;
-  if (source.display.gist) return <span className="block truncate text-text-2">{source.display.gist}</span>;
+  if (source.display.gist) return <span className={cn("block text-text-2", multiline ? "line-clamp-2" : "truncate")}>{source.display.gist}</span>;
   return null;
 }
 

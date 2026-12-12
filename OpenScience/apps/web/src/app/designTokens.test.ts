@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   COLOR_ROLES,
+  EVIDENCE_SCOPED_ROLES,
+  HOME_COLOR_ROLES,
   colorRole,
   CONTAINERS,
   FONT_STACKS,
@@ -29,7 +31,7 @@ import tailwindConfig from "../../tailwind.config.js";
  *  1. `src/index.css` carries a generated block. A generator nobody checks is
  *     how the shell and the kernel frame drifted into two hand-maintained
  *     tables in the first place, so the block is regenerated here and compared
- *     byte for byte.
+ *     byte for byte after canonicalizing checkout line endings.
  *  2. `tailwind.config.js` derives its scales from the module; the assertions
  *     below prove the derivation is live, not a copy that looks like one.
  *  3. A colour written as a literal anywhere in `src/` reaches no theme
@@ -37,6 +39,7 @@ import tailwindConfig from "../../tailwind.config.js";
  */
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const INDEX_CSS = join(SRC, "index.css");
+const cssText = () => readFileSync(INDEX_CSS, "utf8").replaceAll("\r\n", "\n");
 
 /**
  * Tailwind types every scale as `ResolvableTo<…>` — a value *or* a function of
@@ -58,6 +61,7 @@ const theme = (preset.theme?.extend ?? {}) as {
 
 const ALLOWED: Record<string, string> = {
   "index.css": "the token file itself",
+  "app/theme/generated/evimed.css": "official Astryx CLI output from the shared token map and upstream Neutral; theme:check rejects drift during build",
   "components/inspector/OfficePreview.tsx": "styles for a rendered Office document inside its own shadow root",
   "components/inspector/AnomalyMapView.tsx": "a data map drawn on a fixed dark scientific canvas",
   "components/activeResearch/haloflux/haloflux.css": "研究光环: HALOFLUX's lab console palette as upstream ships it, a fixed dark scene in both themes (owner, 2026-11-28)",
@@ -94,7 +98,7 @@ function sourceFiles(directory: string): string[] {
 
 describe("the token table has one source", () => {
   it("regenerates the block in index.css byte for byte", () => {
-    const css = readFileSync(INDEX_CSS, "utf8");
+    const css = cssText();
     const start = css.indexOf(DESIGN_TOKENS_CSS_BEGIN);
     const end = css.indexOf(DESIGN_TOKENS_CSS_END);
     expect(start, "index.css lost its generated-token markers").toBeGreaterThan(-1);
@@ -106,7 +110,7 @@ describe("the token table has one source", () => {
   });
 
   it("defines every colour role in both themes, and nothing outside the block redefines one", () => {
-    const css = readFileSync(INDEX_CSS, "utf8");
+    const css = cssText();
     const generated = designTokensCss();
     const outside = css.split(generated).join("");
     for (const role of Object.keys(COLOR_ROLES)) {
@@ -115,6 +119,14 @@ describe("the token table has one source", () => {
       // overrides sit one level deeper, inside its media query).
       expect(generated.match(new RegExp(`^  --${role}:`, "gm"))?.length, `--${role} must be set in light and dark`).toBe(2);
       expect(outside, `--${role} is redefined outside the generated block`).not.toContain(`--${role}:`);
+    }
+  });
+
+  it("generates the evidence canvases' scoped role overrides from the shared table", () => {
+    const generated = designTokensCss();
+    for (const [selector, roles] of Object.entries(EVIDENCE_SCOPED_ROLES)) {
+      const block = `${selector} {\n${Object.entries(roles).map(([name, value]) => `    --${name}: ${value};`).join("\n")}\n}`;
+      expect(generated).toContain(block);
     }
   });
 
@@ -139,7 +151,10 @@ describe("the token table has one source", () => {
     // Every colour role is reachable as a class, and every colour Tailwind
     // knows is a `var()` — never a literal a theme switch cannot move.
     for (const role of Object.keys(COLOR_ROLES)) {
-      expect(theme.colors?.[role], `the ${role} role`).toBe(`var(--${role})`);
+      const color = theme.colors?.[role];
+      // A role can share a name with a numbered ramp (heat): DEFAULT owns its unnumbered utility.
+      const value = typeof color === "object" && color !== null ? (color as Record<string, string>).DEFAULT : color;
+      expect(value, `the ${role} role`).toBe(`var(--${role})`);
     }
     // Every colour Tailwind knows is a `var()` — never a literal a theme
     // switch cannot move. `heat` and `severity` are nested maps of the same.
@@ -165,9 +180,18 @@ describe("the token table has one source", () => {
     // The two sidebars are the same grey.
     expect(frame["--dsw-specific-sidebar-fill"].light).toBe(colorRole("surface-1", "light"));
     for (const [name, pair] of Object.entries(frame)) {
-      expect(name, "a frame token must be a --dsw-* custom property").toMatch(/^--dsw-/);
+      if (name.startsWith("--evimed-home-")) expect(Object.hasOwn(HOME_COLOR_ROLES, name.slice("--evimed-".length))).toBe(true);
+      else expect(name).toMatch(/^(?:--dsw-[a-z0-9-]+|--evimed-category-(?:research|resources|work)-soft)$/);
       expect(typeof pair.light, `${name}.light`).toBe("string");
       expect(typeof pair.dark, `${name}.dark`).toBe("string");
+    }
+    const categories = ["research", "resources", "work"];
+    expect(Object.keys(frame).filter((name) => name.startsWith("--evimed-")).sort()).toEqual(
+      [...categories.map((category) => `--evimed-category-${category}-soft`), ...Object.keys(HOME_COLOR_ROLES).map(role => `--evimed-${role}`)].sort(),
+    );
+    for (const category of categories) {
+      const role = `category-${category}-soft`;
+      expect(frame[`--evimed-${role}`]).toEqual({ light: colorRole(role, "light"), dark: colorRole(role, "dark") });
     }
   });
 });
@@ -203,7 +227,7 @@ describe("the type scale is closed, and the serif is confined", () => {
     };
     const serifFonts = Object.keys(pkg.dependencies).filter((name) => /serif/i.test(name));
     expect(serifFonts).toEqual(["@fontsource/source-serif-4"]);
-    const css = readFileSync(INDEX_CSS, "utf8");
+    const css = cssText();
     // Two cuts, no more, and nothing that pulls a CJK serif over the wire.
     expect(css.match(/@import "@fontsource\/source-serif-4\/\d+\.css";/g)).toHaveLength(2);
     expect(css).not.toMatch(/@import .*(han-serif|noto-serif|songti)/i);
@@ -211,7 +235,7 @@ describe("the type scale is closed, and the serif is confined", () => {
 });
 
 describe("the hand-written rules read the tokens (appendix E #1, #6, #12, #31)", () => {
-  const css = readFileSync(INDEX_CSS, "utf8");
+  const css = cssText();
   const handWritten = css.split(designTokensCss()).join("");
 
   it("draws the icon stroke from the token, not a literal", () => {

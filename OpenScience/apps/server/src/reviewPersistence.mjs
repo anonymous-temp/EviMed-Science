@@ -17,6 +17,9 @@
  * @module reviewPersistence
  */
 
+import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
+
 const migrations = new WeakMap();
 
 function sql() {
@@ -121,8 +124,12 @@ export async function migrateReview(database) {
   const cached = migrations.get(database);
   if (cached) return cached;
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-review-v1'))");
-    await client.query(sql());
+    const ddl = sql();
+    await client.query(ddl);
+    // A word added to a list CHECK reaches a database that already has the table (E7 C-15).
+    await refreshVocabularyChecks(client, ddl, "evimed_review");
   });
   migrations.set(database, attempt);
   try {

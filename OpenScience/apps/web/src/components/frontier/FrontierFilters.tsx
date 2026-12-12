@@ -1,10 +1,12 @@
 import type { FilterOption } from "@/components/ui/FilterChips";
 import type { ToolbarAction, ToolbarFilter, ToolbarPanel, ToolbarToken } from "@/components/ui/Toolbar";
+import { Star } from "lucide-react";
 import {
   FRONTIER_CHANNEL_FILTERS,
   FRONTIER_EVIDENCE_TYPES,
   FRONTIER_INDUSTRY_KIND_OPTIONS,
   FRONTIER_LANES,
+  FRONTIER_PROVINCES,
   FRONTIER_SPECIALTIES,
   FRONTIER_SPECIALTY_GROUPS,
   FRONTIER_WINDOWS,
@@ -26,6 +28,7 @@ const LANE_OPTIONS: readonly FilterOption[] = Object.freeze([
     .sort((a, b) => rank(a.key) - rank(b.key))
     .map((lane) => ({ value: lane.key, label: lane.label })),
 ]);
+const PROVINCE_OPTIONS: readonly FilterOption[] = Object.freeze(FRONTIER_PROVINCES.map(({ key, label }) => ({ value: key, label })));
 const SPECIALTY_OPTIONS: readonly FilterOption[] = Object.freeze(FRONTIER_SPECIALTIES.map((specialty) => ({ value: specialty.key, label: specialty.label })));
 const SPECIALTY_SECTIONS = Object.freeze(FRONTIER_SPECIALTY_GROUPS.map((group) => ({ label: group.label, values: group.specialties })));
 const SPECIALTY_LABELS: Readonly<Record<string, string>> = Object.freeze(Object.fromEntries(FRONTIER_SPECIALTIES.map((specialty) => [specialty.key, specialty.label])));
@@ -55,6 +58,11 @@ function rank(lane: string): number {
 /** The channel a link names (`?channel=`), or none. */
 export function readChannel(value: string | null): FrontierChannelFilter | "" {
   return FRONTIER_CHANNEL_FILTERS.includes(value as FrontierChannelFilter) ? value as FrontierChannelFilter : "";
+}
+
+/** The publisher province a link names; unknown codes never become a different province. */
+export function readProvince(value: string | null): string {
+  return value && FRONTIER_PROVINCES.some(({ key }) => key === value) ? value : "";
 }
 
 /**
@@ -90,6 +98,8 @@ export interface FrontierFilterValue {
   /** 文献, 资讯, 社媒 or 官方; every outlet when empty. */
   channel: FrontierChannelFilter | "";
   lane: string;
+  /** Publishing organization province; unrestricted when empty. */
+  province: string;
   /** Any of these specialties; every one when empty. */
   specialties: string[];
   /** One tag's slug; none when empty. */
@@ -108,7 +118,7 @@ export interface FrontierFilterValue {
 
 /** Every filter let go of (the search is the page's). */
 export const NO_FILTERS: Omit<FrontierFilterValue, "byTime"> = Object.freeze({
-  channel: "", lane: "", specialties: [], tag: "", evidence: "", industryKind: "", starred: false, unread: false, window: "",
+  channel: "", lane: "", province: "", specialties: [], tag: "", evidence: "", industryKind: "", starred: false, unread: false, window: "",
 }) as Omit<FrontierFilterValue, "byTime">;
 
 /** 「专科」's token: the one chosen (「肿瘤」), or the first and how many (「肿瘤 等 3 个」). */
@@ -125,6 +135,8 @@ export function specialtyLabel(key: string): string {
 
 /** 专科's second level: the chosen specialties' tags most used in 30 days — still being read, or read. */
 export interface HotTags {
+  /** Pending specialties do not fetch suggestions until the filter dialog is applied. */
+  deferred?: boolean;
   loading: boolean;
   tags: readonly FrontierTagCount[];
 }
@@ -141,17 +153,17 @@ export interface ChosenTag {
 }
 
 /**
- * The feed's filters (owner, 2026-10-25: 「不要横着罗列着，顶上弄好几行」), declared for the page's `Toolbar`, which keeps every one of
- * them inside its one 「筛选」 (`folded`) and says what is on as tokens on the views' own row. The panel, in the order a reader narrows
- * by (NN/g: the general first):
+ * The feed's filter declarations serve the workbench sidebar. Each dimension keeps its named current value;
+ * specialty retains its grouped multiple-selection panel, and saved-only is a switch beside the other conditions:
  *
- *  - 栏目, one choice that applies at once, and — beside it — 行业动态, the kinds of business news (交易与授权, 融资与上市, 人事与组织,
- *    公司经营, 研发管线; c5-biz), one choice that applies at once and narrows to 行业动态 of that kind, said on the row as
+ *  - 栏目, one pending single choice, and — beside it — 行业动态, the kinds of business news (交易与授权, 融资与上市, 人事与组织,
+ *    公司经营, 研发管线; c5-biz), one pending single choice and narrows to 行业动态 of that kind, said on the row as
  *    「行业动态 · 融资与上市」;
  *  - 专科, the thirty grouped as the domain groups them, several at once, each chosen one with its 「关注」 / 「已关注」
  *    (`specialtyFollow`); once one is chosen their 热门标签 (one at once, which sets the tag — the page's own token, so the group is
  *    quiet);
- *  - 来源, 证据类型, 时间 (in 全部) and the switch 只看收藏.
+ *  - 来源, 发布机构省份, 证据类型, 时间 (in 全部) and the switch 只看收藏. Single-choice dimensions use compact dropdowns;
+ *    specialties retain their grouped multi-selection and follow actions.
  *
  * 只看未读 is not here: it is on the list's first day header (`FeedList`), as AIHOT's timeline has it. While searching, 「按时间」 is a
  * toggle on the row. The chosen tag is the page's token (`tagToken`), with its 「关注」.
@@ -169,11 +181,13 @@ export function feedFilters({ value, showWindow, searching, onChange, hotTags, s
   const specialty: ToolbarPanel = {
     kind: "panel",
     label: "专科",
-    folded: true,
+    pinned: true,
+    showLabel: value.specialties.length > 0,
+    chosen: specialtyChoice(value.specialties),
     groups: [
       { kind: "chips", multi: true, label: "专科", options: SPECIALTY_OPTIONS, sections: SPECIALTY_SECTIONS, value: value.specialties,
         onChange: (specialties: string[]) => onChange({ specialties }), chosenAction: specialtyFollow },
-      ...(value.specialties.length > 0 ? [{
+      ...(value.specialties.length > 0 && !hotTags.deferred ? [{
         kind: "chips" as const,
         label: "热门标签",
         options: hot,
@@ -188,16 +202,18 @@ export function feedFilters({ value, showWindow, searching, onChange, hotTags, s
     onClear: () => onChange({ specialties: [], tag: "" }),
   };
   return [
-    { kind: "chips", label: "栏目", folded: true, options: LANE_OPTIONS, value: value.lane, neutral: "", onChange: (lane) => onChange({ lane }) },
-    { kind: "chips", label: "行业动态", tokenPrefix: "行业动态", folded: true, options: INDUSTRY_KIND_OPTIONS, value: value.industryKind, neutral: "",
-      onChange: (industryKind: string) => onChange({ industryKind: readIndustryKind(industryKind) }) },
+    { kind: "select", label: "栏目", pinned: true, showLabel: Boolean(value.lane), allLabel: "不限", options: LANE_OPTIONS.filter(option => option.value !== ""), value: value.lane || null, onChange: (lane) => onChange({ lane: lane ?? "" }) },
     specialty,
-    { kind: "chips", label: "来源", folded: true, options: CHANNEL_OPTIONS, value: value.channel, neutral: "", onChange: (channel: string) => onChange({ channel: readChannel(channel) }) },
-    { kind: "chips", label: "证据类型", folded: true, options: EVIDENCE_OPTIONS, value: value.evidence, neutral: "", onChange: (evidence: string) => onChange({ evidence: readEvidence(evidence) }) },
-    ...(showWindow ? [{ kind: "chips" as const, label: "时间", folded: true, options: WINDOW_OPTIONS, value: value.window, neutral: "",
-      onChange: (window: string) => onChange({ window: (FRONTIER_WINDOWS.includes(window as FrontierWindow) ? window : "") as FrontierWindow | "" }) }] : []),
-    { kind: "toggle", label: "只看收藏", folded: true, pressed: value.starred, onChange: (starred: boolean) => onChange({ starred }) },
-    ...(searching ? [{ kind: "toggle" as const, label: "按时间", pressed: value.byTime, onChange: (pressed: boolean) => onChange({ byTime: pressed }) }] : []),
+    { kind: "select", label: "来源", pinned: true, showLabel: Boolean(value.channel), allLabel: "不限", options: CHANNEL_OPTIONS.filter(option => option.value !== ""), value: value.channel || null, onChange: (channel) => onChange({ channel: readChannel(channel) }) },
+    { kind: "select", label: "省份", allLabel: "不限", pinned: true, showLabel: Boolean(value.province), panelDisplay: "select", options: PROVINCE_OPTIONS, value: value.province || null,
+      onChange: (province) => onChange({ province: readProvince(province) }) },
+    { kind: "select", label: "行业动态", pinned: true, showLabel: Boolean(value.industryKind), allLabel: "不限", options: INDUSTRY_KIND_OPTIONS.filter(option => option.value !== ""), value: value.industryKind || null,
+      onChange: (industryKind) => onChange({ industryKind: readIndustryKind(industryKind) }) },
+    { kind: "select", label: "证据类型", pinned: true, showLabel: Boolean(value.evidence), allLabel: "不限", options: EVIDENCE_OPTIONS.filter(option => option.value !== ""), value: value.evidence || null, onChange: (evidence) => onChange({ evidence: readEvidence(evidence) }) },
+    ...(showWindow ? [{ kind: "select" as const, label: "时间", pinned: true, showLabel: Boolean(value.window), allLabel: "不限", options: WINDOW_OPTIONS.filter(option => option.value !== ""), value: value.window || null,
+      onChange: (window: string | null) => onChange({ window: (FRONTIER_WINDOWS.includes(window as FrontierWindow) ? window : "") as FrontierWindow | "" }) }] : []),
+    { kind: "toggle", label: "只看收藏", icon: Star, tone: "favorite", pinned: true, trailing: true, pressed: value.starred, onChange: (starred: boolean) => onChange({ starred }) },
+    ...(searching ? [{ kind: "toggle" as const, label: "按时间", pinned: true, pressed: value.byTime, onChange: (pressed: boolean) => onChange({ byTime: pressed }) }] : []),
   ];
 }
 

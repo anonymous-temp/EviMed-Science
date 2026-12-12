@@ -1,3 +1,4 @@
+import { queryContentStatus } from "@/test/contentStatus";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { AnomalyMapView } from "./AnomalyMapView";
@@ -32,9 +33,9 @@ it("exposes latitude and longitude selection without hovering", () => {
   expect(screen.getByRole("combobox", { name: "网格纬度" })).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "网格经度" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "读取网格" }));
-  expect(screen.getByRole("status")).toHaveTextContent("45°S, 90°W");
+  expect(queryContentStatus()).toHaveTextContent("45°S, 90°W");
   fireEvent.keyDown(screen.getByRole("region", { name: "异常网格视图" }), { key: "ArrowRight" });
-  expect(screen.getByRole("status")).toHaveTextContent("45°S, 90°E");
+  expect(queryContentStatus()).toHaveTextContent("45°S, 90°E");
 });
 
 it("keeps explicit keyboard selection through passive pointer motion, and Escape restores hover", () => {
@@ -43,8 +44,8 @@ it("keeps explicit keyboard selection through passive pointer motion, and Escape
   Object.defineProperty(view, "getBoundingClientRect", { value: () => ({ left: 0, top: 0, width: 100, height: 100 }) });
   fireEvent.keyDown(view, { key: "ArrowRight" });
   fireEvent(view, new MouseEvent("pointermove", { bubbles: true, clientX: 0, clientY: 100 }));
-  expect(screen.getByRole("status")).toHaveTextContent("45°S, 90°E");
+  expect(queryContentStatus()).toHaveTextContent("45°S, 90°E");
   fireEvent.keyDown(view, { key: "Escape" });
   fireEvent(view, new MouseEvent("pointermove", { bubbles: true, clientX: 0, clientY: 100 }));
-  expect(screen.getByRole("status")).toHaveTextContent("45°S, 90°W");
+  expect(queryContentStatus()).toHaveTextContent("45°S, 90°W");
 });

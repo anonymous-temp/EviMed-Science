@@ -236,6 +236,10 @@ export class ExtensionOperationService {
   /** Scoped claiming deliberately does not auto-fail or redispatch expired physically unknown jobs. @param {string} workerId */
   async claim(workerId) {
     await migrateProductStore(this.database);
+    // Nothing queued to run means nothing to admit: the two advisory locks and the call to the host's controller are not taken for a poll
+    // that cannot claim (the heavy-work lock held 7 of 200 samples on production while workers polled an empty queue, 2026-12-11).
+    const queued = await this.database.query("SELECT 1 FROM evimed_product.jobs WHERE kind='extension-execute' AND status='queued' AND run_after<=clock_timestamp() AND payload->>'cancelRequested'='false' LIMIT 1");
+    if (!queued.rows.length) return null;
     return this.database.transaction(client => this.database.withTransactionClient(client, async () => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-extension-operations'))");
       if (!(await maintenanceAllowsClaims(client)) || !await heavyWorkAdmission(client, 'render') || !(await this.controller.admissionAvailable())) return null;

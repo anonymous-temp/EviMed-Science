@@ -139,6 +139,17 @@ export const CONTRAST_RULES = Object.freeze([
   { fg: 'border-control', bg: 'surface-1', min: 3, what: 'the edge of an input on the sidebar' },
   ...['bg', 'surface', 'surface-1'].map((bg) => ({ fg: 'focus-input', bg, min: 3, what: 'the ink field focus ring' })),
   { fg: 'focus', bg: 'bg', min: 3, what: 'the focus ring' },
+  ...['research', 'resources', 'work'].flatMap((category) =>
+    ['bg', 'surface', 'surface-1', `category-${category}-soft`].map((bg) => ({
+      fg: `category-${category}`, bg, min: 4.5, what: `${category} category text on ${bg}`,
+    }))),
+  ...['favorite', 'ai'].flatMap((fg) =>
+    ['bg', 'surface', 'surface-1', 'surface-2', `${fg}-soft`].map((bg) => ({
+      fg, bg, min: 4.5, what: `${fg} annotation text on ${bg}`,
+    }))),
+  ...['bg', 'surface', 'surface-1', 'surface-2', 'surface-3', 'heat-soft'].map((bg) => ({
+    fg: 'heat', bg, min: 4.5, what: `popularity heat text on ${bg}`,
+  })),
   ...DOT_RULES,
   { fg: 'text-graphic', bg: 'bg', min: 2.5, what: 'a decorative icon or rule on the canvas — never text, never a status' },
   { fg: 'text-graphic', bg: 'surface', min: 2.5, what: 'a decorative icon or rule on a card — never text, never a status' },

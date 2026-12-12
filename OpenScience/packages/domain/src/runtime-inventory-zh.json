@@ -205,8 +205,8 @@
       "group": "conversation",
       "title": "基础能力",
       "icon": "Layers",
-      "use": "待办清单、并行子任务、交付文件、向你确认、整理长对话、文件与命令。",
-      "does": "每一次对话都有的基本功：列步骤、分头做事、把文件交到你手上、缺信息时问你、整理过长的对话，以及读写项目里的文件、运行命令。",
+      "use": "待办、子任务、交付文件、确认、先定计划、项目说明、日期、整理对话、文件命令。",
+      "does": "每一次对话都有的基本功：列步骤、分头做事、把文件交到你手上、缺信息时问你、先和你商定计划再动手、按项目说明做事、知道今天的日期和你所在的时区、整理过长的对话，以及读写项目里的文件、运行命令。",
       "how": "不需要设置，直接提出任务即可，需要时它会自己用到。",
       "control": {
         "kind": "none"
@@ -231,6 +231,18 @@
         {
           "title": "向你确认",
           "does": "缺了没法开始的信息时，它会在对话里问你，你回答后接着做。"
+        },
+        {
+          "title": "先定计划",
+          "does": "想先商量好再开始时，输入 /plan，它只看材料、写计划，等你批准后才动手；不满意可以直接在审阅里提修改。"
+        },
+        {
+          "title": "项目说明",
+          "does": "在项目设置里写下这个项目的长期要求，之后这个项目里的每个新对话都会照着做。"
+        },
+        {
+          "title": "知道今天",
+          "does": "它知道现在的日期和时间，按你所在的时区理解“今天”“本月”“去年”这类说法。"
         },
         {
           "title": "整理长对话",
@@ -262,7 +274,10 @@
         "tool-bash",
         "tool-fs",
         "tool-fs-search",
-        "tool-jobs"
+        "tool-jobs",
+        "time-context",
+        "agent-instructions",
+        "plan-mode"
       ],
       "skills": [],
       "toolSets": [
@@ -303,11 +318,49 @@
       "use": "根据近期医学进展推荐检索主题，可查看相关来源。",
       "does": "从近30天的文献、指南、药品与试验进展中选取主题，结合近期活跃度与独立来源排序，并提供原始资料依据。",
       "how": "打开医学检索首页，选择检索类别；可查看推荐主题的相关来源，点击主题填入搜索框后开始检索。",
-      "control": { "kind": "none" },
-      "opens": { "kind": "page", "to": "/app/search" },
-      "gate": { "config": "searchTopicsAvailable", "requireConfigured": true },
-      "bundles": ["@evimed/dsh-search-topics"],
-      "rows": ["evimed-search-topics"],
+      "control": {
+        "kind": "none"
+      },
+      "opens": {
+        "kind": "page",
+        "to": "/app/search"
+      },
+      "gate": {
+        "config": "searchTopicsAvailable",
+        "requireConfigured": true
+      },
+      "bundles": [
+        "@evimed/dsh-search-topics"
+      ],
+      "rows": [
+        "evimed-search-topics"
+      ],
+      "agentRows": [],
+      "skills": [],
+      "toolSets": []
+    },
+    "evidence-cards": {
+      "publisher": "EviMed Science",
+      "kind": "platform",
+      "group": "conversation",
+      "title": "证据卡片制作",
+      "icon": "Layers",
+      "use": "输入医学主题，自动挖掘线索、质检评分并生成多平台证据卡片。",
+      "does": "围绕医学主题发起批量证据卡片任务，实时查看线索发现与卡片生成进度，预览 EviMed、微信、小红书、知乎、百家号等七种平台文案与配图，并支持审核发布与单卡重新生成。",
+      "how": "点击进入证据卡片制作工作台，输入医学主题发起生成，首张卡片产出后自动分屏展示，也可在待审核列表中核对发布或填写建议重新生成。",
+      "control": {
+        "kind": "none"
+      },
+      "opens": {
+        "kind": "page",
+        "to": "/app/evidence-cards"
+      },
+      "gate": {
+        "config": "evidenceCardsAvailable",
+        "requireConfigured": true
+      },
+      "bundles": [],
+      "rows": [],
       "agentRows": [],
       "skills": [],
       "toolSets": []

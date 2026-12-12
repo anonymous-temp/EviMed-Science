@@ -90,6 +90,7 @@ class ToolContractTests(unittest.TestCase):
             "drug_term_normalize",
             "evidence_deduplicate",
             "literature_search",
+            "evidence_answer",
             "guideline_search",
             "clinical_trial_search",
             "patent_search",
@@ -391,7 +392,8 @@ class ToolContractTests(unittest.TestCase):
 
     def test_drug_term_normalize_prefers_the_rxnorm_vocabulary(self):
         resolution = {"rxcui": "1191", "preferred": "Aspirin", "synonyms": ["Aspirin", "Acetylsalicylic Acid"]}
-        with mock.patch.object(self.server.public_sources, "rxnorm_resolve", return_value=resolution):
+        with mock.patch.object(self.server.public_sources, "rxnorm_resolve", return_value=resolution), \
+             mock.patch.object(self.server.public_sources, "rxnorm_atc", return_value=[]):
             result = self.server.call_tool("drug_term_normalize", {"term": "aspirin"})
         self.assert_contract(result)
         self.assertEqual(result["status"], "success")
@@ -852,16 +854,22 @@ class AdapterTests(unittest.TestCase):
 
     def test_public_adr_signal_uses_a_traceable_contingency_table_without_inventing_ebgm(self):
         public = self.server.public_sources
-        with mock.patch.object(
-            public,
-            "_openfda_total",
-            side_effect=[
-                (10, "https://example.test/joint"),
-                (100, "https://example.test/drug"),
-                (1000, "https://example.test/event"),
-                (10000, "https://example.test/all"),
-            ],
-        ):
+
+        # adr_signal asks for the four counts from a thread pool, so the order
+        # the mock is called in is not fixed. Answer by the query asked, not
+        # by call order (an order-based side_effect swapped b and c at random).
+        def total(_base, search=None):
+            has_drug = bool(search) and "patient.drug.medicinalproduct" in search
+            has_event = bool(search) and "patient.reaction.reactionmeddrapt" in search
+            if has_drug and has_event:
+                return 10, "https://example.test/joint"
+            if has_drug:
+                return 100, "https://example.test/drug"
+            if has_event:
+                return 1000, "https://example.test/event"
+            return 10000, "https://example.test/all"
+
+        with mock.patch.object(public, "_openfda_total", side_effect=total):
             result = public.adr_signal({
                 "drug": "observed-drug",
                 "adverseEvent": "observed-event",
@@ -1229,7 +1237,10 @@ class AdapterTests(unittest.TestCase):
             httpd.server_close()
 
         self.assertEqual(result["status"], "warning")
-        self.assertEqual(result["data"], {"items": []})
+        self.assertEqual(result["data"]["items"], [])
+        # the empty answer says what was searched and that the source did answer
+        self.assertEqual(result["data"]["outcome"]["state"], "no_results")
+        self.assertEqual(result["data"]["outcome"]["searched"], {"tool": "guideline_search", "asked": {"query": "rare"}})
         self.assertTrue(result["warnings"])
         self.assertTrue(result["next_actions"])
 

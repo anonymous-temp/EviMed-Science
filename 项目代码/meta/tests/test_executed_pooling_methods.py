@@ -30,21 +30,25 @@ def effects(n=3):
 
 
 @pytest.mark.parametrize("method", ["DL", "REML", "HKSJ"])
-def test_sparse_execution_retains_fixed_numeric_golden_and_requested_method(method):
+def test_two_studies_keep_their_requested_random_effects_method_and_withhold_only_the_prediction_interval(method):
     fn = getattr(meta_engine, f"random_effects_{method.lower()}")
     with pytest.raises(ValueError, match=">= 2"):
         fn(effects(1), "MD", "outcome")
     result = fn(effects(2), "MD", "outcome")
-    # Two equal-variance studies: pooled 0.5, SE sqrt(0.1 / 2), 95% interval with the exact z.
-    assert (result.pooled_effect, result.ci_lower, result.ci_upper) == pytest.approx(
-        (0.5, 0.5 - Z_975 * math.sqrt(0.05), 0.5 + Z_975 * math.sqrt(0.05)), abs=1e-12)
-    assert result.model == "fixed"
-    assert result.tau_squared == 0
-    assert result.prediction_interval is None
-    assert result.tau_estimator == "none"
-    assert result.ci_method == "normal_wald"
+    # Two studies y = 0, 1 with v = 0.1 each: tau^2 = ((y1 - y2)^2 - (v1 + v2)) / 2 = 0.4 for DL and REML alike,
+    # so the weights are equal, the pooled effect 0.5 and SE sqrt((0.1 + 0.4) / 2) = 0.5.
+    assert result.tau_squared == pytest.approx(0.4, abs=1e-9)
+    assert result.pooled_effect == pytest.approx(0.5, abs=1e-12)
+    # HKSJ: q = sum w*(y - mu)^2 / (k - 1) = 1, so the adjusted SE stays 0.5 and the interval is t on 1 df.
+    crit = 12.706204736432095 if method == "HKSJ" else Z_975
+    assert (result.ci_lower, result.ci_upper) == pytest.approx((0.5 - crit * 0.5, 0.5 + crit * 0.5), abs=1e-9)
+    assert result.model == "random"
+    assert result.tau_estimator == ("REML" if method == "REML" else "DL")
+    assert result.ci_method == ("modified_hksj_t" if method == "HKSJ" else "normal_wald")
     assert result.requested_method == method
-    assert result.fallback_reason == "fewer_than_three_studies"
+    assert result.fallback_reason is None
+    assert result.prediction_interval is None
+    assert result.prediction_interval_withheld == "fewer_than_three_studies"
 
 
 def _reml_solver_fails(monkeypatch, failure="refused"):
@@ -101,18 +105,27 @@ def test_old_serialized_results_remain_readable_without_inventing_interval_prove
 
 
 @pytest.mark.parametrize("engine,rows,label,golden", [
-    (run_complex_rct, complex_records, "DESIGN_AWARE_FIXED", (0.7767392707588571, 0.6673551735629858, 0.9040521728750164)),
-    (run_adjusted_effects, adjusted_records, "FIXED_ADJUSTED_EFFECTS", (0.7768270819204934, 0.6676249042895779, 0.903891258890729)),
+    (run_complex_rct, complex_records, "DESIGN_AWARE_REML", (0.7767392707588571, 0.6673551735629858, 0.9040521728750164)),
+    (run_adjusted_effects, adjusted_records, "REML_ADJUSTED_EFFECTS", (0.7768270819204934, 0.6676249042895779, 0.903891258890729)),
 ])
-def test_sparse_wrappers_carry_the_fixed_execution_in_primary_and_sensitivity(engine, rows, label, golden):
+def test_two_study_wrappers_carry_the_random_effects_execution_in_primary_and_sensitivity(engine, rows, label, golden):
     result = engine(rows()[:2])
+    # The two trials agree, so tau^2 is 0 and the random-effects numbers equal the fixed-effect ones.
     assert (result.pooled_effect, result.ci_lower, result.ci_upper) == pytest.approx(golden, abs=1e-12)
+    assert result.tau_squared == 0
     assert result.estimator == label
-    assert result.executed_method.model == "fixed"
+    assert result.executed_method.model == "random"
     assert result.executed_method.ci_method == "normal_wald"
-    assert result.sensitivity["HKSJ"]["executed_method"]["ci_method"] == "normal_wald"
-    assert result.sensitivity["HKSJ"]["executed_method"]["fallback_reason"] == "fewer_than_three_studies"
+    assert result.executed_method.fallback_reason is None
+    hksj = result.sensitivity["HKSJ"]["executed_method"]
+    assert hksj["ci_method"] == "modified_hksj_t"
+    assert hksj["fallback_reason"] is None
     assert result.prediction_interval is None
+    assert result.executed_method.prediction_interval_withheld == "fewer_than_three_studies"
+    # HKSJ with k = 2 is t on one degree of freedom: its interval is far wider than the Wald one.
+    wald = math.log(result.ci_upper / result.ci_lower)
+    hk = math.log(result.sensitivity["HKSJ"]["ci_upper"] / result.sensitivity["HKSJ"]["ci_lower"])
+    assert hk == pytest.approx(wald * 12.706204736432095 / Z_975, rel=1e-6)
 
 
 def test_ipd_primary_is_wald_and_real_hksj_sensitivity_retains_distinct_interval():
@@ -148,8 +161,9 @@ def test_subgroups_and_ipd_interactions_retain_their_own_executed_methods():
         row["subgroup_values"] = {"region": "north"}
     result = run_complex_rct(rows, subgroup_variables=[{"variable_id": "region", "values": ["north"]}])
     subgroup = result.moderator_subgroups["variables"][0]["values"]["north"]
-    assert subgroup["executed_method"]["model"] == "fixed"
-    assert subgroup["executed_method"]["fallback_reason"] == "fewer_than_three_studies"
+    assert subgroup["executed_method"]["model"] == "random"
+    assert subgroup["executed_method"]["fallback_reason"] is None
+    assert subgroup["executed_method"]["prediction_interval_withheld"] == "fewer_than_three_studies"
     ipd = run_ipd_meta(_continuous_studies(), outcome_type="continuous", effect_measure="MD", effect_modifier="baseline")
     assert ipd.effect_modification["executed_method"]["ci_method"] == "normal_wald"
 
@@ -163,13 +177,13 @@ def envelope_for(result, family):
 
 
 @pytest.mark.parametrize("lang", ["en", "zh"])
-def test_actual_fixed_fallback_reaches_compiled_and_native_report_consumers(lang):
+def test_two_study_random_effects_execution_reaches_compiled_and_native_report_consumers(lang):
     from new_meta.agents.writing_agent import WritingAgent
     from new_meta.core.method_manuscript import _render_nrsi_en, _render_nrsi_zh
     from new_meta.schemas.protocol import PICO, ResearchProtocol
     complex_result = run_complex_rct(complex_records()[:2])
     envelope = envelope_for(complex_result, "intervention_rct")
-    assert envelope.executed_method.model == "fixed"
+    assert envelope.executed_method.model == "random"
     assert envelope.planned_estimator == "REML"
     facts = {"method_family": "intervention_rct", "synthesis_result": envelope.model_dump(mode="json")}
     text = WritingAgent(lang=lang)._compiled_method_article_text(facts, zh=lang == "zh")["statistics"]
@@ -182,7 +196,7 @@ def test_actual_fixed_fallback_reaches_compiled_and_native_report_consumers(lang
     report = renderer(protocol=protocol, studies=[], rob_results=[], prisma={}, search_query="", certainty={},
                       envelope=envelope_for(run_adjusted_effects(adjusted_records()[:2]), "intervention_nrsi"))
     assert ("fewer than three" if lang == "en" else "少于3项") in report
-    assert ("no separate HKSJ interval" if lang == "en" else "未另行计算HKSJ区间") in report
+    assert ("Hartung-Knapp" if lang == "en" else "Hartung-Knapp") in report
     assert "The REML estimate of tau-squared" not in report
     assert "REML估计τ²" not in report
 
@@ -299,7 +313,7 @@ def test_partial_delivery_section_prompt_uses_execution_not_protocol(monkeypatch
         assert "normal-Wald" in prompt
         assert facts["primary_effect"]["prediction_lower"] == primary["prediction_lower"]
         if mode == "sparse":
-            assert "fixed-effect inverse-variance" in prompt
+            assert "random-effects inverse-variance" in prompt
             assert "fewer than three" in prompt
             assert "Prediction interval: not computed" in prompt
         elif mode == "optimizer_failure":

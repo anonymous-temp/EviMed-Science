@@ -25,7 +25,7 @@ import pytest
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 GENERATOR = HERE / "generate_scoping_001.py"
-PROFILER = REPO / "capabilities" / "dataset-research-scoping" / "scripts" / "profile_dataset.py"
+PROFILER = REPO / "capability-skills" / "dataset-research-scoping" / "scripts" / "profile_dataset.py"
 TABLES = ("patients.csv", "admissions.csv", "drug_orders.csv", "tdm_results.csv", "labs.csv", "microbiology.csv")
 
 # The secret scanner's subject-label rule (scripts/ops/audit-source-secrets.mjs).

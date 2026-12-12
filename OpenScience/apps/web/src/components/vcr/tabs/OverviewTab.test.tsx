@@ -289,7 +289,7 @@ describe("a study that holds results and was never asked a question", () => {
       holds: ["population", "patients", "data"], steps: {}, stepSummaries: {} });
     draw(value, null, EMPTY_STUDY_ID);
     const rows = screen.getByRole("list", { name: "已有结果的页签" });
-    expect(within(rows).getAllByRole("link").map((link) => link.textContent)).toEqual(["人群与患者", "依据"]);
+    expect(within(rows).getAllByRole("link").map((link) => link.textContent)).toEqual(["人群与患者", "定义与证据"]);
   });
 
   it("still asks for the first sentence when it holds nothing at all", () => {

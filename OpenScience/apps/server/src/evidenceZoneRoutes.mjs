@@ -13,7 +13,7 @@ function unavailableDirectory(view, config) {
  * `reads` is the topic zones' read side (`evidenceZoneReads.mjs`): the directory views, a topic zone's detail, overview, 「动态」 and
  * cards. `writes` is the write side (`evidenceZoneWrites.mjs`): drafting, previewing, creating, editing, deleting a reader's zone and a
  * reader's word on an item. Without them every route answers as it did before topic zones. A zone is addressed by its id or its slug.
- * @param {{store:any,service:any,frontier:any,config:any,maxJsonBytes:number,reads?:any,writes?:any}} options
+ * @param {{store:any,service:any,frontier:any,config:any,maxJsonBytes:number,reads?:any,writes?:any,workspace?:any}} options
  */
 export function createEvidenceZoneRoutes({
   store,
@@ -23,6 +23,7 @@ export function createEvidenceZoneRoutes({
   maxJsonBytes,
   reads=null,
   writes=null,
+  workspace=null,
 }) {
   return async (/** @type {any} */ req, /** @type {any} */ res) => {
     const url = new URL(req.url ?? "/", "http://evimed.local");
@@ -132,11 +133,33 @@ export function createEvidenceZoneRoutes({
         return reply(await service.save(user, value, zoneId, null, true));
       }
     }
+    if (workspace && parts.length === 3) {
+      if (method === "GET" && parts[2] === "workspace") return reply(await workspace.analyze(user, zoneId, url.searchParams));
+      if (method === "GET" && parts[2] === "package-materials") return reply(await workspace.materials(user, zoneId));
+      if (method === "GET" && parts[2] === "packages") return reply(await workspace.listPackages(user, zoneId));
+      if (method === "POST" && parts[2] === "packages") return reply(await workspace.createPackage(user, zoneId, await body()));
+    }
+    if (workspace && parts.length === 4 && parts[2] === "packages" && parts[3] === "draft" && method === "POST")
+      return reply(await workspace.draftPackageField(user, zoneId, await body()));
+    if (workspace && parts.length === 4 && parts[2] === "packages" && method === "GET") return reply(await workspace.readPackage(user, zoneId, parts[3]));
+    if (reads?.logo && parts.length === 3 && parts[2] === "logo" && method === "GET") {
+      if (url.search) throw new HttpError(404, "not_found", "The evidence zone image was not found.");
+      const image = await reads.logo(user, zoneId);
+      res.setHeader("Content-Type", image.type);
+      res.setHeader("Content-Length", image.body.length);
+      res.setHeader("Cache-Control", "private, max-age=3600");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+      res.end(image.body);
+      return true;
+    }
     if (reads && parts.length === 3 && method === "GET") {
       if (parts[2] === "overview") return reply(await reads.overview(user, zoneId));
       if (parts[2] === "items") return reply(await reads.items(user, zoneId, url.searchParams));
       if (parts[2] === "cards") return reply(await reads.cards(user, zoneId));
     }
+    if (reads?.sourceCard && parts.length === 4 && parts[2] === "source-cards" && method === "GET")
+      return reply(await reads.sourceCard(user, zoneId, parts[3]));
     if (
       parts.length === 3 &&
       ["follow", "feedback", "research"].includes(parts[2]) &&

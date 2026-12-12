@@ -14,13 +14,27 @@
 # public halves are read back. Every mode can be run again. RSI_LAB_DRY_RUN=1 prints what would reach the hosts and reaches neither; RSI_INSTALL_ROOT prefixes the hosts' paths for a test.
 set -euo pipefail
 MODE=${1:?lab|channel|production}; WORKTREE=${2:-}
-LAB=${RSI_LAB_SSH:-evimed-test} PROD=${RSI_PRODUCTION_SSH:-evimed} LAB_IP=${RSI_LAB_ADDRESS:-123.57.53.47} PROD_IP=${RSI_PRODUCTION_ADDRESS:-82.156.128.153}
+LAB=${RSI_LAB_SSH:-evimed-test} PROD=${RSI_PRODUCTION_SSH:-evimed}
 R=${RSI_INSTALL_ROOT:-} DRY=${RSI_LAB_DRY_RUN:-}
+# The two addresses have no default (B1-11b). They were 123.57.53.47 and 82.156.128.153, the addresses of whichever hosts
+# played the parts in 2026-10; after the 2026-12-10 move the first is the serving host and the second a retired one, so a
+# bare run pinned the production pull key to a dead address, or the lab to production itself. A dry run prints placeholders.
+if [ -n "$DRY" ]; then
+  LAB_IP=${RSI_LAB_ADDRESS:-'<RSI_LAB_ADDRESS>'} PROD_IP=${RSI_PRODUCTION_ADDRESS:-'<RSI_PRODUCTION_ADDRESS>'}
+else
+  LAB_IP=${RSI_LAB_ADDRESS:-} PROD_IP=${RSI_PRODUCTION_ADDRESS:-}
+  [ -n "$LAB_IP" ] && [ -n "$PROD_IP" ] || { echo "rsi_install_address_missing: set RSI_LAB_ADDRESS and RSI_PRODUCTION_ADDRESS (the lab's and the serving host's addresses; no default)" >&2; exit 2; }
+  [ "$LAB_IP" != "$PROD_IP" ] || { echo "rsi_install_address_same: the lab and the serving host are one address ($LAB_IP); run the campaign on a host of its own or leave it off (RSI_LAB_ADDRESS != RSI_PRODUCTION_ADDRESS)" >&2; exit 2; }
+fi
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 if [ -n "$DRY" ]; then
   ssh() { echo "[dry-run] ssh $*" >&2; cat > /dev/null; }
   scp() { echo "[dry-run] scp $*" >&2; }
+else
+  # Every remote call is bounded (the lab image build is the long one): a host that stops answering fails this script by name.
+  ssh() { timeout "${RSI_SSH_TIMEOUT:-3600}" ssh "$@"; }
+  scp() { timeout "${RSI_SSH_TIMEOUT:-3600}" scp "$@"; }
 fi
 PATHS=(apps/server/src apps/server/package.json packages/domain/src packages/domain/index.mjs packages/domain/package.json
   evals/rsi-campaigns evals/frontier-selection/gold.jsonl evals/frontier-selection/metrics.mjs evals/frontier-selection/results

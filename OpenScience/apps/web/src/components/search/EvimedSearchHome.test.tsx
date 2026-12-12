@@ -1,3 +1,4 @@
+import { queryContentStatus } from "@/test/contentStatus";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -95,8 +96,8 @@ it.each<EvimedSearchCategory>(["literature", "guidelines", "drugs", "trials"])("
   render(page(category));
   expect(await screen.findByRole("heading", { name: "近期医学主题" })).toBeInTheDocument();
   expect(screen.queryByText("示例主题")).toBeNull();
-  if (category === "trials") expect(screen.getByRole("status")).toHaveTextContent("近 30 天已采集的试验更新（非注册库总量）");
-  else expect(screen.getByRole("status")).not.toHaveTextContent("非注册库总量");
+  if (category === "trials") expect(queryContentStatus()).toHaveTextContent("近 30 天已采集的试验更新（非注册库总量）");
+  else expect(queryContentStatus()).not.toHaveTextContent("非注册库总量");
   expect(screen.getByText(/进展截至/)).toHaveTextContent(category === "trials" ? "2026-10-29" : "2026-10-29 09:00");
   const sources = screen.getByRole("button", { name: `${category}主题，查看近期进展来源` });
   expect(sources).toHaveTextContent("查看 2 条原文");
@@ -124,7 +125,7 @@ it("labels stale recent topics with their date and replaces them only after a su
   readTopics.mockResolvedValueOnce(recentFeed("literature", "上次主题", true)).mockReturnValueOnce(refreshed.promise);
   render(page());
   expect(await screen.findByText(/暂未获取更新，显示上次主题/)).toBeInTheDocument();
-  expect(screen.getByRole("status")).toHaveTextContent("进展截至 2026-10-29 09:00");
+  expect(queryContentStatus()).toHaveTextContent("进展截至 2026-10-29 09:00");
   await userEvent.click(screen.getByRole("button", { name: "重试更新主题" }));
   expect(screen.getByRole("button", { name: "上次主题" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "重试更新主题" })).toHaveAttribute("aria-busy", "true");
@@ -145,7 +146,7 @@ it("preserves usable topics and their sources through a refresh failure, with lo
   expect(screen.getByRole("button", { name: "近期研究主题" })).toBeInTheDocument();
   await act(async () => { refresh.reject(new Error("Temporary refresh failure")); });
   expect(await screen.findByText(/更新暂时失败，保留上次主题/)).toBeInTheDocument();
-  expect(screen.getByRole("status")).toHaveTextContent("进展截至 2026-10-29 09:00");
+  expect(queryContentStatus()).toHaveTextContent("进展截至 2026-10-29 09:00");
   await userEvent.click(screen.getByRole("button", { name: "近期研究主题，查看近期进展来源" }));
   expect(screen.getByRole("link", { name: "近期研究主题的已发表进展" })).toBeInTheDocument();
   await userEvent.keyboard("{Escape}");
@@ -186,12 +187,12 @@ it("dates current-category progress from its own topics rather than a newer glob
   readTopics.mockResolvedValueOnce(data).mockResolvedValueOnce({ ...data, category: "guidelines", topics: [], count: 0, total: 0 });
   const view = render(page("trials"));
   await screen.findByRole("heading", { name: "近期医学主题" });
-  expect(screen.getByRole("status")).toHaveTextContent("进展截至 2026-10-29");
-  expect(screen.getByRole("status")).not.toHaveTextContent("08:00");
-  expect(screen.getByRole("status")).not.toHaveTextContent("2026-10-30");
+  expect(queryContentStatus()).toHaveTextContent("进展截至 2026-10-29");
+  expect(queryContentStatus()).not.toHaveTextContent("08:00");
+  expect(queryContentStatus()).not.toHaveTextContent("2026-10-30");
   view.rerender(page("guidelines"));
   await screen.findByText("暂无可选主题");
-  expect(screen.getByRole("status")).not.toHaveTextContent("进展截至");
+  expect(queryContentStatus()).not.toHaveTextContent("进展截至");
 });
 
 it("clears topics and discards late responses when the selected project changes", async () => {

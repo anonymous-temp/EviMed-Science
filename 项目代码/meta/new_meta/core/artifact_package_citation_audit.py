@@ -74,14 +74,6 @@ CITATION_AUDIT_SECTION_HEADINGS = {
     "Discussion": ["Discussion", "讨论"],
     "Conclusion": ["Conclusion", "Conclusions", "结论", "结语"],
 }
-SGLT2_TEXT_PATTERN = (
-    r"\b(?:sglt2|sglt-2|gliflozin|empagliflozin|dapagliflozin|canagliflozin|"
-    r"ertugliflozin|sotagliflozin)\b|"
-    r"\bsodium[- ]glucose\s+(?:co-?transporter|cotransporter)[- ]?2\b|"
-    r"\bsodium[- ]glucose\s+(?:co-?transporter|cotransporter)[- ]two\b"
-)
-
-
 def _number_or_none(value: Any) -> float | None:
     try:
         if value is None:
@@ -135,17 +127,17 @@ def _canonical_publication_heading(heading: str) -> str:
             return "conclusion"
         if "引言" in compact or "绪论" in compact or "前言" in compact or "背景" in compact:
             return "introduction"
-    if re.search(r"(?:abstract|summary)", raw):
+    if re.search(r"\b(?:abstract|summary)\b", raw):
         return "abstract"
-    if re.search(r"(?:introduction|intro|background|rationale|objectives?|aims?)", raw):
+    if re.search(r"\b(?:introduction|intro|background|rationale|objectives?|aims?)\b", raw):
         return "introduction"
-    if re.search(r"(?:methods?|materials\s+and\s+methods|methodology|statistical\s+analysis)", raw):
+    if re.search(r"\b(?:methods?|materials\s+and\s+methods|methodology|statistical\s+analysis)\b", raw):
         return "methods"
-    if re.search(r"(?:results?|findings)", raw):
+    if re.search(r"\b(?:results?|findings)\b", raw):
         return "results"
-    if re.search(r"discussion", raw):
+    if re.search(r"\bdiscussion\b", raw):
         return "discussion"
-    if re.search(r"(?:conclusions?|conclusions\s+and\s+relevance)", raw):
+    if re.search(r"\b(?:conclusions?|conclusions\s+and\s+relevance)\b", raw):
         return "conclusion"
     return raw
 
@@ -417,7 +409,7 @@ def _review_language_from_text(text: str) -> str:
         cjk_share = cjk_chars / max(1, cjk_chars + latin_letters)
         if 0.01 <= cjk_share <= 0.80:
             return "mixed"
-    latin_words = len(re.findall(r"[A-Za-z][A-Za-z'-]*", raw))
+    latin_words = len(re.findall(r"\b[A-Za-z][A-Za-z'-]*\b", raw))
     return "zh" if cjk_chars and cjk_chars >= latin_words else "en"
 
 
@@ -618,7 +610,6 @@ def build_citation_audit_review(project: Project) -> dict | None:
         "has_methodology_references": bool(methods_methodology_reference_numbers) or bool(methodology_reference_rows),
         "has_discussion_references": bool(discussion_context_reference_numbers) or bool(evidence_reference_rows) or bool(methodology_reference_rows),
     }
-    background_topic_mismatches = _context_background_topic_mismatches(project)
     intro_background_citations = sorted(set(intro_citations) & set(intro_background_reference_numbers))
     methods_methodology_citations = sorted(set(methods_citations) & set(methods_methodology_reference_numbers))
     discussion_context_citations = sorted(set(discussion_citations) & set(discussion_context_reference_numbers))
@@ -820,18 +811,6 @@ def build_citation_audit_review(project: Project) -> dict | None:
                 "Discussion cites too few available guideline, prior-review, background, certainty, "
                 "or publication-bias context sources "
                 f"({len(discussion_context_citations)}/{minimum_discussion_context_citations})."
-            ),
-        })
-    if background_topic_mismatches:
-        issues.append({
-            "code": "background_reference_topic_mismatch",
-            "severity": "warn",
-            "section": "References",
-            "citation_numbers": [item["citation_number"] for item in background_topic_mismatches],
-            "titles": [item["title"] for item in background_topic_mismatches],
-            "message": (
-                "One or more background references appear off-topic for the review question; "
-                "verify evidence_context.json and the final reference list."
             ),
         })
     for cluster in overloaded_citation_clusters:
@@ -1159,7 +1138,6 @@ def build_citation_audit_review(project: Project) -> dict | None:
             "discussion_substantial_paragraphs": discussion_paragraph_coverage.get("substantial_paragraphs", 0),
             "discussion_cited_substantial_paragraphs": discussion_paragraph_coverage.get("cited_substantial_paragraphs", 0),
             "discussion_cited_paragraph_rate": discussion_paragraph_coverage.get("cited_paragraph_rate", 0.0),
-            "background_reference_topic_mismatch_count": len(background_topic_mismatches),
             "overloaded_citation_clusters": len(overloaded_citation_clusters),
             "maximum_inline_citation_cluster_size": CITATION_AUDIT_MAX_INLINE_CLUSTER_SIZE,
             "repeated_large_citation_clusters": len(repeated_large_citation_clusters),
@@ -2385,59 +2363,6 @@ def _missing_citation_numbers(candidates: Iterable[int], cited: Iterable[int], *
         if len(missing) >= max_count:
             break
     return missing
-
-
-def _context_background_topic_mismatches(project: Project) -> list[dict[str, Any]]:
-    protocol = project.load_json("protocol.json") or {}
-    if not _protocol_is_sglt2_heart_failure(protocol):
-        return []
-    context = project.load_json("evidence_context.json", subdir="search") or {}
-    references = context.get("references") if isinstance(context, dict) else []
-    mismatches: list[dict[str, Any]] = []
-    for item in references if isinstance(references, list) else []:
-        if not isinstance(item, dict):
-            continue
-        source_type = str(item.get("source_type") or "").strip().lower()
-        if source_type not in CITATION_AUDIT_BACKGROUND_SOURCE_TYPES:
-            continue
-        title = _context_reference_title(item)
-        if not title:
-            continue
-        if re.search(r"\bheart failure\b|\bhfpef\b|\bhfmref\b|\bejection fraction\b", title, flags=re.I):
-            continue
-        for number in _citation_numbers_from_text(str(item.get("citation") or "")):
-            if number > 0:
-                mismatches.append({
-                    "citation_number": number,
-                    "study_id": str(item.get("study_id") or ""),
-                    "source_type": source_type,
-                    "title": title,
-                })
-    return mismatches
-
-
-def _context_reference_title(item: dict[str, Any]) -> str:
-    paper = item.get("paper") if isinstance(item.get("paper"), dict) else {}
-    return str(paper.get("title") or item.get("title") or "").strip()
-
-
-def _protocol_is_sglt2_heart_failure(protocol: dict[str, Any]) -> bool:
-    if not isinstance(protocol, dict):
-        return False
-    pico = protocol.get("pico") if isinstance(protocol.get("pico"), dict) else {}
-    text = " ".join([
-        str(protocol.get("research_question") or ""),
-        str(pico.get("population") or ""),
-        str(pico.get("intervention") or ""),
-        str(pico.get("outcome_primary") or ""),
-    ]).lower()
-    has_sglt2 = _text_mentions_sglt2(text)
-    has_hf = bool(re.search(r"\bheart failure\b|\bhfpef\b|\bhfmref\b|\bejection fraction\b", text))
-    return has_sglt2 and has_hf
-
-
-def _text_mentions_sglt2(text: str) -> bool:
-    return bool(re.search(SGLT2_TEXT_PATTERN, str(text or "").lower(), flags=re.I))
 
 
 def _citation_numbers_from_text(text: str) -> list[int]:

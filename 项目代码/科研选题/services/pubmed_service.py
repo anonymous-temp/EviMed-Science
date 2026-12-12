@@ -3,15 +3,6 @@ PubMed NCBI E-utilities API 检索服务 V5.0
 支持LLM驱动的多子查询并行检索
 """
 
-try:
-    from evimed_judge import ask as judge_ask, ask_async as judge_ask_async
-except ImportError:
-    def judge_ask(*args, **kwargs):
-        return None
-
-    async def judge_ask_async(*args, **kwargs):
-        return None
-
 import asyncio
 import aiohttp
 import xml.etree.ElementTree as ET
@@ -19,7 +10,8 @@ from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timezone
 from collections import Counter
-from models.schemas import LiteratureRecord, QueryTerms, EvidenceStats
+from models.schemas import LiteratureRecord, EvidenceStats
+from services.study_design import CLINICAL_DESIGNS, DesignRequest
 import time
 import logging
 
@@ -163,9 +155,9 @@ class PubMedSearchService:
 
         if not sub_queries:
             return PubMedSearchResult(records=[], outcomes=[])
-        if date_range is None:
-            current_year = datetime.now().year
-            date_range = (current_year - 4, current_year)
+        # No date window unless the caller asks for one: a calendar window cut a narrow
+        # topic's evidence base and was never stated (W3-13). Results come newest
+        # first, capped at max_results per sub-query; evidence-stats.json says so.
 
         loop = asyncio.get_running_loop()
         deadline = loop.time() + float(settings.PUBMED_SEARCH_BUDGET_SECONDS)
@@ -173,7 +165,8 @@ class PubMedSearchService:
         records_by_query: Dict[int, List[LiteratureRecord]] = {}
 
         logger.info(
-            f"开始并行检索 {len(sub_queries)} 个子查询，时间范围: {date_range[0]}-{date_range[1]}..."
+            f"开始并行检索 {len(sub_queries)} 个子查询，时间范围: "
+            f"{'不限' if date_range is None else f'{date_range[0]}-{date_range[1]}'}..."
         )
         pending = list(range(len(sub_queries)))
         rounds = max(0, int(settings.PUBMED_RETRY_ROUNDS))
@@ -286,79 +279,6 @@ class PubMedSearchService:
             except Exception as error:  # a parsing or programming fault, still not "no hits"
                 logger.warning(f"子查询 {query_index + 1} 执行失败: {error}")
                 return 0, [], PubMedRequestError("search", "failed", str(error))
-
-    async def search(
-        self,
-        query_terms: QueryTerms,
-        max_results: int = 500,
-        date_range: tuple = None,
-        sub_queries: List[str] = None
-    ) -> List[LiteratureRecord]:
-        """
-        执行PubMed文献检索 - V5.0支持子查询
-
-        Args:
-            query_terms: 查询词（向后兼容）
-            max_results: 最大返回结果数
-            date_range: (开始年份, 结束年份) 可选
-            sub_queries: V5.0新增，LLM生成的子查询列表
-
-        Returns:
-            文献记录列表
-        """
-        # V5.0: 如果提供了子查询，使用新的多子查询检索
-        if sub_queries:
-            return (await self.search_with_subqueries(sub_queries, max_results)).records
-
-        # 向后兼容：使用旧的查询构建方式
-        query = self._build_query(query_terms)
-        logger.info(f"PubMed检索查询: {query}")
-
-        try:
-            pmids = await self._esearch(query, max_results, date_range)
-            logger.info(f"找到 {len(pmids)} 篇文献")
-
-            if not pmids:
-                return []
-
-            records = await self._efetch(pmids)
-            logger.info(f"成功获取 {len(records)} 篇文献详情")
-
-            return records
-
-        except Exception as e:
-            logger.error(f"PubMed检索失败: {e}")
-            import traceback
-            traceback.print_exc()
-            return []
-
-    def _build_query(self, query_terms: QueryTerms) -> str:
-        """构建PubMed查询字符串 - 向后兼容"""
-        terms = []
-
-        if query_terms.en:
-            terms.extend(query_terms.en[:5])
-
-        if query_terms.zh and not terms:
-            terms.extend(query_terms.zh[:3])
-
-        # V5.0: 改进查询构建逻辑
-        if len(terms) >= 2:
-            # 使用更合理的AND/OR组合
-            main_terms = terms[:2]
-            synonym_terms = terms[2:] if len(terms) > 2 else []
-
-            query = f"({main_terms[0]}[Title/Abstract] AND {main_terms[1]}[Title/Abstract])"
-
-            if synonym_terms:
-                synonyms_query = " OR ".join([f"{t}[Title/Abstract]" for t in synonym_terms[:3]])
-                query = f"({query}) AND ({synonyms_query})"
-        elif len(terms) == 1:
-            query = f"{terms[0]}[Title/Abstract]"
-        else:
-            query = ""
-
-        return query
 
     async def _esearch(
         self,
@@ -577,19 +497,19 @@ class PubMedSearchService:
                 publication_status = "corrected"
             else:
                 publication_status = "active"
-            study_design = self._identify_study_design(
-                publication_types,
-                mesh_terms=mesh_terms,
-                abstract=abstract,
-                title=title,
-            )
-            is_clinical = study_design in [
-                'RCT', 'Cohort', 'Case-Control', 'Meta-analysis', 'Systematic Review',
-                'Clinical Trial', 'Clinical Study', 'Cross-sectional', 'Comparative Study',
-                'Quasi-experimental',
-            ]
+            type_texts = [pt.text.lower() if pt.text else "" for pt in publication_types]
+            study_design = self._publication_type_design(type_texts)
+            request = None
+            if study_design is None:
+                # Left open: asked of the judge once the record is known to stay (services/study_design.py).
+                mesh_lower = [m.lower() for m in mesh_terms]
+                request = DesignRequest(
+                    payload={"title": title or "", "abstract": abstract or "", "publicationTypes": type_texts},
+                    animal_only="animals" in mesh_lower and "humans" not in mesh_lower,
+                )
+            is_clinical = study_design in CLINICAL_DESIGNS
 
-            return LiteratureRecord(
+            record = LiteratureRecord(
                 id=f"pubmed_{pmid}",
                 title=title,
                 abstract=abstract[:2000] if abstract else None,
@@ -609,108 +529,46 @@ class PubMedSearchService:
                 status_checked_at=datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
                 status_source="PubMed",
             )
+            record._design_request = request
+            return record
 
         except Exception as e:
             logger.warning(f"解析文章失败: {e}")
             return None
 
-    def _identify_study_design(
-        self,
-        pub_types: List[ET.Element],
-        mesh_terms: List[str] = None,
-        abstract: str = None,
-        title: str = None,
-    ) -> str:
-        """识别研究设计类型"""
-        type_texts = [pt.text.lower() if pt.text else "" for pt in pub_types]
-        mesh_terms_lower = [m.lower() for m in (mesh_terms or [])]
-        abstract_lower = (abstract or "").lower()
-        title_lower = (title or "").lower()
-        combined = title_lower + " " + abstract_lower
-
-        # 1. 基于PublicationTypeList识别
+    @staticmethod
+    def _publication_type_design(type_texts: List[str]) -> Optional[str]:
+        """The design the publication types name, from a closed vocabulary; None when they name none."""
         if any('meta-analysis' in t for t in type_texts):
             return 'Meta-analysis'
-        elif any('systematic review' in t for t in type_texts):
+        if any('systematic review' in t for t in type_texts):
             return 'Systematic Review'
-        elif any('randomized controlled trial' in t for t in type_texts):
+        if any('randomized controlled trial' in t for t in type_texts):
             return 'RCT'
-        elif any('clinical trial' in t for t in type_texts):
+        if any('clinical trial' in t for t in type_texts):
             return 'Clinical Trial'
-        elif any('review' in t for t in type_texts):
+        if any('review' in t for t in type_texts):
             return 'Review'
-        elif any('case report' in t for t in type_texts):
+        if any('case report' in t for t in type_texts):
             return 'Case Report'
-        elif any('comparative study' in t for t in type_texts):
+        if any('comparative study' in t for t in type_texts):
             return 'Comparative Study'
-
-        judgment = judge_ask("J19", {"title": title or "", "abstract": abstract or "", "publicationTypes": type_texts})
-        labels = {"RCT": "RCT", "meta-analysis": "Meta-analysis", "review": "Review", "case-report": "Case Report"}
-        if isinstance(judgment, dict) and isinstance(judgment.get("studyType"), str) and judgment.get("studyType") in labels:
-            return labels[judgment["studyType"]]
-
-        # 2. 基于MeSH Terms识别
-        has_animals = 'animals' in mesh_terms_lower
-        has_humans = 'humans' in mesh_terms_lower
-
-        if has_animals and not has_humans:
-            return 'Animal Study'
-
-        # 3. 基于标题和摘要的明确设计 cue 识别。先识别协议和综述，
-        # 避免把协议误当已完成试验、把提到 in-vitro 的临床研究误当体外实验。
-        if 'protocol' in title_lower or 'study protocol' in abstract_lower:
-            return 'Protocol'
-        if 'meta-analysis' in combined:
-            return 'Meta-analysis'
-        if 'systematic review' in combined:
-            return 'Systematic Review'
-        if any(term in combined for term in ['randomized controlled', 'randomised controlled', 'randomized trial', 'randomised trial']):
-            return 'RCT'
-        if any(term in title_lower for term in ['cross-sectional', 'cross sectional', 'survey']):
-            return 'Cross-sectional'
-        if any(term in title_lower for term in ['before-after', 'before and after', 'pre-post', 'quality improvement']):
-            return 'Quasi-experimental'
-
-        if any(term in combined for term in ['cohort', 'registry', 'retrospective', 'prospective']):
-            if has_humans or not has_animals:
-                return 'Cohort'
-
-        if any(term in combined for term in ['case-control', 'case control']):
-            return 'Case-Control'
-
-        human_cues = any(term in combined for term in [
-            'patient', 'patients', 'participant', 'participants', 'intensive care',
-            'hospital', 'electronic health record', 'therapeutic drug monitoring',
-        ]) or has_humans
-        if (
-            any(term in title_lower for term in ['in vitro', 'cell line', 'cell culture'])
-            or (not human_cues and any(term in abstract_lower for term in ['in vitro study', 'cell line', 'cell culture']))
-        ):
-            return 'In Vitro'
-
-        if any(term in title_lower for term in [
-            'population pharmacokinetic', 'pharmacokinetic-pharmacodynamic',
-            'pharmacokinetic/pharmacodynamic', 'target attainment', 'monte carlo simulation',
-        ]):
-            return 'Pharmacometric Study'
-        if any(term in title_lower for term in [
-            'quantitative method', 'analytical method', 'assay', 'chromatography and mass spectrometry',
-        ]):
-            return 'Methods Study'
-
-        # 4. 默认分类
-        if human_cues:
-            return 'Clinical Study'
-        elif has_animals:
-            return 'Animal Study'
-        else:
-            return 'Other'
+        return None
 
     async def calculate_evidence_stats(
         self,
-        records: List[LiteratureRecord]
+        records: List[LiteratureRecord],
+        search_window: Optional[Dict[str, Any]] = None,
     ) -> EvidenceStats:
-        """计算证据统计 - V5.0增强"""
+        """计算证据统计 - V5.0增强；search_window 写入统计，报告据此说明检索范围"""
+        stats = await self._calculate_evidence_stats(records)
+        stats.search_window = dict(search_window or {})
+        return stats
+
+    async def _calculate_evidence_stats(
+        self,
+        records: List[LiteratureRecord],
+    ) -> EvidenceStats:
         if not records:
             return EvidenceStats(
                 evidence_count=0,

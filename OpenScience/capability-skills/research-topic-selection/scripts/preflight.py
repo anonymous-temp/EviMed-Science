@@ -22,6 +22,8 @@ from evidence_floor import (  # noqa: E402  - resolved from this script's own di
     citations_in,
     check_novelty_statements,
     read_text,
+    unmapped_works,
+    works_in,
 )
 
 REPORT = "research-topic-report.md"
@@ -42,16 +44,18 @@ SEARCH_SCOPE = re.compile(r"(?:检索(?:范围|策略|式)|search (?:scope|strat
 def check_topic_evidence(root, issues, warnings):
     """Count coverage while keeping unresolved citations actionable."""
     mapped = read_text(root, EVIDENCE_MAP)
-    cited = set().union(*(citations_in(read_text(root, name)) for name in PROSE_OUTPUTS))
-    mapped_works = citations_in(mapped)
-    openable, unopenable = set(), set()
+    cited = works_in("\n".join(read_text(root, name) for name in PROSE_OUTPUTS))
+    mapped_ids = citations_in(mapped)
+    mapped_works = works_in(mapped)
+    openable: set[str] = set()
+    unopenable: set[str] = set()
     for line in mapped.splitlines():
-        works = citations_in(line)
+        works = works_in(line)
         if URL_MENTION.search(line):
-            openable.update(works)
+            openable.update(identifier for work in works for identifier in work)
         else:
-            unopenable.update(works)
-    missing = sorted(cited - mapped_works)
+            unopenable.update(min(work) for work in works)
+    missing = unmapped_works(cited, mapped_ids)
     if missing:
         issues.append(f"Works cited in the report are absent from {EVIDENCE_MAP}: {', '.join(missing[:5])}.")
     if unopenable:
@@ -69,8 +73,33 @@ def check_topic_evidence(root, issues, warnings):
         "Judge adequacy against the question, closest prior work, search scope and source availability; "
         "counts do not establish novelty. Record evidence gaps and narrow claims when coverage is sparse."
     )
-    return {"worksCited": len(cited), "worksMapped": len(mapped_works), "worksOpenable": len(openable),
+    return {"worksCited": len(cited), "worksMapped": len(mapped_works), "worksOpenable": len([work for work in mapped_works if work & openable]),
             "channels": channels, "fullTextsRetrieved": full_texts}
+
+
+def portfolio_titles_missing_from_report(root, report):
+    """A label, never a gate: a candidate whose title the report does not carry word for word.
+
+    A candidate reframed after the evidence expansion is rewritten in the report and has to be rewritten
+    in `research-portfolio.json` too; the two drift apart when only one is edited (a portfolio kept its
+    original title while the report had moved to a different question). Titles are compared as written.
+    """
+    try:
+        portfolio = json.loads(read_text(root, PORTFOLIO))
+    except ValueError:
+        return []
+    candidates = portfolio.get("candidates") if isinstance(portfolio, dict) else None
+    if not isinstance(candidates, list) or not report.strip():
+        return []
+    folded = re.sub(r"\s+", "", report)
+    absent = [str(item.get("candidateId")) for item in candidates
+              if isinstance(item, dict) and isinstance(item.get("title"), str) and item["title"].strip()
+              and re.sub(r"\s+", "", item["title"]) not in folded]
+    if not absent:
+        return []
+    return [f"{PORTFOLIO}: the title of {', '.join(absent[:5])} does not appear in {REPORT} as written. "
+            "If a candidate was reframed after the evidence expansion, make the title, hypothesis and design "
+            "in both files say the same question, and record the original title as reframedFrom."]
 
 
 def main() -> int:
@@ -93,6 +122,8 @@ def main() -> int:
     candidates = len(CANDIDATE_HEADING.findall(report))
     metrics["candidateQuestions"] = candidates
     metrics.update(check_novelty_statements(root, REPORT, candidates, warnings))
+
+    warnings.extend(portfolio_titles_missing_from_report(root, report))
 
     if report.strip() and not SEARCH_SCOPE.search(report):
         warnings.append(

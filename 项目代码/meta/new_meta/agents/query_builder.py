@@ -54,39 +54,6 @@ TERM_WEIGHT_LLM_EXTRA = 0.70
 
 # PubMed query character limit
 _PUBMED_MAX_CHARS = 4000
-ENABLE_LLM_QUERY_REVIEW = os.getenv("ENABLE_LLM_QUERY_REVIEW", "0").lower() in {
-    "1",
-    "true",
-    "yes",
-}
-
-
-_ESSENTIAL_QUERY_CONCEPTS: list[dict[str, object]] = [
-    {
-        "name": "COVID-19 / SARS-CoV-2",
-        "triggers": (
-            "covid",
-            "sars-cov-2",
-            "sars cov 2",
-            "2019-ncov",
-            "coronavirus disease 2019",
-        ),
-        "terms": (
-            "COVID-19",
-            "COVID19",
-            "SARS-CoV-2",
-            "2019-nCoV",
-            "coronavirus disease 2019",
-        ),
-        "mesh": "COVID-19",
-    },
-    {
-        "name": "SARS",
-        "triggers": ("severe acute respiratory syndrome",),
-        "terms": ("severe acute respiratory syndrome", "SARS"),
-        "mesh": "Severe Acute Respiratory Syndrome",
-    },
-]
 
 
 @dataclass
@@ -335,31 +302,6 @@ Return a JSON object with these fields:
 
 Return ONLY the JSON. No markdown fences, no explanation."""
 
-QUERY_REVIEW_PROMPT = """Review the following PubMed search query built from a Structured Query Plan.
-
-## Research Protocol
-- Research Question: {research_question}
-- Population: {population}
-- Intervention: {intervention}
-- Comparator: {comparator}
-- Primary Outcome: {outcome}
-
-## Compiled Query ({query_length} chars)
-{compiled_query}
-
-## SQP Summary
-{sqp_summary}
-
-## Instructions
-1. Check syntax validity for PubMed E-utilities.
-2. If important synonyms are MISSING, add them as "[tiab]" terms in the appropriate block.
-3. Remove clearly irrelevant or overly broad terms.
-4. Do NOT change MeSH field tags ([mh], [mh:noexp], [pt]) — they were set by explode rules.
-5. Ensure the query remains HIGH RECALL.
-6. Keep the query under {max_chars} characters.
-
-Return ONLY the final query string. No explanation."""
-
 FALLBACK_QUERY_PROMPT = """Build a PubMed search query for this meta-analysis protocol.
 
 ## Research Protocol
@@ -388,21 +330,25 @@ Return ONLY the PubMed search query string. No explanation."""
 # Study design publication-type filters
 # =============================================================================
 
+# Indexing (publication types, MeSH) lags the literature and misses records of every kind, so each
+# block also carries free-text terms: a record not yet indexed is found by its title or abstract
+# (audit-1210 W1-2).
+_RCT_FILTER = (
+    '("randomized controlled trial"[pt] OR "controlled clinical trial"[pt] '
+    'OR "randomized"[tiab] OR "randomised"[tiab] OR "randomly"[tiab] '
+    'OR "trial"[tiab])'
+)
+_OBSERVATIONAL_FILTER = (
+    '("cohort studies"[mh] OR "case-control studies"[mh] '
+    'OR "cross-sectional studies"[mh] OR "observational study"[pt] '
+    'OR "cohort"[tiab] OR "case-control"[tiab] OR "case control"[tiab] '
+    'OR "cross-sectional"[tiab] OR "observational"[tiab] '
+    'OR "retrospective"[tiab] OR "prospective"[tiab])'
+)
 _STUDY_DESIGN_FILTERS: dict[str, str] = {
-    "RCT": (
-        '("randomized controlled trial"[pt] OR "controlled clinical trial"[pt] '
-        'OR "randomized"[tiab] OR "randomised"[tiab] OR "randomly"[tiab] '
-        'OR "trial"[tiab])'
-    ),
-    "observational": (
-        '("cohort studies"[mh] OR "case-control studies"[mh] '
-        'OR "cross-sectional studies"[mh] OR "observational study"[pt])'
-    ),
-    "both": (
-        '("randomized controlled trial"[pt] OR "controlled clinical trial"[pt] '
-        'OR "cohort studies"[mh] OR "case-control studies"[mh] '
-        'OR "observational study"[pt] OR "clinical trial"[pt])'
-    ),
+    "RCT": _RCT_FILTER,
+    "observational": _OBSERVATIONAL_FILTER,
+    "both": f'({_RCT_FILTER} OR {_OBSERVATIONAL_FILTER} OR "clinical trial"[pt])',
 }
 
 
@@ -431,23 +377,57 @@ def _normalized_pubmed_language_filter(value: str | None) -> str:
     return "" if normalized in unrestricted else language
 
 
-def _study_design_filter(value: str | None) -> str:
-    """Resolve natural-language planner output to a validated PubMed filter."""
-    normalized = re.sub(r"[^a-z0-9]+", "_", str(value or "").casefold()).strip("_")
-    if normalized in {"rct", "randomized", "randomised"} or any(
-        marker in normalized
-        for marker in (
-            "randomized_controlled",
-            "randomised_controlled",
-            "randomized_trial",
-            "randomised_trial",
+# Designs of the diagnostic, prognostic and prediction-model families are not found by
+# a study-design filter (their records are indexed by accuracy/prognosis terms), so a
+# protocol naming any of them gets no design filter at all.
+_UNFILTERABLE_DESIGN_MARKERS = (
+    "diagnostic", "two_gate", "prognostic", "case_cohort", "prediction",
+)
+
+
+def _design_kind(token: str) -> str:
+    """Classify one canonical or natural-language design name (closed vocabulary)."""
+    normalized = re.sub(r"[^a-z0-9]+", "_", str(token or "").casefold()).strip("_")
+    if any(marker in normalized for marker in _UNFILTERABLE_DESIGN_MARKERS):
+        return "none"
+    if any(marker in normalized for marker in ("both", "randomized_and_observational", "mixed_design")):
+        return "both"
+    if (
+        normalized in {"rct", "randomized", "randomised"}
+        or "rct" in normalized.split("_")
+        or any(
+            marker in normalized
+            for marker in (
+                "randomized_controlled",
+                "randomised_controlled",
+                "randomized_trial",
+                "randomised_trial",
+            )
         )
     ):
-        return _STUDY_DESIGN_FILTERS["RCT"]
+        return "RCT"
     if any(marker in normalized for marker in ("observational", "cohort", "case_control", "cross_sectional")):
+        return "observational"
+    return ""
+
+
+def _study_design_filter(value: str | None) -> str:
+    """Resolve the protocol's design list to a validated PubMed filter.
+
+    ``value`` is the " / "-joined canonical design list; the filter is the OR of the
+    per-design blocks present, so a mixed RCT + observational protocol keeps both.
+    """
+    kinds = {_design_kind(part) for part in re.split(r"\s*/\s*", str(value or ""))}
+    if "none" in kinds:
+        return ""
+    if "both" in kinds or {"RCT", "observational"} <= kinds:
+        if "both" in kinds:
+            return _STUDY_DESIGN_FILTERS["both"]
+        return f'({_STUDY_DESIGN_FILTERS["RCT"]} OR {_STUDY_DESIGN_FILTERS["observational"]})'
+    if "RCT" in kinds:
+        return _STUDY_DESIGN_FILTERS["RCT"]
+    if "observational" in kinds:
         return _STUDY_DESIGN_FILTERS["observational"]
-    if any(marker in normalized for marker in ("both", "randomized_and_observational", "mixed_design")):
-        return _STUDY_DESIGN_FILTERS["both"]
     return _STUDY_DESIGN_FILTERS.get(str(value or ""), "")
 
 
@@ -590,61 +570,6 @@ def _high_recall_logic_expression(sqp: StructuredQueryPlan) -> str:
     )
 
 
-def _review_preserves_high_recall_contract(
-    *,
-    reviewed: str,
-    compiled_query: str,
-    sqp: StructuredQueryPlan,
-) -> bool:
-    """Reject an LLM rewrite that narrows or changes the reviewed search plan."""
-    candidate = str(reviewed or "").strip()
-    if not candidate or candidate.count("(") != candidate.count(")"):
-        return False
-
-    candidate_folded = candidate.casefold()
-    compiled_folded = str(compiled_query or "").casefold()
-    if "[la]" in candidate_folded and "[la]" not in compiled_folded:
-        return False
-
-    def quoted(term: str, text: str) -> bool:
-        normalized = str(term or "").strip().casefold()
-        return bool(normalized) and f'"{normalized}"' in text
-
-    # Comparator/outcome blocks are eligibility concepts, not mandatory
-    # database concepts. The reviewer must not silently add them back.
-    for block in sqp.blocks:
-        terms = [
-            block.canonical_label,
-            *(item.term for item in block.free_terms),
-            *(item.descriptor_name for item in block.mesh_candidates),
-        ]
-        if block.pico_type in {"C", "O"} and any(
-            quoted(term, candidate_folded) and not quoted(term, compiled_folded)
-            for term in terms
-        ):
-            return False
-
-    # Population and intervention must each retain at least one compiled term.
-    for pico_type in ("P", "I"):
-        blocks = [block for block in sqp.blocks if block.pico_type == pico_type]
-        if not blocks:
-            continue
-        terms = [
-            term
-            for block in blocks
-            for term in (
-                block.canonical_label,
-                *(item.term for item in block.free_terms),
-                *(item.descriptor_name for item in block.mesh_candidates),
-            )
-            if quoted(term, compiled_folded)
-        ]
-        if terms and not any(quoted(term, candidate_folded) for term in terms):
-            return False
-
-    return True
-
-
 # =============================================================================
 # QueryBuilder Agent
 # =============================================================================
@@ -689,7 +614,7 @@ class QueryBuilder(BaseAgent):
                     reason=f"SQP error: {exc}; LLM fallback error: {fallback_exc}",
                 )
 
-        query, report = self._enforce_required_concepts(protocol, query, report)
+        query, report = self._label_query_coverage(protocol, query, report)
         query, report = self._enforce_boolean_not_scope(query, report)
         self.log(f"Search query finalised ({len(query)} chars)")
         return query, report, single_drug
@@ -718,15 +643,11 @@ class QueryBuilder(BaseAgent):
         # Step 6: Apply filters (date, language, study design)
         filtered_query = self._apply_filters(compiled_query, protocol)
 
-        # Step 7: optional LLM review. The deterministic SQP compiler is the
-        # release default because free-form rewrites repeatedly reintroduced
-        # comparator/outcome/language restrictions and consumed large thinking
-        # budgets without improving recall.
-        if ENABLE_LLM_QUERY_REVIEW:
-            final_query = self._review_query(protocol, filtered_query, sqp)
-        else:
-            self.log("Step 7: Using deterministic high-recall query (LLM rewrite disabled).")
-            final_query = filtered_query
+        # Step 7: the deterministic SQP compiler's query is the final query. An LLM rewrite of it
+        # (ENABLE_LLM_QUERY_REVIEW, off in every deployment) repeatedly reintroduced comparator/outcome/language
+        # restrictions and consumed large thinking budgets without improving recall; it was deleted.
+        self.log("Step 7: Using deterministic high-recall query.")
+        final_query = filtered_query
 
         # Step 8: Generate strategy report
         report = self._generate_report(protocol, sqp, compiled_query, final_query)
@@ -989,62 +910,6 @@ class QueryBuilder(BaseAgent):
     # Step 7 — LLM Review
     # ------------------------------------------------------------------
 
-    def _review_query(
-        self,
-        protocol: ResearchProtocol,
-        compiled_query: str,
-        sqp: StructuredQueryPlan,
-    ) -> str:
-        """Have the LLM review and optimize the compiled query."""
-        self.log("Step 7: LLM reviewing compiled query...")
-
-        # Build SQP summary for the reviewer
-        summary_lines = []
-        for block in sqp.blocks:
-            n_mesh = sum(1 for mc in block.mesh_candidates if mc.validated)
-            n_free = len(block.free_terms)
-            tag = _mesh_field_tag(block, sqp.use_explode)
-            summary_lines.append(
-                f"  {block.block_id} ({block.canonical_label}): "
-                f"{n_mesh} MeSH{tag}, {n_free} free terms, "
-                f"explode={'ON' if block.explode else 'OFF'}"
-            )
-        sqp_summary = "\n".join(summary_lines)
-
-        prompt = QUERY_REVIEW_PROMPT.format(
-            research_question=protocol.research_question,
-            population=protocol.pico.population,
-            intervention=protocol.pico.intervention,
-            comparator=protocol.pico.comparator,
-            outcome=protocol.pico.outcome_primary,
-            compiled_query=compiled_query,
-            query_length=len(compiled_query),
-            sqp_summary=sqp_summary,
-            max_chars=_PUBMED_MAX_CHARS,
-        )
-
-        reviewed = self.call_llm(prompt, max_tokens=8192)
-        reviewed = reviewed.strip().strip("`").strip()
-
-        # Strip leading language labels
-        if reviewed.lower().startswith(("sql", "pubmed", "query")):
-            reviewed = "\n".join(reviewed.split("\n")[1:]).strip()
-
-        if not _review_preserves_high_recall_contract(
-            reviewed=reviewed,
-            compiled_query=compiled_query,
-            sqp=sqp,
-        ):
-            self.log(
-                "LLM query review violated the high-recall P/I contract; "
-                "retaining the deterministic compiled query.",
-                level="warning",
-            )
-            return compiled_query
-
-        self.log(f"  Reviewed query ({len(reviewed)} chars)")
-        return reviewed
-
     # ------------------------------------------------------------------
     # Step 8 — Strategy Report
     # ------------------------------------------------------------------
@@ -1135,11 +1000,7 @@ class QueryBuilder(BaseAgent):
         lines.append("\n## Compiled Query (Deterministic)")
         lines.append(compiled_query)
 
-        query_label = (
-            "LLM-Reviewed with deterministic recall gate"
-            if ENABLE_LLM_QUERY_REVIEW
-            else "Deterministic high-recall query"
-        )
+        query_label = "Deterministic high-recall query"
         lines.append(f"\n## Final Query ({query_label})")
         lines.append(final_query)
 
@@ -1250,15 +1111,6 @@ class QueryBuilder(BaseAgent):
                 if item and item.lower() not in {term.lower() for term in terms}:
                     terms.append(item)
 
-        if any(trigger in lower for trigger in ("covid", "sars-cov-2", "sars cov 2", "2019-ncov")):
-            add(("COVID-19", "SARS-CoV-2", "2019-nCoV"))
-        if any(trigger in lower for trigger in ("critical", "critically", "icu", "intensive care", "mechanical ventilation")):
-            add(("critically ill", "critical illness", "ICU", "intensive care", "mechanical ventilation"))
-        if any(trigger in lower for trigger in ("corticosteroid", "glucocorticoid", "steroid", "dexamethasone", "hydrocortisone", "methylprednisolone")):
-            add(("corticosteroid*", "glucocorticoid*", "dexamethasone", "hydrocortisone", "methylprednisolone"))
-        if any(trigger in lower for trigger in ("mortality", "death", "survival")):
-            add(("mortality", "death", "survival"))
-
         stopwords = {
             "with", "without", "patients", "adults", "adult", "among", "effect",
             "compared", "usual", "care", "standard", "systemic", "including",
@@ -1293,55 +1145,29 @@ class QueryBuilder(BaseAgent):
     # Deterministic safety checks
     # ------------------------------------------------------------------
 
-    def _enforce_required_concepts(
-        self,
-        protocol: ResearchProtocol,
-        query: str,
-        report: str,
-    ) -> Tuple[str, str]:
-        """Ensure high-salience protocol concepts survive SQP/review steps.
+    def _label_query_coverage(self, protocol: ResearchProtocol, query: str, report: str) -> Tuple[str, str]:
+        """Say in the query report which part of the protocol the final query names no term of.
 
-        The LLM review pass can accidentally remove the disease/entity term
-        while preserving generic population terms (e.g. ICU, mortality). That
-        creates catastrophic recall drift. Keep this check small and explicit:
-        only concepts with unambiguous trigger vocabularies are auto-enforced.
+        The query is returned exactly as built. A review pass that dropped the
+        population or the intervention would show here as a labelled gap, with
+        the protocol's own words, instead of a block added from a fixed list.
         """
-        required = _required_query_concepts(protocol)
-        if not required:
+        normalized_query = _normalize_for_query_check(query)
+        missing = []
+        for label, text in (("population", protocol.pico.population), ("intervention", protocol.pico.intervention)):
+            words = [w for w in re.findall(r"[a-z0-9]{5,}", _normalize_for_query_check(text or ""))]
+            if words and not any(word in normalized_query for word in words):
+                missing.append(f"{label}: {text}")
+        if not missing:
             return query, report
-
-        added_sections: list[str] = []
-        final_query = query
-        for concept in required:
-            terms = tuple(str(t) for t in concept["terms"])
-            mesh = str(concept.get("mesh") or "")
-            if _query_contains_any(final_query, terms + ((mesh,) if mesh else ())):
-                continue
-
-            clause_terms = [f'"{term}"[tiab]' for term in terms]
-            if mesh:
-                clause_terms.insert(0, f'"{mesh}"[mh]')
-            clause = "(" + " OR ".join(clause_terms) + ")"
-            final_query = f"({final_query}) AND {clause}" if final_query else clause
-            added_sections.append(
-                f"- Added mandatory concept block for {concept['name']}: {clause}"
-            )
-
-        if not added_sections:
-            return final_query, report
-
-        self.log(
-            "Search query was missing required protocol concept(s); "
-            f"added {len(added_sections)} deterministic block(s).",
-            level="warning",
-        )
+        self.log("Search query names no term of: " + "; ".join(missing), level="warning")
         report = (
             f"{report.rstrip()}\n\n"
-            "## Deterministic Query Safety Checks\n"
-            + "\n".join(added_sections)
+            "## Query Coverage Notice\n"
+            + "\n".join(f"- No word of the protocol {item} appears in the final query." for item in missing)
             + "\n"
         )
-        return final_query, report
+        return query, report
 
     def _enforce_boolean_not_scope(self, query: str, report: str) -> Tuple[str, str]:
         """Normalize inline NOT clauses that survived the LLM review pass."""
@@ -1382,11 +1208,6 @@ def _strip_markdown_fences(text: str) -> str:
 def _normalize_for_query_check(text: str) -> str:
     """Lowercase and remove punctuation noise for containment checks."""
     return re.sub(r"[^a-z0-9]+", "", text.lower())
-
-
-def _query_contains_any(query: str, terms: tuple[str, ...]) -> bool:
-    normalized_query = _normalize_for_query_check(query)
-    return any(_normalize_for_query_check(term) in normalized_query for term in terms if term)
 
 
 def normalize_pubmed_boolean_not_scope(query: str) -> tuple[str, bool]:
@@ -1464,23 +1285,3 @@ def _rewrite_simple_inline_not_group(inner: str) -> tuple[str, bool]:
     negative_group = " OR ".join(negatives)
     return f"(({positive}) NOT ({negative_group}))", True
 
-
-def _required_query_concepts(protocol: ResearchProtocol) -> list[dict[str, object]]:
-    """Detect protocol concepts that are too important to omit from search."""
-    haystack = " ".join(
-        [
-            protocol.research_question or "",
-            protocol.pico.population or "",
-            protocol.pico.intervention or "",
-            protocol.pico.comparator or "",
-            protocol.pico.outcome_primary or "",
-        ]
-    )
-    normalized = _normalize_for_query_check(haystack)
-
-    required: list[dict[str, object]] = []
-    for concept in _ESSENTIAL_QUERY_CONCEPTS:
-        triggers = tuple(str(t) for t in concept["triggers"])
-        if any(_normalize_for_query_check(trigger) in normalized for trigger in triggers):
-            required.append(concept)
-    return required

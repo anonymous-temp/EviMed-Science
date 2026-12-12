@@ -64,12 +64,12 @@ def _compute_frontier_scores(
     lang: str = "en",
 ) -> list[dict]:
     """Compute frontier score for each candidate topic."""
-    growth_scores = _compute_growth(articles, years, recent_cutoff)
+    ratio_scores = _recent_share_ratio(articles, recent_cutoff)
     burst_scores = _extract_burst_scores(burst_data)
     novelty_scores = _compute_novelty(articles, years, recent_cutoff)
     density_scores = _compute_centrality_scores(keyword_network)
 
-    all_topics = set(growth_scores) | set(burst_scores) | set(novelty_scores)
+    all_topics = set(ratio_scores) | set(burst_scores) | set(novelty_scores)
 
     # Filter out query search terms — they are baseline, not frontiers
     if stop_terms:
@@ -83,7 +83,7 @@ def _compute_frontier_scores(
     for topic in all_topics:
         raw_scores.append({
             "topic": topic,
-            "growth": growth_scores.get(topic, 0),
+            "ratio": ratio_scores.get(topic, 0),
             "burst": burst_scores.get(topic, 0),
             "novelty": novelty_scores.get(topic, 0),
             "centrality": density_scores.get(topic, 0),
@@ -93,7 +93,7 @@ def _compute_frontier_scores(
         return []
 
     # Min-max normalization per dimension
-    for dim in ["growth", "burst", "novelty", "centrality"]:
+    for dim in ["ratio", "burst", "novelty", "centrality"]:
         vals = [r[dim] for r in raw_scores]
         mn, mx = min(vals), max(vals)
         spread = mx - mn if mx > mn else 1.0
@@ -103,7 +103,7 @@ def _compute_frontier_scores(
     results = []
     for r in raw_scores:
         frontier_score = (
-            0.35 * r["growth_norm"]
+            0.35 * r["ratio_norm"]
             + 0.25 * r["burst_norm"]
             + 0.25 * r["novelty_norm"]
             + 0.15 * r["centrality_norm"]
@@ -113,13 +113,13 @@ def _compute_frontier_scores(
             continue
 
         evidence = _build_evidence(
-            r["topic"], r["growth"], r["burst"],
+            r["topic"], r["ratio"], r["burst"],
             r["novelty"], r["centrality"], lang=lang,
         )
         results.append({
             "topic": r["topic"],
             "frontier_score": round(frontier_score, 3),
-            "growth_rate": round(r["growth"], 3),
+            "recent_share_ratio": round(r["ratio"], 3),
             "burst_score": round(r["burst"], 2),
             "novelty_score": round(r["novelty"], 3),
             "centrality": round(r["centrality"], 3),
@@ -129,28 +129,31 @@ def _compute_frontier_scores(
     return results
 
 
-def _compute_growth(
-    articles: list[dict], years: list, recent_cutoff: str
-) -> dict[str, float]:
-    """Compute recent growth rate for each keyword."""
-    recent_freq = Counter()
-    total_freq = Counter()
+def _recent_share_ratio(articles: list[dict], recent_cutoff: str) -> dict[str, float]:
+    """How over-represented each keyword is in the recent period.
 
-    for art in articles:
-        year = art.get("year", "")
-        for kw in art.get("keywords_merged", []):
+    (share of the keyword's records that are recent) / (share of all records
+    that are recent). 1.0 means the keyword follows the corpus; a corpus that
+    itself grows towards the present no longer makes every keyword look like it
+    is growing, which the plain recent/total share did.
+    """
+    dated = [a for a in articles if a.get("year")]
+    recent_all = sum(1 for a in dated if a["year"] >= recent_cutoff)
+    if not dated or recent_all == 0:
+        return {}
+    corpus_share = recent_all / len(dated)
+    recent_freq: Counter = Counter()
+    total_freq: Counter = Counter()
+    for art in dated:
+        recent = art["year"] >= recent_cutoff
+        for kw in set(art.get("keywords_merged", [])):
             total_freq[kw] += 1
-            if year >= recent_cutoff:
+            if recent:
                 recent_freq[kw] += 1
-
-    growth = {}
-    for kw, total in total_freq.items():
-        if total < 3:
-            continue
-        recent = recent_freq.get(kw, 0)
-        growth[kw] = recent / max(total, 1)
-
-    return growth
+    return {
+        kw: (recent_freq.get(kw, 0) / total) / corpus_share
+        for kw, total in total_freq.items() if total >= 3
+    }
 
 
 def _extract_burst_scores(burst_data: dict) -> dict[str, float]:
@@ -208,8 +211,8 @@ def _build_evidence(
     """Build human-readable evidence string."""
     if lang == "zh":
         parts = []
-        if growth > 0.5:
-            parts.append(f"近期快速增长（{growth:.0%}）")
+        if growth > 1.5:
+            parts.append(f"近期占比为全部文献近期占比的 {growth:.1f} 倍")
         if burst > 2:
             parts.append(f"检测到突现（得分={burst:.1f}）")
         if novelty > 0.7:
@@ -219,8 +222,8 @@ def _build_evidence(
         return "；".join(parts) if parts else "中等信号"
     else:
         parts = []
-        if growth > 0.5:
-            parts.append(f"rapid growth ({growth:.0%} recent)")
+        if growth > 1.5:
+            parts.append(f"over-represented in the recent period ({growth:.1f}x the corpus's recent share)")
         if burst > 2:
             parts.append(f"burst detected (score={burst:.1f})")
         if novelty > 0.7:

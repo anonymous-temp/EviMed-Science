@@ -1,4 +1,5 @@
 import { migrateProductStore } from "./productPersistence.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /**
  * What is left of the capability-handbook arm in a database, taken away once at start.
@@ -35,6 +36,7 @@ export async function retireHandbookArm({ database, report = () => {} }) {
   try {
     await migrateProductStore(database);
     await database.transaction(async (/** @type {any} */ client) => {
+      await raiseMigrationBounds(database, client);
       await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-handbook-arm-retirement-v1'))");
       const methods = await client.query(`DELETE FROM evimed_product.documents
         WHERE kind='method' AND payload->>'recordType' IN ('capability-handbook','handbook-candidate') RETURNING payload->>'recordType' AS record_type`);

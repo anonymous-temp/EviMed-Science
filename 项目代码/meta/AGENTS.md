@@ -41,7 +41,7 @@ python tests/test_e2e.py    # End-to-end with mocked LLM
 - `config.py`: All env vars with defaults, loads `.env` via `python-dotenv`
 - `engines/meta_engine.py`: Core pooling functions (fixed_effect, random_effects_dl/reml/hksj)
 - `engines/influence.py`: Cook's D, DFBETAS, p-curve, Paule-Mandel τ²
-- `tools/multi_search.py`: Semantic Scholar, OpenAlex, citation chaining (not yet wired into main pipeline)
+- `tools/multi_search.py`: Semantic Scholar and OpenAlex search
 
 
 <claude-mem-context>

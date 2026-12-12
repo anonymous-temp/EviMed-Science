@@ -50,6 +50,7 @@ export const OPENCODE_MCP_TOOL_PREFIX = `${OPENCODE_MCP_SERVER_NAME}_`
 export const MCP_TOOL_BASE_NAMES = Object.freeze([
   // retrieval (public + private adapters)
   'literature_search',
+  'evidence_answer',
   // a paper's reference list, or its citing papers (Europe PMC, 2026-09-23):
   // the deterministic half of tracing a field's landmark trials
   'reference_list',
@@ -305,6 +306,7 @@ export const ROOT_VISIBLE_MCP_BASE_NAMES = Object.freeze([
   // The evidence tools: what the evidence method names, and what a medical or
   // literature question is answered with.
   'literature_search',
+  'evidence_answer',
   'open_access_full_text',
   'guideline_search',
   'clinical_trial_search',

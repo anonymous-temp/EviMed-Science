@@ -67,6 +67,7 @@ export const READINESS_ERROR_MESSAGES_ZH = Object.freeze({
   backup_dir_unavailable: '备份目录读不到或写不进，请检查挂载和权限。',
   backup_encryption_missing: '备份没有配置加密密钥，请配置后再启用。',
   backup_external_unconfirmed: '备份存放在本机之外这件事还没有确认。',
+  backup_external_unverified: '备份存放在本机之外，但这里读不到最近一次备份和恢复演练的记录，无法确认备份真的在进行。',
   backup_restore_drill_missing: '备份还没有做过恢复演练，请完成一次并记录。',
   restore_drill_unconfirmed: '恢复演练还没有确认。',
   backup_retention_invalid: '备份保留天数的配置无效。',

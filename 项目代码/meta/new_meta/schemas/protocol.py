@@ -37,10 +37,36 @@ class ResearchProtocol(BaseModel):
     exclusion_criteria: list[str] = []
     databases: list[str] = ["PubMed"]
     date_range: str = ""  # e.g. "2010-2025"
-    language: str = "No language restriction"
-    effect_measure: str = "MD"  # "OR" / "RR" / "RD" / "MD" / "SMD" / "HR" / "PROP" / "COR" / "IRR"
+    language: str = Field(
+        "No language restriction",
+        description=(
+            "A publication-language restriction only when the question states one (for example "
+            "'English-language trials only'); otherwise exactly 'No language restriction'."
+        ),
+    )
+    effect_measure: str = Field(
+        "MD",
+        description=(
+            "One of OR, RR, RD, MD, SMD, HR, PROP, COR, IRR: the measure the primary outcome's "
+            "source trials report. HR for a time-to-event outcome analysed with censoring "
+            "(overall or event-free survival, time to first event); RR or OR for a binary outcome "
+            "at a fixed time point (alive or dead at day 28); MD or SMD for a continuous outcome."
+        ),
+    )
     model_preference: str = "random"  # "fixed" / "random"
     tau_estimator: str = "DL"  # "DL" / "REML" / "HKSJ"
+    outcome_direction: Literal["lower", "higher", "unspecified"] = Field(
+        default="unspecified",
+        # Left out of dumps while unspecified, so protocols written before the field keep their fingerprints
+        # (scope-source ids and primary-alignment bindings are hashed from the dump).
+        exclude_if=lambda value: value == "unspecified",
+        description=(
+            "Which direction of the primary outcome is desirable, for ranking treatments in a network "
+            "meta-analysis: 'lower' when a smaller value is better (mortality, events, pain, bleeding), "
+            "'higher' when a larger value is better (response, remission, survival). Leave 'unspecified' "
+            "when the question does not say; no ranking is then computed."
+        ),
+    )
     subgroup_variables: list[str] = []
     # Versioned method-planning fields. Empty review_family retains deterministic
     # backward-compatible inference for legacy protocols.

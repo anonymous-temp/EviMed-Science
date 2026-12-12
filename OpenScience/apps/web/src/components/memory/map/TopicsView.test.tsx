@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MapTopic } from "@/lib/memoryMapClient";
+import type { MapNode, MapTopic } from "@/lib/memoryMapClient";
 import { TopicsView, trendWords } from "./TopicsView";
 
 const editTopic = vi.fn();
@@ -43,6 +43,26 @@ describe("主题", () => {
     const second = view({ selected: "topic:a" });
     await user.click(screen.getByRole("button", { name: "数据库与性能" }));
     expect(second.onChoose).toHaveBeenLastCalledWith(null);
+  });
+
+  it("opens current topic members and keeps the topic when switching to relationships", async () => {
+    const user = userEvent.setup();
+    const member: MapNode = { id: "memory:a", type: "memory", label: "月底核对索引", open: { kind: "record", id: "a" } };
+    const onOpenNode = vi.fn();
+    const onViewRelations = vi.fn();
+    const { onChoose } = view({
+      selected: "topic:a", topics: [{ ...topics[0]!, members: [member.id, "memory:b"] }],
+      nodes: [member, { ...member, id: "memory:b", label: "旧索引", state: "replaced" }, { ...member, id: "memory:c", label: "采购计划" }],
+      onOpenNode, onViewRelations,
+    });
+    const reading = within(screen.getByRole("list", { name: "“数据库与性能”的记忆" }));
+    expect(reading.getAllByRole("listitem")).toHaveLength(1);
+    await user.click(reading.getByRole("button", { name: "月底核对索引" }));
+    await user.click(screen.getByRole("button", { name: "查看关系" }));
+    expect(onOpenNode).toHaveBeenCalledWith(member);
+    expect(onViewRelations).toHaveBeenCalledWith("topic:a");
+    await user.click(screen.getByRole("button", { name: "清除主题" }));
+    expect(onChoose).toHaveBeenCalledWith(null);
   });
 
   it("renames a topic in place without asking anything, then reads the map again", async () => {

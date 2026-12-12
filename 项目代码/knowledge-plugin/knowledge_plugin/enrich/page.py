@@ -77,6 +77,12 @@ def main_text(html_text: str, url: str | None = None) -> str:
     or the container reading's when trafilatura's is short or a fraction of it (module docstring)."""
     extracted = extracted_text(html_text, url)
     fallback = container_text(html_text)
+    # Some extractors include the page heading before the exact CMS body.
+    # Keep the marked body when the only added line is that short heading.
+    if len(fallback) >= MIN_EXCERPT and extracted.endswith(fallback):
+        prefix = extracted[:-len(fallback)].strip()
+        if prefix and len(prefix) <= 200 and "\n" not in prefix:
+            return clip_excerpt(fallback, BODY_TEXT_MAX)
     if len(extracted) >= MIN_EXCERPT and len(fallback) < FALLBACK_RATIO * len(extracted):
         return clip_excerpt(extracted, BODY_TEXT_MAX)
     return clip_excerpt(fallback if len(fallback) >= len(extracted) else extracted, BODY_TEXT_MAX)
@@ -163,11 +169,13 @@ def _host_in(host: str, hosts: list[str]) -> bool:
 
 async def page_excerpt(fetcher: Any, url: str, *, source_id: str | None, egress: str,
                        trace: Trace, allowed_hosts: list[str] | None = None,
+                       user_agent_override: str | None = None,
                        _followed: bool = False) -> tuple[str | None, Attempt]:
     """``(main text or None, attempt)`` for the entry's own page: the whole main text (≤ ``BODY_TEXT_MAX``); its excerpt
     is ``clip_excerpt`` of it. ``allowed_hosts`` (the source's) are where one meta-refresh shell may lead (module
     docstring); without them only the page's own host."""
-    attempt = await get(fetcher, url, api=False, source_id=source_id, egress=egress)
+    attempt = await get(fetcher, url, api=False, source_id=source_id, egress=egress,
+                        user_agent_override=user_agent_override)
     if attempt.result is None:
         trace.record(attempt, "page")
         return None, attempt
@@ -191,7 +199,7 @@ async def page_excerpt(fetcher: Any, url: str, *, source_id: str | None, egress:
             if _host_in(urlsplit(target).hostname or "", hosts):
                 trace.notes.append("page_meta_refresh")
                 return await page_excerpt(fetcher, target, source_id=source_id, egress=egress, trace=trace,
-                                          allowed_hosts=allowed_hosts, _followed=True)
+                                          allowed_hosts=allowed_hosts, user_agent_override=user_agent_override, _followed=True)
             trace.notes.append("page_refresh_host_not_allowed")
         trace.notes.append("page_no_main_text")
         return None, attempt

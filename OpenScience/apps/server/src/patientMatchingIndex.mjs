@@ -1,5 +1,6 @@
 /** Matching's own immutable vector generations; never the account-memory embedding index. */
 import { profileIdentity } from '@evimed/patient-matching-core';
+import { refreshVocabularyChecksOnce } from './vocabularyChecks.mjs';
 
 /** @param {string} status @param {string} summary @param {any} data */
 const reply = (status, summary, data) => ({ status, summary, data, artifacts: [] });
@@ -25,7 +26,7 @@ export function createPatientMatchingIndexPorts({ database, models, authorize, l
     initialized ??= (async () => {
       const extension = await database.query("SELECT 1 FROM pg_extension WHERE extname='vector'");
       if (!extension.rows.length) throw failure('patient_matching_index_extension_missing');
-      await database.query(`CREATE SCHEMA IF NOT EXISTS evimed_matching;
+      const ddl = `CREATE SCHEMA IF NOT EXISTS evimed_matching;
         CREATE TABLE IF NOT EXISTS evimed_matching.trial_index_generations(
           generation text PRIMARY KEY, scope_key text NOT NULL, collection_id text NOT NULL,
           source_digest text NOT NULL, embedding_profile text NOT NULL, dimensions integer NOT NULL,
@@ -35,7 +36,10 @@ export function createPatientMatchingIndexPorts({ database, models, authorize, l
           generation text NOT NULL REFERENCES evimed_matching.trial_index_generations(generation) ON DELETE CASCADE,
           registry_id text NOT NULL, source_digest text NOT NULL, embedding vector(1024) NOT NULL,
           PRIMARY KEY(generation,registry_id));
-        ALTER TABLE evimed_matching.trial_index_generations ADD COLUMN IF NOT EXISTS indexed_records integer NOT NULL DEFAULT -1;`);
+        ALTER TABLE evimed_matching.trial_index_generations ADD COLUMN IF NOT EXISTS indexed_records integer NOT NULL DEFAULT -1;`;
+      await database.query(ddl);
+      // A word added to a list CHECK reaches a database that already has the table (E7 C-15).
+      if (typeof /** @type {any} */ (database).transaction === "function") await refreshVocabularyChecksOnce(database, ddl, "evimed_matching");
     })().catch(error => { initialized = null; throw error; });
     return initialized;
   }

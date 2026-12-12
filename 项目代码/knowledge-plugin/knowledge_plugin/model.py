@@ -252,6 +252,7 @@ class SourceConfig:
     #: cards, read from a public feed like any other publisher's. A label the platform shows and a reason it never
     #: counts the source as independent corroboration; the plugin treats the source like every other one.
     platform_produced: bool = False
+    province: str | None = None
 
 
 @dataclass
@@ -344,6 +345,9 @@ class NormalizedEntry:
     body_text: str | None = None
     body_from: str | None = None     # EntryText.fetched_from of ``body_text`` (``x``, ``wechat``, ``social``)
     body_kind: str = "full"          # ``full``: served as body_text (and its head as body_excerpt); ``excerpt``: a part only
+    # Internal, never serialized: images explicitly carried by this same feed/API record. The media worker validates
+    # and caches their bytes before they can become contract ``media`` items.
+    media_candidates: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -382,6 +386,7 @@ class EntryTextResult:
     retry_after_s: int | None = None
     notes: list[str] = field(default_factory=list)
     body_text: str | None = None     # contract 1.5.0: the readable full text, at most BODY_TEXT_MAX characters
+    media: list[dict] = field(default_factory=list)  # Internal enrichment output; stored on Entry, never EntryText's wire.
 
 
 class FetchError(Exception):

@@ -20,6 +20,8 @@ from pathlib import Path
 CLAIM_MARKER = re.compile(r"<!--\s*claim:([A-Z]+-\d+)\s*-->")
 CITATION = re.compile(r"\[(\d+(?:\s*[,，\-–]\s*\d+)*)\]")
 DERIVED_MARK = "〔推导〕"
+# A place the author must fill in, with what is needed: 〔待补：样本量〕. Kept whole, as written.
+PLACEHOLDER = re.compile(r"〔待补[^〕\n]*〕")
 HEADING = re.compile(r"^(#{1,6})\s*(.+?)\s*$", re.M)
 # Any run of digits with optional decimal part, percent, or unit-ish tail. Kept
 # deliberately broad: a number that moved is worth a false positive, and the
@@ -77,7 +79,7 @@ def main() -> int:
         if normalize(quote) not in folded_after:
             issues.append(f"support quote no longer present verbatim: {quote[:80]}…")
 
-    for label, pattern in (("claim marker", CLAIM_MARKER), ("citation", CITATION), ("number", NUMBER)):
+    for label, pattern in (("claim marker", CLAIM_MARKER), ("citation", CITATION), ("to-be-supplied mark", PLACEHOLDER), ("number", NUMBER)):
         for value, was, now in missing(counted(pattern, before), counted(pattern, after)):
             issues.append(f"{label} {value!r} appeared {was}× before and {now}× after")
 

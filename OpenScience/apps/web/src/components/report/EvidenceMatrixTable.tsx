@@ -207,7 +207,7 @@ export function EvidenceMatrixTable({
                   // Focused first, as the table row focuses its own button: the drawer returns focus to what held it when it
                   // opened, and a tap does not focus a button on every phone (iOS Safari), so Escape left focus in the search box.
                   onClick={(event) => { event.currentTarget.focus(); setOpenId(claim.claimId); }}
-                  className="block w-full px-4 py-3 text-left hover:bg-surface-2"
+                  className="block w-full rounded px-4 py-3 text-left hover:bg-surface-2"
                 >
                   <span className="flex items-baseline justify-between gap-3">
                     <span className="font-mono text-caption text-text">{claim.claimId}</span>
@@ -246,9 +246,9 @@ export function EvidenceMatrixTable({
                       event.currentTarget.querySelector<HTMLElement>("[data-matrix-open]")?.focus();
                       setOpenId(claim.claimId);
                     }}
-                    className="group cursor-pointer align-top hover:bg-surface-2 [&:last-child>*]:border-b-0"
+                    className="group cursor-pointer align-top [&:last-child>*]:border-b-0"
                   >
-                    <th scope="row" className={cn(CELL, "sticky left-0 z-page bg-surface font-normal group-hover:bg-surface-2")}>
+                    <th scope="row" className={cn(CELL, "sticky left-0 z-page bg-surface font-normal group-hover:rounded-l")}>
                       <button
                         type="button"
                         data-matrix-open=""
@@ -270,7 +270,7 @@ export function EvidenceMatrixTable({
                         <span className="text-text-3">—</span>
                       )}
                     </td>
-                    <td className={cn(CELL, "text-caption text-text-2")}>{claimTypeLabel(claim.claimType)}</td>
+                    <td className={cn(CELL, "text-caption text-text-2 group-hover:rounded-r")}>{claimTypeLabel(claim.claimType)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -293,4 +293,4 @@ export function EvidenceMatrixTable({
 }
 
 const HEAD = "border-b border-border bg-surface-2 px-3 py-2 font-normal";
-const CELL = "border-b border-faint px-3 py-2.5";
+const CELL = "border-b border-faint px-3 py-2.5 group-hover:bg-surface-2";

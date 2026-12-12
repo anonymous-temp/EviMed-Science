@@ -225,6 +225,7 @@ class BlockReviewResult(BaseModel):
     """Results from reviewing a single rubric block"""
     block_id: str
     block_name: str
+    checklist_name: str = Field(default="", description="Full name of the checklist the block applied (from its YAML), e.g. 'CONSORT 2025'")
     results: List[RubricItemOutputSchema] = Field(default_factory=list)
     execution_time_seconds: float = 0.0
     error_log: List[str] = Field(default_factory=list)

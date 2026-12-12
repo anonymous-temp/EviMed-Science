@@ -182,9 +182,10 @@ BCG_LIKE = [(-.89, .33), (-1.59, .19), (-1.35, .42), (-1.44, .020), (-.22, .051)
 
 def test_pooling_diagnostics_name_what_the_data_earned():
     two = run("meta.dl", meta([(0, .1), (1, .1)]))
-    assert {"two_studies_fixed_effect_fallback", "prediction_interval_unavailable", "small_study_tests_not_run"} <= codes(two)
+    assert {"few_studies", "prediction_interval_unavailable", "small_study_tests_not_run"} <= codes(two)
+    assert "two_studies_fixed_effect_fallback" not in codes(two), "two studies are pooled with their own tau-squared (E1-4)"
     three = run("meta.dl", meta([(0, .1), (1, .1), (3, .1)]))
-    assert "few_studies" in codes(three) and "two_studies_fixed_effect_fallback" not in codes(three)
+    assert "few_studies" in codes(three) and "prediction_interval_unavailable" not in codes(three)
     homogeneous = run("meta.dl", meta(HINE, "RD"))
     assert "tau_squared_at_boundary" in codes(homogeneous) and "few_studies" not in codes(homogeneous)
     heterogeneous = run("meta.dl", meta(BCG_LIKE, "MD"))

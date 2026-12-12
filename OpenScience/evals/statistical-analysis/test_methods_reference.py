@@ -1,4 +1,4 @@
-"""Reference cases and data-shape checks for capabilities/statistical-analysis/scripts/analysis_methods.py (N05).
+"""Reference cases and data-shape checks for capability-skills/statistical-analysis/scripts/analysis_methods.py (N05).
 
 Each method is run on a published dataset and compared with the numbers its source prints (or, where a
 source prints only a few digits, with R 4.3.3's documented output for the same data); the expected values
@@ -25,7 +25,7 @@ import pandas as pd
 import pytest
 
 HERE = Path(__file__).resolve().parent
-SCRIPTS = HERE.parents[1] / "capabilities" / "statistical-analysis" / "scripts"
+SCRIPTS = HERE.parents[1] / "capability-skills" / "statistical-analysis" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import analysis_methods as am  # noqa: E402
 
@@ -100,11 +100,9 @@ def test_a_result_names_its_record_its_module_no_seed_and_the_libraries_it_ran_o
     assert entry["environment"]["python"] and entry["method"] == "adjust_pvalues"
 
 
-def test_the_records_ship_beside_the_module_in_both_skill_trees():
-    for tree in ("capabilities", "capability-skills"):
-        directory = SCRIPTS.parents[2] / tree / "statistical-analysis" / "scripts"
-        for name in ("analysis_methods.py", "analysis_method_records.json"):
-            assert (directory / name).read_bytes() == (SCRIPTS / name).read_bytes(), f"{tree}/{name} drifted"
+def test_the_records_ship_beside_the_module():
+    for name in ("analysis_methods.py", "analysis_method_records.json"):
+        assert (SCRIPTS / name).is_file(), f"capability-skills/statistical-analysis/scripts/{name} is missing"
 
 
 # -- two groups: Student (1908) sleep data as R's ?t.test prints them ------------------------------------------------
@@ -156,7 +154,14 @@ def test_mann_whitney_matches_the_printed_wilcoxon():
     entry = am.compare_groups(frame["extra"], frame["group"], contrast=("1", "2"), test="mann_whitney")
     assert entry["values"]["U"] == 25.5
     assert entry["pValue"] == pytest.approx(0.06933, abs=5e-6)
-    assert entry["interval"] is None and "mean_difference_is_descriptive" in codes(entry)
+    # W3-17: the estimate is the Hodges-Lehmann shift with a distribution-free interval (R's wilcox.test
+    # prints -1.346 and -3.5999 to 0.0999 for these ties, by a normal-approximation root); the mean
+    # difference stays in the values and is labelled as not what the test tests.
+    assert entry["estimate"] == pytest.approx(-1.35, abs=0.005)
+    assert (entry["interval"]["lower"], entry["interval"]["upper"]) == pytest.approx((-3.6, 0.1), abs=5e-3)
+    assert entry["values"]["difference"] == pytest.approx(-1.58)
+    assert entry["values"]["rankBiserial"] == pytest.approx(-0.49)
+    assert {"mean_difference_is_descriptive", "hodges_lehmann_ties"} <= codes(entry)
 
 
 def test_student_t_uses_the_pooled_variance():
@@ -188,6 +193,25 @@ def test_the_physicians_health_study_table_matches_the_printed_statistics():
     assert entry["values"]["riskRatio"] == pytest.approx(1.8178, abs=5e-5)
     assert entry["values"]["riskDifference"] == pytest.approx(189 / 11034 - 104 / 11037, abs=1e-15)
     assert codes(entry) == set() and entry["values"]["primaryTest"] == "pearson"
+
+
+def test_a_sparse_table_reports_fishers_p_with_the_conditional_exact_interval():
+    # Woolf gave CI 0.00-0.88 (excludes 1) beside Fisher p = 0.072: a contradiction.
+    entry = am.contingency_test([[1, 4], [6, 1]])
+    values = entry["values"]
+    assert values["primaryTest"] == "fisher_exact" and entry["pValue"] == pytest.approx(values["fisherP"])
+    assert entry["estimate"] == pytest.approx(values["conditionalOddsRatio"])
+    low, high = values["conditionalOddsRatioInterval"]
+    assert (entry["interval"]["lower"], entry["interval"]["upper"]) == pytest.approx((low, high))
+    assert values["estimateMethod"] == "conditional_mle"
+    assert entry["interval"]["lower"] <= 1 <= entry["interval"]["upper"]  # agrees with p > 0.05
+    assert values["oddsRatio"] is not None and values["oddsRatioInterval"][1] < 1  # Woolf kept as a secondary value
+
+
+def test_a_table_with_large_expected_counts_keeps_the_woolf_interval_with_pearson():
+    entry = am.contingency_test([[189, 10845], [104, 10933]])
+    assert entry["values"]["primaryTest"] == "pearson" and entry["values"]["estimateMethod"] == "woolf"
+    assert entry["estimate"] == pytest.approx(entry["values"]["oddsRatio"])
 
 
 def test_a_larger_table_gets_pearsons_chi_square_and_no_invented_effect_size():

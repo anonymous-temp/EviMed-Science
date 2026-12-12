@@ -7,6 +7,12 @@ MIT License of this repository does not replace them.
 
 Code
 ----
+- OpenScience/apps/server uses mysql2 (MIT) to read existing published evidence
+  cards. Its upstream license is distributed with the installed dependency.
+- OpenScience/apps/web uses Meta's Astryx components and themes (MIT), with
+  the Neutral extension compiled by Astryx's official CLI. Its notice is kept
+  in OpenScience/apps/web/public/licenses/astryx.txt.
+
 - The research observatory's 研究光环 adapts the lab console of HALOFLUX by RYDER CODE /
   Ms MAIKEBAIs CAT (https://github.com/Ryder191/haloflux): the Canvas stage of lab.html
   and mobile.html, its panels and its styles. The vendored revision was distributed

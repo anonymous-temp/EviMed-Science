@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/cards/EmptyState";
 import { LoadError } from "@/components/cards/LoadError";
 import { RunsSkeleton } from "@/components/cards/Skeletons";
 import { useCapsuleData } from "@/components/capsule/useCapsuleData";
+import { canPaintChart } from "@/components/charts/echartsBase";
 import { dayIn } from "@/components/charts/map/zone";
 import { MapDrawer } from "@/components/memory/map/MapDrawer";
 import { derivedTopics, narrowMap } from "@/components/memory/map/mapModel";
@@ -171,6 +172,7 @@ function Overview() {
     else navigate("/app/files");
   }, [drawer, navigate]);
   const openNodeDirect = useCallback((node: MapNode) => {
+    if (document.fullscreenElement) void document.exitFullscreen();
     if (node.open?.kind === "record" || node.open?.kind === "entry" || node.open?.kind === "method") drawer.open(`${node.open.kind}:${node.open.id}`);
     else if (node.open?.kind === "page") navigate(node.open.href);
     else if (node.type === "entity" || node.type === "page") {
@@ -179,10 +181,6 @@ function Overview() {
     // A project's memories are the last group of 关于你.
     } else if (node.type === "project" || node.type === "cluster") navigate(SELF);
   }, [drawer, navigate, doc, selection.project]);
-  const openNode = useCallback((node: MapNode) => {
-    if (!compact && node.open) preview.open(node.id);
-    else openNodeDirect(node);
-  }, [compact, openNodeDirect, preview]);
   /** 「这条关联不对」: the line stays out of this person's map; the toast takes it back. */
   const hideEdge = useCallback(async (edge: MapEdge) => {
     if (!edge.id) return;
@@ -195,6 +193,7 @@ function Overview() {
       map.reload();
     } catch (error) {
       toast.error(webErrorMessage(error, { fallback: "没有隐藏成功，请重试。" }));
+      throw error;
     }
   }, [map]);
 
@@ -223,9 +222,7 @@ function Overview() {
     .map((node) => ({ id: node.id.slice("memory:".length), text: node.label, until: node.until ?? null })), [doc]);
   // Any drawer a mark can open lights that mark: a memory, a note of the capsule's or a method.
   const previewNodes = narrowed?.nodes ?? [];
-  const previewNode = preview.value
-    ? previewNodes.find((node) => node.id === preview.value) ?? null
-    : previewNodes.find((node) => (node.type === "memory" || node.type === "method") && node.state !== "replaced" && node.open) ?? null;
+  const previewNode = preview.value ? previewNodes.find((node) => node.id === preview.value) ?? null : null;
   const selectedMark = (() => {
     const [kind, ...rest] = (drawer.value ?? "").split(":");
     const id = rest.join(":");
@@ -239,6 +236,10 @@ function Overview() {
   const starUsable = starAllowed && !starLost;
   const views = doc && memoriesRead ? exploreViews(doc, { star: starUsable }) : [];
   const explore = doc ? chosenExplore(views, selection.explore, doc, { phone }) : null;
+  const openNode = useCallback((node: MapNode) => {
+    if (!compact && explore !== "topics" && (node.open || explore === "star")) preview.open(node.id);
+    else openNodeDirect(node);
+  }, [compact, explore, openNodeDirect, preview]);
   const recent = (test?: (event: (typeof events)[number]) => boolean) => recentCount(events, today, test);
   const loadingMap = !doc && !map.failed;
   const retry = map.reload;
@@ -250,40 +251,57 @@ function Overview() {
     ...((failed || (doc && !knowledgeRead)) ? [{ label: "知识", to: "/app/files" }] : []),
   ];
 
-  const tileLayout = "min-h-14 px-3 py-2 pr-8 [&>span:first-child]:pr-0 [&>span:first-child]:text-ui [&_[data-stat-value]]:m-0 [&_[data-stat-value]]:text-heading [&_[data-stat-value]]:font-normal";
-  const tiles = (
+  const tileLayout = "memory-kpi-item pr-8";
+  const stageHud = (
+    <StatBand label="记忆胶囊的四个数字" columns={4} dense className="memory-kpi-hud min-[800px]:[&>div]:grid-cols-4">
+      <StatTile
+        whole dense layout="hud" className={tileLayout} label="关于你" reading={reading(about, loadingMap, failed, retry)} to={SELF}
+        note={[
+          about !== null && growthRead ? note(recent((event) => event.lane === "noted")) : undefined,
+          pendingReviewCount ? `${pendingReviewCount} 条待核对` : undefined,
+        ].filter(Boolean).join(" · ") || undefined}
+      />
+      <StatTile
+        whole dense layout="hud" className={tileLayout} label="做法" reading={reading(methodCount, !learned.data && !learned.failed, learned.failed, learned.reload)} to={METHODS}
+        note={methodCount !== null ? note(recent((event) => event.lane === "learned")) : undefined}
+      />
+      <StatTile
+        whole dense layout="hud" className={tileLayout} label="收到的" reading={reading(packs ? packs.enabled : null, !received.data && !received.failed, received.failed, received.reload)} to={RECEIVED}
+        note={packs && packs.all !== packs.enabled ? `共 ${packs.all} 个` : undefined}
+      />
+      <StatTile whole dense leaves layout="hud" className={tileLayout} label="知识" reading={reading(documents, loadingMap, failed, retry)} to="/app/files" state={{ fromMemory: true }} />
+    </StatBand>
+  );
+  const reviewNotices = (
     <>
-      <StatBand label="记忆胶囊的四个数字" columns={4} dense className="[&>div]:rounded-none [&>div]:border-0 [&>div]:bg-transparent [&>div>*]:border-t-0">
-        <StatTile
-          whole dense className={tileLayout} label="关于你" reading={reading(about, loadingMap, failed, retry)} to={SELF}
-          note={[
-            about !== null && growthRead ? note(recent((event) => event.lane === "noted")) : undefined,
-            pendingReviewCount ? `${pendingReviewCount} 条待核对` : undefined,
-          ].filter(Boolean).join(" · ") || undefined}
-        />
-        <StatTile
-          whole dense className={tileLayout} label="做法" reading={reading(methodCount, !learned.data && !learned.failed, learned.failed, learned.reload)} to={METHODS}
-          note={methodCount !== null ? note(recent((event) => event.lane === "learned")) : undefined}
-        />
-        <StatTile
-          whole dense className={tileLayout} label="收到的" reading={reading(packs ? packs.enabled : null, !received.data && !received.failed, received.failed, received.reload)} to={RECEIVED}
-          note={packs && packs.all !== packs.enabled ? `共 ${packs.all} 个` : undefined}
-        />
-        <StatTile whole dense leaves className={tileLayout} label="知识" reading={reading(documents, loadingMap, failed, retry)} to="/app/files" />
-      </StatBand>
       {pendingReviewCount === null && !profile.failed && <p role="status" className="text-caption text-text-3">正在读取待核对数量</p>}
       {profile.failed && <LoadError message={profile.data ? "待核对数量没有更新，显示上次读数。" : "暂时读不到待核对数量。"} onRetry={profile.reload} />}
     </>
   );
 
+  // On both the star ring and the cosmic relation constellation, clicking any memory focuses it in-stage with a floating glass preview;
+  // non-canvas environments keep the static side preview column beside the flat fallback.
+  const cosmicStage = !compact && (explore === "star" || (explore === "graph" && canPaintChart()));
+  const cosmicPreviewNode = cosmicStage && selectedMark
+    ? previewNodes.find((node) => node.id === selectedMark) ?? doc?.nodes.find((node) => node.id === selectedMark) ?? null
+    : null;
+  const starOverlay = cosmicPreviewNode && doc ? (
+    <MemoryPreview
+      variant="cosmic" node={cosmicPreviewNode} doc={doc} methods={learned.data} projectName={projectName}
+      onSelect={(node) => preview.open(node.id)} onOpen={openNodeDirect} onClose={preview.close}
+    />
+  ) : undefined;
   const explorePanel = explore && ranged && narrowed && doc ? { key: "explore", span: 2 as const, node: (
     <ExplorePanel
       explore={explore} views={views} onExplore={setExplore} doc={ranged} layoutDoc={doc} narrowed={narrowed} actions={{ onOpen: openNode, onFocus: () => undefined }}
-      selectedMark={selectedMark}
+      selectedMark={selectedMark} starOverlay={starOverlay} onDismissPreview={preview.close}
       topics={topics} topic={selection.topic} grouping={map.grouping} topicsStatus={doc.status.topics}
-      onChooseTopic={(topic) => narrow({ topic })} onHideEdge={hideEdge} onChanged={map.reload} onStarUnavailable={() => setStarLost(true)}
+      onChooseTopic={(topic) => narrow({ topic })} onViewTopicRelations={(topic) => setExplore("graph", topic)}
+      onHideEdge={hideEdge} onChanged={map.reload} onStarUnavailable={() => setStarLost(true)}
+      footer={stageHud}
     />
   ) } : null;
+  const hudInStage = Boolean(!empty && explorePanel);
   const changes = doc && !empty && growthRead && growth && (
     <ChangeChart
       bare state="content" growth={growth} events={shown} timeZone={timeZone} words={rangeWords(selection.range)} selectedWeek={selection.week}
@@ -297,9 +315,10 @@ function Overview() {
       onSelectWeek={(start) => narrow({ week: selection.week === start ? null : start })}
     />
   );
+  const hasBentoPair = Boolean(!empty && explorePanel && canPaintChart() && doc && growthRead && rows.length > 0);
   const table = doc && !empty && growthRead && (
     rows.length > 0
-      ? <ChangesTable title={selection.look ? "需要看一眼" : "最近变化"} rows={rows} label={selection.look ? "需要看一眼的记忆" : "最近变化"} chart={changes || undefined} today={today} onOpen={open} />
+      ? <ChangesTable title={selection.look ? "需要看一眼" : "最近变化"} rows={rows} label={selection.look ? "需要看一眼的记忆" : "最近变化"} chart={changes || undefined} today={today} bento={hasBentoPair} onOpen={open} />
       : events.length > 0 && (
         <EmptyState
           icon={Brain} title="这里没有符合的变化" description="换个范围或关键词试试。"
@@ -320,21 +339,47 @@ function Overview() {
         {unavailableLinks.length > 0 && <nav aria-label="查看未读到的分类" className="flex flex-wrap gap-x-4 gap-y-2 text-ui">
           {unavailableLinks.map((item) => <Link key={item.to} to={item.to} className="rounded text-link underline">查看{item.label}</Link>)}
         </nav>}
-        {tiles}
+        {!hudInStage && stageHud}
+        {reviewNotices}
         {empty && (
-          <EmptyState
-            icon={Brain} title="还没有记下关于你的事。" description="在对话里说“记住…”，或把其他 AI 记住的内容搬过来。"
-            action={<Button variant="secondary" onClick={() => setHeader({ kind: "import" })}>从其他 AI 导入</Button>}
-          />
-        )}
-        {!empty && explorePanel && (
-          <div className={!compact ? "grid grid-cols-[minmax(0,1fr)_16rem] items-start gap-7" : undefined}>
-            <ChartGrid rows={[[explorePanel]]} />
-            {!compact && <MemoryPreview node={previewNode} doc={doc} methods={learned.data} projectName={projectName} onSelect={(node) => preview.open(node.id)} onOpen={openNodeDirect} />}
+          <div data-memory-empty-card="">
+            <EmptyState
+              icon={Brain} title="还没有记下关于你的事。" description="在对话里说“记住…”，或把其他 AI 记住的内容搬过来。"
+              action={<Button variant="secondary" onClick={() => setHeader({ kind: "import" })}>从其他 AI 导入</Button>}
+            />
           </div>
         )}
-        {doc && !empty && !growthRead && <LoadError message="暂时读不到变化。" onRetry={reloadAll} />}
-        {table}
+        {!empty && explorePanel && (
+          explore === "graph" && !compact && !canPaintChart()
+            ? (
+              <>
+                <div className="grid grid-cols-[minmax(0,1fr)_16rem] items-start gap-7">
+                  <ChartGrid rows={[[explorePanel]]} />
+                  <MemoryPreview node={previewNode} doc={doc} methods={learned.data} projectName={projectName} onSelect={(node) => preview.open(node.id)} onOpen={openNodeDirect} />
+                </div>
+                {doc && !growthRead && <LoadError message="暂时读不到变化。" onRetry={reloadAll} />}
+                {table}
+              </>
+            )
+            : (
+              <div
+                data-memory-bento=""
+                className={hasBentoPair
+                  ? "grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.52fr)_minmax(22rem,1fr)] xl:items-stretch"
+                  : "min-w-0 space-y-6"}
+              >
+                <ChartGrid rows={[[explorePanel]]} className={hasBentoPair ? "h-full [&>[data-chart-row]]:h-full" : undefined} />
+                {doc && !growthRead && <LoadError message="暂时读不到变化。" onRetry={reloadAll} />}
+                {table}
+              </div>
+            )
+        )}
+        {!empty && !explorePanel && (
+          <>
+            {doc && !growthRead && <LoadError message="暂时读不到变化。" onRetry={reloadAll} />}
+            {table}
+          </>
+        )}
       </div>
       {drawer.value && !pack && !drawer.value.startsWith("pack:") && (
         <MapDrawer

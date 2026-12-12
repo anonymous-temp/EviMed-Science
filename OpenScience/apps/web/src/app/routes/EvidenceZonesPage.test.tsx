@@ -22,14 +22,19 @@ describe("the directory's old address", () => {
     ["/app/frontier/zones?scope=following", "/app/frontier?view=zones&scope=mine"],
     ["/app/frontier/zones?scope=owned", "/app/frontier?view=zones&scope=mine"],
     ["/app/frontier/zones?scope=mine", "/app/frontier?view=zones&scope=mine"],
-    ["/app/frontier/zones?scope=community", "/app/frontier?view=zones&scope=community"],
+    ["/app/frontier/zones?scope=recommended", "/app/frontier?view=zones"],
+    ["/app/frontier/zones?scope=library", "/app/frontier?view=zones"],
+    ["/app/frontier/zones?scope=library&libraryView=following", "/app/frontier?view=zones&scope=mine"],
+    ["/app/frontier/zones?scope=library&libraryView=mine", "/app/frontier?view=zones&scope=mine"],
+    ["/app/frontier/zones?scope=community", "/app/frontier?view=zones"],
+    ["/app/frontier/zones?scope=factory", "/app/frontier?view=zones"],
     ["/app/frontier/zones?scope=nonsense", "/app/frontier?view=zones"],
     [`/app/frontier/zones?request=${encodeURIComponent("乳腺癌")}`, "/app/frontier?view=zones"],
     // The chooser of a zone for an item went with the cards the platform used to write: it lands on the directory too.
     ["/app/frontier/zones?fromItem=item-1", "/app/frontier?view=zones"],
   ])("hands %s over to the feed page's 证据专区 view", async (from, to) => {
     mount(from);
-    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(to));
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe(to));
     expect(client.fetchZoneDirectory).not.toHaveBeenCalled();
   });
 });

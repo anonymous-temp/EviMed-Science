@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-HELPER = Path(__file__).resolve().parents[2] / 'capabilities/statistical-analysis/scripts/analysis_session.py'
+HELPER = Path(__file__).resolve().parents[2] / 'capability-skills/statistical-analysis/scripts/analysis_session.py'
 COPY = Path(__file__).resolve().parents[2] / 'capability-skills/statistical-analysis/scripts/analysis_session.py'
 
 

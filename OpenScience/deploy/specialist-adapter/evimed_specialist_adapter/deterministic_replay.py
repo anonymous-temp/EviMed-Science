@@ -173,9 +173,9 @@ def _pooling_diagnostics(rows: list[dict], measure: str, fitted: dict[str, Any])
     """
     found = []
     k = len(rows)
-    if fitted.get("fallback_reason") == "fewer_than_three_studies":
-        found.append(_diagnostic("two_studies_fixed_effect_fallback", "notice", studies=k))
-    elif k < 5:
+    # Two studies are pooled with their own tau-squared (E1-4, 2026-12-10): there is no fixed-effect fallback to report. What the data
+    # cannot support is the prediction interval, and the engine says so in `prediction_interval_withheld`.
+    if k < 5:
         found.append(_diagnostic("few_studies", "notice", studies=k))
     if fitted.get("model") == "random" and fitted.get("tau_squared") == 0:
         found.append(_diagnostic("tau_squared_at_boundary", "notice", studies=k))
@@ -194,7 +194,7 @@ def _pooling_diagnostics(rows: list[dict], measure: str, fitted: dict[str, Any])
         found.append(_diagnostic("duplicate_effects", "warning", studyIds=sorted(item for ids in twins for item in ids)[:20]))
     if measure in {"OR", "RR", "HR", "IRR"} and any(abs(float(row["yi"])) > 10 for row in rows):
         found.append(_diagnostic("ratio_effect_on_raw_scale_suspected", "warning", effectMeasure=measure))
-    if "prediction_interval" in fitted and fitted["prediction_interval"] is None:
+    if fitted.get("prediction_interval_withheld") or ("prediction_interval" in fitted and fitted["prediction_interval"] is None):
         found.append(_diagnostic("prediction_interval_unavailable", "notice"))
     found.append(_diagnostic("small_study_tests_not_run", "notice"))
     return found

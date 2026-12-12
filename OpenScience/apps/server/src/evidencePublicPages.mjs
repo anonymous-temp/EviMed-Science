@@ -33,6 +33,7 @@ const CLAIM_STATUS_LABELS = {
   // Added when a ✓ came to mean the platform read the source (author_excerpt_only) and when the platform began to compute (calculation_unverified).
   author_excerpt_only: "引文只在作者自己提供的摘录里找到，平台没有读到来源原文，所以不标 ✓",
   calculation_unverified: "这个数是平台计算的，没有核对上，所以不标 ✓",
+  number_not_in_quote: "引文找到了，但结论里写的数字不在这段引文中，所以不标 ✓",
   unknown: "核对状态未知",
 };
 const COVERAGE_LABELS = { "full-text": "全文", abstract: "摘要", excerpt: "摘录" };

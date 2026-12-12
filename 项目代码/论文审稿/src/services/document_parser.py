@@ -41,6 +41,20 @@ except ImportError:
     PDF_AVAILABLE = False
 
 
+class NoManuscriptText(RuntimeError):
+    """The file holds no readable manuscript text (empty, scanned without a text layer, too short).
+
+    ``detail`` says what is missing, so the caller can report it as a named
+    outcome instead of reviewing nothing.
+    """
+
+    def __init__(self, detail: str, *, pages_total: int = 0, pages_without_text: int = 0):
+        super().__init__(detail)
+        self.detail = detail
+        self.pages_total = pages_total
+        self.pages_without_text = pages_without_text
+
+
 class DocumentParser:
     """
     Service for parsing manuscript files in various formats (.docx, .pdf, .txt, .md)
@@ -132,7 +146,11 @@ class DocumentParser:
             # Clean and validate text
             text = self._clean_text(text)
             if not text or len(text.strip()) < 100:
-                raise RuntimeError("Extracted text is empty or too short (< 100 characters)")
+                raise NoManuscriptText(
+                    "Extracted text is empty or too short (< 100 characters)",
+                    pages_total=int(metadata.get("page_count") or 0),
+                    pages_without_text=len(metadata.get("pages_without_text") or []),
+                )
 
             # Add common metadata
             metadata["file_path"] = file_path
@@ -141,6 +159,8 @@ class DocumentParser:
 
             return text, metadata
 
+        except NoManuscriptText:
+            raise
         except Exception as e:
             raise RuntimeError(f"Failed to parse document: {str(e)}")
 
@@ -203,10 +223,14 @@ class DocumentParser:
 
         # Extract text from all pages
         pages_text = []
-        for page in reader.pages:
+        pages_without_text = []
+        for number, page in enumerate(reader.pages, 1):
             page_text = page.extract_text()
-            if page_text:
+            if page_text and page_text.strip():
                 pages_text.append(page_text)
+            else:
+                # A page with no text layer (a scan, an image-only table) is recorded.
+                pages_without_text.append(number)
 
         text = "\n\n".join(pages_text)
 
@@ -219,6 +243,7 @@ class DocumentParser:
             "author": pdf_info.get("/Author", "") if pdf_info else "",
             "created": str(pdf_info.get("/CreationDate", "")) if pdf_info else "",
             "page_count": len(reader.pages),
+            "pages_without_text": pages_without_text,
             "has_structure": False,
             "tables_found": 0,  # pypdf doesn't extract tables
             "figures_found": 0,
@@ -393,43 +418,3 @@ class DocumentParser:
         text = '\n'.join(lines)
 
         return text.strip()
-
-    def validate_file(self, file_path: str) -> Tuple[bool, Optional[str]]:
-        """
-        Validate if a file can be parsed without actually parsing it.
-
-        Returns:
-            Tuple of (is_valid, error_message)
-        """
-        # Check existence
-        if not os.path.exists(file_path):
-            return False, f"File not found: {file_path}"
-
-        # Check format
-        file_ext = Path(file_path).suffix.lower()
-        if file_ext not in self.SUPPORTED_FORMATS:
-            return False, f"Unsupported format: {file_ext}"
-
-        # Check size
-        file_size_mb = os.path.getsize(file_path) / (1024 * 1024)
-        if file_size_mb > self.MAX_FILE_SIZE_MB:
-            return False, f"File too large: {file_size_mb:.2f} MB (max: {self.MAX_FILE_SIZE_MB} MB)"
-
-        # Check if file is readable
-        try:
-            with open(file_path, "rb") as f:
-                f.read(1)
-        except Exception as e:
-            return False, f"File not readable: {str(e)}"
-
-        return True, None
-
-    def get_parser_info(self) -> Dict[str, Any]:
-        """Get information about available parsers"""
-        return {
-            "marker_available": MARKER_AVAILABLE,
-            "marker_enabled": self.use_marker,
-            "pypdf_available": PDF_AVAILABLE,
-            "docx_available": DOCX_AVAILABLE,
-            "supported_formats": self.SUPPORTED_FORMATS,
-        }

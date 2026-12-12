@@ -17,6 +17,7 @@ import {
   type NoteContext, type ResearchNote, type ResearchTeamDetail, type ResearchTeamList, type ResearchTeamSummary,
 } from "@/lib/researchTeamClient";
 import { toast } from "@/lib/toast";
+import { performWrite } from "@/lib/writeOutcome";
 import { useNarrow } from "@/lib/useMediaQuery";
 import { LoadError } from "@/components/cards/LoadError";
 import { PageShell } from "@/components/layout/PageShell";
@@ -294,7 +295,7 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
       const card = await publishResearchTeamCard(projectId, current.id);
       const left = card.omitted.length ? `，${card.omitted.length} 条发现未收入` : "";
       toast.success(card.created ? `证据卡草稿已生成${left}` : `证据卡草稿已在专区里${left}`,
-        { action: { label: "打开", onClick: () => navigate(`/app/frontier/zones/${encodeURIComponent(card.zone.id)}/evidence/${encodeURIComponent(card.evidence.id)}`) } });
+        { action: { label: "打开草稿", onClick: () => navigate(`/app/frontier/zones/${encodeURIComponent(card.zone.id)}/evidence/${encodeURIComponent(card.evidence.id)}`) } });
     } catch (caught) { toast.error(productErrorMessage(caught)); }
   };
   const teamActs: PageActionPlan | undefined = team ? {
@@ -360,27 +361,42 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
  * finding, the plan or a deliverable) the words are about it. Above the box, what they said before and what became of it: taken
  * into the round or a new one, what the team recorded of it, what the notebook gained since.
  */
-function InstructionBar({ notes, replying, about, onClearAbout, onSend }: {
+export function InstructionBar({ notes, replying, about, onClearAbout, onSend }: {
   notes: ResearchNote[]; replying: boolean; about: { context: NoteContext; nonce: number } | null; onClearAbout: () => void;
   onSend: (text: string, context: NoteContext | null) => Promise<void>;
 }) {
   const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [history, setHistory] = useState(false);
+  /** Notes the person sent that the team's record does not hold yet: being delivered, or delivered with no answer heard. */
+  const [outgoing, setOutgoing] = useState<{ key: string; text: string; context: NoteContext | null; at: string; state: "sending" | "unknown" }[]>([]);
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (about) box.current?.focus(); }, [about]);
+  // A note is reversible and almost always accepted (`WRITE_GRADES["researchTeam.note"]`): it appears in the list as it is sent, as a
+  // sent message does in any chat; a refusal takes it out and puts the words back in the box with the reason, and an answer that
+  // never came leaves it in the list marked as not yet confirmed (UX-research-note-optimistic).
   const send = async () => {
     const words = text.trim();
-    if (!words || sending) return;
-    setSending(true); setFailure(null);
-    try { await onSend(words, about?.context ?? null); setText(""); setHistory(true); }
-    catch (caught) { setFailure(productErrorMessage(caught)); }
-    finally { setSending(false); }
+    if (!words) return;
+    const context = about?.context ?? null;
+    const key = `outgoing-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    setFailure(null);
+    const outcome = await performWrite("researchTeam.note", {
+      write: () => onSend(words, context),
+      apply: () => { setOutgoing(list => [...list, { key, text: words, context, at: new Date().toISOString(), state: "sending" }]); setText(""); setHistory(true); },
+      rollback: () => { setOutgoing(list => list.filter(note => note.key !== key)); setText(current => current.trim() ? current : words); },
+    });
+    if (outcome.kind === "succeeded") setOutgoing(list => list.filter(note => note.key !== key));
+    else if (outcome.kind === "unknown") setOutgoing(list => list.map(note => (note.key === key ? { ...note, state: "unknown" } : note)));
+    else setFailure(productErrorMessage(outcome.error));
   };
   const shown = [...notes].reverse().slice(0, 20);
   return <div className="mx-auto w-full max-w-wide space-y-2" data-instruction-bar="">
-    {history && shown.length > 0 && <ol aria-label="你说过的" className="max-h-56 space-y-2 overflow-y-auto rounded-card border border-border bg-surface p-3">
+    {history && shown.length + outgoing.length > 0 && <ol aria-label="你说过的" className="max-h-56 space-y-2 overflow-y-auto rounded-card border border-border bg-surface p-3">
+      {[...outgoing].reverse().map(note => <li key={note.key} className="text-ui" aria-busy={note.state === "sending" || undefined}>
+        <p className="text-text"><span className="mr-2 text-caption text-text-3">{at(note.at)}</span>{note.context ? <span className="mr-1 text-caption text-text-2">关于{note.context.label}：</span> : null}{note.text}</p>
+        <p className="mt-0.5 text-caption text-text-3">{note.state === "sending" ? "正在送达" : "没有收到送达结果，刷新后可以看到是否已送达"}</p>
+      </li>)}
       {shown.map(note => <li key={note.id} className="text-ui">
         <p className="text-text"><span className="mr-2 text-caption text-text-3">{at(note.at)}</span>{note.context ? <span className="mr-1 text-caption text-text-2">关于{note.context.label}：</span> : null}{note.text}</p>
         <p className="mt-0.5 text-caption text-text-3">
@@ -402,7 +418,7 @@ function InstructionBar({ notes, replying, about, onClearAbout, onSend }: {
           className="block min-h-9 w-full resize-none bg-transparent py-1.5 text-ui text-text outline-none placeholder:text-text-3" />
       </div>
       {notes.length > 0 && <Button variant="text" size="sm" aria-expanded={history} onClick={() => setHistory(open => !open)}>你说过的 {notes.length} 条</Button>}
-      <Button variant="secondary" loading={sending} disabled={!text.trim()} onClick={() => void send()}>发送</Button>
+      <Button variant="secondary" disabled={!text.trim()} onClick={() => void send()}>发送</Button>
     </div>
   </div>;
 }

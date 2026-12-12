@@ -45,10 +45,10 @@ export function GeoWorkspaceNav({ geoId }: { geoId: string }) {
     { area: "content", label: "内容与发布", icon: FileText, to: geoTabPath(geoId, "actions") },
     { area: "context", label: "产品与资料", icon: FolderOpen, to: geoDestinationPath(geoId, { tab: "evidence" }) },
   ] as const;
-  return <nav aria-label="循证 GEO 工作区" className="flex flex-col gap-1 pl-7 pr-3">
-    {rows.map((row) => <Link key={row.area} to={path(row.to)} state={sanitizeRuntimeUiHistoryState(location.state)} aria-current={area === row.area ? "page" : undefined} className={navItemClasses({ current: area === row.area })}>
+  return <nav aria-label="循证 GEO 工作区" className="mb-2 ml-11 flex flex-col gap-0.5 border-l border-border pb-1 pl-3">
+    {rows.map((row) => <Link key={row.area} to={path(row.to)} state={sanitizeRuntimeUiHistoryState(location.state)} aria-current={area === row.area ? "page" : undefined} className={navItemClasses({ current: area === row.area, variant: "nested" })}>
       <row.icon size={16} aria-hidden="true" /><span className="truncate">{row.label}</span>
     </Link>)}
-    <Link to={settingsPath} state={sanitizeRuntimeUiHistoryState(location.state)} className={navItemClasses()}><Settings size={16} aria-hidden="true" /><span>项目设置</span></Link>
+    <Link to={settingsPath} state={sanitizeRuntimeUiHistoryState(location.state)} className={navItemClasses({ variant: "nested" })}><Settings size={16} aria-hidden="true" /><span>项目设置</span></Link>
   </nav>;
 }

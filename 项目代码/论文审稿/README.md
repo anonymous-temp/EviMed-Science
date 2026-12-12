@@ -40,18 +40,16 @@ export DEEPSEEK_PRO_MODEL="deepseek-v4-pro"
 ### 3. 运行审稿
 
 ```bash
-# 命令行方式
-python -m src.main /path/to/manuscript.pdf
+# 平台调用的固定参数入口（request.json → result.json）
+python evimed_runner.py --request request.json --output-dir out/
+```
 
-# Python 脚本
-python
->>> from src.main import ReviewOrchestrator
+```python
+>>> from src.main_v2 import ReviewOrchestratorV2
 >>> import asyncio
 >>>
->>> orchestrator = ReviewOrchestrator(use_pra_architecture=True)
->>> state, author_report, editor_report = asyncio.run(
-...     orchestrator.review_manuscript("paper.pdf")
-... )
+>>> orchestrator = ReviewOrchestratorV2(language="zh")
+>>> result = asyncio.run(orchestrator.review_manuscript("paper.pdf"))
 ```
 
 ### 4. 查看结果
@@ -142,8 +140,9 @@ python
 │   │   ├── document_parser.py     # [Enhanced] Marker + pypdf 解析
 │   │   ├── severity_calibrator.py # [NEW] 严重性标定服务
 │   │   ├── llm_gateway.py         # LLM 统一接口
-│   │   ├── evidence_retriever.py  # 三阶段证据检索
-│   │   └── ocr_parser.py          # OCR 解析
+│   │   ├── quote_verification.py  # 引文核验（标注 located / not located，不丢弃问题）
+│   │   ├── finding_accounting.py  # 每个清单条目的去向：写入 / 带理由撤回 / 原样带入
+│   │   └── evidence_retriever.py  # 三阶段证据检索
 │   │
 │   ├── rubrics/                   # 15 个 Checklist YAML
 │   │   ├── consort_2025.yaml      # RCT
@@ -152,13 +151,10 @@ python
 │   │   ├── tripod_ai.yaml         # AI/ML 预测模型
 │   │   └── ...                    # 更多 Checklist
 │   │
-│   ├── api/                       # REST API
-│   │   └── main.py                # FastAPI 应用
-│   │
 │   ├── utils/                     # 工具模块
 │   │   └── rubric_loader.py       # Rubric 加载器
 │   │
-│   └── main.py                    # [Enhanced] 主入口 + PRA 流程
+│   └── main_v2.py                 # 多规范并行审稿主流程（evimed_runner.py 调用）
 │
 ├── tests/                         # 测试
 ├── requirements.txt               # 依赖
@@ -190,59 +186,15 @@ python
 
 **总计**: 15 个 Checklist，393 条目项
 
-## API 服务
-
-### 启动服务
-
-```bash
-python start.py                                              # 监听 6009 端口
-# 或直接用 uvicorn：
-uvicorn src.api.main:app --host 0.0.0.0 --port 6009
-```
-
-### API 端点
-
-| 方法 | 端点 | 描述 |
-|-----|------|------|
-| GET | `/health` | 健康检查 |
-| POST | `/api/v1/review/submit` | 提交审稿任务 |
-| GET | `/api/v1/review/{job_id}/status` | 查询任务状态 |
-| GET | `/api/v1/review/{job_id}/report/author` | 获取作者报告 |
-| GET | `/api/v1/review/{job_id}/report/editor` | 获取编辑报告 |
-| GET | `/metrics` | Prometheus 监控指标 |
-
-### 使用示例
-
-```python
-import requests
-
-# 提交审稿
-with open('manuscript.pdf', 'rb') as f:
-    response = requests.post(
-        'http://localhost:6009/api/v1/review/submit',
-        files={'file': f}
-    )
-job_id = response.json()['job_id']
-
-# 查询状态
-status = requests.get(f'http://localhost:6009/api/v1/review/{job_id}/status')
-print(status.json())
-
-# 获取报告
-report = requests.get(f'http://localhost:6009/api/v1/review/{job_id}/report/author')
-print(report.json()['content'])
-```
-
 ## 配置选项
 
-### ReviewOrchestrator 参数
+### ReviewOrchestratorV2 参数
 
 ```python
-orchestrator = ReviewOrchestrator(
+orchestrator = ReviewOrchestratorV2(
     llm_api_key="your-key",           # LLM API 密钥
     llm_provider="deepseek",          # LLM 提供商
-    rubrics_dir=None,                 # 自定义 Rubric 目录
-    use_pra_architecture=True         # 启用 Plan-Retrieve-Argue 架构
+    language="zh",                    # 提示词与报告语言：zh / en
 )
 ```
 

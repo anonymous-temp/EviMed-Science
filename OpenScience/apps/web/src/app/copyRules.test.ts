@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { EVIMED_DICTIONARIES } from "../../../../packages/harness-port/src/runtimeUiLocale.mjs";
+import { sourceRelative as relative } from "@/test/sourceStrings";
 
 /**
  * The writing rules a string can be checked for mechanically (spec §5.5,
@@ -53,12 +54,20 @@ function files(path: string): string[] {
 }
 
 /** Every piece of text a file can render: literals, template parts, JSX text. */
-function strings(path: string): { line: number; text: string }[] {
+function strings(path: string): { line: number; text: string; binding?: string }[] {
   const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-  const found: { line: number; text: string }[] = [];
-  const add = (node: ts.Node, text: string) => found.push({ line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, text });
+  const found: { line: number; text: string; binding?: string }[] = [];
+  const add = (node: ts.Node, text: string) => {
+    const declaration = node.parent;
+    const binding = ts.isVariableDeclaration(declaration) && declaration.initializer === node && ts.isIdentifier(declaration.name)
+      ? declaration.name.text : undefined;
+    found.push({ line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, text, binding });
+  };
   const visit = (node: ts.Node) => {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
+    // Object property names are lookup keys, not rendered copy. Check their
+    // values as usual, including labels in configuration objects.
+    if (ts.isStringLiteral(node) && ts.isPropertyAssignment(node.parent) && node.parent.name === node) return;
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isJsxText(node)) add(node, node.text);
     else if (ts.isTemplateExpression(node)) {
       add(node.head, node.head.text);
@@ -75,6 +84,8 @@ const STATUS_ELLIPSIS = /(正在[^"'`\n…]{0,16}|[㐀-鿿]中)(…|\.\.\.)/;
 const IDLE_STATUS = /加载中|处理中|思考中/;
 const UNSPACED = /[㐀-鿿][A-Za-z0-9]|[A-Za-z0-9][㐀-鿿]/;
 const WEIGHT_500_OR_700 = /\bfont-(medium|bold)\b/;
+/** Caption-sized labels use regular weight except for the single field-label role recorded in DS12. */
+const smallTypeIsSemibold = (text: string) => /\btext-(badge|meta|caption|compact)\b/.test(text) && /\bfont-semibold\b/.test(text);
 /** 「正在进行，做完会显示在这里」 and a lone 「正在进行：」 with the step's name behind it: what `StepState` replaces. */
 const ORPHAN_PROGRESS = /正在进行，做完|正在进行[：:]/;
 /** The files that still write it, with how many times. Migrating a page to `StepState` deletes its entry; nothing is added. */
@@ -155,6 +166,15 @@ describe("copy follows the writing rules", () => {
     expect(offenders((text) => WEIGHT_500_OR_700.test(text))).toEqual([]);
   });
 
+  it("keeps caption-sized text free of semibold emphasis", () => {
+    const emphasized = sources.flatMap((path) => strings(path)
+      .filter(({ text }) => smallTypeIsSemibold(text))
+      .map(({ text, binding }) => ({ file: relative(SRC, path), binding, text })));
+    // DS12 now gives AI-brief field labels the 14px UI role. No caption-sized
+    // semibold exception remains; new small emphasis must still fail this check.
+    expect(emphasized).toEqual([]);
+  });
+
   it("holds the conversation language pack to the same rules", () => {
     const values = Object.entries(EVIMED_DICTIONARIES).flatMap(([namespace, dictionary]) =>
       Object.entries(dictionary as Record<string, string>).map(([key, text]) => ({ where: `${namespace}.${key}`, text })));
@@ -188,6 +208,10 @@ describe("copy follows the writing rules", () => {
     expect(WEIGHT_500_OR_700.test(`text-ui font-${"medium"} text-text`)).toBe(true);
     expect(WEIGHT_500_OR_700.test(`text-ui font-${"bold"}`)).toBe(true);
     expect(WEIGHT_500_OR_700.test("text-ui font-semibold")).toBe(false);
+    expect(smallTypeIsSemibold("text-caption font-semibold")).toBe(true);
+    expect(smallTypeIsSemibold("font-semibold text-compact")).toBe(true);
+    expect(smallTypeIsSemibold("text-caption font-normal")).toBe(false);
+    expect(smallTypeIsSemibold("text-ui font-semibold")).toBe(false);
     expect(ORPHAN_PROGRESS.test("正在进行，做完会显示在这里。")).toBe(true);
     expect(ORPHAN_PROGRESS.test("正在进行：证据")).toBe(true);
     expect(ORPHAN_PROGRESS.test("暂停后将取消正在进行和排队中的研究")).toBe(false);

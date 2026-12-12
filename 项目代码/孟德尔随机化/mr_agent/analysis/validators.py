@@ -10,6 +10,7 @@ import math
 from dataclasses import dataclass, field
 from statistics import NormalDist
 
+from mr_agent import verdict
 from mr_agent.models import MRAnalysisResult
 
 logger = logging.getLogger(__name__)
@@ -38,6 +39,8 @@ def validate_result(result: MRAnalysisResult) -> ValidationReport:
     _check_presso(result, report)
     _check_power(result, report)
     _check_effect_plausibility(result, report)
+    _check_effect_scale(result, report)
+    _check_instrument_threshold(result, report)
     _check_sample_overlap(result, report)
     report.passed = len(report.errors) == 0
     return report
@@ -55,8 +58,11 @@ def _check_no_results(result: MRAnalysisResult, report: ValidationReport) -> Non
 def _check_instruments(result: MRAnalysisResult, report: ValidationReport) -> None:
     """Check instrumental variable quality."""
     if result.n_instruments < 3:
-        report.errors.append(
-            f"Too few instruments: {result.n_instruments} (minimum 3)"
+        # One instrument gives a Wald ratio and two give the IVW estimate; what
+        # needs more is declined by name in the analysis, not an error of the run.
+        report.warnings.append(
+            f"Only {result.n_instruments} instrument(s): MR-Egger, the weighted median, the modes and the "
+            "heterogeneity and pleiotropy tests that need more were declined (see the skipped analyses)"
         )
     elif result.n_instruments < 10:
         report.warnings.append(
@@ -90,7 +96,7 @@ def _check_pleiotropy(result: MRAnalysisResult, report: ValidationReport) -> Non
         return
     p = result.pleiotropy
     report.metrics["egger_intercept_pval"] = p.pval
-    if p.pval < 0.05:
+    if verdict.pleiotropy_state(result) == "directional":
         report.warnings.append(
             f"Potential horizontal pleiotropy detected "
             f"(MR-Egger intercept p={p.pval:.4f})"
@@ -101,7 +107,7 @@ def _check_heterogeneity(result: MRAnalysisResult, report: ValidationReport) -> 
     """Check for heterogeneity in effects."""
     for h in result.heterogeneity:
         report.metrics[f"het_q_pval_{h.method}"] = h.q_pval
-        if h.q_pval < 0.05:
+        if h.q_pval < verdict.ALPHA:
             report.warnings.append(
                 f"Significant heterogeneity ({h.method}: Q p={h.q_pval:.4f})"
             )
@@ -209,6 +215,23 @@ def _check_effect_plausibility(
                 f"Implausibly large protective effect: "
                 f"{m.method} OR={m.or_value:.3f} (<0.1)"
             )
+
+
+def _check_effect_scale(result: MRAnalysisResult, report: ValidationReport) -> None:
+    """An outcome whose scale is not binary has no odds ratio; say so when unknown."""
+    if result.outcome_effect_type == "unknown":
+        report.warnings.append(
+            "Outcome effect scale (binary or continuous) could not be established from "
+            "dataset metadata; estimates are reported as beta, not odds ratios"
+        )
+
+
+def _check_instrument_threshold(result: MRAnalysisResult, report: ValidationReport) -> None:
+    if result.instrument_threshold_relaxed:
+        report.warnings.append(
+            f"Instrument threshold relaxed to p<{result.pval_threshold:.1e} "
+            "(too few genome-wide variants); not genome-wide significance"
+        )
 
 
 def _check_sample_overlap(result: MRAnalysisResult, report: ValidationReport) -> None:

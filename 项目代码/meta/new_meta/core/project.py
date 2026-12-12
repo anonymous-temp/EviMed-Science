@@ -487,6 +487,9 @@ class PRISMAFlow:
         self.full_text_excluded = 0
         self.full_text_exclusion_reasons: dict[str, int] = {}
         self.studies_included = 0
+        # Reports that passed full-text screening; one study can have several, so this is not
+        # ``studies_included`` and the flow's arithmetic (assessed - excluded) is a count of reports.
+        self.reports_included = 0
         # Source tracking
         self.records_from_database: int = 0
         self.records_from_user_upload: int = 0
@@ -596,6 +599,7 @@ class PRISMAFlow:
             },
             "eligibility": eligibility,
             "included": {
+                "reports_included": self.reports_included,
                 "studies_included": self.studies_included,
             },
         }
@@ -644,4 +648,5 @@ class PRISMAFlow:
         pf.full_text_exclusion_reasons = elig.get("exclusion_reasons", {})
         incl = data.get("included", {}) or {}
         pf.studies_included = incl.get("studies_included", 0)
+        pf.reports_included = incl.get("reports_included", pf.studies_included)
         return pf

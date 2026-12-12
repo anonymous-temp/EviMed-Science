@@ -172,6 +172,19 @@ def test_who_half_links_are_completed_per_endpoint():
     assert all("link-derived" in e.defects for e in news + don + publications)
 
 
+def test_who_thumbnail_stays_with_its_own_record():
+    case = load_case("json-api/who-news")
+    result = case.results()[0]
+    records = json.loads(result.body)["value"][:2]
+    cover = "https://cdn.who.int/media/images/news-photo.jpg"
+    records[0].update(ThumbnailUrl=cover, ThumbnailAlternativeText="Conference delegates")
+    records[1].update(ThumbnailUrl="", ThumbnailAlternativeText="")
+    answer = replace(result, body=json.dumps({"value": records}).encode())
+    first, second = ADAPTER.parse(answer, case.source, case.now).entries
+    assert first.media_candidates == [{"url": cover, "alt": "Conference delegates"}]
+    assert second.media_candidates == []
+
+
 def test_medrxiv_details_cursor_advances_by_count():
     case, outs = outputs("json-api/medrxiv-details")
     assert json.loads(case.results()[0].body)["messages"][0]["count"] == 100  # not the 30 of older notes

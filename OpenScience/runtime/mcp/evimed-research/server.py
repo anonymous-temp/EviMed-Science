@@ -6,6 +6,7 @@ reserved for protocol messages; adapters use explicit HTTP boundaries and never
 invent evidence when an upstream service is unavailable.
 """
 
+import concurrent.futures
 import hashlib
 import json
 import math
@@ -13,6 +14,7 @@ import os
 import re
 import stat
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -22,6 +24,7 @@ from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import public_sources
+import evidence_answer
 import trial_linkage
 import source_outcome
 import science_connectors
@@ -30,6 +33,7 @@ import open_access_fulltext
 import web_read
 import quote_locator
 import source_types
+import search_ledger
 import drug_label_index
 from immutable_capture import ImmutableCaptureError, managed_workspace, preserve
 import meta_agent
@@ -63,6 +67,7 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
 NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirectHandler())
 WORKLOAD_TOKEN_MAX_BYTES = 8 * 1024
 _ADAPTER_CIRCUITS = {}
+_CIRCUIT_LOCK = threading.Lock()
 
 
 def object_schema(properties, required=()):
@@ -158,10 +163,28 @@ STATUS_WAIT_SECONDS = {
     "type": "integer",
     "minimum": 0,
     "maximum": STATUS_WAIT_MAX_SECONDS,
-    "description": "Only for action=status polling. Omit on start and capabilities; start returns the jobId without waiting.",
+    "description": "Only for action=status polling. Omit on start and capabilities; start returns the jobId without waiting. The call returns as soon as the job ends or its reported stage changes, or after this many seconds; the result's data.waited says which, and data.elapsedSeconds and data.progress show where the job is.",
 }
 
 ACTION = {"type": "string", "enum": ["requirements", "retrieve", "compile"]}
+# The checklist ids of the peer-review engine (`项目代码/论文审稿/src/agents/rubric_selector.py` AVAILABLE_RUBRICS; a test holds the two equal).
+PEER_REVIEW_CHECKLISTS = {
+    "universal_rubric": "general academic paper",
+    "prisma_2020": "systematic review / meta-analysis (PRISMA 2020)",
+    "prisma_scr": "scoping review (PRISMA-ScR)",
+    "consort_2025": "randomized controlled trial (CONSORT 2025)",
+    "strobe": "observational study: cohort, case-control, cross-sectional (STROBE)",
+    "stard": "diagnostic accuracy study (STARD)",
+    "tripod_ai": "prediction model or machine-learning study (TRIPOD+AI)",
+    "arrive": "animal experiment (ARRIVE 2.0)",
+    "agree_ii": "clinical practice guideline (AGREE II)",
+    "care": "case report (CARE)",
+    "cheers_2022": "health economic evaluation (CHEERS 2022)",
+    "coreq": "qualitative study (COREQ)",
+    "cobidas_mri": "neuroimaging study (COBIDAS)",
+    "miame_minseqe": "genomics / sequencing / omics study (MIAME/MINSEQE)",
+    "miflowcyt": "flow cytometry study (MIFlowCyt)",
+}
 EVIDENCE_IDS = {
     "type": "array",
     "maxItems": 200,
@@ -217,6 +240,55 @@ LABEL_COMPARISONS = {
         ("dimension", "status", "jurisdiction", "evidenceIds", "rationale"),
     ),
 }
+ITEM_POINTS = {
+    "type": "array",
+    "minItems": 1,
+    "maxItems": 50,
+    "description": "Optional item-level scoring: the domain score is the sum of points, and the items' maxPoints must add up to scaleMax (a 0-based scale).",
+    "items": object_schema(
+        {
+            "itemId": SHORT_STRING,
+            "points": NUMBER,
+            "maxPoints": NUMBER,
+            "evidenceIds": EVIDENCE_IDS,
+        },
+        ("itemId", "points", "maxPoints"),
+    ),
+}
+COMPARISON_BASIS = object_schema(
+    {
+        "comparator": {**SHORT_STRING, "description": "What this row was compared with (placebo, a named drug, standard care, or the other candidate)."},
+        "endpoint": {**SHORT_STRING, "description": "The endpoint the favourable / neutral / unfavourable judgement rests on."},
+        "directness": {
+            "type": "string",
+            "enum": ["direct", "indirect", "not_applicable"],
+            "description": "direct = candidates compared with each other in one study; indirect = each against its own comparator in separate studies; not_applicable = a label or product fact.",
+        },
+        "comparableGroup": {**SHORT_STRING, "description": "Optional: rows you judge to rest on the same comparator and endpoint share one group id."},
+    },
+    ("comparator", "endpoint", "directness"),
+)
+
+
+def rubric_domains(enum):
+    return {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 10,
+        "description": "The scoring rubric as data: one entry per scored domain. A composite score or ranking is computed only over these domains; if a rubric domain is not assessed for every candidate the score is withheld with the reason.",
+        "items": object_schema(
+            {
+                "domain": {"type": "string", "enum": list(enum)},
+                "weight": NUMBER,
+                "scaleMin": NUMBER,
+                "scaleMax": NUMBER,
+                "direction": {"type": "string", "enum": ["higher_is_better", "lower_is_better"]},
+            },
+            ("domain", "weight", "scaleMin", "scaleMax", "direction"),
+        ),
+    }
+
+
 SELECTION_ASSESSMENTS = {
     "type": "array",
     "minItems": 1,
@@ -228,7 +300,9 @@ SELECTION_ASSESSMENTS = {
             "status": {"type": "string", "enum": ["favorable", "neutral", "unfavorable", "unclear", "not_assessed"]},
             "evidenceIds": EVIDENCE_IDS,
             "rationale": LONG_STRING,
+            "comparisonBasis": COMPARISON_BASIS,
             "score": NUMBER,
+            "items": ITEM_POINTS,
             "scaleMin": NUMBER,
             "scaleMax": NUMBER,
             "direction": {"type": "string", "enum": ["higher_is_better", "lower_is_better"]},
@@ -268,6 +342,7 @@ COMPREHENSIVE_ASSESSMENTS = {
             "evidenceIds": EVIDENCE_IDS,
             "rationale": LONG_STRING,
             "score": NUMBER,
+            "items": ITEM_POINTS,
             "scaleMin": NUMBER,
             "scaleMax": NUMBER,
             "direction": {"type": "string", "enum": ["higher_is_better", "lower_is_better"]},
@@ -296,6 +371,23 @@ OFF_LABEL_EVIDENCE_ASSESSMENTS = {
             "rationale": LONG_STRING,
         },
         ("evidenceType", "status", "applicability", "evidenceIds", "rationale"),
+    ),
+}
+PRICE_ROWS = {
+    "type": "array",
+    "maxItems": 100,
+    "description": "Optional per-candidate prices. Economic comparability is withheld when unit, currency, price date or source type differ across candidates.",
+    "items": object_schema(
+        {
+            "candidate": SHORT_STRING,
+            "price": NUMBER,
+            "unit": SHORT_STRING,
+            "strength": SHORT_STRING,
+            "date": DATE,
+            "sourceType": SHORT_STRING,
+            "currency": SHORT_STRING,
+        },
+        ("candidate", "price", "unit", "date", "sourceType"),
     ),
 }
 ECONOMIC_CONTEXT = object_schema(
@@ -430,15 +522,17 @@ TOOL_DEFINITIONS = [
             "the text is; an abstract is never full text. supplements=true also fetches the article's supplementary files, "
             "checks each against the md5 the article declares and preserves them (up to ~150 s; a cut-short archive keeps "
             "the files that arrived whole). intake=true hands the text and supplements to the project's knowledge base. "
-            "Refusals, timeouts and no-supplement answers are named in data.outcome and data.supplementaryFiles."
+            "Refusals, timeouts and no-supplement answers are named in data.outcome and data.supplementaryFiles. "
+            "To read two independent papers together use identifiers instead of identifier; results are in data.articles "
+            "in input order. Intake and supplements are available only with one identifier."
         ),
         "inputSchema": object_schema(
             {
                 "identifier": {"type": "string", "minLength": 1, "maxLength": 512},
+                "identifiers": {"type": "array", "items": STRING, "minItems": 2, "maxItems": 2, "uniqueItems": True},
                 "supplements": {"type": "boolean", "description": "Default false. Fetch and preserve the supplementary files."},
                 "intake": {"type": "boolean", "description": "Default false. Offer the preserved text and supplements to the knowledge base."},
             },
-            ("identifier",),
         ),
     },
     {
@@ -797,6 +891,7 @@ TOOL_DEFINITIONS = [
                     "items": {"type": "string", "enum": list(drug_assessment.COMPREHENSIVE_DOMAINS)},
                 },
                 "scoringRubric": LONG_STRING,
+                "rubricDomains": rubric_domains(drug_assessment.COMPREHENSIVE_DOMAINS),
                 "scoringPolicyVersion": SHORT_STRING,
                 "sourceInventory": SOURCE_INVENTORY,
                 "domainAssessments": COMPREHENSIVE_ASSESSMENTS,
@@ -834,9 +929,11 @@ TOOL_DEFINITIONS = [
                 "careSetting": SHORT_STRING,
                 "productSpecifications": LONG_STRING,
                 "scoringRubric": LONG_STRING,
+                "rubricDomains": rubric_domains(drug_assessment.SELECTION_DOMAINS),
                 "scoringPolicyVersion": SHORT_STRING,
                 "decisionDate": DATE,
                 "economicContext": ECONOMIC_CONTEXT,
+                "priceRows": PRICE_ROWS,
                 "sourceInventory": SOURCE_INVENTORY,
                 "domainAssessments": SELECTION_ASSESSMENTS,
             },
@@ -930,14 +1027,27 @@ TOOL_DEFINITIONS = [
     },
     {
         "name": "peer_review",
-        "description": "Start or inspect a managed multi-rubric peer review for a workspace manuscript. A pipeline error is returned as an error and never disguised as a completed review.",
+        "description": (
+            "Start or inspect a managed multi-checklist peer review for a workspace manuscript. "
+            "A checklist the person names in `rubrics` is applied as asked (the engine selects the rest only when none is named); "
+            "`articleType` is the person's own wording of the design. The result lists the `checklists` applied and the `findings` "
+            "with their accounting (reported / withdrawn with the reason / carried over). A manuscript with no readable text ends as "
+            "`specialist_no_input` with what is missing. A pipeline error is returned as an error and never disguised as a completed review."
+        ),
         "inputSchema": object_schema(
             {
                 "action": {"type": "string", "enum": ["capabilities", "start", "status"]},
                 "manuscript": {"type": "string", "minLength": 1, "maxLength": 512},
                 "jobId": {"type": "string", "pattern": r"^review-[a-z0-9-]{8,80}$", "description": MANAGED_JOB_ID_DESCRIPTION},
                 "waitSeconds": STATUS_WAIT_SECONDS,
-                "articleType": {"type": "string", "enum": ["original-research", "systematic-review", "case-report", "other"]},
+                "rubrics": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 8,
+                    "items": {"type": "string", "enum": list(PEER_REVIEW_CHECKLISTS)},
+                    "description": "Reporting checklists to apply, by id (the person's choice reaches the engine unchanged): " + "; ".join("%s = %s" % item for item in PEER_REVIEW_CHECKLISTS.items()) + ". Omit to let the engine choose from the manuscript.",
+                },
+                "articleType": {**SHORT_STRING, "maxLength": 80, "description": "The study design in the person's own words, for example: randomized controlled trial; systematic review and meta-analysis; observational cohort study; case report; diagnostic accuracy study; prediction model; qualitative interview study."},
                 "outputLanguage": {"type": "string", "enum": ["zh", "en"]},
             },
             ("action",),
@@ -985,6 +1095,7 @@ TOOL_DEFINITIONS = [
 # `public_sources._open_remote` sends every URL through the server gateway when
 # one is configured, and all eight hosts are on its allowlist.
 TOOL_DEFINITIONS.extend(science_connectors.tool_definitions())
+TOOL_DEFINITIONS.append(evidence_answer.TOOL)
 TOOL_DEFINITIONS.extend(kb_search.tool_definitions())
 # The same knowledge base as a tree (2026-10-13): the documents, the wiki compiled from them and the
 # knowledge graph, through the server's browse gateway (EVIMED_KB_BROWSE_GATEWAY_URL).
@@ -1101,7 +1212,7 @@ def disabled_tools():
 # research question is answered without them (2026-09-28).
 # clinical_score: a local calculator with no dependency, so nothing here withholds it; an operator may still switch it off
 # with EVIMED_DISABLED_TOOLS, and every question is answered without it, as it was before it existed (2026-11-02).
-OPTIONAL_TOOLS = frozenset({"patent_search", "web_read", "frontier_search", "geo_read", "geo_write", "social_posts_search", "geo_visibility_probe",
+OPTIONAL_TOOLS = frozenset({"patent_search", "evidence_answer", "web_read", "frontier_search", "geo_read", "geo_write", "social_posts_search", "geo_visibility_probe",
                             "vcr_read", "vcr_write", "vcr_simulate", "trial_registry_record", "curve_digitize", "evidence_pool", "research_calculate",
                             "clinical_score"})
 
@@ -1582,6 +1693,11 @@ def _circuit_snapshot(name, url, now=None):
 
 
 def _circuit_before_call(name, url, display_name=None):
+    with _CIRCUIT_LOCK:
+        return _circuit_before_call_locked(name, url, display_name)
+
+
+def _circuit_before_call_locked(name, url, display_name):
     snapshot = _circuit_snapshot(name, url)
     if snapshot["state"] == "open":
         return failure(
@@ -1599,18 +1715,20 @@ def _circuit_before_call(name, url, display_name=None):
 
 def _circuit_failure(name, url):
     settings = _circuit_settings()
-    current = _ADAPTER_CIRCUITS.get(name)
-    if current is None or current.get("url") != url:
-        current = {"url": url, "state": "closed", "failures": 0, "openUntil": 0}
-    current["failures"] += 1
-    if current["state"] == "half-open" or current["failures"] >= settings["threshold"]:
-        current["state"] = "open"
-        current["openUntil"] = time.monotonic() + settings["cooldown"]
-    _ADAPTER_CIRCUITS[name] = current
+    with _CIRCUIT_LOCK:
+        current = _ADAPTER_CIRCUITS.get(name)
+        if current is None or current.get("url") != url:
+            current = {"url": url, "state": "closed", "failures": 0, "openUntil": 0}
+        current["failures"] += 1
+        if current["state"] == "half-open" or current["failures"] >= settings["threshold"]:
+            current["state"] = "open"
+            current["openUntil"] = time.monotonic() + settings["cooldown"]
+        _ADAPTER_CIRCUITS[name] = current
 
 
 def _circuit_success(name):
-    _ADAPTER_CIRCUITS.pop(name, None)
+    with _CIRCUIT_LOCK:
+        _ADAPTER_CIRCUITS.pop(name, None)
 
 
 def _adapter_health():
@@ -1996,17 +2114,43 @@ def _normalize_tool_result(name, body, arguments, scope):
     return body
 
 
+def _progress_signature(result):
+    """What a poller can see change: the job's status and the engine's own stage and percent."""
+    data = result.get("data") or {}
+    progress = data.get("progress") if isinstance(data.get("progress"), dict) else {}
+    return (data.get("jobStatus"), progress.get("stage"), progress.get("percent"))
+
+
 def _managed_status_with_wait(status_call, arguments):
-    """Bound empty polling without changing the managed-job receipt contract."""
+    """Wait for a managed job to change, up to `waitSeconds`, instead of a fixed sleep.
+
+    Returns at once when the job has ended (or was already past `running` when asked), and as soon as its status, the
+    engine's reported stage or its percent differ from the first read; otherwise at the bound. The result says which
+    of the three ended the wait, so the model does not poll blindly (liveness: every wait has a bound and a reason).
+    """
     wait_seconds = int(arguments.get("waitSeconds", 0))
     call_arguments = {key: value for key, value in arguments.items() if key != "waitSeconds"}
-    deadline = time.monotonic() + wait_seconds
+    clock = time.monotonic
+    started = clock()
+    deadline = started + wait_seconds
+    first = None
     while True:
         result = status_call(call_arguments)
-        job_status = (result.get("data") or {}).get("jobStatus")
-        if job_status not in {"queued", "running"} or time.monotonic() >= deadline:
+        signature = _progress_signature(result)
+        ended = signature[0] not in {"queued", "running"}
+        if first is None:
+            first = signature
+        changed = signature != first
+        now = clock()
+        if ended or changed or now >= deadline:
+            reason = "job_ended" if ended else "state_changed" if changed else "time_limit"
+            data = result.get("data")
+            if wait_seconds > 0 and isinstance(data, dict):
+                result = {**result, "data": {**data, "waited": {
+                    "requestedSeconds": wait_seconds, "waitedSeconds": round(now - started, 1), "endedBy": reason,
+                }}}
             return result
-        time.sleep(min(1.0, max(0.0, deadline - time.monotonic())))
+        time.sleep(min(1.0, max(0.0, deadline - now)))
 
 
 # The tools whose bodies take the session's execution context. The kernel-side
@@ -2042,7 +2186,11 @@ def call_tool(name, arguments):
             )
     result = (_dispatch(name, arguments, execution_context=execution_context) if execution_context is not None
               else _dispatch(name, arguments))
-    return _with_source_types(name, result)
+    result = _with_source_types(name, result)
+    definition = next((item for item in TOOL_DEFINITIONS if item["name"] == name), None)
+    result = search_ledger.with_outcome(name, arguments, result, ((definition or {}).get("inputSchema") or {}).get("properties", {}))
+    search_ledger.record(name, arguments, result)
+    return result
 
 
 def _with_source_types(name, result):
@@ -2103,13 +2251,15 @@ def _dispatch(name, arguments, execution_context=None):
     if arguments is None:
         arguments = {}
     try:
+        if name == "evidence_answer":
+            arguments = evidence_answer.normalize_arguments(arguments)
         _validate(arguments, definition["inputSchema"], "arguments")
     except ValueError as error:
         return failure(
             "invalid_input",
             "Invalid input for %s: %s" % (name, error),
             False,
-            "Stop until the tool input matches its published JSON schema.",
+            "invalid_input" if name == "evidence_answer" else "Stop until the tool input matches its published JSON schema.",
             ["Correct the named field and retry with only declared inputs."],
         )
 
@@ -2296,6 +2446,14 @@ def _dispatch(name, arguments, execution_context=None):
             return failure(error.code, str(error), error.retryable, stop_reason, [next_action])
         result["data"] = _data_with_provenance(result["data"], name, arguments, _scope())
         return result
+    if name == "evidence_answer":
+        try:
+            answer = evidence_answer.ask(arguments["question"])
+        except public_sources.PublicSourceError as error:
+            stop_reason = "invalid_input" if error.code in {"invalid_input", "ai_react_invalid_input", "ai_react_question_invalid"} else "unsupported"
+            return failure(error.code, str(error), False, stop_reason,
+                           ["Use literature_search or guideline_search to locate and verify original evidence."])
+        return success("EviMed AI-ReAct synthesis with candidate references. Verify each source before citing it.", data=answer)
     if name == "frontier_search":
         try:
             result = frontier_search.search(arguments)
@@ -2439,8 +2597,19 @@ def _dispatch(name, arguments, execution_context=None):
         result["data"] = _data_with_provenance(result["data"], name, arguments, _scope())
         return result
     if name == "open_access_full_text":
-        result = open_access_fulltext.fetch(arguments)
-        if result["status"] == "success":
+        if ("identifier" in arguments) == ("identifiers" in arguments) or (
+            "identifiers" in arguments and (arguments.get("supplements") or arguments.get("intake"))
+        ):
+            return failure("invalid_input", "Supply identifier, or two identifiers without intake or supplements.", False,
+                           "Correct the arguments before fetching articles.", ["Use single-article reads for intake or supplements."])
+        if "identifiers" in arguments:
+            try:
+                result = open_access_fulltext.fetch_pair(arguments["identifiers"])
+            except ValueError as error:
+                return failure("invalid_input", str(error), False, "Correct the two article identifiers.", [])
+        else:
+            result = open_access_fulltext.fetch(arguments)
+        if result["status"] == "success" or ("identifiers" in arguments and result["status"] == "warning"):
             result["data"] = _data_with_provenance(result["data"], name, arguments, _scope())
         return result
     if name == "web_read":
@@ -2880,26 +3049,56 @@ def process_frame(raw, handler=handle_request):
         return _rpc_error(request_id, -32603, "Internal error")
 
 
-def main(handler=handle_request):
+# Tool calls run on worker threads so one long call (a managed job's status wait is up to 45 s) never holds the other calls
+# of a parallel batch; every response is one line written under one lock, so lines never mix. The count is bounded.
+MAX_CONCURRENT_CALLS = 8
+_WRITE_LOCK = threading.Lock()
+
+
+def _method_of(frame):
+    try:
+        request = json.loads(frame.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    return request.get("method") if isinstance(request, dict) else None
+
+
+def _write(response):
+    with _WRITE_LOCK:
+        sys.stdout.write(wire_json(response) + "\n")
+        sys.stdout.flush()
+
+
+def main(handler=handle_request, workers=MAX_CONCURRENT_CALLS):
     stream = sys.stdin.buffer
-    while True:
-        frame = stream.readline(MAX_FRAME_BYTES)
-        if not frame:
-            break
-        if len(frame) == MAX_FRAME_BYTES and not frame.endswith(b"\n"):
-            while True:
-                remainder = stream.readline(64 * 1024)
-                if not remainder or remainder.endswith(b"\n"):
-                    break
-            response = _rpc_error(None, -32600, "JSON-RPC frame exceeds 1 MiB")
-        elif not frame.strip():
-            continue
-        else:
-            response = process_frame(frame, handler)
-        if response is not None:
-            sys.stdout.write(wire_json(response) + "\n")
-            sys.stdout.flush()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers, thread_name_prefix="mcp-call") as pool:
+        while True:
+            frame = stream.readline(MAX_FRAME_BYTES)
+            if not frame:
+                break
+            if len(frame) == MAX_FRAME_BYTES and not frame.endswith(b"\n"):
+                while True:
+                    remainder = stream.readline(64 * 1024)
+                    if not remainder or remainder.endswith(b"\n"):
+                        break
+                _write(_rpc_error(None, -32600, "JSON-RPC frame exceeds 1 MiB"))
+                continue
+            if not frame.strip():
+                continue
+            if _method_of(frame) == "tools/call":
+                pool.submit(_respond, frame, handler)
+            else:
+                _respond(frame, handler)
     return 0
+
+
+def _respond(frame, handler):
+    try:
+        response = process_frame(frame, handler)
+        if response is not None:
+            _write(response)
+    except Exception as error:  # a failed write must not take the other calls down with it; it is said, not swallowed
+        print("mcp response not delivered: %s" % type(error).__name__, file=sys.stderr, flush=True)
 
 
 if __name__ == "__main__":

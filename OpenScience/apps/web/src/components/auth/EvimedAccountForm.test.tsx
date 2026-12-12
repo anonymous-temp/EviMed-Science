@@ -1,3 +1,4 @@
+import { getContentStatus, contentStatuses, findContentStatus, queryContentStatus } from "@/test/contentStatus";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -142,7 +143,7 @@ describe("EvimedAccountForm", () => {
       expect(feedback).toHaveTextContent(message);
       expectActionFeedback(feedback, screen.getByRole("button", { name: "登录 / 注册" }));
       expect(screen.getAllByRole("alert")).toHaveLength(1);
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(queryContentStatus()).not.toBeInTheDocument();
       expect(screen.queryByText("未注册手机号将自动注册")).not.toBeInTheDocument();
       expect(screen.queryByText(/fixture-secret/)).not.toBeInTheDocument();
       expect(screen.getByLabelText("手机号")).toHaveValue(PHONE);
@@ -248,7 +249,7 @@ describe("EvimedAccountForm", () => {
     await user.click(screen.getByRole("button", { name: "注册" }));
     expect(mocks.registerEvimedAccount).toHaveBeenCalledTimes(1);
     expect(mocks.registerEvimedAccount).toHaveBeenCalledWith(OTHER_PHONE, "654321", "new123");
-    expect(await screen.findByRole("status")).toHaveTextContent("注册成功");
+    expect(await findContentStatus()).toHaveTextContent("注册成功");
     expect(screen.getByLabelText("账号或手机号")).toHaveValue(OTHER_PHONE);
     expect(signedIn).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "没有账号？注册" }));
@@ -306,10 +307,10 @@ describe("EvimedAccountForm", () => {
     await enterRegistration(user, password);
     await user.click(screen.getByRole("button", { name: "注册" }));
     expect(mocks.registerEvimedAccount).toHaveBeenCalledWith(PHONE, CODE, password);
-    const feedback = await screen.findByRole("status");
+    const feedback = await findContentStatus();
     expect(feedback).toHaveTextContent("注册成功，请使用新账号登录");
     expectActionFeedback(feedback, screen.getByRole("button", { name: "登录" }));
-    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(contentStatuses()).toHaveLength(1);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText("使用已有 EviMed 账号继续")).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "账号密码" })).toHaveAttribute("aria-selected", "true");
@@ -330,7 +331,7 @@ describe("EvimedAccountForm", () => {
     expect(screen.getByLabelText("设置密码")).toHaveValue("abc123");
     expect(screen.getByLabelText("确认密码")).toHaveValue("abc123");
     await user.click(screen.getByRole("button", { name: "注册" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("注册成功");
+    expect(await findContentStatus()).toHaveTextContent("注册成功");
     expect(mocks.registerEvimedAccount).toHaveBeenCalledTimes(2);
     expect(signedIn).not.toHaveBeenCalled();
   });
@@ -357,10 +358,10 @@ describe("EvimedAccountForm", () => {
     await user.type(screen.getByLabelText("确认密码"), "new123");
     await user.click(screen.getByRole("button", { name: "重置密码" }));
     expect(mocks.resetEvimedPassword).toHaveBeenCalledWith(PHONE, CODE, "new123");
-    const feedback = await screen.findByRole("status");
+    const feedback = await findContentStatus();
     expect(feedback).toHaveTextContent("密码已重置，请使用新密码登录");
     expectActionFeedback(feedback, screen.getByRole("button", { name: "登录" }));
-    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(contentStatuses()).toHaveLength(1);
     expect(screen.queryByText("使用已有 EviMed 账号继续")).not.toBeInTheDocument();
     expect(screen.getByLabelText("账号或手机号")).toHaveValue(PHONE);
     expect(screen.getByLabelText("密码")).toHaveValue("");
@@ -395,7 +396,7 @@ describe("EvimedAccountForm", () => {
     expect(screen.getByText("已验证 138****8000")).toBeInTheDocument();
     expect(screen.getByLabelText("设置密码")).toHaveValue("new123");
     await user.click(screen.getByRole("button", { name: "重置密码" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("密码已重置");
+    expect(await findContentStatus()).toHaveTextContent("密码已重置");
     expect(mocks.verifyEvimedCode).toHaveBeenCalledTimes(1);
     expect(mocks.resetEvimedPassword).toHaveBeenCalledTimes(2);
   });
@@ -444,10 +445,10 @@ describe("EvimedAccountForm", () => {
     expect(mocks.sendEvimedCode).toHaveBeenCalledWith("login", PHONE, "25");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByLabelText("短信验证码")).toHaveFocus();
-    const feedback = screen.getByRole("status");
+    const feedback = getContentStatus();
     expect(feedback).toHaveTextContent("验证码已发送，请查看短信");
     expectActionFeedback(feedback, screen.getByRole("button", { name: "登录 / 注册" }));
-    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(contentStatuses()).toHaveLength(1);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText("未注册手机号将自动注册")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "获取验证码" })).toBeEnabled();
@@ -487,7 +488,7 @@ describe("EvimedAccountForm", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("账号服务暂时不可用");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(within(dialog).queryByText(/验证通过后，短信将发送至/)).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole("status")).not.toBeInTheDocument();
+    expect(queryContentStatus(dialog)).not.toBeInTheDocument();
     expect(mocks.sendEvimedCode).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole("button", { name: "重新加载" }));
     const finish = await within(dialog).findByRole("button", { name: "完成安全验证" });

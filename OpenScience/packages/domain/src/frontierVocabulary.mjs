@@ -73,6 +73,20 @@ export const FRONTIER_LANE_LABELS_ZH = /** @type {Readonly<Record<FrontierSource
   mixed: '待定',
 }))
 
+/** The publishing organization's province, as stated by the knowledge-source registry; never the article's subject. */
+export const FRONTIER_PROVINCE_LABELS_ZH = /** @type {Readonly<Record<string, string>>} */ (Object.freeze({
+  BJ: '北京', TJ: '天津', HE: '河北', SX: '山西', NM: '内蒙古',
+  LN: '辽宁', JL: '吉林', HL: '黑龙江', SH: '上海', JS: '江苏',
+  ZJ: '浙江', AH: '安徽', FJ: '福建', JX: '江西', SD: '山东',
+  HA: '河南', HB: '湖北', HN: '湖南', GD: '广东', GX: '广西',
+  HI: '海南', CQ: '重庆', SC: '四川', GZ: '贵州', YN: '云南',
+  XZ: '西藏', SN: '陕西', GS: '甘肃', QH: '青海', NX: '宁夏',
+  XJ: '新疆', BT: '新疆生产建设兵团',
+}))
+
+/** Contract `Province`, in the same order as the registry; national and unknown sources have no province. */
+export const FRONTIER_PROVINCES = Object.freeze(Object.keys(FRONTIER_PROVINCE_LABELS_ZH))
+
 /** Who published an entry. Decided by the registry, never by a model. */
 export const FRONTIER_SOURCE_TYPES = /** @type {readonly FrontierSourceType[]} */ (Object.freeze([
   'journal',
@@ -814,8 +828,8 @@ export const FRONTIER_HEAT_DISPLAY_SCALE = 10
 export const FRONTIER_HOT_WINDOW_HOURS = 72
 /** Independent institutions an event needs in that window to be hot (one suffices for a major regulator notice). */
 export const FRONTIER_HOT_MIN_INSTITUTIONS = 2
-/** A hot event's trend: this many hours back, a point every `stepHours`, drawn only with `minHistoryHours` of history. */
-export const FRONTIER_HOT_TREND = Object.freeze({ hours: 24, stepHours: 4, minHistoryHours: 6 })
+/** The hot list's measured trend window; `minHistoryHours` applies only to the event page's recomputed trend. */
+export const FRONTIER_HOT_TREND = Object.freeze({ hours: 24, minHistoryHours: 6 })
 /** 「新」: first reported within `new` hours of the list; 「升温」: rank or heat above the list of `rising` hours before. */
 export const FRONTIER_HOT_BADGE_HOURS = Object.freeze({ new: 12, rising: 6 })
 
@@ -839,7 +853,7 @@ export function frontierHeatDisplay(heat) {
 export const FRONTIER_HEAT_METHOD_ZH = Object.freeze([
   `热度按报道这件事的独立机构计算：同一机构的多个渠道只算一次，每家机构按来源权威加权（期刊、监管机构高于媒体），它的分数随最近一次报道的时间衰减，每 ${FRONTIER_HEAT_HALF_LIFE_HOURS} 小时减半；有论文、官方公告或指南原文时乘以 ${FRONTIER_HEAT_PRIMARY_FACTOR}，中文和英文来源都有报道时再乘以 ${FRONTIER_HEAT_BILINGUAL_FACTOR}。页面上的热度数是这个分数乘以 ${FRONTIER_HEAT_DISPLAY_SCALE} 后取整。`,
   `热度衡量关注程度，不衡量证据强弱；证据强弱看每条报道的证据类型。近 ${FRONTIER_HOT_WINDOW_HOURS} 小时内至少 ${FRONTIER_HOT_MIN_INSTITUTIONS} 家独立机构报道，或者有一条高分的监管公告，才进热榜。`,
-  `走势是近 ${FRONTIER_HOT_TREND.hours} 小时的热度，每 ${FRONTIER_HOT_TREND.stepHours} 小时一个点；热度记录不足 ${FRONTIER_HOT_TREND.minHistoryHours} 小时的事件不画走势。「新」是首次报道在 ${FRONTIER_HOT_BADGE_HOURS.new} 小时以内，「升温」是名次或热度比 ${FRONTIER_HOT_BADGE_HOURS.rising} 小时前高。`,
+  `热榜走势展示近 ${FRONTIER_HOT_TREND.hours} 小时实际记录的热度，至少有两个记录点才绘制；缺失记录保留断点，不补造热度。「新」是首次报道在 ${FRONTIER_HOT_BADGE_HOURS.new} 小时以内，「升温」是名次或热度比 ${FRONTIER_HOT_BADGE_HOURS.rising} 小时前高。事件详情按已有报道计算的走势仍需至少 ${FRONTIER_HOT_TREND.minHistoryHours} 小时的报道历史。`,
   '本周榜和本月榜按窗口内报道它的独立机构数排，一样多时有一手材料的在前，再看它在热榜上到过的最高名次。',
 ])
 

@@ -256,7 +256,7 @@ def _build_pubmed_query_llm(query: str) -> str:
                 {"role": "system", "content": (
                     "你是PubMed医学检索专家。将用户输入转换为PubMed布尔检索式。\n"
                     "规则：\n"
-                    "1. 只提取最核心的1-2个概念（AND条件不超过2个，避免过度限制结果）\n"
+                    "1. 保留用户表达的每一个概念（疾病、干预、人群、场景、结局都是概念），不得丢弃任何一个\n"
                     "2. 每个概念用MeSH主题词+2-3个自由词同义词，括号内OR连接\n"
                     "3. 不同核心概念之间AND连接\n"
                     "4. 只输出检索式本身，不加任何说明\n"
@@ -390,7 +390,7 @@ def _split_query_into_concepts(query: str) -> list[str]:
     generic = {"effect", "effects", "impact", "impacts", "role", "roles", "association", "relationship"}
     segments = [part for part in segments if part.casefold() not in generic]
     if len(segments) >= 2:
-        return (quoted + segments)[:2]
+        return quoted + segments
 
     tokens = [token.strip(" ,;:-") for token in remainder.split() if token.strip(" ,;:-")]
     normalized = " ".join(tokens).casefold()
@@ -404,10 +404,10 @@ def _split_query_into_concepts(query: str) -> list[str]:
         remaining = re.sub(r"\b%s\b" % re.escape(phrase), " ", normalized, count=1)
         remaining = " ".join(remaining.split())
         concepts = ([remaining] if remaining else []) + [phrase]
-        return (quoted + concepts)[:2]
+        return quoted + concepts
     if len(tokens) <= 2:
-        return (quoted + tokens)[:2]
-    return (quoted + [" ".join(tokens)])[:2]
+        return quoted + tokens
+    return quoted + [" ".join(tokens)]
 
 
 def build_search_strategy(

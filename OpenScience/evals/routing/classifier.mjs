@@ -28,7 +28,7 @@ const outDir = argv.includes('--out') ? path.resolve(argv[argv.indexOf('--out') 
 const { cases } = JSON.parse(await readFile(path.join(here, 'cases.json'), 'utf8'));
 const config = { ...loadConfig({ rootDir: root, requireDurableUsageLedger: false }), llmRoutingEnabled: true, deepseekProviderEnabled: true };
 if (!config.deepseekApiKey) throw new Error('no DeepSeek key configured (OPEN_SCIENCE_DEEPSEEK_API_KEY_FILE)');
-const registry = await loadAgentRegistry({ packageDirs: config.agentPackageDirs, capabilityDirs: config.capabilityDirs });
+const registry = await loadAgentRegistry({ packageDirs: config.agentPackageDirs, capabilityDirs: config.capabilityDirs, capabilitySkillsDir: config.capabilitySkillsDir });
 const agents = registry.list().filter((agent) => agent.id !== OPEN_DOMAIN_ANSWER_AGENT_ID);
 const classifier = new SpecialistClassifier(config);
 

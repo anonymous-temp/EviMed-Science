@@ -353,12 +353,6 @@ def _truncate(text: str, max_len: int) -> str:
     return text
 
 
-def _rotate_labels(ax, df: pd.DataFrame):
-    """Rotate x-axis labels if too many."""
-    if len(df) > 10:
-        plt.xticks(rotation=45, ha="right")
-
-
 def _plot_wordcloud(df: pd.DataFrame, fig_dir: Path, L: dict) -> list[str]:
     """Generate keyword word cloud."""
     if df is None or df.empty:

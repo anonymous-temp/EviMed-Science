@@ -323,7 +323,16 @@ def _source_record(row: dict) -> dict:
     return record
 
 
-def _label_summary(row: dict, metadata: dict) -> dict:
+def _alternate_differences(connection, approval: str) -> list | None:
+    """Which sections of the other published versions differ from this text, when the index was built to say so."""
+    try:
+        found = connection.execute("SELECT differences_json FROM alternate_differences WHERE approval = ?", (approval,)).fetchone()
+    except sqlite3.OperationalError:
+        return None  # an index built before the differences were recorded
+    return json.loads(found[0]) if found else None
+
+
+def _label_summary(row: dict, metadata: dict, differences=None) -> dict:
     aliases = json.loads(row["aliases_json"] or "{}")
     value = {
         "id": label_id(row["approval"]),
@@ -347,6 +356,9 @@ def _label_summary(row: dict, metadata: dict) -> dict:
         value["otherNames"] = others
     if row["alternates"]:
         value["alternateVersions"] = row["alternates"]
+        if differences:
+            # The kept text is the most complete one; the others are named by the sections on which they disagree with it.
+            value["alternateVersionDifferences"] = differences
     return {key: item for key, item in value.items() if item not in (None, "", [], {})}
 
 
@@ -396,7 +408,7 @@ def search(arguments: dict, path: str) -> dict:
         for record in rows:
             row = _row(record)
             sections = _sections(connection, row["id"])
-            item = _label_summary(row, metadata)
+            item = _label_summary(row, metadata, _alternate_differences(connection, row["approval"]) if row["alternates"] else None)
             item["sections"] = [section for section, _body, _chars, _flags in sections]
             indications = next((body for section, body, _chars, _flags in sections if section == "indications"), "")
             if indications:
@@ -461,11 +473,12 @@ def read(arguments: dict, path: str) -> dict:
             )
         row = _row(record)
         sections = _sections(connection, row["id"])
+        differences = _alternate_differences(connection, approval) if row["alternates"] else None
     except sqlite3.Error as error:
         raise DrugLabelIndexError("drug_label_index_invalid", "The drug-label index cannot be queried.") from error
     finally:
         connection.close()
-    label = _label_summary(row, metadata)
+    label = _label_summary(row, metadata, differences)
     label["indexRelease"] = metadata.get("release")
     label["sections"] = [
         {
@@ -489,12 +502,24 @@ def read(arguments: dict, path: str) -> dict:
         "warnings": [
             "This label text comes from the EviMed drug-label index (%s), a snapshot of public label databases (%s). "
             "It may have been revised since; check the current NMPA-approved label before relying on a detail."
-            % (metadata.get("release"), _snapshot(metadata, row["origin"]))
+            % (metadata.get("release"), _snapshot(metadata, row["origin"])),
+            *_alternate_warning(label),
         ],
         "next_actions": [
             "Quote a section verbatim from its preserved file and cite it by its sectionId; locate_quote checks a quotation against it.",
         ],
     }
+
+
+def _alternate_warning(label: dict) -> list[str]:
+    """A label published in more than one version says on which sections the versions disagree."""
+    sections = sorted({
+        name for entry in label.get("alternateVersionDifferences", [])
+        for key in ("differingSections", "missingFromAlternate", "onlyInAlternate") for name in entry[key]
+    })
+    if not sections:
+        return []
+    return ["Another published text of this approval disagrees with this one on: %s. Read both before relying on those sections." % ", ".join(sections)]
 
 
 def requested_sections(value, named_section: str | None = None) -> list[str]:

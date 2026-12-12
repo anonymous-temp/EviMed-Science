@@ -33,6 +33,7 @@ import { frontierGatewayProviderUrl } from "./frontierGateway.mjs";
 import { frontierAudienceAllows } from "./frontierService.mjs";
 import { geoGatewayProviderUrl } from "./geoGateway.mjs";
 import { geoAudienceAllows } from "./geoService.mjs";
+import { evidenceAnswerOffered } from "./publicSourceGateway.mjs";
 import { GEO_RUNTIME_TOOLS, VCR_ENGINE_TOOLS, VCR_RUNTIME_TOOLS, publicSourceGatewayProviderUrl } from "./runtimeManager.mjs";
 import { vcrGatewayProviderUrl } from "./vcrGateway.mjs";
 import { vcrAudienceAllows } from "./vcrService.mjs";
@@ -115,6 +116,8 @@ export function declinedTools(config, user) {
     && (String(config.resultEngineUrl ?? "").trim() || (config.vcrEnabled && config.vcrEngineConfigured));
   if (!(gateway && resultEngine)) decline("research_calculate", "result-engine-missing");
   if (config.webReadEnabled === false) decline("web_read", "web-read-off");
+  // The managed evidence answer is given only where its gateway will serve it (switch on and credential held), as the launch decides.
+  if (!evidenceAnswerOffered(config)) decline("evidence_answer", "gateway-unconfigured");
 
   /** @param {"frontier" | "geo" | "vcr"} module @param {string} gatewayUrl @returns {boolean} whether the module's tools are given an address */
   const addressed = (module, gatewayUrl) => gateway && gatewayUrl !== "" && moduleState(config, user, module) === "on";

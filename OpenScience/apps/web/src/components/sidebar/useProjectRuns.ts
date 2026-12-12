@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listWebAgentRuns, type WebAgentRun } from "@/lib/apiClient";
 import { isConversationRun } from "@/lib/conversations";
+import { applyConversationOverlay, onConversationOverlayChanged, reconcileConversationOverlay } from "@/lib/conversationOverlay";
+import { onPendingRunsChanged, pendingRunsFor, withPendingRuns } from "@/lib/pendingRuns";
 import { RUNS_CHANGED_EVENT, runState } from "@/lib/runPresentation";
 
 /** How often the watched ledgers are read again while the tab is visible. */
@@ -10,7 +12,11 @@ const POLL_MS = 20_000;
 export type ProjectRuns =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; runs: WebAgentRun[] };
+  /** `refreshFailed`: the last two reads failed, so these rows are the last ones seen — counts may lag (UX-17). */
+  | { status: "ready"; runs: WebAgentRun[]; refreshFailed?: boolean };
+
+/** Consecutive failed refreshes after which a list says so; one failure is a blink. */
+const REFRESH_FAILURES_BEFORE_NOTICE = 2;
 
 /** Whether a conversation of the person's is working: the platform's own re-check running behind a task is not a conversation, and
  *  neither pulses a project's mark nor keeps its ledger watched. */
@@ -42,6 +48,15 @@ export function useProjectRuns(wanted: readonly string[], known: ReadonlySet<str
   const [byProject, setByProject] = useState<Record<string, ProjectRuns>>({});
   // The newest request per project: an older answer arriving last is dropped.
   const latest = useRef(new Map<string, number>());
+  const failedReads = useRef(new Map<string, number>());
+  // Starts the person has made that the ledger has not answered for yet are drawn at once (R-PERF A2).
+  const [pendingTick, setPendingTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setPendingTick((tick) => tick + 1);
+    const offPending = onPendingRunsChanged(bump);
+    const offOverlay = onConversationOverlayChanged(bump);
+    return () => { offPending(); offOverlay(); };
+  }, []);
 
   const read = useCallback((projectId: string) => {
     const request = (latest.current.get(projectId) ?? 0) + 1;
@@ -50,6 +65,8 @@ export function useProjectRuns(wanted: readonly string[], known: ReadonlySet<str
     void listWebAgentRuns({ projectId }).then(
       (runs) => {
         if (latest.current.get(projectId) !== request) return;
+        failedReads.current.delete(projectId);
+        reconcileConversationOverlay(runs);
         setByProject((current) => ({ ...current, [projectId]: { status: "ready", runs } }));
       },
       () => {
@@ -58,9 +75,17 @@ export function useProjectRuns(wanted: readonly string[], known: ReadonlySet<str
         // sidebar is not where someone should first learn the API is down.
         // Only a first read that fails says so, and says it as a failure:
         // shown as an empty list it would tell someone their work is gone.
-        setByProject((current) => (
-          current[projectId]?.status === "ready" ? current : { ...current, [projectId]: { status: "failed" } }
-        ));
+        const failures = (failedReads.current.get(projectId) ?? 0) + 1;
+        failedReads.current.set(projectId, failures);
+        setByProject((current) => {
+          const held = current[projectId];
+          if (held?.status !== "ready") return { ...current, [projectId]: { status: "failed" } };
+          // The rows stay (counts may lag), but two failures in a row are said, so a run that finished
+          // does not go on reading as running without a word.
+          return failures >= REFRESH_FAILURES_BEFORE_NOTICE && !held.refreshFailed
+            ? { ...current, [projectId]: { ...held, refreshFailed: true } }
+            : current;
+        });
       },
     );
   }, []);
@@ -104,5 +129,20 @@ export function useProjectRuns(wanted: readonly string[], known: ReadonlySet<str
     };
   }, [read]);
 
-  return { byProject, read };
+  // The ledger's rows with the starts still waiting for its answer drawn among them.
+  const drawn = useMemo(() => {
+    const merged: Record<string, ProjectRuns> = {};
+    for (const [projectId, entry] of Object.entries(byProject)) {
+      if (entry.status !== "ready") { merged[projectId] = entry; continue; }
+      // What the person has just done (a rename, a put-away conversation) and the starts still waiting for
+      // the ledger's answer are drawn over the rows last read.
+      const waiting = pendingRunsFor(projectId);
+      const seen = applyConversationOverlay(entry.runs);
+      merged[projectId] = waiting.length || seen !== entry.runs ? { ...entry, runs: withPendingRuns(seen, waiting) } : entry;
+    }
+    return merged;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pendingTick is the store's change signal
+  }, [byProject, pendingTick]);
+
+  return { byProject: drawn, read };
 }

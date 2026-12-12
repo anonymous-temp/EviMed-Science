@@ -97,8 +97,14 @@ def serve(settings: Settings) -> None:
         "startup": lambda state: _startup(settings, state),
         "shutdown": _shutdown,
     })
-    uvicorn.run(app, host=settings.host, port=settings.port, log_level=settings.log_level.lower(),
-                access_log=False, proxy_headers=False, server_header=False)
+    options = dict(host=settings.host, port=settings.port, log_level=settings.log_level.lower(),
+                   access_log=True, proxy_headers=False, server_header=False)
+    if sys.platform == "win32":
+        # Psycopg's asynchronous connections require a selector loop on Windows.
+        server = uvicorn.Server(uvicorn.Config(app, **options))
+        asyncio.run(server.serve(), loop_factory=asyncio.SelectorEventLoop)
+    else:
+        uvicorn.run(app, **options)
 
 
 async def _migrate(settings: Settings) -> None:
@@ -366,7 +372,11 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_social_bodies(settings, apply="--apply" in argv[1:]))
     if command == "retext":
         return asyncio.run(_retext(settings, argv[1:], apply="--apply" in argv[1:]))
-    print(f"unknown command {command!r}; use serve, migrate, check-registry, lifecycle, discover, hot-lists, wechat-bodies, social-bodies or retext",
+    if command == "media-backfill":
+        from .media_backfill import run
+
+        return asyncio.run(run(settings, argv[1:]))
+    print(f"unknown command {command!r}; use serve, migrate, check-registry, lifecycle, discover, hot-lists, wechat-bodies, social-bodies, retext or media-backfill",
           file=sys.stderr)
     return 2
 

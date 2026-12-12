@@ -1,3 +1,6 @@
+import {
+  getShowcaseMethods, getShowcaseMethodSources, getShowcaseMethodVersions, isMemoryShowcaseActive, retireShowcaseMethod,
+} from "./memoryShowcase";
 import { productRequest } from "./productClient";
 
 /** What still stands between a candidate method and use, as a code and its numbers. */
@@ -62,6 +65,7 @@ export function methodTitle(method: Pick<WebMethod, "title" | "name">): string {
 }
 
 export function listMethods(status?: string, cursor?: string | null) {
+  if (isMemoryShowcaseActive()) return Promise.resolve({ items: cursor ? [] : getShowcaseMethods(status), nextCursor: null });
   const params = new URLSearchParams({ limit: "50" });
   if (status) params.set("status", status);
   if (cursor) params.set("cursor", cursor);
@@ -102,6 +106,10 @@ export async function listAllMethods(status?: string): Promise<WebMethod[]> {
  */
 
 export function retireMethod(method: WebMethod, reason?: string) {
+  if (isMemoryShowcaseActive()) {
+    const next = retireShowcaseMethod(method.id);
+    if (next) return Promise.resolve(next);
+  }
   return productRequest<WebMethod>(`/methods/${encodeURIComponent(method.id)}/retire`, "POST", {
     expectedRevision: method.revision,
     ...(reason ? { reason } : {}),
@@ -134,11 +142,13 @@ export interface ConversationSource {
 
 /** The conversations that taught a method, newest lesson first; empty when none can be found. */
 export function methodSources(method: Pick<WebMethod, "id">) {
+  if (isMemoryShowcaseActive()) return Promise.resolve({ items: getShowcaseMethodSources(method.id) });
   return productRequest<{ items: ConversationSource[] }>(`/methods/${encodeURIComponent(method.id)}/sources`);
 }
 
 /** The bodies a method has held, newest first — never a counter write. */
 export function methodVersions(method: Pick<WebMethod, "id">) {
+  if (isMemoryShowcaseActive()) return Promise.resolve({ items: getShowcaseMethodVersions(method.id) });
   return productRequest<{ items: MethodVersion[] }>(`/methods/${encodeURIComponent(method.id)}/history`);
 }
 

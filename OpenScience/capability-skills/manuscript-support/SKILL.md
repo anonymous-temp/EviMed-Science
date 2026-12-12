@@ -18,6 +18,15 @@ one a reviewer cannot look up.
 
 ---
 
+## Show results as they come
+
+This work takes many minutes; the person sees its shape and its first findings early, not only at the end.
+
+1. Open with a short step list (`todo_write`, five to eight steps in the person's language) and tick each step off as it finishes.
+2. As soon as there is something worth reading — what is already known about the question, the first sources read — say it in a few plain sentences, and say that it is a first look and the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
+3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply.
+4. The full result replaces the first look; where they differ, say what changed.
+
 ## One section. The sources are already chosen
 
 This is not a small evidence review. The retrieval happened before you: the
@@ -70,6 +79,13 @@ evidence is never a finding**: 未检索到 supporting studies is insufficient
 evidence to judge, never evidence of no effect, so it cannot carry 无效 or
 不推荐.
 
+**What only the author can supply stays visibly open.** A number or fact the
+section needs and the sources do not give (a sample size, an effect estimate, a
+date, a dose) is written in place as `〔待补：<what is needed>〕`: never
+estimated, never recalled from memory. The mark stays byte-identical through
+every later pass, and `delivery-summary.md` lists each one (what is needed,
+where in the section), so the author sees at once what is theirs to fill in.
+
 ## The two ledgers
 
 They are what make the section checkable after it has been rewritten three
@@ -106,7 +122,10 @@ Three claim types, and the difference is who is speaking:
   each, and say how confident you are.
 - **`derived`** — *you* computed or estimated it. It has no quote to give, so it
   carries its inputs (`derivedFrom`), its `method`, its `assumptions` and its
-  `sensitivity` instead.
+  `sensitivity` instead. The figure itself comes from `mcp__evimed__research_calculate`
+  or a script whose output you copy, never from arithmetic typed in the prose;
+  where no tool computes it, the section does not state that figure and the gap
+  is written as 〔待补：<what is needed>〕.
 
 Mark each claim in the section with a hidden marker on the sentence it belongs
 to: `<!-- claim:CLM-001 -->`. That marker is what survives every later rewrite
@@ -184,10 +203,10 @@ has one place to be:
 | What was delivered, what is still open, which guideline items this section covers | `delivery-summary.md`; item by item in `reporting-checklist.md` when the plan declared the study type |
 | How the work was produced — tools called, gateways, files fetched, artifact paths, 「我先检索了……」 | Nowhere in the deliverable. The retrieval record is the citation ledger |
 
-`revision-notes.md` is a required output, not a courtesy. It is the thing that
-entitles the section to carry none of this: a prohibition with nowhere to put
-the prohibited thing is one every run quietly works around by leaving the note
-in the section where nobody asked for it.
+`revision-notes.md` is the home for all of this, written whenever there is
+anything to note. It is the thing that entitles the section to carry none of it:
+a prohibition with nowhere to put the prohibited thing is one every run quietly
+works around by leaving the note in the section where nobody asked for it.
 
 The section also never mentions the manuscript as an object — 「本节旨在回应审稿
 人第 2 条意见」, 「本文修改后删去了……」, 「以下内容供参考」. Say the scientific
@@ -222,35 +241,28 @@ tool: a whole-file regeneration reconstructs the document from what you still
 hold in context, and measured across this project's repairs, every whole-file
 rewrite lost content — one shed 1,863 characters and the next 4,125.
 
-Snapshot before you start (`cp manuscript-section.md manuscript-section.pre-edit.md`),
-and delete the snapshot once the verification below is clean — it is not a
-deliverable. That filename is fixed and the contract checks it: shipped, it
-arrives as a second copy of the section that a reader cannot tell from the real
-one, and you will be told so rather than left to remember.
-
 ---
 
-## Before delivering: two fixed steps
+## Before delivering: two passes, applied as edits
 
-Both run on the finished section, in this order, every time. They are steps of
-this capability, not options you weigh — a pass that happens only when you
-remember it is a pass that happens on the easy runs and not the hard ones.
+Both run once on the finished section, in this order. Each returns a list of
+flagged sentences, and each flagged sentence is changed in place with the edit
+tool; the section is not written out again.
 
-1. **`traceability-review`** — every `[n]` resolves to a ledger row, every claim
-   marker resolves to `section-claims.json`, every number in the prose has a
-   source in the artifacts, and every `supportQuote` is verbatim in the source
-   it names. Repair what it finds before the next step.
+1. **`traceability-review`** — a reader with a fresh context, never the writer,
+   flags every sentence whose `[n]` does not resolve to a ledger row, whose claim
+   marker does not resolve to `section-claims.json`, whose number has no source
+   in the artifacts, or whose `supportQuote` is not verbatim in the source it
+   names. Repair those sentences before the next pass.
 
-2. **`manuscript-humanize`** — register cleanup over the prose, and the last
-   thing that touches the document. Load it and follow it; do not re-implement
-   what it says. Its whole contract is that **quotations, numbers, citation
-   indices, claim markers, 〔推导〕 marks and headings come out byte-identical**,
-   so the section that passed still matches its sources afterwards.
-
-   Read the section with fresh eyes before editing: **the reviewer is never the
-   writer.** Read the whole document first — a pass that rewrites paragraph by
-   paragraph produces uniform paragraphs, which is the defect it was there to
-   remove. Then prove only prose moved:
+2. **`manuscript-humanize`** — flags the sentences that read as machine-written
+   and rewrites only those, and is the last thing that touches the document. Its
+   whole contract is that **quotations, numbers, citation indices, claim markers,
+   〔推导〕 and 〔待补〕 marks and headings come out byte-identical**, so the
+   section that passed still matches its sources afterwards. Before it starts,
+   snapshot the section (`cp manuscript-section.md manuscript-section.pre-edit.md`;
+   that filename is fixed and the contract checks it), whether this is a first
+   draft or a revision. Afterwards prove only prose moved:
 
 ```bash
 python "manuscript-humanize/scripts/verify_preserved.py" \
@@ -260,7 +272,10 @@ python "manuscript-humanize/scripts/verify_preserved.py" \
 ```
 
    A non-empty report means an edit broke a quotation, a numeral, a citation
-   index, a claim marker, `〔推导〕`, or a heading. Fix it and rerun.
+   index, a claim marker, a `〔推导〕` or `〔待补〕` mark, or a heading. Fix it
+   and rerun. When it is clean, delete the snapshot: it is not a deliverable, and
+   shipped it would arrive as a second copy of the section that a reader cannot
+   tell from the real one.
 
 Then write what changed and why to `revision-notes.md`.
 

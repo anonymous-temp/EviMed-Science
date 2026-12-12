@@ -15,7 +15,7 @@
 // outside the usage ledger and outside the account's caps: the same second way
 // out that memory extraction had until it was moved onto the gateway.
 import { callModelForControlPlane } from "./modelGateway.mjs";
-import { namedSpecialistIds } from "./specialistRouting.mjs";
+import { namedSpecialistIds, safetyMedicineNamed } from "./specialistRouting.mjs";
 
 function parseClassifierJson(content) {
   if (typeof content !== "string") return null;
@@ -65,9 +65,15 @@ const classifierInstructions = [
   // 2026-11-02: 「找几个meta选题不，痛风这块的找几个 肾病的找几个」 went to the conversation line, which cannot check a topic
   // against what is published and registered; five of its eight topics were already taken.
   "A request for research topics or questions to work on, however casually worded (\"find a few meta-analysis topics in gout\", 「找几个选题」, 「有什么可以做的 meta」), commissions the research-topic specialist: what the person wants is candidates checked against what is already published and registered. It is not a request to run a meta-analysis, and asking what a topic means or how to choose one is not a request for topics.",
+  // W4-17 (2026-12-10): the line above makes writing ordinary work, and the manuscript-support and evidence-appraisal
+  // specialists were reachable only by a person who knew their ids. The distinction is the one the deliverable makes, stated once.
+  "Writing or editing is ordinary work unless it is a section of the user's own research manuscript to be written or revised from sources the user supplied or named (their analysis results, data dictionary, a set of papers, an earlier draft): \"write the discussion from these studies\", 「按这几篇文献把讨论部分写出来」, 「根据我们的结果写方法这一节」 commission the manuscript-support specialist, because every claim in the section must trace to those sources. Likewise, appraising the quality and certainty of a set of studies the user holds commissions the evidence-appraisal specialist. A request to write about a subject with no manuscript and no supplied sources, to polish wording, to translate, or to write a non-manuscript document (a report, an email, a cover letter, a slide) stays \"none\".",
   "A user who hands over a table or a file and wants it summarised, cleaned, charted, forecast or otherwise worked on is doing ordinary work: \"none\". A dataset-scoping specialist fits when the user has supplied a dataset and wants to learn which research questions or studies it can support.",
   "A message that only tells the assistant about the user — who they are, what they work on, how they want work done from now on, something to remember — asks for nothing now: \"none\".",
   "namedInRequest lists the specialist ids that appear as words in the request. A name appearing is not a request for it: the user may be translating the word, asking what it means, discussing it, or using it as an ordinary term (a code review that says peer-review, a script for a statistical analysis, a paper someone else wrote). Choose that specialist only when the user is asking for its deliverable.",
+  // R-CLASS CL-53: the pharmacists' high-risk medicine list is a fact handed over, and the model reads the intent. It used to be a regex over the request's
+  // wording that overruled the model's answer: a patient leaflet and a question both took a full evidence report.
+  "safetyMedicineNamed is true when the request names a medicine on the pharmacists' high-risk list. For such a request, a commission of an evidence report, review, synthesis or evidence-based paper, however casually it is worded, goes to the clinical evidence synthesis agent; a patient leaflet, a lookup in a label, a dosing or safety question, or a question about a paper stays \"none\" or goes to its own specialist.",
   "Refuse any specialist whose requiredInputs the request does not actually supply. A specialist that requires a dataset must not be chosen when the user has described data rather than provided it; a specialist that requires a defined PICO must not be chosen when the request is an open appraisal question.",
   "The starterPrompts show what a request that belongs to a specialist looks like. If the request does not resemble any of them in KIND — not in vocabulary — that specialist is the wrong one.",
   "Never invent an id. Prefer \"none\" over a weak guess.",
@@ -190,7 +196,7 @@ export class SpecialistClassifier {
         signal: controller.signal,
         body: {
           model: this.config.deepseekModel,
-          // Thinking off, as for run titles (runTitles.mjs). A closed-set
+          // Thinking off, as the kernel's own title row runs. A closed-set
           // choice is not a reasoning task, and it sits on the dispatch path,
           // where every second is the researcher waiting for the run to start.
           // With thinking on, `temperature` was ignored and the budget was a
@@ -206,7 +212,13 @@ export class SpecialistClassifier {
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: classifierInstructions },
-            { role: "user", content: JSON.stringify({ query: query.slice(0, 4_000), namedInRequest: namedSpecialistIds(query, agents), specialists: catalog }) },
+            // Keep the shared catalog in the cacheable prefix for different questions.
+            { role: "user", content: JSON.stringify({
+              specialists: catalog,
+              query: query.slice(0, 4_000),
+              namedInRequest: namedSpecialistIds(query, agents),
+              safetyMedicineNamed: safetyMedicineNamed(query),
+            }) },
           ],
         },
       });

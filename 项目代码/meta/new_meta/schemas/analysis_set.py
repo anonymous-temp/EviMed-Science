@@ -18,6 +18,9 @@ class AnalysisSetCandidate(BaseModel):
     study_ids: list[str] = Field(min_length=1)
     eligible: bool = True
     issues: list[str] = Field(default_factory=list)
+    # The distinct measurement definitions the results of this stratum record (audit-1210 D5-14); more than
+    # one means results measured differently were merged under one outcome and the reader should see it.
+    measurement_definitions: list[str] = Field(default_factory=list)
 
 
 class AnalysisSetCandidates(BaseModel):

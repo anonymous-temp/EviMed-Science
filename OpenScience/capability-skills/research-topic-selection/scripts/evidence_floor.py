@@ -24,16 +24,20 @@ MIN_CHANNELS = 5
 MIN_FULL_TEXTS = 5
 EVIDENCE_MAP = "evidence-map.md"
 
-# A citation identifier, in the forms the sources actually hand back. The DOI
+# A citation identifier, in the forms the sources actually hand back, with its kind. The DOI
 # pattern stops at whitespace and at the punctuation that ends a sentence or
 # closes a table cell, so a trailing period does not become part of the DOI.
+# PROSPERO registrations are CRD plus eleven digits; a ChiCTR registration is
+# ChiCTR plus an optional registry letters block and eight to twelve digits.
 CITATION_PATTERNS = (
-    re.compile(r"(?:PMID|pubmed\.ncbi\.nlm\.nih\.gov)[:/\s]*(\d{6,9})", re.I),
-    re.compile(r"\b(PMC\d{5,9})\b", re.I),
-    re.compile(r"\b(10\.\d{4,9}/[^\s)\]}|,;\"'<>]+)"),
-    re.compile(r"\b(NCT\d{8})\b", re.I),
-    re.compile(r"\b(ISRCTN\d{8})\b", re.I),
-    re.compile(r"openalex\.org/([WwAa]\d{6,12})", re.I),
+    ("pmid", re.compile(r"(?:PMID|pubmed\.ncbi\.nlm\.nih\.gov)[:/\s]*(\d{6,9})", re.I)),
+    ("pmcid", re.compile(r"\b(PMC\d{5,9})\b", re.I)),
+    ("doi", re.compile(r"\b(10\.\d{4,9}/[^\s)\]}|,;\"'<>]+)")),
+    ("nct", re.compile(r"\b(NCT\d{8})\b", re.I)),
+    ("isrctn", re.compile(r"\b(ISRCTN\d{8})\b", re.I)),
+    ("chictr", re.compile(r"\b(ChiCTR(?:-[A-Za-z]{2,6}-)?\d{8,12})\b", re.I)),
+    ("prospero", re.compile(r"\b(CRD\d{11})\b", re.I)),
+    ("openalex", re.compile(r"openalex\.org/([WwAa]\d{6,12})", re.I)),
 )
 URL_MENTION = re.compile(r"https?://[^\s)\]}|,\"'<>]+")
 # The channels the skills list, recognized either by the name the run writes in
@@ -49,6 +53,9 @@ EVIDENCE_CHANNELS = (
     ("drug-label", re.compile(r"\b(?:dailymed|openfda|rxnorm|说明书)\b", re.I)),
     ("pharmacogenomics", re.compile(r"pharmgkb|clinpgx|cpic", re.I)),
     ("trial-registry", re.compile(r"clinicaltrials|isrctn|chictr", re.I)),
+    ("review-registry", re.compile(r"prospero|\bCRD\d{11}\b", re.I)),
+    ("cochrane-central", re.compile(r"cochrane[\s_-]?central|cochranelibrary", re.I)),
+    ("chinese-databases", re.compile(r"\b(?:cnki|wanfang|vip|sinomed)\b|中国知网|万方|维普", re.I)),
     ("bibliometrics", re.compile(r"文献计量|bibliometric", re.I)),
     ("open-web", re.compile(r"开放网络|open[\s_-]?web|web[\s_-]?search|searxng", re.I)),
 )
@@ -67,32 +74,69 @@ def read_text(root: Path, name: str) -> str:
 
 
 def citations_in(text: str) -> set[str]:
-    """Every distinct work a piece of prose points at, normalized."""
+    """Every distinct identifier a piece of prose points at, normalized."""
     found: set[str] = set()
-    for pattern in CITATION_PATTERNS:
+    for _, pattern in CITATION_PATTERNS:
         for value in pattern.findall(text):
             found.add(value.rstrip(".,;").lower())
     return found
 
 
+def works_in(text: str) -> list[frozenset[str]]:
+    """The distinct works a text points at, each as the set of identifiers it is known by.
+
+    A reference entry is one work however many identifiers it carries: a line that holds one identifier
+    of each kind it mentions (one PMID and one DOI) names a single work, and a work met again on another
+    line under one of the same identifiers is the same work. A line with two identifiers of one kind
+    (two PMIDs) is a sentence citing two works, so they stay apart.
+    """
+    parent: dict[str, str] = {}
+
+    def find(item: str) -> str:
+        while parent[item] != item:
+            parent[item] = parent[parent[item]]
+            item = parent[item]
+        return item
+
+    for line in text.splitlines():
+        by_kind: dict[str, set[str]] = {}
+        for kind, pattern in CITATION_PATTERNS:
+            for value in pattern.findall(line):
+                by_kind.setdefault(kind, set()).add(value.rstrip(".,;").lower())
+        found = [value for values in by_kind.values() for value in values]
+        for value in found:
+            parent.setdefault(value, value)
+        if len(found) > 1 and all(len(values) == 1 for values in by_kind.values()):
+            for value in found[1:]:
+                parent[find(value)] = find(found[0])
+    groups: dict[str, set[str]] = {}
+    for value in parent:
+        groups.setdefault(find(value), set()).add(value)
+    return [frozenset(group) for group in groups.values()]
+
+
+def unmapped_works(works: list[frozenset[str]], mapped: set[str]) -> list[str]:
+    """One identifier for each work none of whose identifiers is in `mapped`."""
+    return sorted(min(work) for work in works if not work & mapped)
+
+
 def check_evidence_breadth(root: Path, prose_outputs, issues: list[str]) -> dict:
     """The floors: works, channels, full texts, and citations a reader can open."""
     mapped = read_text(root, EVIDENCE_MAP)
-    cited: set[str] = set()
-    for name in prose_outputs:
-        cited |= citations_in(read_text(root, name))
-    mapped_works = citations_in(mapped)
+    cited = works_in("\n".join(read_text(root, name) for name in prose_outputs))
+    mapped_ids = citations_in(mapped)
+    mapped_works = works_in(mapped)
 
     openable: set[str] = set()
     unopenable: list[str] = []
     for line in mapped.splitlines():
-        works = citations_in(line)
+        works = works_in(line)
         if not works:
             continue
         if URL_MENTION.search(line):
-            openable |= works
+            openable |= {identifier for work in works for identifier in work}
         else:
-            unopenable.extend(sorted(works))
+            unopenable.extend(min(work) for work in works)
 
     channels = sorted(name for name, pattern in EVIDENCE_CHANNELS if pattern.search(mapped))
     sources_dir = root / FULL_TEXT_DIR
@@ -121,7 +165,7 @@ def check_evidence_breadth(root: Path, prose_outputs, issues: list[str]) -> dict
             "A method is transferred from a Methods section, not from an abstract — "
             "call open_access_full_text on the works the design actually depends on."
         )
-    missing_from_map = sorted(cited - mapped_works)
+    missing_from_map = unmapped_works(cited, mapped_ids)
     if missing_from_map:
         shown = ", ".join(missing_from_map[:5])
         issues.append(
@@ -137,7 +181,7 @@ def check_evidence_breadth(root: Path, prose_outputs, issues: list[str]) -> dict
     return {
         "worksCited": len(cited),
         "worksMapped": len(mapped_works),
-        "worksOpenable": len(openable),
+        "worksOpenable": len([work for work in mapped_works if work & openable]),
         "channels": channels,
         "fullTextsRetrieved": full_texts,
     }

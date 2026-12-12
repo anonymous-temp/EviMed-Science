@@ -223,8 +223,8 @@ def test_extraction_lists_the_closed_values_and_refuses_what_is_outside_them(tmp
     project = Project("closed extraction", output_dir=tmp_path)
     study = agent._extract_single({"pmid": "29410968"}, {"full_text": SOURCE}, protocol, project,
                                   subgroup_vocabulary=vocabulary)
-    assert "## Closed Subgroup Values" in prompts[1]
-    assert f'- {ROUTE_ID} ("{ROUTE}"):' in prompts[1] and "    - not_reported:" in prompts[1]
+    outcome_prompt = next(prompt for prompt in prompts if "## Closed Subgroup Values" in prompt)  # the two reads run together
+    assert f'- {ROUTE_ID} ("{ROUTE}"):' in outcome_prompt and "    - not_reported:" in outcome_prompt
     assert study.outcomes[0].subgroup_values == {ROUTE_ID: "topical"}
     assert study.outcomes[1].subgroup_values == {}
     assert sorted((item["row_id"], item["reason"]) for item in agent.subgroup_value_refusals) == [
@@ -250,7 +250,7 @@ def test_without_a_vocabulary_the_prompt_asks_for_no_values_and_none_are_kept(tm
     monkeypatch.setattr(agent, "_extract_with_retry", extract)
     study = agent._extract_single({"pmid": "S1"}, {"full_text": SOURCE}, _protocol(),
                                   Project("no vocabulary", output_dir=tmp_path))
-    assert "## Closed Subgroup Values\nNone. Leave subgroup_values empty." in prompts[1]
+    assert any("## Closed Subgroup Values\nNone. Leave subgroup_values empty." in prompt for prompt in prompts)
     assert study.outcomes[0].subgroup_values == {}
 
 

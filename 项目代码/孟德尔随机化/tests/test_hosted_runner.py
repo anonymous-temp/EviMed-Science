@@ -142,7 +142,7 @@ def test_fixed_runner_populates_local_slots_and_releases_honest_metadata(
 def test_missing_remote_metadata_remains_a_release_failure():
     result = MRAnalysisResult(exposure_id="ieu-a-2", outcome_id="ieu-a-7", n_instruments=1)
     with pytest.raises(RuntimeError, match="metadata is incomplete"):
-        evimed_runner._validate_release("Supplied evidence.", [result])
+        evimed_runner._check_sources([result])
 
 
 def test_prepared_files_are_digest_bound_before_agent_construction(tmp_path):
@@ -458,13 +458,15 @@ def test_an_open_data_refusal_is_in_the_result_and_in_the_log(tmp_path, monkeypa
     assert "MR runner failed (mr_open_source_ambiguous): PubMed 30124842 has 2" in logged
 
 
-def test_a_paper_that_omits_a_catalog_accession_is_not_released():
+def test_a_paper_that_omits_a_catalog_accession_is_delivered_with_a_label():
     result = MRAnalysisResult(
         exposure_id="GCST000001", outcome_id="GCST000002", n_instruments=3,
         exposure_source_type=DataSourceType.GWAS_CATALOG, outcome_source_type=DataSourceType.GWAS_CATALOG,
         exposure_metadata={"gwas_id": "GCST000001", "trait": "BMI", "metadata_source": "gwas_catalog"},
         outcome_metadata={"gwas_id": "GCST000002", "trait": "CAD", "metadata_source": "gwas_catalog"},
     )
-    with pytest.raises(RuntimeError, match="omitted the outcome GWAS Catalog accession"):
-        evimed_runner._validate_release("Exposure GCST000001 only.", [result])
-    evimed_runner._validate_release("GCST000001 and GCST000002.", [result])
+    evimed_runner._check_sources([result])
+    labels = evimed_runner._release_labels("Exposure GCST000001 only. " + "x" * 600, [result])
+    assert [(row["code"], row["pair"]) for row in labels] == [("paper_omits_gwas_id", 1)]
+    assert "GCST000002" in labels[0]["detail"]
+    assert evimed_runner._release_labels("GCST000001 and GCST000002. " + "x" * 600, [result]) == []

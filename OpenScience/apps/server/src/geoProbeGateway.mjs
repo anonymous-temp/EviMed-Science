@@ -322,7 +322,7 @@ async function readBoundedText(response, maxBytes, code) {
 export const GEO_UNDELIVERED_FAILURE_CODES = Object.freeze(["geo_probe_busy", "geo_probe_rate_limited", "probe_busy",
   "geo_probe_unconfigured", "geo_probe_endpoint_invalid", "geo_probe_plaintext_forbidden", "geo_probe_unavailable", "geo_probe_not_found",
   "geo_probe_question_invalid", "geo_probe_provider_invalid", "geo_probe_request_invalid", "geo_probe_request_too_large",
-  "geo_probe_flag_invalid", "geo_probe_op_invalid",
+  "geo_probe_flag_invalid", "geo_probe_op_invalid", "geo_probe_unauthorized",
   "media_market_request_invalid", "media_market_unconfigured", "geo_inclusion_disabled", "geo_inclusion_engine_not_allowed",
   "media_market_unauthorized", "media_market_rate_limited", "media_market_refused"]);
 
@@ -342,7 +342,16 @@ function upstreamError(status) {
   }
   if (status === 404) return gatewayError(404, "geo_probe_not_found", "The GEO probe has no such resource.");
   if (status === 429) return gatewayError(429, "geo_probe_rate_limited", "The GEO probe is rate limiting. Retry, do not record it.");
+  // The host refused this deployment's credential: nothing was asked of any engine, so there is no measurement — the operator's to fix.
+  if (status === 401 || status === 403) {
+    return gatewayError(503, "geo_probe_unauthorized", "The GEO probe refused this deployment's credential. Measured visibility is unavailable until the probe token is fixed; this is a measurement failure, not a result.");
+  }
   return gatewayError(502, "geo_probe_upstream_error", `The GEO probe returned HTTP ${status}.`);
+}
+
+/** The Bearer token the probe host asks of every request (B1-4b); no header when none is configured. @param {string} token */
+function bearerHeaders(token) {
+  return token ? { authorization: `Bearer ${token}` } : {};
 }
 
 /** Keep the vendor answer, drop the transport. What survives is what a later
@@ -515,6 +524,7 @@ export function probeUpstream(config, { fetchImpl = fetch, pollIntervalMs = 1_00
   // A caller-owned deadline must not be shortened to the runtime tool's ceiling.
   const signalFor = (signal) => signal ?? AbortSignal.timeout(Math.max(1_000, Number(config.geoProbeTimeoutMs) || 360_000));
   const secret = () => String(config.geoProbeSigningSecret ?? "");
+  const token = () => String(config.geoProbeToken ?? "");
   /** @param {string} outcome */
   const count = (outcome) => {
     try { onTask(outcome); } catch { /* a counter never fails a probe */ }
@@ -546,6 +556,7 @@ export function probeUpstream(config, { fetchImpl = fetch, pollIntervalMs = 1_00
         headers: {
           accept: "application/json",
           ...(payload ? { "content-type": "application/json" } : {}),
+          ...bearerHeaders(token()),
           ...signedHeaders(secret(), { method, path: target.pathname, bodyDigest }),
         },
         body: payload ?? undefined,
@@ -856,7 +867,7 @@ export function probeUpstream(config, { fetchImpl = fetch, pollIntervalMs = 1_00
       const target = new URL(`screenshots/${name}`, originDirectory(origin));
       const upstream = await fetchImpl(target, {
         method: "GET",
-        headers: { accept: "image/png,image/jpeg,image/webp", ...signedHeaders(secret(), { method: "GET", path: target.pathname, bodyDigest: sha256("") }) },
+        headers: { accept: "image/png,image/jpeg,image/webp", ...bearerHeaders(token()), ...signedHeaders(secret(), { method: "GET", path: target.pathname, bodyDigest: sha256("") }) },
         redirect: "error",
         signal,
       });

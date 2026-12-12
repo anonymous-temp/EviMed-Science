@@ -1,3 +1,4 @@
+import { queryContentStatus } from "@/test/contentStatus";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { FitsView } from "./FitsView";
@@ -44,9 +45,9 @@ describe("FitsView", () => {
 it("reads image data without hovering", () => {
   render(<FitsView filename="sky.fits" bytes={toBuffer(FITS_IMAGE_2D_B64)} />);
   fireEvent.click(screen.getByRole("button", { name: "读取像素" }));
-  expect(screen.getByRole("status")).toHaveTextContent("像素 (0, 0)");
+  expect(queryContentStatus()).toHaveTextContent("像素 (0, 0)");
   fireEvent.keyDown(screen.getByRole("region", { name: "FITS 像素视图" }), { key: "ArrowRight" });
-  expect(screen.getByRole("status")).toHaveTextContent("像素 (1, 0)");
+  expect(queryContentStatus()).toHaveTextContent("像素 (1, 0)");
 });
 
 it.each(["X", "Y"].flatMap((axis) => ["", "0.5", "-1", "Infinity", "1e", "1e2", "8"].map((draft) => [axis, draft])))("preserves invalid coordinate %s draft %j without indexing or clamping", (axis, draft) => {
@@ -55,7 +56,7 @@ it.each(["X", "Y"].flatMap((axis) => ["", "0.5", "-1", "Infinity", "1e", "1e2", 
   fireEvent.change(screen.getByLabelText(`像素 ${axis}`), { target: { value: draft } });
   expect(screen.getByLabelText(`像素 ${axis}`)).toHaveValue(draft);
   expect(screen.getByRole("button", { name: "读取像素" })).toBeDisabled();
-  expect(screen.getByRole("status")).toHaveTextContent("像素 (0, 0)");
+  expect(queryContentStatus()).toHaveTextContent("像素 (0, 0)");
 });
 
 it("accepts genuine zero after an invalid draft", () => {
@@ -63,7 +64,7 @@ it("accepts genuine zero after an invalid draft", () => {
   fireEvent.change(screen.getByLabelText("像素 X"), { target: { value: "0.5" } });
   fireEvent.change(screen.getByLabelText("像素 X"), { target: { value: "0" } });
   fireEvent.click(screen.getByRole("button", { name: "读取像素" }));
-  expect(screen.getByRole("status")).toHaveTextContent("像素 (0, 0)");
+  expect(queryContentStatus()).toHaveTextContent("像素 (0, 0)");
 });
 
 it("retains a non-finite scientific pixel as missing data, while zero stays zero", () => {
@@ -72,10 +73,10 @@ it("retains a non-finite scientific pixel as missing data, while zero stays zero
   new DataView(bytes).setFloat32(2880, NaN, false);
   render(<FitsView filename="missing.fits" bytes={bytes} />);
   fireEvent.click(screen.getByRole("button", { name: "读取像素" }));
-  expect(screen.getByRole("status")).toHaveTextContent("像素 (0, 0) = 无数据");
+  expect(queryContentStatus()).toHaveTextContent("像素 (0, 0) = 无数据");
   fireEvent.change(screen.getByLabelText("像素 X"), { target: { value: "1" } });
   fireEvent.click(screen.getByRole("button", { name: "读取像素" }));
-  expect(screen.getByRole("status")).toHaveTextContent("像素 (1, 0) = 1.0000");
+  expect(queryContentStatus()).toHaveTextContent("像素 (1, 0) = 1.0000");
 });
 
 it("keeps explicit pixel selection through passive pointer motion, while click selects anew", () => {
@@ -84,7 +85,7 @@ it("keeps explicit pixel selection through passive pointer motion, while click s
   Object.defineProperty(view, "getBoundingClientRect", { value: () => ({ left: 0, top: 0, width: 100, height: 100 }) });
   fireEvent.keyDown(view, { key: "ArrowRight" });
   fireEvent(view, new MouseEvent("pointermove", { bubbles: true, clientX: 0, clientY: 99 }));
-  expect(screen.getByRole("status")).toHaveTextContent("像素 (1, 0)");
+  expect(queryContentStatus()).toHaveTextContent("像素 (1, 0)");
   fireEvent.click(view, { clientX: 0, clientY: 99 });
-  expect(screen.getByRole("status")).toHaveTextContent("像素 (0, 0)");
+  expect(queryContentStatus()).toHaveTextContent("像素 (0, 0)");
 });

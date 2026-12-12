@@ -4,6 +4,7 @@ definition; a missing field, a value outside the vocabulary or a literal date in
 from __future__ import annotations
 
 import copy
+from datetime import datetime, timedelta
 import json
 import subprocess
 import sys
@@ -35,8 +36,25 @@ def test_every_row_validates(document):
     rows = load_registry(REGISTRY, {})
     # 722 before 2026-10-10; the single arXiv discovery query is replaced by the 28 ai-discovery rows (tests/adapters/test_ai_discovery.py)
     # ct-src 2026-10-24: six NMPA lists (755); c5-sources 2026-10-26: 71 rows in, 36kr-medical out (825)
-    assert len(rows) == len(document["sources"]) == 825
+    # Province expansion 2026-11-12: 161 additional official regulator sections.
+    assert len(rows) == len(document["sources"]) == 1014
     assert sum(r.enabled for r in rows) >= 256
+
+
+def test_aihot_enable_has_a_dated_protected_fetch_acceptance(document):
+    record = json.loads((ROOT / "registry/research/source-expansion-2026-11-13.json").read_text())
+    assert {row["id"] for row in record["rows"]} == {"aihot-news"}
+    accepted = record["rows"][0]
+    source = next(row for row in document["sources"] if row["id"] == accepted["id"])
+    assert source["enabled"] and accepted["decision"] == "enabled"
+    assert accepted["url"] == source["config"]["url"] and accepted["status"] == 200
+    assert accepted["protectedFetchSucceeded"] is True
+    assert accepted["entries"] >= 5 and accepted["dated"] >= 0.9 * accepted["entries"]
+    checked = datetime.fromisoformat(accepted["checkedAt"])
+    newest = datetime.fromisoformat(accepted["newest"])
+    assert checked.date().isoformat() == record["at"]
+    assert timedelta(0) <= checked - newest <= timedelta(days=30)
+    assert len(accepted["bodySha256"]) == 64 and set(accepted["bodySha256"]) <= set("0123456789abcdef")
 
 
 def test_the_plan_decisions_hold(document):
@@ -55,12 +73,15 @@ def test_the_plan_decisions_hold(document):
     verified_on_production |= {row["id"] for row in json.loads((ROOT / "registry/research/source-expansion-2026-09-29.json").read_text())["rows"] if row.get("enabledAfterProbe") or (row["group"] == "p1" and row["outcome"] == "ok")}
     verified_on_production |= {row["id"] for row in json.loads((ROOT / "registry/research/source-expansion-2026-09-30.json").read_text())["rows"] if row["decision"] == "enabled"}
     verified_on_production |= {row["id"] for row in json.loads((ROOT / "registry/research/source-expansion-2026-10-26.json").read_text())["rows"] if row["decision"] == "enabled"}
+    # A dedicated deployment-host acceptance keeps its exact vantage and date;
+    # it does not claim that the source or this code was deployed in production.
+    accepted_deployment_reads = {row["id"] for row in json.loads((ROOT / "registry/research/source-expansion-2026-11-13.json").read_text())["rows"] if row["decision"] == "enabled"}
     assert "google-health-blog" in verified_on_production
     for s in sources:
         if s["enabled"]:
             assert s["egress"] in model.IMPLEMENTED_EGRESSES and s["access"] in model.IMPLEMENTED_ACCESSES
             # batch 2: P0; lists and EviMed scans of P1; what a production probe read
-            assert (s["launch_tier"] == "P0" or s["id"] in verified_on_production
+            assert (s["launch_tier"] == "P0" or s["id"] in verified_on_production or s["id"] in accepted_deployment_reads
                     or (s["launch_tier"] == "P1" and s["access"] in ("html-list", "browser-list", "evimed-api")))
         else:
             assert s["disabled_reason"]

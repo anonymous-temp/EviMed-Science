@@ -563,7 +563,8 @@ def make_entry(*, external_key: str, url: str, title: str, summary: str | None =
                published_at: datetime | None = None, precision: str = "instant", language: str = "und",
                doi: str | None = None, pmid: str | None = None, registry: list[str] | None = None,
                facts: dict | None = None, defects: Iterable[str] = (), identity_hint: str | None = None,
-               lane_hint: str | None = None, feed_summary: bool = False) -> NormalizedEntry:
+               lane_hint: str | None = None, feed_summary: bool = False,
+               media_candidates: list[dict] | None = None) -> NormalizedEntry:
     """One ``NormalizedEntry`` with the adapter-side defects filled in (see ``summary_and_defects``)."""
     capped, summary_defects = summary_and_defects(summary or None, feed=feed_summary)
     all_defects: list[str] = []
@@ -586,6 +587,7 @@ def make_entry(*, external_key: str, url: str, title: str, summary: str | None =
         facts=clean_facts,
         defects=all_defects,
         identity_hint=identity_hint,
+        media_candidates=media_candidates or [],
     )
 
 

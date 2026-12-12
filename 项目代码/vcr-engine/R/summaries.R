@@ -169,10 +169,11 @@ vcr_power_curve <- function(scenario, alpha, sided) {
   hyp <- vcr_hypothesis(scenario)
   nl <- if (is.null(hyp)) 0 else hyp[["null"]]
   nh <- if (is.null(hyp)) 1 else hyp$nullHr
+  dsign <- vcr_direction(scenario, sided)$direction %||% "higher_better"
   if (identical(e, "continuous")) {
     eff <- vcr_scalar(tr$effect, NULL); if (is.null(eff) || eff == nl) return(NULL)
     x <- nl + m * (eff - nl)     # from the null (zero, or the margin) to 1.6 times the stated distance from it
-    y <- vapply(x, function(v) vcr_power_means(v, vcr_scalar(tr$sd, 1), n1, n0, alpha, sided, nl), numeric(1))
+    y <- vapply(x, function(v) vcr_power_means(v, vcr_scalar(tr$sd, 1), n1, n0, alpha, sided, nl, dsign), numeric(1))
     return(list(xLabel = "真实效应（均值差）", x = x, y = y))
   }
   if (identical(e, "binary")) {
@@ -181,7 +182,7 @@ vcr_power_curve <- function(scenario, alpha, sided) {
                    error = function(e) NULL)
     if (is.null(p0) || is.null(p1) || p1 - p0 == nl) return(NULL)
     x <- pmin(pmax(p0 + nl + m * (p1 - p0 - nl), 1e-6), 1 - 1e-6)
-    y <- vapply(x, function(v) vcr_power_proportions(p0, v, n1, n0, alpha, sided, nl), numeric(1))
+    y <- vapply(x, function(v) vcr_power_proportions(p0, v, n1, n0, alpha, sided, nl, dsign), numeric(1))
     return(list(xLabel = "真实效应（试验组事件率）", x = x, y = y))
   }
   if (identical(e, "time_to_event")) {

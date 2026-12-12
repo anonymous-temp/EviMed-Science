@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Newspaper } from "lucide-react";
+import { cn } from "@/lib/cn";
 import type { FrontierForYou, FrontierItem } from "@/lib/frontierClient";
 import type { FrontierPrefs } from "@/lib/frontierPrefs";
 import { EmptyState } from "@/components/cards/EmptyState";
@@ -54,6 +55,15 @@ export function forYouEmptyLine(forYou: FrontierForYou | null): string {
  * (`FrontierOnboarding`, skippable, never a dialog). With nothing to show, one line says what the reader can do about it; how the
  * block is ranked is never shown. The list is a `[data-frontier-list="for-you"]` container: what is seen and opened in it is
  * reported with its list and position (`frontierTracking`).
+ * Anatomy: Topic headings followed by image-led article-card grids and optional onboarding.
+ * Variants: Ready recommendations, onboarding, no recommendations and paused personalization.
+ * States: Loading, unavailable and failed reads retain skeletons, explanation and retry.
+ * Hit area: The shared article cards and onboarding controls own their actions.
+ * Keyboard: The supplied cards remain in server order with native links and buttons.
+ * Long content: Topic labels wrap and cards own their title and summary limits.
+ * Theme: Shared discovery cards for publisher images and compact digest cards for text.
+ * Responsive: One to four columns follow content width, capped by the group's actual item count so short groups fill their row.
+ * Verification: FollowingView and FrontierPage tests cover recommendations and their positions.
  */
 export function ForYouView({ state, renderItem, onRetry, onOnboarded }: {
   state: ForYouState;
@@ -62,7 +72,7 @@ export function ForYouView({ state, renderItem, onRetry, onOnboarded }: {
   /** The onboarding card was finished or skipped (with its answer, where it was kept): read the block again. */
   onOnboarded?: (answer?: FrontierPrefs) => void;
 }) {
-  if (state.kind === "loading") return <FrontierSkeleton />;
+  if (state.kind === "loading") return <FrontierSkeleton layout="discovery" />;
   if (state.kind === "failed") return <LoadError message={state.message} onRetry={onRetry} />;
   const forYou = state.forYou;
   if (forYou?.state === "unavailable") return <LoadError message="暂时读不到与我相关的动态。" onRetry={onRetry} />;
@@ -70,22 +80,27 @@ export function ForYouView({ state, renderItem, onRetry, onOnboarded }: {
     ? <FrontierOnboarding onClose={(saved, answer) => onOnboarded?.(saved ? answer : undefined)} /> : null;
   if (!forYou || forYou.state !== "available" || forYou.items.length === 0) {
     return (
-      <div className="space-y-8">
+      <div className="space-y-6">
         {onboarding}
         <EmptyState icon={Newspaper} title={forYouEmptyLine(forYou)} />
       </div>
     );
   }
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {onboarding}
-      <div data-frontier-list="for-you" data-frontier-list-id={forYou.listId ?? ""} className="space-y-8">
-        {topicRuns(forYou).map((group, index) => (
-          <section key={`${index}:${group.topic}`} aria-labelledby={`frontier-topic-${index}`}>
-            <h2 id={`frontier-topic-${index}`} className="text-body font-semibold leading-6 text-text">{group.topic}</h2>
-            <ul>{group.items.map(renderItem)}</ul>
-          </section>
-        ))}
+      <div data-frontier-list="for-you" data-frontier-list-id={forYou.listId ?? ""} className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {topicRuns(forYou).map((group, index) => {
+          const single = group.items.length === 1;
+          return (
+            <section key={`${index}:${group.topic}`} aria-labelledby={`frontier-topic-${index}`} className={cn("min-w-0", single ? "lg:col-span-1" : "lg:col-span-2")}>
+              <h2 id={`frontier-topic-${index}`} className="mb-3 text-body font-semibold leading-6 text-text">{group.topic}</h2>
+              <ul className={cn("grid grid-cols-1 items-stretch gap-4", !single && "lg:grid-cols-2")}>
+                {group.items.map(renderItem)}
+              </ul>
+            </section>
+          );
+        })}
       </div>
     </div>
   );

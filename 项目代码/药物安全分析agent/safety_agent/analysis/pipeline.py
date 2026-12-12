@@ -20,23 +20,30 @@ import asyncio
 import inspect
 from collections.abc import Awaitable, Callable
 from datetime import date
+from itertools import combinations
 from typing import Any
 from urllib.parse import quote
 
 from safety_agent.analysis.interpret import interpret_results
+from safety_agent.analysis.live_counts import build_live_universe
 from safety_agent.analysis.models import (
     AnalysisResult,
+    CountBucket,
+    EventOverlap,
     NormalizedReaction,
     SignalRow,
     UnresolvedReaction,
 )
 from safety_agent.analysis.overview import OverviewBuilder
+from safety_agent.analysis.top_pt_filter import is_non_adr
+from safety_agent.analysis.year_filter_check import collapsed_years
 from safety_agent.core.exceptions import (
     EvidenceSearchError,
     LLMError,
     NoDataError,
     NoResults,
     NormalizationError,
+    SafetyAgentError,
 )
 from safety_agent.core.logging import get_logger
 from safety_agent.evidence.label_check import check_label_coverage
@@ -48,12 +55,14 @@ from safety_agent.normalize.routes import describe_routes
 from safety_agent.openfda.queries import (
     DRUG_FIELD_MEDICINALPRODUCT,
     DRUG_FIELD_OPENFDA_GENERIC,
+    FIELD_DRUG_GENERIC,
     FIELD_REACTION_EXACT,
     LiveDrugScope,
     characterization_roles,
     date_range_clause,
     drug_clause,
     openfda_search_name,
+    reaction_any_clause,
     reaction_clause,
     role_filter_codes,
 )
@@ -71,6 +80,16 @@ logger = get_logger(__name__)
 StageCallback = Callable[[str, str, dict[str, Any]], "Awaitable[None] | None"]
 
 DEFAULT_TIMEOUT_SECONDS = 300.0
+
+#: How many of the drug's most frequent PTs are looked at to fill the automatic
+#: panel after the non-ADR terms are skipped (openFDA's count page is 100).
+_TOP_PT_CANDIDATES = 100
+
+
+def _row_order(row: SignalRow) -> tuple[int, float]:
+    """Requested terms first (pooled endpoint after its parts), then top PTs, by case count."""
+    rank = {"user-specified": 0, "user-pooled": 1, "top-pt": 2}[row.source]
+    return (rank, -row.a)
 
 
 class AnalysisPipeline:
@@ -139,6 +158,10 @@ class AnalysisPipeline:
         # Reaction terms that matched no FAERS report at all. Reported as
         # unmatched instead of becoming a zero-cell-corrected ROR row.
         self._unmatched_reactions: list[str] = []
+        # Automatic-panel terms skipped as not adverse reactions (closed list).
+        self._top_pt_excluded: list[str] = []
+        self._event_overlaps: list[EventOverlap] = []
+        self._matched_products: list[CountBucket] = []
 
     async def run(
         self,
@@ -147,10 +170,17 @@ class AnalysisPipeline:
         *,
         language: str = "zh",
     ) -> AnalysisResult:
-        return await asyncio.wait_for(
-            self._run(drug, reactions or [], language=language),
-            timeout=self._timeout,
-        )
+        try:
+            return await asyncio.wait_for(
+                self._run(drug, reactions or [], language=language),
+                timeout=self._timeout,
+            )
+        except asyncio.TimeoutError as error:
+            # asyncio's timeout carries no text, and before Python 3.11 it is not the builtin TimeoutError: the
+            # job's failure reached the caller as an empty message. The bound is named here, once.
+            raise TimeoutError(
+                f"drug-safety analysis did not finish within its {self._timeout:g}-second limit"
+            ) from error
 
     # -- stages -------------------------------------------------------------
 
@@ -266,6 +296,13 @@ class AnalysisPipeline:
                     "以下药名别名不是拉丁字符,openFDA 无法检索,未纳入药名检索(仅作记录): "
                     + "、".join(live_scope.unsearchable_aliases)
                 )
+            if self._drug_aliases and self._drug_field == DRUG_FIELD_OPENFDA_GENERIC:
+                searched = [a for a in self._drug_aliases if a not in live_scope.unsearchable_aliases]
+                if searched:
+                    notes.append(
+                        "药名别名按 medicinalproduct 原始药名字段并入检索(标准化通用名字段不含品牌名/代号): "
+                        + "、".join(searched)
+                    )
             drug_field_used = self._drug_field
             drug_search = live_scope.search(drug_field_used)
             builder = OverviewBuilder(self._openfda)
@@ -275,6 +312,7 @@ class AnalysisPipeline:
                     drug_search,
                     drug_norm.normalized,
                     drug_aliases=self._drug_aliases,
+                    unfiltered_search=self._unfiltered_search(live_scope, drug_field_used),
                 )
             except NoResults:
                 overview = None
@@ -295,6 +333,7 @@ class AnalysisPipeline:
                         drug_search,
                         drug_norm.normalized,
                         drug_aliases=self._drug_aliases,
+                        unfiltered_search=self._unfiltered_search(live_scope, drug_field_used),
                     )
                 except NoResults:
                     overview = None
@@ -314,6 +353,8 @@ class AnalysisPipeline:
                 raise NoDataError(
                     await explain_empty_scope(self._count, live_scope, self._drug_field)
                 )
+            notes.extend(_year_filter_notes(overview))
+            await self._describe_matched_products(drug_search, notes)
         if overview is None or overview.total_reports == 0:
             raise NoDataError(f"FAERS 中未检索到 {drug_norm.normalized} 的任何报告")
         await self._emit("overview", "finished", total=overview.total_reports)
@@ -324,7 +365,8 @@ class AnalysisPipeline:
             signals = await self._snapshot_signals(snapshot_scope, normalized_reactions)
         else:
             signals = await self._signals(
-                drug_search, overview.total_reports, normalized_reactions
+                live_scope, drug_field_used, drug_search, overview.total_reports,
+                normalized_reactions,
             )
         await self._emit("signals", "finished", rows=len(signals))
 
@@ -361,6 +403,10 @@ class AnalysisPipeline:
                     signals=signals,
                     label_check=label_report,
                     focus_reactions=focus,
+                    scope=self._interpretation_scope(
+                        snapshot_scope, drug_field_used, snapshot_scope is not None
+                    ),
+                    notes=list(notes),
                 )
                 await self._emit("interpret", "finished")
             except LLMError as exc:
@@ -379,6 +425,11 @@ class AnalysisPipeline:
                 "signals", "degraded",
                 reason="unmatched_reaction_terms",
                 terms=list(self._unmatched_reactions),
+            )
+        if self._top_pt_excluded:
+            notes.append(
+                "自动筛查的 top PT 已跳过非不良反应术语(产品使用/用药错误/疗效/适应证/结局,封闭名单): "
+                + "、".join(sorted(set(self._top_pt_excluded)))
             )
         query_urls = (
             self._label_query_url(drug_norm.normalized)
@@ -454,10 +505,34 @@ class AnalysisPipeline:
             snapshot_sha256=provenance.sha256 if provenance else None,
             snapshot_extracted_at=provenance.extracted_at if provenance else None,
             snapshot_deduplication=provenance.deduplication if provenance else None,
+            snapshot_reports_received=getattr(self._faers_snapshot, "reports_received", None),
+            snapshot_duplicates_removed=getattr(self._faers_snapshot, "duplicates_removed", None),
+            event_overlaps=list(self._event_overlaps),
+            matched_product_names=list(self._matched_products),
+            top_pt_excluded=sorted(set(self._top_pt_excluded)),
             openfda_last_updated=releases,
             gps_prior_fitted=self._gps_prior.fitted,
             gps_prior_id=self._gps_prior.fit_id,
         )
+
+    def _interpretation_scope(self, snapshot_scope, drug_field_used: str, frozen: bool) -> dict:
+        """The facts that decide how a ratio may be read, for the narrative model."""
+        provenance = self._faers_snapshot.provenance if self._faers_snapshot else None
+        return {
+            "data_source": "frozen_faers" if frozen else "openfda_live",
+            "suspect_binding": (
+                "same_drug_object" if frozen
+                else "report_contains_suspect_approximation" if self._live_characterization()
+                else "target_name_only"
+            ),
+            "suspect_roles": sorted(self._suspect_roles) if frozen else self._live_roles(),
+            "study_window": [_iso_date(self._study_date_from), _iso_date(self._study_date_to)],
+            "background_window": [_iso_date(self._background_date_from), _iso_date(self._background_date_to)],
+            "drug_field_used": drug_field_used,
+            "snapshot_id": provenance.snapshot_id if provenance else None,
+            "openfda_last_updated": sorted(getattr(self._openfda, "releases_used", None) or ()),
+            "pooled_endpoint_rows": "a report-level row over all requested PTs (user-pooled) is not the sum of the PT rows",
+        }
 
     def _live_scope(self, drug_name: str) -> LiveDrugScope:
         """The one live-openFDA scope every drug-side query is built from.
@@ -494,35 +569,86 @@ class AnalysisPipeline:
 
     # -- signal computation ---------------------------------------------------
 
+    def _signal_row(self, reaction: str, source: str, table, metrics, decision) -> SignalRow:
+        return SignalRow(
+            reaction=reaction,
+            source=source,  # type: ignore[arg-type]
+            a=table.a,
+            b=table.b,
+            c=table.c,
+            d=table.d,
+            n=table.n,
+            haldane_anscombe_applied=metrics.haldane_anscombe_applied,
+            ror=metrics.ror.value,
+            ror_ci95_lower=metrics.ror.ci95_lower,
+            ror_ci95_upper=metrics.ror.ci95_upper,
+            prr=metrics.prr.value,
+            prr_ci95_lower=metrics.prr.ci95_lower,
+            prr_ci95_upper=metrics.prr.ci95_upper,
+            chi2=metrics.chi2.value,
+            chi2_yates=metrics.chi2_yates.value,
+            ic=metrics.ic.value,
+            ic025=metrics.ic.ic025,
+            ebgm=metrics.ebgm.value,
+            eb05=metrics.ebgm.eb05,
+            is_signal=decision.is_signal,
+            expected_count=metrics.ebgm.expected,
+            gps_prior_id=self._gps_prior.fit_id,
+        )
+
+    def _row_for_table(self, reaction: str, source: str, table) -> SignalRow:
+        metrics = analyze(table, prior=self._gps_prior)
+        return self._signal_row(reaction, source, table, metrics, evaluate(metrics))
+
+    @staticmethod
+    def _pooled_label(user_pts: list[str]) -> str:
+        return " OR ".join(user_pts)
+
     async def _signals(
         self,
+        live_scope: LiveDrugScope,
+        drug_field: str,
         drug_search: str,
         drug_total: int,
         normalized_reactions: list[NormalizedReaction],
     ) -> list[SignalRow]:
+        """Live signal rows: all four cells over one report set (W2-6, D1-1)."""
         background_search = self._background_search()
-        grand_total = await self._count(background_search)
+        background_drug_search = None
+        if (self._background_date_from, self._background_date_to) != (
+            self._study_date_from, self._study_date_to
+        ):
+            background_drug_search = live_scope.with_window(
+                self._background_date_from, self._background_date_to
+            ).search(drug_field)
+        universe = await build_live_universe(
+            self._count,
+            drug_search=drug_search,
+            drug_total=drug_total,
+            background_search=background_search,
+            background_drug_search=background_drug_search,
+        )
         user_pts = [r.normalized for r in normalized_reactions if r.normalized]
         top_pts = await self._top_pts(drug_search, user_pts)
-        targets: list[tuple[str, str]] = [(pt, "user-specified") for pt in user_pts]
-        targets += [(pt, "top-pt") for pt in top_pts]
+        targets: list[tuple[str, str, str]] = [
+            (pt, "user-specified", reaction_clause(pt, exact=True)) for pt in user_pts
+        ]
+        if len(user_pts) > 1:
+            # One report-level endpoint over all requested PTs: a broad question
+            # ("cardiac safety") is not answered by a single PT (W2-4a, D1-4).
+            targets.append(
+                (self._pooled_label(user_pts), "user-pooled", reaction_any_clause(user_pts, exact=True))
+            )
+        # .exact, matching how the Top-PT candidates are counted. Without it the
+        # term is tokenised: "Pain" also matched "Back pain", "Chest pain" and
+        # the rest, so the a that scored a PT was not the a that selected it
+        # (live openFDA, 2026-09-10: 2,213,074 vs 607,158).
+        targets += [(pt, "top-pt", reaction_clause(pt, exact=True)) for pt in top_pts]
 
-        async def one(reaction: str, source: str) -> SignalRow | None:
-            # .exact, matching how the Top-PT candidates are counted. Without it
-            # the term is tokenised: "Pain" also matched "Back pain", "Chest
-            # pain" and the rest, so the a that scored a PT was not the a that
-            # selected it (live openFDA, 2026-09-10: 2,213,074 vs 607,158).
-            clause = reaction_clause(reaction, exact=True)
+        async def one(reaction: str, source: str, clause: str) -> SignalRow | None:
             async with self._sem:
-                joint, event_total = await asyncio.gather(
-                    self._count(f"({drug_search}) AND ({clause})"),
-                    self._count(
-                        f"({clause}) AND ({background_search})"
-                        if background_search
-                        else clause
-                    ),
-                )
-            if event_total == 0:
+                table, event_background = await universe.table(self._count, clause)
+            if table is None:
                 # The term matched no report in the background at all: it is not
                 # a MedDRA PT as spelled. A row here would be zero-cell-corrected
                 # into ROR = d/b, which reads as an enormous signal.
@@ -531,38 +657,22 @@ class AnalysisPipeline:
                     "reaction %r matched no FAERS report; no signal row produced", reaction
                 )
                 return None
-            table = build_table_from_counts(joint, drug_total, event_total, grand_total)
-            metrics = analyze(table, prior=self._gps_prior)
-            decision = evaluate(metrics)
-            return SignalRow(
-                reaction=reaction,
-                source=source,  # type: ignore[arg-type]
-                a=table.a,
-                b=table.b,
-                c=table.c,
-                d=table.d,
-                n=table.n,
-                haldane_anscombe_applied=metrics.haldane_anscombe_applied,
-                ror=metrics.ror.value,
-                ror_ci95_lower=metrics.ror.ci95_lower,
-                ror_ci95_upper=metrics.ror.ci95_upper,
-                prr=metrics.prr.value,
-                prr_ci95_lower=metrics.prr.ci95_lower,
-                prr_ci95_upper=metrics.prr.ci95_upper,
-                chi2=metrics.chi2.value,
-                ic=metrics.ic.value,
-                ic025=metrics.ic.ic025,
-                ebgm=metrics.ebgm.value,
-                eb05=metrics.ebgm.eb05,
-                is_signal=decision.is_signal,
-                expected_count=metrics.ebgm.expected,
-                gps_prior_id=self._gps_prior.fit_id,
-            )
+            return self._row_for_table(reaction, source, table)
 
-        produced = await asyncio.gather(*(one(pt, src) for pt, src in targets))
+        produced = await asyncio.gather(*(one(*target) for target in targets))
         rows = [row for row in produced if row is not None]
+        await self._count_event_overlaps(drug_search, user_pts)
         # user-specified first, then top PTs; both ranked by case count
-        return sorted(rows, key=lambda r: (r.source != "user-specified", -r.a))
+        return sorted(rows, key=_row_order)
+
+    async def _count_event_overlaps(self, drug_search: str, user_pts: list[str]) -> None:
+        """Reports carrying each pair of requested events together (live)."""
+        for first, second in combinations(user_pts, 2):
+            joint = await self._count(
+                f"({drug_search}) AND ({reaction_clause(first, exact=True)})"
+                f" AND ({reaction_clause(second, exact=True)})"
+            )
+            self._event_overlaps.append(EventOverlap(reactions=[first, second], reports=joint))
 
     async def _snapshot_signals(
         self,
@@ -575,72 +685,85 @@ class AnalysisPipeline:
         user_pts = [reaction.normalized for reaction in normalized_reactions if reaction.normalized]
         excluded = {pt.casefold() for pt in user_pts}
         top_buckets = await asyncio.to_thread(
-            self._faers_snapshot.top_reactions,
-            scope,
-            limit=self._top_pt_count + len(excluded),
+            self._faers_snapshot.top_reactions, scope, limit=_TOP_PT_CANDIDATES
         )
-        top_pts = [
-            bucket.term
-            for bucket in top_buckets
-            if bucket.term.casefold() not in excluded
-        ][: self._top_pt_count]
-        targets = [(pt, "user-specified") for pt in user_pts]
-        targets += [(pt, "top-pt") for pt in top_pts]
+        top_pts = self._pick_top_pts([bucket.term for bucket in top_buckets], excluded)
+        targets: list[tuple[str, str, "str | list[str]"]] = [
+            (pt, "user-specified", pt) for pt in user_pts
+        ]
+        if len(user_pts) > 1:
+            targets.append((self._pooled_label(user_pts), "user-pooled", list(user_pts)))
+        targets += [(pt, "top-pt", pt) for pt in top_pts]
 
-        async def one(reaction: str, source: str) -> SignalRow:
-            counts = await asyncio.to_thread(
-                self._faers_snapshot.contingency, scope, reaction
-            )
+        async def one(reaction: str, source: str, terms: "str | list[str]") -> SignalRow:
+            counts = await asyncio.to_thread(self._faers_snapshot.contingency, scope, terms)
             table = build_table_from_counts(
                 counts.joint,
                 counts.drug_total,
                 counts.event_total,
                 counts.grand_total,
             )
-            metrics = analyze(table, prior=self._gps_prior)
-            decision = evaluate(metrics)
-            return SignalRow(
-                reaction=reaction,
-                source=source,  # type: ignore[arg-type]
-                a=table.a,
-                b=table.b,
-                c=table.c,
-                d=table.d,
-                n=table.n,
-                haldane_anscombe_applied=metrics.haldane_anscombe_applied,
-                ror=metrics.ror.value,
-                ror_ci95_lower=metrics.ror.ci95_lower,
-                ror_ci95_upper=metrics.ror.ci95_upper,
-                prr=metrics.prr.value,
-                prr_ci95_lower=metrics.prr.ci95_lower,
-                prr_ci95_upper=metrics.prr.ci95_upper,
-                chi2=metrics.chi2.value,
-                ic=metrics.ic.value,
-                ic025=metrics.ic.ic025,
-                ebgm=metrics.ebgm.value,
-                eb05=metrics.ebgm.eb05,
-                is_signal=decision.is_signal,
-                expected_count=metrics.ebgm.expected,
-                gps_prior_id=self._gps_prior.fit_id,
+            return self._row_for_table(reaction, source, table)
+
+        rows = await asyncio.gather(*(one(*target) for target in targets))
+        for first, second in combinations(user_pts, 2):
+            joint = await asyncio.to_thread(
+                self._faers_snapshot.co_reporting, scope, [first, second]
             )
+            self._event_overlaps.append(EventOverlap(reactions=[first, second], reports=joint))
+        return sorted(rows, key=_row_order)
 
-        rows = await asyncio.gather(*(one(reaction, source) for reaction, source in targets))
-        return sorted(rows, key=lambda row: (row.source != "user-specified", -row.a))
+    def _pick_top_pts(self, candidates: list[str], excluded: set[str]) -> list[str]:
+        """The automatic panel: most frequent PTs that are adverse reactions.
 
-    async def _top_pts(self, drug_search: str, exclude: list[str]) -> list[str]:
-        excluded = {pt.lower() for pt in exclude}
-        terms = await self._openfda.count_terms(
-            FIELD_REACTION_EXACT, drug_search, limit=100
-        )
+        Product-use, medication-error, efficacy and indication terms are
+        skipped (closed list, ``top_pt_filter``) and named in the report.
+        """
         picked: list[str] = []
-        for term in terms:
-            pt = term.term.strip().lower()
-            if pt and pt not in excluded:
-                picked.append(pt)
-                excluded.add(pt)
+        taken = set(excluded)
+        for term in candidates:
+            key = " ".join(term.split()).casefold()
+            if not key or key in taken:
+                continue
+            taken.add(key)
+            if is_non_adr(key):
+                self._top_pt_excluded.append(key)
+                continue
+            picked.append(key)
             if len(picked) >= self._top_pt_count:
                 break
         return picked
+
+    async def _top_pts(self, drug_search: str, exclude: list[str]) -> list[str]:
+        terms = await self._openfda.count_terms(
+            FIELD_REACTION_EXACT, drug_search, limit=_TOP_PT_CANDIDATES
+        )
+        return self._pick_top_pts([term.term for term in terms], {pt.lower() for pt in exclude})
+
+    def _unfiltered_search(self, live_scope: LiveDrugScope, drug_field: str) -> str | None:
+        """The drug predicate without role and route, when either filter is on."""
+        if not (live_scope.characterization or live_scope.routes):
+            return None
+        return live_scope.search(drug_field, skip=("role", "route"))
+
+    async def _describe_matched_products(self, drug_search: str, notes: list[str]) -> None:
+        """Which standardized generic names the drug predicate matched.
+
+        A combination product ("A AND B") counts as exposure to A; naming the
+        matched products lets the reader see that instead of assuming it away.
+        """
+        try:
+            terms = await self._openfda.count_terms(
+                FIELD_DRUG_GENERIC + ".exact", drug_search, limit=10
+            )
+        except NoResults:
+            terms = []
+        except SafetyAgentError as error:
+            notes.append(f"未能列出药名检索匹配到的通用名(复方制剂不可见):{error}")
+            return
+        self._matched_products = [CountBucket(term=t.term, count=t.count) for t in terms]
+        if any(" AND " in t.term.upper() or "," in t.term for t in terms):
+            notes.append("药名检索同时匹配了复方制剂,其报告计入该药的暴露;匹配的通用名见 3.7。")
 
     async def _count(self, search: str | None) -> int:
         try:
@@ -790,8 +913,9 @@ async def explain_empty_scope(
 def _focus_reactions(signals: list[SignalRow], user_pts: list[str]) -> list[str]:
     """ADRs the Pro model must cover: user-specified + strongest signals."""
     focus = list(user_pts)
+    focus.extend(r.reaction for r in signals if r.source == "user-pooled" and r.reaction not in focus)
     ranked = sorted(
-        (r for r in signals if r.is_signal and r.reaction not in focus),
+        (r for r in signals if r.is_signal and r.reaction not in focus and r.source == "top-pt"),
         key=lambda r: -r.ror,
     )
     focus.extend(r.reaction for r in ranked[:5])
@@ -816,6 +940,22 @@ def _deduplicate_reactions(
         group = duplicate_groups.setdefault(normalized, [existing.query])
         group.append(reaction.query)
     return unique, duplicate_groups
+
+
+def _year_filter_notes(overview) -> list[str]:
+    """One note per run naming the years the role/route filters nearly empty."""
+    flagged = collapsed_years(overview.yearly, overview.yearly_unfiltered)
+    if not flagged:
+        return []
+    detail = "; ".join(
+        f"{item['year']} 年 {item['filtered']:,}/{item['unfiltered']:,}"
+        f"({item['retained_share']:.0%},其余年份中位 {item['typical_share']:.0%})"
+        for item in flagged
+    )
+    return [
+        "角色/给药途径过滤使下列年份的报告数远低于未过滤计数(保留比例低于其他年份中位数的一半),"
+        "这些年份的计数可能因过滤字段缺失而偏低,据此计算的比值不宜当作完整数据: " + detail
+    ]
 
 
 def _iso_date(value: date | str | None) -> str | None:

@@ -204,6 +204,17 @@ const SPEND_WINDOW_SUMS = `coalesce(sum(CASE WHEN status='settled' AND created_a
         coalesce(sum(CASE WHEN ${openCostPredicate(openCostWindows.day, "$2")} THEN ${OPEN_COST_VALUE} ELSE 0 END),0) AS day_open,
         coalesce(sum(CASE WHEN ${openCostPredicate(openCostWindows.week, "$2")} THEN ${OPEN_COST_VALUE} ELSE 0 END),0) AS week_open`;
 
+/**
+ * The rows `SPEND_WINDOW_SUMS` can count: a settled or uncertain row counts only inside the week (the day is inside it),
+ * and a reservation counts while it is open, whenever it was made. Put in the WHERE beside the account, it keeps the sums
+ * from reading the account's whole history; it never changes them.
+ * @param {string} instantPlaceholder
+ */
+const RECENT_OR_OPEN_ROWS = (instantPlaceholder) => {
+  if (!placeholderPattern.test(instantPlaceholder)) throw new HttpError(500, "usage_window_invalid", "Invalid open-cost instant placeholder.");
+  return `(created_at >= ${instantPlaceholder}::timestamptz - interval '${openCostWindows.week}' OR status='reserved')`;
+};
+
 /** @param {unknown} value @param {string} name @param {number} max */
 function text(value, name, max = 200) {
   if (typeof value !== "string" || !value.trim() || value.length > max || /[\0\r\n]/.test(value)) {
@@ -255,6 +266,7 @@ function record(row) {
     reservedCost: Number(row.reserved_cost),
     actualCost: row.actual_cost == null ? null : Number(row.actual_cost),
     estimatedCost: row.estimated_cost == null ? null : Number(row.estimated_cost),
+    overrun: row.overrun == null ? null : Number(row.overrun),
     priced: row.priced,
     providerRequestId: row.provider_request_id,
     observedModel: row.observed_model ?? null,
@@ -277,7 +289,9 @@ export class UsageLedger {
     this.database = database;
     /** Late attribution since this process started: sweeps made and calls they named a run for
      *  (`open_science_usage_late_attributed_calls_total`). */
-    this.lateAttribution = { sweeps: 0, calls: 0 };
+    this.lateAttribution = { sweeps: 0, calls: 0, outside: 0 };
+    /** Settlements that cost more than their reservation since this process started (INV-13). */
+    this.overruns = { calls: 0, cost: 0 };
   }
 
   /** Public-key usage survives rotation and revocation because attribution lives on the settled request. */
@@ -381,26 +395,35 @@ export class UsageLedger {
         const budget=await client.query(`SELECT coalesce(sum(CASE WHEN status='settled' THEN actual_cost WHEN ${openCostPredicate(openCostWindows.day,"$2")} THEN ${OPEN_COST_VALUE} ELSE 0 END),0) AS committed FROM evimed_usage.model_requests WHERE purpose=$1 AND ($3::text IS NULL OR user_id=$3) AND created_at >= $2::timestamptz - interval '${openCostWindows.day}'`,[budgetPurpose,values.now,budgetUser]);
         if(Number(budget.rows[0]?.committed??0)+values.estimatedCost>Number(input.moduleLimit))throw new HttpError(402,'usage_module_budget_exceeded','The module daily budget is exhausted.');
       }
-      const totals = await client.query(`SELECT
-        ${SPEND_WINDOW_SUMS},
-        coalesce(sum(CASE WHEN run_id=$3 AND status='settled' THEN actual_cost
-          WHEN run_id=$3 AND ${openCostPredicate(openCostWindows.week, "$2")} THEN ${OPEN_COST_VALUE} ELSE 0 END),0) AS run_committed
-        FROM evimed_usage.model_requests WHERE user_id=$1 AND
-        (CASE WHEN $5::boolean THEN purpose='evolution' ELSE purpose <> ALL($4::text[]) END)`,
-      [values.userId, values.now, values.runId, [...UNCAPPED_USAGE_PURPOSES], values.purpose === "evolution"]);
-      const day = Number(totals.rows[0].day_settled) + Number(totals.rows[0].day_open);
-      const week = Number(totals.rows[0].week_settled) + Number(totals.rows[0].week_open);
-      const overDay = values.dailyLimit > 0 && day + values.estimatedCost > values.dailyLimit;
-      const overWeek = values.weeklyLimit > 0 && week + values.estimatedCost > values.weeklyLimit;
-      const runCommitted = Number(totals.rows[0].run_committed);
-      const overRun = values.runLimit > 0 && values.runId != null && runCommitted + values.estimatedCost > values.runLimit;
-      if (overRun || overDay || overWeek) {
-        throw new HttpError(402, "usage_budget_exceeded", "This request exceeds the account spending limit.", {
-          window: overRun ? "run" : overDay ? "day" : "week",
-          limit: overRun ? values.runLimit : overDay ? values.dailyLimit : values.weeklyLimit,
-          committed: overRun ? runCommitted : overDay ? day : week,
-          requested: values.estimatedCost, currency: values.currency,
-        });
+      // The account's windows and the run's own total are read only when a limit applies to this call. An account with no
+      // limit (the production default) and a module-budgeted call outside a run paid for a sum nobody read, taken under the
+      // account's lock: 6.2 s per call on an account holding 1.6 M rows, one call after another (measured 2026-12-10).
+      const windowsApply = values.dailyLimit > 0 || values.weeklyLimit > 0 || (values.runLimit > 0 && values.runId != null);
+      if (windowsApply) {
+        // Every arm of the sums needs a row inside the week, an open reservation or this run's id, so the scan is held to
+        // those rows (RECENT_OR_OPEN_ROWS): the sums are unchanged and the account's history is not read.
+        const totals = await client.query(`SELECT
+          ${SPEND_WINDOW_SUMS},
+          coalesce(sum(CASE WHEN run_id=$3 AND status='settled' THEN actual_cost
+            WHEN run_id=$3 AND ${openCostPredicate(openCostWindows.week, "$2")} THEN ${OPEN_COST_VALUE} ELSE 0 END),0) AS run_committed
+          FROM evimed_usage.model_requests WHERE user_id=$1 AND
+          (CASE WHEN $5::boolean THEN purpose='evolution' ELSE purpose <> ALL($4::text[]) END)
+          AND (${RECENT_OR_OPEN_ROWS("$2")} OR run_id=$3)`,
+        [values.userId, values.now, values.runId, [...UNCAPPED_USAGE_PURPOSES], values.purpose === "evolution"]);
+        const day = Number(totals.rows[0].day_settled) + Number(totals.rows[0].day_open);
+        const week = Number(totals.rows[0].week_settled) + Number(totals.rows[0].week_open);
+        const overDay = values.dailyLimit > 0 && day + values.estimatedCost > values.dailyLimit;
+        const overWeek = values.weeklyLimit > 0 && week + values.estimatedCost > values.weeklyLimit;
+        const runCommitted = Number(totals.rows[0].run_committed);
+        const overRun = values.runLimit > 0 && values.runId != null && runCommitted + values.estimatedCost > values.runLimit;
+        if (overRun || overDay || overWeek) {
+          throw new HttpError(402, "usage_budget_exceeded", "This request exceeds the account spending limit.", {
+            window: overRun ? "run" : overDay ? "day" : "week",
+            limit: overRun ? values.runLimit : overDay ? values.dailyLimit : values.weeklyLimit,
+            committed: overRun ? runCommitted : overDay ? day : week,
+            requested: values.estimatedCost, currency: values.currency,
+          });
+        }
       }
       const inserted = await client.query(`INSERT INTO evimed_usage.model_requests
         (id,user_id,project_id,run_id,model,price_version,currency,request_fingerprint,status,reserved_cost,reservation_expires_at,created_at,purpose,session_id,operation,task_id,module)
@@ -425,7 +448,11 @@ export class UsageLedger {
    * run, never one of another session. A call that belongs to no run (memory
    * extraction, a control-plane call) carries no session and is never touched.
    * Serialized with reservations by the account's usage lock.
-   * @param {{userId:string,projectId:string,sessionId:string,runId:string,since:Date}} input
+   *
+   * `until` (exclusive) is where the run stopped being the session's active run (`lateAttributionWindow`, C-04): a call booked after
+   * it is another run's or, if the run had ended and nothing followed, nobody's, and it is left unattributed. With `ended`, those
+   * calls are counted (`lateAttribution.outside`): spend of a turn whose run was already over.
+   * @param {{userId:string,projectId:string,sessionId:string,runId:string,since:Date,until?:Date|null,ended?:boolean}} input
    * @returns {Promise<number>} how many calls were attributed
    */
   async attributeSession(input) {
@@ -433,17 +460,27 @@ export class UsageLedger {
       userId: productId(input.userId, "user"), projectId: productId(input.projectId, "project"),
       sessionId: text(input.sessionId, "session", 200), runId: productId(input.runId, "run"),
       since: instant(input.since, "attribution start"),
+      until: input.until == null ? null : instant(input.until, "attribution end"),
     };
     await migrateUsageLedger(this.database);
-    const attributed = await this.database.transaction(async (client) => {
+    const { attributed, outside } = await this.database.transaction(async (client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`evimed-usage:${values.userId}`]);
       const result = await client.query(`UPDATE evimed_usage.model_requests SET run_id=$4
-        WHERE user_id=$1 AND project_id=$2 AND session_id=$3 AND run_id IS NULL AND purpose='kernel' AND created_at >= $5::timestamptz`,
-      [values.userId, values.projectId, values.sessionId, values.runId, values.since]);
-      return result.rowCount ?? 0;
+        WHERE user_id=$1 AND project_id=$2 AND session_id=$3 AND run_id IS NULL AND purpose='kernel' AND created_at >= $5::timestamptz
+          AND ($6::timestamptz IS NULL OR created_at < $6::timestamptz)`,
+      [values.userId, values.projectId, values.sessionId, values.runId, values.since, values.until]);
+      let left = 0;
+      if (input.ended === true && values.until !== null) {
+        const after = await client.query(`SELECT count(*)::integer AS n FROM evimed_usage.model_requests
+          WHERE user_id=$1 AND project_id=$2 AND session_id=$3 AND run_id IS NULL AND purpose='kernel' AND created_at >= $4::timestamptz`,
+        [values.userId, values.projectId, values.sessionId, values.until]);
+        left = Number(after.rows[0]?.n ?? 0);
+      }
+      return { attributed: result.rowCount ?? 0, outside: left };
     });
     this.lateAttribution.sweeps += 1;
     this.lateAttribution.calls += attributed;
+    this.lateAttribution.outside += outside;
     return attributed;
   }
 
@@ -473,8 +510,11 @@ export class UsageLedger {
       if (!['reserved', 'uncertain'].includes(current.status)) throw new HttpError(409, "usage_settlement_conflict", "The request is no longer settleable.");
       const result = await client.query(`UPDATE evimed_usage.model_requests SET status='settled',revision=revision+1,
         actual_cost=$2,priced=$3,cache_hit_tokens=$4,cache_miss_tokens=$5,output_tokens=$6,provider_request_id=$7,observed_model=$8,
-        error_code=NULL,settled_at=clock_timestamp() WHERE id=$1 RETURNING *`,
+        overrun=GREATEST(0,$2::numeric-reserved_cost),error_code=NULL,settled_at=clock_timestamp() WHERE id=$1 RETURNING *`,
       [current.id, actualCost, input.priced, usage.cacheHitTokens, usage.cacheMissTokens, usage.completionTokens, providerRequestId, observedModel]);
+      // The reservation is a ceiling only if a settlement above it says so (INV-13): counted for the metric, written on the row.
+      const excess = Number(result.rows[0]?.overrun ?? 0);
+      if (excess > 0) { this.overruns.calls += 1; this.overruns.cost += excess; }
       return record(result.rows[0]);
     });
   }
@@ -884,7 +924,8 @@ export class UsageLedger {
       const result = await client.query(`SELECT
         ${SPEND_WINDOW_SUMS}
         FROM evimed_usage.model_requests WHERE user_id=$1 AND
-          (CASE WHEN $4::text[] IS NULL THEN purpose <> ALL($3::text[]) ELSE purpose = ANY($4::text[]) END)`,
+          (CASE WHEN $4::text[] IS NULL THEN purpose <> ALL($3::text[]) ELSE purpose = ANY($4::text[]) END)
+          AND ${RECENT_OR_OPEN_ROWS("$2")}`,
       [user, at, [...UNCAPPED_USAGE_PURPOSES], only]);
       const day = Number(result.rows[0].day_settled) + Number(result.rows[0].day_open);
       const week = Number(result.rows[0].week_settled) + Number(result.rows[0].week_open);

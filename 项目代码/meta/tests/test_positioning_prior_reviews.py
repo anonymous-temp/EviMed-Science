@@ -57,20 +57,6 @@ def test_positioning_new_or_unclear_when_no_prior_reviews_and_no_anchor():
     assert payload["category"] == "new_or_unclear"
 
 
-def test_anchor_benchmark_takes_precedence_over_mined_reviews():
-    project = FakeProject({
-        ("known_source_reference_set.json", "extraction"): {
-            "source_label": "WHO REACT 2020", "source_id": "who_react",
-        },
-        ("search_results.json", None): [
-            {"title": "Steroids meta-analysis", "pub_types": ["Meta-Analysis"]},
-        ],
-    })
-    payload = build_review_positioning(project=project, protocol=_protocol())
-    assert payload["category"] == "reproduction_or_benchmark_alignment"
-    assert payload["anchor_review"]["label"] == "WHO REACT 2020"
-
-
 def test_prior_reviews_deduped_across_sources_by_doi():
     # Same review present in both background context and search results -> one entry.
     project = FakeProject({

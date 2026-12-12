@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
 import { EVIDENCE_ZONE_SQL, EVIDENCE_ZONE_TOPICS_SQL } from "./evidenceZonePersistence.mjs";
+import { EVIDENCE_CARD_MATCHES_SQL } from "./evidenceCardMatchPersistence.mjs";
 import { FRONTIER_EVENT_READING_SQL } from "./frontierEventReading.mjs";
 import { FRONTIER_INTERACTIONS_SQL } from "./frontierInteractions.mjs";
 import { frontierTagSeedRows, tagKey } from "./frontierTags.mjs";
+import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /**
  * The frontier feed's own schema, `evimed_frontier` (「前沿动态」, plan §10.4).
@@ -130,6 +133,9 @@ CREATE INDEX IF NOT EXISTS frontier_sources_lane_idx ON evimed_frontier.sources 
 -- Contract 1.3.0 (flywheel F09, 2026-10-05): the source's content is the platform's own. A label the cards show and the
 -- reason an item of such a source is never independent corroboration of another's; scoring never reads it.
 ALTER TABLE evimed_frontier.sources ADD COLUMN IF NOT EXISTS platform_produced boolean NOT NULL DEFAULT false;
+-- Publisher geography is source metadata. Existing items read it through their source join.
+ALTER TABLE evimed_frontier.sources ADD COLUMN IF NOT EXISTS province text;
+CREATE INDEX IF NOT EXISTS frontier_sources_province_idx ON evimed_frontier.sources (province) WHERE region = 'CN' AND province IS NOT NULL;
 -- fr-sources 2026-10-22
 -- The plugin's own switch as the mirror last read it (frontierIngest.mirrorSources): enabled takes it whenever it
 -- changes and keeps the platform's display switch otherwise; null until the first mirror that reads it.
@@ -884,6 +890,19 @@ CREATE INDEX IF NOT EXISTS frontier_entries_item_idx ON evimed_frontier.entries 
 CREATE INDEX IF NOT EXISTS frontier_items_owed_edit_idx ON evimed_frontier.items (id) WHERE state = 'published' AND editor_version IS NULL;
 -- The zones' incremental scan admits an item that became visible OR changed since its last look; the second leg had no index.
 CREATE INDEX IF NOT EXISTS frontier_items_updated_idx ON evimed_frontier.items (updated_at) WHERE state = 'published';
+-- Polling queries of the pipeline, measured on production 2026-12-11 (six of them held two of the host's four CPUs all day). Each index
+-- matches the predicate of the query it is named after, so the query reads the few rows that can match and no more.
+-- #reviveDroppedPrimaries: a dropped no-text entry is 1,764 of 308,893 rows; the parallel bitmap scan read 38,737 buffers to return none.
+CREATE INDEX IF NOT EXISTS frontier_entries_revive_primary_idx ON evimed_frontier.entries (first_seen_at DESC)
+  WHERE state = 'dropped' AND state_reason = 'no-text' AND item_id IS NOT NULL;
+-- #primaryReports claim: the three states it takes with a DOI (the queue index covers only screened and scored, so failed forced a scan).
+CREATE INDEX IF NOT EXISTS frontier_items_primary_claim_idx ON evimed_frontier.items (first_seen_at DESC)
+  WHERE state IN ('screened', 'scored', 'failed') AND doi IS NOT NULL;
+-- #postPictures claim: a post with pictures, newest first; the expressions are those of the query, so its predicate implies this one.
+CREATE INDEX IF NOT EXISTS frontier_items_post_pictures_idx ON evimed_frontier.items ((coalesce(visible_at, first_seen_at)) DESC, id DESC)
+  WHERE jsonb_typeof(media) = 'array' AND jsonb_array_length(media) > 0;
+-- metricsSnapshot: entries by state, answered from the index alone.
+CREATE INDEX IF NOT EXISTS frontier_entries_state_idx ON evimed_frontier.entries (state);
 
 ${FRONTIER_INTERACTIONS_SQL}
 `;
@@ -1078,12 +1097,20 @@ export async function migrateFrontier(database, { dimension }) {
   const cached = migrations.get(database);
   if (cached?.dimension === dimension) return cached.attempt;
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-frontier-v1'))");
-    await client.query(sql());
+    const ddl = sql();
+    await client.query(ddl);
     await seedFrontierTags(client);
     await backfillTimelineRule(client);
     await client.query(EVIDENCE_ZONE_SQL);
     await client.query(EVIDENCE_ZONE_TOPICS_SQL);
+    await client.query(EVIDENCE_CARD_MATCHES_SQL);
+    // A word added to one of the feed's list CHECKs reaches a database that already has the table (E7 C-15); the evidence zones' own
+    // tables are refreshed by their module, and the zone topics this migration runs are refreshed here.
+    await refreshVocabularyChecks(client, ddl, "evimed_frontier");
+    await refreshVocabularyChecks(client, EVIDENCE_CARD_MATCHES_SQL, "evimed_frontier");
+    await refreshVocabularyChecks(client, EVIDENCE_ZONE_TOPICS_SQL, "evimed_frontier");
     const trigramVersion = await ensureExtension(client, "pg_trgm");
     if (trigramVersion) {
       await client.query(`CREATE INDEX IF NOT EXISTS frontier_items_title_trgm_idx

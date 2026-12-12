@@ -241,7 +241,7 @@ class SectionWritersMixin:
             k = primary.get("n_studies") or included
             lower, upper = primary.get("prediction_lower"), primary.get("prediction_upper")
             prediction = (f"recorded ({lower}, {upper})" if lower is not None and upper is not None else
-                          "not computed" if method and method.get("fallback_reason") == "fewer_than_three_studies" else
+                          "not computed" if method and "fewer_than_three_studies" in (method.get("fallback_reason"), method.get("prediction_interval_withheld")) else
                           "not recorded; do not claim it was calculated")
             stats_parts = [
                 "Protocol choices describe planned methods, not proof of execution; use the recorded execution below.",

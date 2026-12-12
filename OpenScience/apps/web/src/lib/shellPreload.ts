@@ -1,5 +1,6 @@
 import { listRuntimeUiPreload, warmWebRuntime } from "@/lib/apiClient";
 import { geoIdFromChatPath } from "@/lib/geoLocation";
+import { isChatHomeRedirect, isChatPath } from "@/lib/runLocation";
 import { holdStaleChunkReload } from "@/lib/staleChunk";
 
 /**
@@ -68,7 +69,7 @@ let started = false;
  * Once a tab, as soon as sign-in is known: the runtime's start and the downloads begin here, not once the sidebar and the page's chunk
  * have loaded (five seconds of the owner's opening over a slow line, 2026-10-31). This call's own start is speculative, because the
  * project is only the last one used: the control plane starts it in free room only and stops nothing for it, and the frame's own
- * opening joins it. It is not the only start a load makes. Off the conversation page `SessionFrameHost` asks for the current project (as a rule the same one)
+ * opening can join it. The conversation page opens its own runtime and skips the guess. On other pages `SessionFrameHost` asks for the current project (as a rule the same one)
  * without the flag (`warmWebRuntime(admitted)`, a separate once-a-minute ledger), and that start, when the account or the deployment
  * is at its ceiling, may retire this account's own idle runtime of another project that no tab holds (`makeRoomFor`, first pass) and,
  * for the deployment's ceiling, other researchers' runtimes idle past the yield age. A module's conversation starts its own runtime.
@@ -80,7 +81,8 @@ export function startShellHeadStart(): boolean {
   if (started) return false;
   try {
     started = true;
-    if (!geoIdFromChatPath(window.location.pathname)) warmWebRuntime(undefined, { speculative: true });
+    const pathname = window.location.pathname;
+    if (!isChatHomeRedirect(pathname) && !isChatPath(pathname) && !geoIdFromChatPath(pathname)) warmWebRuntime(undefined, { speculative: true });
     void preloadConversationAssets().catch(() => undefined);
     void preloadWorkbenchPages().catch(() => undefined);
     return true;

@@ -32,9 +32,12 @@ import {
   CONTROL_HEIGHTS,
   DESIGN_TOKENS_VERSION,
   ELEVATION,
+  EVIDENCE_SCOPED_ROLES,
+  EVIDENCE_STUDIO_COLORS,
   FOCUS_RING,
   FONT_STACKS,
   FONT_STACKS_EN,
+  HOME_DRAFT_COLORS,
   ICON_STROKE,
   MOTION,
   MOTION_DISTANCE,
@@ -89,6 +92,8 @@ const kebab = (/** @type {string} */ name) => name.replace(/[A-Z]/g, (c) => `-${
 function staticDeclarations() {
   /** @type {string[]} */
   const lines = []
+  for (const [name, value] of Object.entries(HOME_DRAFT_COLORS)) lines.push(declaration(`home-draft-${name}`, value))
+  for (const [name, value] of Object.entries(EVIDENCE_STUDIO_COLORS)) lines.push(declaration(`evidence-studio-${name}`, value))
   lines.push(declaration('font-sans', FONT_STACKS.sans))
   lines.push(declaration('font-serif', FONT_STACKS.serif))
   lines.push(declaration('font-mono', FONT_STACKS.mono))
@@ -357,6 +362,12 @@ export function designTokensCss() {
   lines.push(...typeAndMotionRules())
   lines.push('')
   lines.push(...accessibilityLayer())
+  lines.push('/* Fixed dark evidence scenes override roles only inside their own canvas. */')
+  for (const [selector, roles] of Object.entries(EVIDENCE_SCOPED_ROLES)) {
+    lines.push(`${selector} {`)
+    for (const [name, value] of Object.entries(roles)) lines.push(`  ${declaration(name, value)}`)
+    lines.push('}')
+  }
   lines.push(DESIGN_TOKENS_CSS_END)
   return lines.join('\n')
 }

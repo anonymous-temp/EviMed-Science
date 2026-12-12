@@ -49,6 +49,7 @@ import { geoOwnedLinkKey } from "./geoStore.mjs";
 import { GEO_UNDELIVERED_FAILURE_CODES } from "./geoProbeGateway.mjs";
 import { HttpError, randomId } from "./security.mjs";
 import { OPEN_COST_VALUE } from "./usageLedger.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /** The complete interference identity of a round, in its existing JSON surface.
  * Unknown engine versions are explicit strata, never guessed from an assistant's name.
@@ -295,6 +296,7 @@ export class GeoMeasureStore {
       await migrateGeo(this.database);
       await migrateProductStore(this.database);
       await this.database.transaction(async (/** @type {any} */ client) => {
+        await raiseMigrationBounds(this.database, client);
         await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-geo-measure-v1'))");
         await client.query(ENSURE_COLUMNS);
       });

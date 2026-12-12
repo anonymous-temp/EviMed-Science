@@ -4,7 +4,7 @@ import { frontierNoticeHref, shareNoticeHref, geoSignalHref } from "@evimed/doma
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { workStateLabel } from "@evimed/domain";
 import { useSearchParams } from "react-router";
-import { Bell, Check, CheckCheck, ShieldAlert } from "lucide-react";
+import { Check, CheckCheck, Clock, Mail, MailOpen, ShieldAlert, X } from "lucide-react";
 import { EmptyState } from "@/components/cards/EmptyState";
 import { LoadError } from "@/components/cards/LoadError";
 import { RunsSkeleton } from "@/components/cards/Skeletons";
@@ -14,6 +14,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Drawer } from "@/components/ui/Drawer";
 import { IconButton } from "@/components/ui/IconButton";
 import { List, ListRow } from "@/components/ui/ListRow";
+import { Note } from "@/components/ui/Note";
 import { Menu } from "@/components/ui/Menu";
 import { ShowMore } from "@/components/ui/ShowMore";
 import { Tag } from "@/components/ui/Tag";
@@ -61,7 +62,7 @@ const REFRESH_MS = 60_000;
 /**
  * The inbox (contract C1): one list, in the column every page shares.
  *
- * A notice is a row — unread dot, title, one line of what happened, time —
+ * A notice is a row — closed or open envelope, title, one line of what happened, time —
  * and the whole row opens it: a notice that names a conversation, a daily or a
  * memory goes there, and reading it marks it read; one that names nothing
  * opens in place. 「标为已读」 appears on hover, a decision the notice asks
@@ -84,13 +85,13 @@ const REFRESH_MS = 60_000;
  * a proactive result is an ordinary one, so every item the list route returns
  * is rendered as a row and no grouping field is read.
  *
- * Anatomy: filter toolbar, priority notices and the ordinary message list.
+ * Anatomy: filter toolbar and one reading sheet, with priority notices first.
  * Variants: all or unread, with optional source and expanded-group filters.
  * States: each list read keeps its loading, empty, failed and retry states.
  * Hit area: the stretched row opens the notice; row actions have their own targets.
  * Keyboard: row targets and disclosure actions remain individually focusable.
  * Long content: notice summaries wrap within the row and keep their detail accessible.
- * Theme: semantic ink and rules separate messages and distinguish unread notices.
+ * Theme: information ink/ground and envelope shape distinguish unread notices; safety retains its shield and danger role.
  * Responsive: priority and ordinary rows keep one reading order at every width.
  * Verification: InboxPage.test.tsx and the inbox fixture walk.
  */
@@ -113,6 +114,8 @@ export function InboxPage() {
   const [unreadTotal, setUnreadTotal] = useState<number | null>(null);
   /** The unread clinical-safety findings as the server counts them; null until the page that asks for them answers (or when it cannot). */
   const [safety, setSafety] = useState<{ items: InboxItem[]; cursor: string | null; total: number } | null>(null);
+  /** The last read of the safety list failed: the section above may be missing or out of date. */
+  const [safetyUnreadable, setSafetyUnreadable] = useState(false);
   const [loadingSafety, setLoadingSafety] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -132,6 +135,8 @@ export function InboxPage() {
   useEffect(() => { setSelection({ scope: batchScope, ids: [] }); setBatchNotice(""); }, [batchScope]);
   const generation = useRef(0);
   const mutationGeneration = useRef(0);
+  const filterRef = useRef(filter);
+  filterRef.current = filter;
 
   /**
    * The list as the server has it now: the first page and, in turn, as many more as the reader has brought in (a page that cannot be
@@ -139,7 +144,7 @@ export function InboxPage() {
    */
   const readList = useCallback(async (pages: number) => {
     // The pinned class is its own request: a failure there leaves the loaded page to pin what it holds, as before.
-    const pinned = listInbox({ unread: true, severity: "safety" }).catch(() => null);
+    const pinned = listInbox({ unread: true, severity: "safety" }).catch(() => "failed" as const);
     let page = await listInbox({ unread: filter === "unread" });
     let reached = 1;
     while (reached < pages && page.nextCursor) {
@@ -156,8 +161,19 @@ export function InboxPage() {
     setItems(page.items);
     setCursor(page.nextCursor);
     setUnreadTotal(typeof page.unreadTotal === "number" ? page.unreadTotal : null);
-    setSafety(found && typeof found.unreadTotal === "number"
-      ? { items: found.items, cursor: found.nextCursor, total: found.unreadTotal } : null);
+    // A safety list that could not be read keeps what the page last held and says so (UX-17): an unread
+    // clinical finding must never disappear because a request failed.
+    setSafetyUnreadable(found === "failed");
+    if (found !== "failed") {
+      setSafety(found && typeof found.unreadTotal === "number"
+        ? { items: found.items, cursor: found.nextCursor, total: found.unreadTotal } : null);
+    }
+    const freshEligible = new Set(page.items.filter((item) => !item.readAt && severityOf(item) !== "safety").map((item) => item.id));
+    setSelection((existing) => {
+      if (existing.scope !== currentBatchScope.current || existing.ids.length === 0) return existing;
+      const nextIds = existing.ids.filter((id) => freshEligible.has(id));
+      return nextIds.length === existing.ids.length ? existing : { ...existing, ids: nextIds };
+    });
   };
 
   const reload = useCallback(async () => {
@@ -257,10 +273,13 @@ export function InboxPage() {
    */
   const readOnOpen = (item: InboxItem) => {
     if (item.readAt) return;
+    const current = generation.current;
+    const currentFilter = filter;
     void markInboxRead(item.id, item.revision)
       .then((saved) => {
-        applySaved(saved, filter);
-        noteRead(saved);
+        if (current !== generation.current || currentFilter !== filterRef.current) return;
+        applySaved(saved, currentFilter);
+        if (saved.readAt) noteRead(saved);
       })
       .catch(() => undefined);
   };
@@ -363,7 +382,8 @@ export function InboxPage() {
     }
     return Object.keys(INBOX_SOURCE_WORDS).filter((type) => counts.has(type)).map((type) => ({ type, count: counts.get(type)! }));
   }, [items, safety]);
-  const source = sourceParam && sources.some((entry) => entry.type === sourceParam) ? sourceParam : "";
+  const source = sourceParam && (sources.some((entry) => entry.type === sourceParam) || (Object.hasOwn(INBOX_SOURCE_WORDS, sourceParam) && Boolean(cursor || safety?.cursor))) ? sourceParam : "";
+  const sourceOptions = source && !sources.some((entry) => entry.type === source) ? [...sources, { type: source, count: 0 }] : sources;
   const fromSource = (list: readonly InboxItem[]) => (source ? list.filter((item) => inboxSourceOf(item) === source) : list);
   const pinnedEntries = order ? groupInbox(fromSource(order.pinned)) : [];
   const restEntries = order ? groupInbox(fromSource(order.rest)) : [];
@@ -405,10 +425,12 @@ export function InboxPage() {
     return updated;
   }, { replace: true });
 
+  const showSourceTag = sources.length > 1 && !source;
   const row = (item: InboxItem) => (
     <InboxRow
       key={item.id}
       item={item}
+      showSource={showSourceTag}
       selection={!item.readAt && severityOf(item) !== "safety" ? <Checkbox label={<span className="sr-only">选择：{item.title}</span>} checked={selectedIds.includes(item.id)} disabled={batchBusy} onChange={() => setSelection(current => toggleBatch(current, batchScope, item.id))} /> : undefined}
       operator={operator}
       busy={batchBusy || busyId === item.id}
@@ -424,15 +446,40 @@ export function InboxPage() {
       key={entry.group.key}
       group={entry.group}
       name={projects.find((project) => project.id === entry.group.projectId)?.name ?? null}
+      showSource={showSourceTag}
       busy={busyGroup === entry.group.key}
       onOpen={() => setGroup(entry.group.key)}
       onRead={() => void readGroup(entry.group)}
     />
   );
+  const batchDock = selectedIds.length > 0 ? (
+    <div className="mx-auto w-full max-w-page">
+      <div
+        id={batchToolbarId}
+        data-inbox-batch-dock=""
+        data-action-group="selection"
+        data-selection-scope={batchScope}
+        role="region"
+        aria-label="批量标为已读"
+        className="flex flex-wrap items-center justify-between gap-3 px-4 py-2"
+      >
+        <span role="status" className="text-ui font-semibold tabular-nums text-text">已选 {selectedIds.length} 条</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="text" size="sm" disabled={pageSelection.checked || batchBusy || !!busyId || markingAll || !!busyGroup} onClick={() => setSelection({ scope: batchScope, ids: eligibleIds })}>全选已加载的 {eligibleIds.length} 条</Button>
+          <Button variant="text" size="sm" disabled={batchBusy || !!busyId || markingAll || !!busyGroup} onClick={() => setSelection({ scope: batchScope, ids: [] })}>清除选择</Button>
+          <Button actionKind="set" variant="primary" size="sm" loading={batchBusy} disabled={!!busyId || markingAll || !!busyGroup} onClick={() => void readSelected()}>所选标为已读</Button>
+        </div>
+      </div>
+    </div>
+  ) : undefined;
 
   return (
+    <div data-inbox-canvas="" className="h-full min-h-0">
     <PageShell
       title="收件箱"
+      spacing="compact"
+      fullWidthStickyChrome
+      dock={batchDock}
       // The page's one row of controls, over the list they narrow (R19, audit D C1): 全部 / 未读 are its views, as the tabs of every list
       // page; and, when the notices come from more than one place, which place — chips for the sources that have any.
       toolbar={{
@@ -441,54 +488,76 @@ export function InboxPage() {
           label: "消息视图", value: filter, onChange: (next) => chooseFilter(next as Filter), panelId: "inbox-list",
           items: [{ value: "all", label: "全部" }, { value: "unread", label: "未读", ...(unreadTotal ? { count: unreadTotal } : {}) }],
         },
-        // 「全部已读」 is an action on the list below, so it is the toolbar's — a 36 px text button in the header was a kind of control of its
-        // own (the owner's inbox drew nine against a budget of eight), and the header is the title, the scope and at most one primary.
+        // 「全部已读」 is an action on the list below, so it is the toolbar's — a small control inside the toolbar rather than a header action.
         actions: (
           <Button variant="text" size="sm" actionKind="set" loading={markingAll} disabled={!hasUnread || batchBusy} onClick={() => void readAll()}>
             {!markingAll && <CheckCheck size={16} aria-hidden="true" />}全部已读
           </Button>
         ),
-        // What is ticked in the list has its group in the toolbar, while something is ticked: how many, every loaded notice, let go, and
-        // the one action — a secondary button, since the page's one primary is not a batch.
-        selection: selectedIds.length > 0 ? (
-          <div id={batchToolbarId} data-action-group="selection" data-selection-scope={batchScope} role="toolbar" aria-label="批量标为已读" className="flex flex-wrap items-center gap-2">
-            <span role="status" className="text-ui tabular-nums text-text-2">已选 {selectedIds.length} 条</span>
-            <Button variant="text" size="sm" disabled={pageSelection.checked || batchBusy || !!busyId || markingAll || !!busyGroup} onClick={() => setSelection({ scope: batchScope, ids: eligibleIds })}>全选已加载的 {eligibleIds.length} 条</Button>
-            <Button variant="text" size="sm" disabled={batchBusy || !!busyId || markingAll || !!busyGroup} onClick={() => setSelection({ scope: batchScope, ids: [] })}>清除选择</Button>
-            <Button actionKind="set" variant="secondary" size="sm" loading={batchBusy} disabled={!!busyId || markingAll || !!busyGroup} onClick={() => void readSelected()}>所选标为已读</Button>
-          </div>
-        ) : undefined,
-        filters: sources.length > 1 ? [{
+        filters: sources.length > 1 || Boolean(source) ? [{
           kind: "chips" as const, label: "消息来源", value: source, neutral: "", onChange: chooseSource,
-          options: [{ value: "", label: "全部来源" }, ...sources.map((entry) => ({ value: entry.type, label: INBOX_SOURCE_WORDS[entry.type], count: entry.count }))],
+          options: [{ value: "", label: "全部来源" }, ...sourceOptions.map((entry) => ({ value: entry.type, label: INBOX_SOURCE_WORDS[entry.type], count: entry.count }))],
         }] : [],
       }}
     >
       <span ref={scrollAnchor} hidden />
-      {batchNotice && <p role="status" className="mb-3 break-words text-ui">{batchNotice}</p>}
+      {batchNotice && (
+        <div role="status" data-inbox-notice="" className="mb-4 flex items-center justify-between gap-3 rounded-card px-4 py-2.5 text-ui text-text-2">
+          <span className="min-w-0 break-words">{batchNotice}</span>
+          <IconButton icon={X} label="关闭提示" size="sm" onClick={() => setBatchNotice("")} />
+        </div>
+      )}
       {error && <LoadError className="mb-4" message={error} onRetry={() => void reload()} />}
-      <div>
-        {items === null || order === null ? <RunsSkeleton filter={false} />
-          : items.length === 0 && order.pinned.length === 0 ? (!error && <EmptyState icon={Bell} title={filter === "unread" ? "没有未读消息" : "收件箱为空"}
-            reason={filter === "unread" ? undefined : "定时任务的结果、长任务的进展、别人分享给你的记忆和每天的前沿精选会送到这里。"} />)
-            : (
-              <>
-                {pinnedEntries.length > 0 && (
-                  <section aria-labelledby="inbox-pinned" className="mb-4">
-                    <h2 id="inbox-pinned" className="mb-1 flex items-center gap-1.5 px-2 text-caption text-danger-strong">
+      {!error && safetyUnreadable && items !== null && (
+        <div className="mb-4">
+          <Note action={<Button size="sm" variant="secondary" onClick={() => void refresh()}>重试</Button>}>需要优先查看的消息暂时读不到</Note>
+        </div>
+      )}
+      <div className="space-y-4">
+        {items === null || order === null ? (
+          <div data-inbox-sheet="messages">
+            <section data-inbox-section="messages" className="p-4"><RunsSkeleton filter={false} /></section>
+          </div>
+        ) : items.length === 0 && order.pinned.length === 0 ? (
+          !error && <div data-inbox-empty=""><EmptyState icon={MailOpen} title={filter === "unread" ? "没有未读消息" : "收件箱为空"}
+            reason={filter === "unread" ? undefined : "定时任务的结果、长任务的进展、别人分享给你的记忆和每天的前沿精选会送到这里。"} /></div>
+        ) : (
+          <>
+            <div data-inbox-sheet="messages" data-inbox-batching={selectedIds.length > 0 ? "true" : undefined}>
+              {pinnedEntries.length > 0 && (
+                <section aria-labelledby="inbox-pinned" data-inbox-section="safety">
+                  <div data-inbox-sheet-head="safety" className="flex items-center justify-between gap-3 px-4 py-3">
+                    <h2 id="inbox-pinned" className="flex items-center gap-2 text-ui font-semibold text-danger-strong">
                       <ShieldAlert size={16} aria-hidden="true" />需要优先查看 · 未读 {safetyUnread} 条
                     </h2>
+                  </div>
+                  <div className="p-2">
                     <List label="需要优先查看" divided>{pinnedEntries.map(entryRow)}</List>
-                    {safety?.cursor && !source && <ShowMore remaining={null} unit="条" loading={loadingSafety} onMore={() => void loadMoreSafety()} />}
-                  </section>
-                )}
-                {restEntries.length > 0 && <>
-                  {pinnedEntries.length > 0 && <h2 className="mb-1 px-2 text-caption text-text-2">其他消息</h2>}
-                  <List label="消息" divided>{restEntries.map(entryRow)}</List>
-                </>}
-                {cursor && <ShowMore remaining={null} unit="条" loading={loadingMore} onMore={() => void loadMore()} />}
-              </>
-            )}
+                  </div>
+                  {safety?.cursor && !source && <div className="px-4 pb-3"><ShowMore remaining={null} unit="条" loading={loadingSafety} onMore={() => void loadMoreSafety()} /></div>}
+                </section>
+              )}
+              {restEntries.length > 0 && (
+                <section data-inbox-section="messages">
+                  {pinnedEntries.length > 0 && (
+                    <div data-inbox-sheet-head="messages" className="flex items-center justify-between gap-3 px-4 py-3">
+                      <h2 className="text-ui font-semibold text-text-2">其他消息</h2>
+                    </div>
+                  )}
+                  <div className="p-2">
+                    <List label="消息" divided>{restEntries.map(entryRow)}</List>
+                  </div>
+                </section>
+              )}
+              {pinnedEntries.length === 0 && restEntries.length === 0 && source && (cursor || safety?.cursor) && (
+                <section data-inbox-section="messages" className="px-4 py-8 text-center text-ui text-text-2">
+                  当前已加载消息中暂无此来源，点击下方可继续加载更早通知。
+                </section>
+              )}
+            </div>
+            {cursor && <ShowMore remaining={null} unit="条" loading={loadingMore} onMore={() => void loadMore()} />}
+          </>
+        )}
       </div>
       {confirming && (() => {
         const { item, action } = confirming;
@@ -508,30 +577,59 @@ export function InboxPage() {
             <Button actionKind="set" variant="text" size="sm" loading={busyGroup === openGroupEntry.group.key} onClick={() => void readGroup(openGroupEntry.group)}>全部标为已读</Button>
           ) : undefined}
         >
-          <List label="这一组的消息">{openGroupEntry.group.items.map(row)}</List>
+          <List label="这一组的消息" divided>{openGroupEntry.group.items.map(row)}</List>
         </Drawer>
       )}
     </PageShell>
+    </div>
   );
 }
 
+/** A notice's read shape; safety keeps its own explicit symbol regardless of read state. */
+function InboxNoticeIcon({ unread, safety }: { unread: boolean; safety: boolean }) {
+  const Icon = safety ? ShieldAlert : unread ? Mail : MailOpen;
+  return (
+    <span aria-hidden="true" className={cn(
+      "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+      safety ? "bg-danger-soft text-danger" : unread ? "bg-info-soft text-info" : "bg-surface-2 text-text-3",
+    )}>
+      <Icon size={16} />
+    </span>
+  );
+}
+
+/** The existing relative time and machine-readable timestamp, with a quiet reading cue. */
+function InboxTime({ createdAt }: { createdAt: string }) {
+  return <span className="inline-flex items-center gap-1 whitespace-nowrap text-caption text-text-3">
+    <Clock size={16} aria-hidden="true" className="opacity-70" />
+    <time dateTime={createdAt} className="tabular-nums">{inboxWhen(createdAt)}</time>
+  </span>;
+}
+
 /** A folded group's row: the subject and the count, the newest notice under it, and the way to read them all at once. */
-function InboxGroupRow({ group, name, busy, onOpen, onRead }: { group: InboxGroup; name: string | null; busy: boolean; onOpen: () => void; onRead: () => void }) {
+function InboxGroupRow({ group, name, showSource = false, busy, onOpen, onRead }: { group: InboxGroup; name: string | null; showSource?: boolean; busy: boolean; onOpen: () => void; onRead: () => void }) {
   const unread = group.unread > 0;
+  const sourceLabel = INBOX_SOURCE_WORDS[group.source];
   return (
     <ListRow
-      leading={<span className="flex min-h-11 w-11 items-center"><span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", unread && (group.safety ? "bg-danger" : "bg-accent"))} /></span>}
+      className={cn("py-3.5", unread && "inbox-row-unread")}
+      leading={<span data-inbox-leading="" className="flex min-h-11 w-12 items-center gap-1.5"><span aria-hidden="true" data-inbox-check-spacer="" className="w-4 shrink-0" /><InboxNoticeIcon unread={unread} safety={group.safety} /></span>}
       title={<span className="block line-clamp-2">{inboxGroupTitle(group, name)}{unread && <span className="sr-only">（有未读）</span>}</span>}
       onOpen={onOpen}
       unread={unread}
       muted={!unread}
       meta={(
-        <span className="block truncate">
-          {unread && <span className={group.safety ? "text-danger-strong" : "text-text-2"}>{`${group.unread} 条未读 · `}</span>}
+        <span className="mt-0.5 block truncate">
+          {unread && <span className={group.safety ? "font-semibold text-danger-strong" : "font-semibold text-accent"}>{`${group.unread} 条未读 · `}</span>}
           {group.latest.title}
         </span>
       )}
-      trailing={<time dateTime={group.latest.createdAt} className="tabular-nums">{inboxWhen(group.latest.createdAt)}</time>}
+      trailing={(
+        <>
+          {showSource && sourceLabel && <Tag tone="neutral">{sourceLabel}</Tag>}
+          <InboxTime createdAt={group.latest.createdAt} />
+        </>
+      )}
       actions={unread && !group.safety ? <IconButton icon={Check} label="全部标为已读" size="sm" disabled={busy} onClick={onRead} /> : undefined}
     />
   );
@@ -565,8 +663,9 @@ function actionHref(item: InboxItem, action: InboxAction): string | null {
   return null;
 }
 
-function InboxRow({ item, selection, operator, busy, open, onToggle, onRead, onResolve, onOpened }: {
+function InboxRow({ item, showSource = false, selection, operator, busy, open, onToggle, onRead, onResolve, onOpened }: {
   item: InboxItem;
+  showSource?: boolean;
   selection?: import("react").ReactNode;
   operator: boolean;
   busy: boolean;
@@ -587,14 +686,14 @@ function InboxRow({ item, selection, operator, busy, open, onToggle, onRead, onR
   const decided = resolved && item.resolution != null && item.resolution.actionId !== "open";
   const body = splitNoticeBody(item.body);
   const hasBody = body.lines.length > 0 || (operator && body.technical.length > 0);
+  const sourceLabel = item.source ? INBOX_SOURCE_WORDS[inboxSourceOf(item)] : null;
   return (
     <ListRow
-      leading={<span className="flex min-h-11 w-11 items-center">{selection ?? (
-        <span
-          aria-hidden="true"
-          className={cn("h-1.5 w-1.5 rounded-full", unread && (safety ? "bg-danger" : "bg-accent"))}
-        />
-      )}</span>}
+      className={cn("py-3.5", unread && "inbox-row-unread")}
+      leading={<span data-inbox-leading="" className="flex min-h-11 w-12 items-center gap-1.5">
+        <span data-inbox-check={selection ? "" : undefined} className="flex w-4 shrink-0 items-center">{selection}</span>
+        <InboxNoticeIcon unread={unread} safety={safety} />
+      </span>}
       // Two lines of title on a phone, then an ellipsis; an open row shows the whole of it.
       title={<span className={cn("block", !(open && !href) && "line-clamp-2")}>{item.title}{unread && <span className="sr-only">（未读）</span>}</span>}
       to={href ?? undefined}
@@ -603,12 +702,13 @@ function InboxRow({ item, selection, operator, busy, open, onToggle, onRead, onR
       expanded={href || !hasBody ? undefined : open}
       unread={unread}
       muted={!unread}
-      meta={hasBody ? <><InboxBody body={item.body} open={!href && open} operator={operator} /></> : undefined}
+      meta={hasBody ? <InboxBody body={item.body} open={!href && open} operator={operator} className="mt-1" /> : undefined}
       trailing={(
         <>
-          {waiting && <Tag>{waiting}</Tag>}
-          {decided && <span>已处理</span>}
-          <time dateTime={item.createdAt} className="tabular-nums">{inboxWhen(item.createdAt)}</time>
+          {showSource && sourceLabel && <Tag tone="neutral">{sourceLabel}</Tag>}
+          {waiting && <Tag tone={safety ? "safety" : "warn"}>{waiting}</Tag>}
+          {decided && <Tag tone="neutral">已处理</Tag>}
+          <InboxTime createdAt={item.createdAt} />
         </>
       )}
       actions={unread ? <IconButton icon={Check} label="标为已读" size="sm" disabled={busy} onClick={onRead} /> : undefined}

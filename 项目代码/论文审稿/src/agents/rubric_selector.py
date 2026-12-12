@@ -1,15 +1,23 @@
 """
 Rubric Selector Agent - 用 LLM 智能选择最适用的审稿规范
 
-取代 MultiRubricOrchestrator 中的 RUBRIC_PRIORITY 硬编码映射表 + 模糊匹配逻辑。
+A checklist the person asked for (closed list: AVAILABLE_RUBRICS) is honoured
+before the model selector runs, and the article type they declared is handed to
+the selector as their statement. A selector failure is returned as a degraded
+selection, never as a successful one.
 """
 import logging
+from dataclasses import dataclass, field
 from typing import List
 
 from ..schemas.document_ir import DocumentIR, StudyProfile
 from ..services.llm_gateway import LLMGateway, ModelTier
 
 logger = logging.getLogger(__name__)
+
+#: universal_rubric plus at most this many specialty checklists chosen by the model.
+MAX_SPECIALTY_RUBRICS = 3
+UNIVERSAL = "universal_rubric"
 
 
 # 可用规范及其适用场景描述（与 src/rubrics/ 目录对齐）
@@ -26,13 +34,49 @@ AVAILABLE_RUBRICS: dict = {
     "care":             "病例报告规范（CARE），仅适用于单一病例或小系列病例报告",
     "cheers_2022":      "卫生经济学评价规范（CHEERS 2022），仅适用于成本-效益分析研究",
     "coreq":            "定性研究报告规范（COREQ），仅适用于访谈、焦点小组等定性研究",
+    "cobidas_mri":      "神经影像研究报告规范（COBIDAS，Nichols 2017），适用于 fMRI、结构 MRI、弥散 MRI、PET 研究",
+    "miame_minseqe":    "基因组/测序/转录组/蛋白质组研究报告规范（MIAME/MINSEQE），适用于 RNA-seq、芯片、WGS/WES、组学研究",
+    "miflowcyt":        "流式/质谱流式细胞术实验报告规范（MIFlowCyt），仅适用于流式细胞术研究",
 }
+
+
+@dataclass
+class RubricSelection:
+    """Which checklists the review applies, and how that was decided."""
+    rubrics: List[str]
+    #: "requested" (the person named them), "model" (the selector chose) or
+    #: "degraded" (the selector failed or returned nothing usable).
+    status: str = "model"
+    reason: str = ""
+    #: requested ids that are not in AVAILABLE_RUBRICS, with the reason.
+    rejected_requests: List[dict] = field(default_factory=list)
+    #: the selector's note when the declared article type and the described design differ.
+    design_note: str = ""
+
+
+def split_requested(requested) -> tuple[List[str], List[dict]]:
+    """Requested checklist ids -> (known ids in order, rejected with reason)."""
+    if isinstance(requested, str):
+        requested = [requested]
+    known: List[str] = []
+    rejected: List[dict] = []
+    for raw in requested or []:
+        name = str(raw or "").strip().lower().replace("-", "_").replace(" ", "_")
+        if not name:
+            continue
+        if name in AVAILABLE_RUBRICS:
+            if name not in known:
+                known.append(name)
+        else:
+            rejected.append({"rubric": str(raw), "reason": "not an available checklist"})
+    return known, rejected
+
 
 
 class RubricSelectorAgent:
     """
-    根据论文标题、摘要和初步识别的研究类型，通过 LLM 选择最适用的审稿规范。
-    始终包含 universal_rubric，额外最多选 1 个专项规范。
+    根据论文标题、摘要、方法和初步识别的研究类型，通过 LLM 选择最适用的审稿规范。
+    始终包含 universal_rubric，额外最多选 MAX_SPECIALTY_RUBRICS 个专项规范。
     """
 
     def __init__(self, llm_gateway: LLMGateway):
@@ -42,46 +86,53 @@ class RubricSelectorAgent:
         self,
         document_ir: DocumentIR,
         study_profile: StudyProfile,
-    ) -> List[str]:
+        requested=None,
+        article_type: str = "",
+    ) -> RubricSelection:
         """
-        返回适用于本篇论文的规范列表（含 universal_rubric，总数 ≤ 2）。
-        失败时回退到 ["universal_rubric"]。
+        返回本篇论文适用的规范（含 universal_rubric）。
+        指定了规范就直接采用；否则由模型选择；模型失败则只用 universal_rubric，并标记 degraded。
         """
-        # 构建论文上下文
+        known, rejected = split_requested(requested)
+        if known:
+            rubrics = [UNIVERSAL] + [name for name in known if name != UNIVERSAL]
+            return RubricSelection(
+                rubrics=rubrics, status="requested",
+                reason="checklists requested by the person", rejected_requests=rejected,
+            )
+
         title = document_ir.title or "未知标题"
         if document_ir.abstract and hasattr(document_ir.abstract, 'text'):
             abstract = ' '.join(document_ir.abstract.text[:5])[:1000]
         else:
             abstract = "无摘要"
+        methods = self._methods_excerpt(document_ir)
         study_types = ', '.join(study_profile.study_types) if study_profile.study_types else "未知"
+        declared = str(article_type or "").strip()
 
-        # 构建规范列表说明
-        rubric_list = "\n".join(
-            f"- {name}: {desc}"
-            for name, desc in AVAILABLE_RUBRICS.items()
-        )
+        rubric_list = "\n".join(f"- {name}: {desc}" for name, desc in AVAILABLE_RUBRICS.items())
 
         prompt = f"""你是医学论文审稿规范专家。请根据以下论文信息，从可用规范列表中为该论文选择最合适的审稿规范。
 
 【论文信息】
 标题：{title}
 摘要：{abstract}
+方法节选：{methods or "（未识别到方法部分）"}
 初步识别的研究类型：{study_types}
+投稿人声明的文章类型：{declared or "（未声明）"}
 
 【可用规范列表】
 {rubric_list}
 
 【选择规则】
 1. universal_rubric 必须始终包含。
-2. 在此基础上，最多再选 1 个最适合该研究类型的专项规范。
-3. 如果论文是叙述性综述（Narrative Review）、文献综述（Literature Review）或"Recent Advances/Overview/A Review of..."类文章，只选 universal_rubric，不得添加任何专项规范。
-4. 只根据论文实际研究类型选择，不要因为论文提到动物数据或引用某类研究就选择对应规范（例如：综述文章引用了动物实验，不应选 arrive）。
-5. 如果研究类型不明确，只选 universal_rubric。
+2. 在此基础上，按论文实际包含的研究设计选择专项规范，最多 {MAX_SPECIALTY_RUBRICS} 个；一篇稿件同时含几种设计（如诊断研究含预测模型、RCT 含经济学评价）时，各选对应规范。
+3. 投稿人声明了文章类型时，把它当作投稿人的陈述：以它为准选规范；若方法部分描述的设计与声明不一致，在 design_note 里用一句话写明（声明了什么、方法实际描述了什么），一致则为 null。
+4. 只根据论文实际研究设计选择，不要因为论文提到动物数据或引用某类研究就选择对应规范（例如：综述文章引用了动物实验，不应选 arrive）。
+5. 研究类型不明确，或是叙述性综述、文献综述时，只选 universal_rubric。
 
 返回 JSON 格式：
-{{"selected": ["universal_rubric", "strobe"], "reasoning": "一句话说明选择理由"}}
-或（仅通用规范时）：
-{{"selected": ["universal_rubric"], "reasoning": "一句话说明选择理由"}}"""
+{{"selected": ["universal_rubric", "strobe"], "reasoning": "一句话说明选择理由", "design_note": null}}"""
 
         try:
             result = await self.llm.call_with_json_response(
@@ -91,34 +142,41 @@ class RubricSelectorAgent:
                 ],
                 model_tier=ModelTier.FAST,
                 temperature=0.0,
-                max_tokens=200,
+                max_tokens=300,
                 timeout_sec=60
             )
             parsed = result.get("parsed_json", {})
             selected = parsed.get("selected", [])
-            reasoning = parsed.get("reasoning", "")
+            reasoning = str(parsed.get("reasoning", "") or "")
+            design_note = parsed.get("design_note")
+            design_note = design_note.strip() if isinstance(design_note, str) else ""
 
-            # 校验：必须是列表，每项必须是已知规范
             if not isinstance(selected, list) or not selected:
                 raise ValueError(f"返回格式异常: {selected}")
-            selected = [r for r in selected if r in AVAILABLE_RUBRICS]
+            selected, _ = split_requested(selected)
             if not selected:
                 raise ValueError("返回规范均不在可用列表中")
 
-            # 强制包含 universal_rubric
-            if "universal_rubric" not in selected:
-                selected.insert(0, "universal_rubric")
-
-            # 最多 2 个（universal_rubric + 1 个专项）
-            if len(selected) > 2:
-                # 保留 universal_rubric 和得分最高的第一个专项
-                non_universal = [r for r in selected if r != "universal_rubric"]
-                selected = ["universal_rubric", non_universal[0]]
-
-            print(f"  → [RubricSelector] 选择规范: {selected} | 理由: {reasoning}")
-            return selected
+            specialty = [r for r in selected if r != UNIVERSAL][:MAX_SPECIALTY_RUBRICS]
+            rubrics = [UNIVERSAL] + specialty
+            print(f"  → [RubricSelector] 选择规范: {rubrics} | 理由: {reasoning}")
+            return RubricSelection(
+                rubrics=rubrics, status="model", reason=reasoning,
+                rejected_requests=rejected, design_note=design_note,
+            )
 
         except Exception as e:
             logger.error(f"RubricSelector 失败，回退到 universal_rubric: {e}", exc_info=True)
             print(f"  → [RubricSelector] 失败，回退到 universal_rubric: {e}")
-            return ["universal_rubric"]
+            return RubricSelection(
+                rubrics=[UNIVERSAL], status="degraded",
+                reason=f"the checklist selector failed ({type(e).__name__}); only the universal checklist was applied",
+                rejected_requests=rejected,
+            )
+
+    @staticmethod
+    def _methods_excerpt(document_ir: DocumentIR) -> str:
+        methods = getattr(document_ir, "methods", None)
+        full_text = getattr(methods, "full_text", None) or methods
+        text = getattr(full_text, "text", None) or []
+        return " ".join(text)[:1500] if isinstance(text, list) else str(text)[:1500]

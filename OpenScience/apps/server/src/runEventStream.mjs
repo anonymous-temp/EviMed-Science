@@ -23,6 +23,8 @@
  * @module runEventStream
  */
 
+import { noteIsolatedFailure } from "./isolatedFailure.mjs";
+
 /** Heartbeat interval. Long enough not to be noise, short enough to keep proxies from idling the connection out. */
 const HEARTBEAT_MS = 25_000;
 
@@ -85,11 +87,11 @@ export class RunEventChannel {
       if (this.landmarks.length > LANDMARK_BUFFER) this.landmarks.splice(0, this.landmarks.length - LANDMARK_BUFFER);
     }
     for (const subscriber of this.subscribers) {
-      // isolated: evimed_run_stream_write_failures_total — one dead socket must
-      // not stop the other tabs watching the same run.
+      // One dead socket must not stop the other tabs watching the same run.
       try {
         subscriber.write(formatEvent(envelope));
-      } catch {
+      } catch (error) {
+        noteIsolatedFailure("evimed_run_stream_write_failures_total", error);
         this.subscribers.delete(subscriber);
       }
     }
@@ -229,10 +231,10 @@ export function attachRunStream(res, channel, options = {}) {
   };
   const detach = channel.subscribe(subscriber, Number(options.since ?? 0) || 0);
   const heartbeat = setInterval(() => {
-    // isolated: evimed_run_stream_heartbeat_failures_total
     try {
       res.write(": ping\n\n");
-    } catch {
+    } catch (error) {
+      noteIsolatedFailure("evimed_run_stream_heartbeat_failures_total", error);
       cleanup();
     }
   }, options.heartbeatMs ?? HEARTBEAT_MS);

@@ -1,6 +1,8 @@
 import { HttpError } from "./security.mjs";
 import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { addConsistencyConstraints, validateConsistencyConstraints } from "./consistencyConstraints.mjs";
 import { EXTENSION_PRODUCT_KINDS, EXTENSION_JOB_KINDS, EVOLUTION_JOB_KINDS } from "@evimed/domain";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 export const PRODUCT_KINDS = Object.freeze([
   "capsule", "fact", "method", "method-consolidation", "source", "source-unit", "knowledge", "profile",
@@ -20,7 +22,7 @@ export const PRODUCT_KINDS = Object.freeze([
   // What was published about a work after it was published (a retraction, a correction, an expression of concern, a new
   // version), one document per source identifier. Platform-level: owned by the platform publisher account, holding only
   // public bibliographic facts and never which tenant asked (`sourceChanges.mjs`, plan 2026-10-05 B5).
-  "source-change",
+  "source-change", "evidence-zone-package",
 ]);
 // Frontier issues, reader notifications and operator rebuilds use the shared
 // durable ledger. Its per-entry queue — thousands of rows a day — lives in
@@ -40,7 +42,9 @@ export const PRODUCT_JOB_KINDS = Object.freeze(["ingest", "distill", "consolidat
   "ov-resource-sync", "geo-judgment-recheck",
   // A finished run's reaction window closing (`learningEvidence.mjs`): thirty minutes after it ended, the run is read for the evidence
   // the researcher left (a follow-up, a correction) or its silence, and a routine is looked for.
-  "learning-evidence", "patient-matching-continuation", "patient-matching-lifecycle-apply"]);
+  "learning-evidence", "patient-matching-continuation", "patient-matching-lifecycle-apply",
+  // A finished run's finishing steps, durable across a restart (`runFinishedJobs.mjs`, E7 C-02).
+  "run-finished"]);
 
 /**
  * What the researcher did, as a closed vocabulary.
@@ -97,6 +101,20 @@ CREATE TABLE IF NOT EXISTS evimed_product.documents (
   PRIMARY KEY (user_id, kind, id),
   FOREIGN KEY (user_id, project_id) REFERENCES evimed_control.projects(user_id,id) ON DELETE CASCADE
 );
+-- An upload id is scoped to the authenticated project, not an authority by itself.
+CREATE TABLE IF NOT EXISTS evimed_product.upload_ownership (
+  user_id text NOT NULL,
+  project_id text NOT NULL,
+  namespace text NOT NULL CHECK (namespace IN ('workspace', 'runtime-attachment')),
+  file_id text NOT NULL CHECK (length(file_id) BETWEEN 1 AND 256),
+  session_id text,
+  path text,
+  sha256 text,
+  created_at timestamptz(3) NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (user_id, project_id, namespace, file_id),
+  FOREIGN KEY (user_id, project_id) REFERENCES evimed_control.projects(user_id,id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS upload_ownership_project_idx ON evimed_product.upload_ownership(user_id,project_id,created_at DESC);
 CREATE INDEX IF NOT EXISTS product_documents_list_idx ON evimed_product.documents
   (user_id,kind,created_at DESC,id DESC) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS product_documents_project_idx ON evimed_product.documents
@@ -209,12 +227,27 @@ CREATE TABLE IF NOT EXISTS evimed_product.jobs (
   UNIQUE(user_id,idempotency_key),
   FOREIGN KEY (user_id,project_id) REFERENCES evimed_control.projects(user_id,id) ON DELETE CASCADE
 );
+-- Deferrals (a claim that did not start its work and was given back) are counted apart from attempts: they are bounded too (productJobRetry.mjs).
+-- ADD COLUMN IF NOT EXISTS takes the table's exclusive lock even when the column is there, and a lock that waits blocks every statement
+-- behind it, so the column is looked for in the catalogue first and added, for seconds at most, only on a table that lacks it.
+DO $jobs_deferrals$
+DECLARE previous_lock_timeout text := current_setting('lock_timeout');
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='evimed_product.jobs'::regclass AND attname='deferrals' AND NOT attisdropped) THEN
+    PERFORM set_config('lock_timeout', '5s', true);
+    ALTER TABLE evimed_product.jobs ADD COLUMN deferrals integer NOT NULL DEFAULT 0;
+    PERFORM set_config('lock_timeout', previous_lock_timeout, true);
+  END IF;
+END $jobs_deferrals$;
 CREATE INDEX IF NOT EXISTS product_jobs_claim_idx ON evimed_product.jobs(kind,run_after,id)
   WHERE status IN ('queued','running');
 CREATE INDEX IF NOT EXISTS product_jobs_owner_idx ON evimed_product.jobs(user_id,created_at DESC,id DESC);
 CREATE INDEX IF NOT EXISTS product_jobs_project_fk_idx ON evimed_product.jobs(user_id,project_id);
 CREATE INDEX IF NOT EXISTS product_jobs_queued_time_idx ON evimed_product.jobs(kind,run_after,id) WHERE status='queued';
 CREATE INDEX IF NOT EXISTS product_jobs_running_lease_idx ON evimed_product.jobs(kind,lease_expires_at,id) WHERE status='running';
+-- heavyWorkAdmission asks, per extension kind, for a running job OR one that needs recovery, on every render, compute and replay claim;
+-- the second leg had no index, so the OR read the whole ledger (2026-12-11).
+CREATE INDEX IF NOT EXISTS product_jobs_recovery_required_idx ON evimed_product.jobs(kind) WHERE payload->>'recoveryRequired'='true';
 DO $scheduler_jobs_retired$
 BEGIN
   -- The same, for the scheduler's job kinds (episode, verify, digest, evolution-self-check), on a database that has not yet had the programme's retirement.
@@ -744,6 +777,28 @@ BEGIN
   END IF;
 END $method_body_versions$;
 INSERT INTO evimed_product.schema_migrations(name) VALUES ('2026-09-27-account-level-methods-v1') ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS evimed_product.user_feedback (
+  id text PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 80),
+  user_id text NOT NULL REFERENCES evimed_control.users(id) ON DELETE CASCADE,
+  user_name text NOT NULL DEFAULT '' CHECK (length(user_name) <= 200),
+  category text NOT NULL CONSTRAINT user_feedback_category_check CHECK (category IN ('bug','feature','quality','experience')),
+  content text NOT NULL CHECK (length(content) BETWEEN 1 AND 4000),
+  contact text NOT NULL DEFAULT '' CHECK (length(contact) <= 200),
+  page_path text NOT NULL DEFAULT '' CHECK (length(page_path) <= 200),
+  attachments jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(attachments) = 'array'),
+  status text NOT NULL DEFAULT 'open' CONSTRAINT user_feedback_status_check CHECK (status IN ('open','reviewing','resolved','closed')),
+  operator_note text NOT NULL DEFAULT '' CHECK (length(operator_note) <= 2000),
+  handled_by text,
+  created_at timestamptz(3) NOT NULL DEFAULT clock_timestamp(),
+  updated_at timestamptz(3) NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX IF NOT EXISTS user_feedback_user_idx ON evimed_product.user_feedback(user_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS user_feedback_status_idx ON evimed_product.user_feedback(status, created_at DESC, id DESC);
+INSERT INTO evimed_product.schema_migrations(name) VALUES ('2026-12-07-user-feedback-v1') ON CONFLICT DO NOTHING;
+ALTER TABLE evimed_product.user_feedback ADD COLUMN IF NOT EXISTS email_status text NOT NULL DEFAULT 'pending';
+ALTER TABLE evimed_product.user_feedback ADD COLUMN IF NOT EXISTS email_error text NOT NULL DEFAULT '';
+ALTER TABLE evimed_product.user_feedback ADD COLUMN IF NOT EXISTS email_sent_at timestamptz(3);
+INSERT INTO evimed_product.schema_migrations(name) VALUES ('2026-12-07-user-feedback-email-v1') ON CONFLICT DO NOTHING;
 `;
 
 /** Idempotent across processes; only the control-plane connection performs DDL.
@@ -751,6 +806,7 @@ INSERT INTO evimed_product.schema_migrations(name) VALUES ('2026-09-27-account-l
 export async function migrateProductStore(database) {
   if (migrations.has(database)) return migrations.get(database);
   const attempt = database.transaction(async (client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-product-v1'))");
     await client.query(sql);
     // Every kind, trigger and subject type the lists above name reaches a database that already has the table. The
@@ -758,11 +814,14 @@ export async function migrateProductStore(database) {
     // its own block (wiki-compile and ov-resource-sync, 2026-10-12 and 10-13) was refused by production's `jobs`
     // table until it was repaired by hand. This step compares the stored words with the lists and has no block to forget.
     await refreshVocabularyChecks(client, sql, "evimed_product");
+    // The capsule activation list's bound (consistencyConstraints.mjs, E7 C-21), NOT VALID here and validated below.
+    await addConsistencyConstraints(client, "evimed_product");
   });
   migrations.set(database, attempt);
   try { await attempt; }
   catch (error) { migrations.delete(database); throw error; }
   await validateJobKindCheck(database);
+  await validateConsistencyConstraints(database, "evimed_product");
 }
 
 /** The jobs kind CHECK is rebuilt NOT VALID by the migration (its lock on the hot table lasts a moment), and its old rows are checked

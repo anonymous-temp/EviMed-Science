@@ -47,6 +47,7 @@ import {
 } from "@evimed/domain";
 import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
 import { VCR_ERASURE_SQL } from "./vcrErasureSchema.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /** The schema name, written once. */
 export const VCR_SCHEMA = "evimed_vcr";
@@ -1657,6 +1658,7 @@ export async function migrateVcr(database) {
   const cached = migrations.get(database);
   if (cached) return cached;
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-vcr-v1'))");
     const ddl = sql();
     await client.query(ddl);

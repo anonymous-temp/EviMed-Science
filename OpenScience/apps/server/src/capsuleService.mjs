@@ -8,6 +8,7 @@ import { DOCUMENT_MEMORY_LAYER, RUNTIME_PROJECT_PROVENANCE_PREFIX, documentEntry
 import { HttpError } from "./security.mjs";
 import { productId, productInteger } from "./productPersistence.mjs";
 import { recordCapsuleRuntimeRefresh } from "./capsuleShareMetrics.mjs";
+import { ACTIVE_CAPSULE_LIMIT, activationWithOwn, activationWithPack, inForceWindow } from "./capsuleActivation.mjs";
 
 /** How many entries one list of `mine` reads at most — a researcher's notes number in the hundreds; the bound is there so one account that has thousands cannot make a page read forever. */
 export const CAPSULE_MINE_LIMIT = 2000;
@@ -54,8 +55,8 @@ const legacyNotesCapsuleId = (projectId) => `${LEGACY_NOTES_CAPSULE_PREFIX}${cre
 /** The project a scan's model call is booked to when the caller names none: every account has it, and the spend is the account's own. */
 export const SCAN_METER_PROJECT = "default";
 
-/** How many capsules are in force together: the activation limit, and the window every reader of the list looks through. */
-export const ACTIVE_CAPSULE_LIMIT = 8;
+/** How many capsules are in force together: the activation limit (`capsuleActivation.mjs` decides the list and the window every reader looks through). */
+export { ACTIVE_CAPSULE_LIMIT };
 
 /** The label fields a recalled entry of a received pack carries; nothing for the researcher's own. @param {any} capsule @param {any} payload */
 function labelled(capsule, payload) {
@@ -188,7 +189,8 @@ export class CapsuleService {
     for (let attempt = 0; attempt < 3; attempt++) {
       const latest = await this.active(userId);
       if (latest.items.some((item) => item.capsuleId === id && item.mode === "own")) break;
-      const items = [{ capsuleId: id, mode: "own" }, ...latest.items.filter((item) => item.capsuleId !== id && item.mode !== "own")].slice(0, 8);
+      // Every pack stays in force: an account that enabled eight packs before its own capsule existed now holds nine (C-21).
+      const items = activationWithOwn(latest.items, id);
       try {
         await this.documents.put(userId, "preferences", ACTIVATION_KEY, { items }, { expectedRevision: latest.record?.revision ?? 0 });
         break;
@@ -405,12 +407,15 @@ export class CapsuleService {
    * @param {string} userId @param {string} capsuleId
    */
   async activate(userId, capsuleId) {
-    assertNotTakenDown(await this.get(userId, capsuleId));
+    const capsule = await this.get(userId, capsuleId);
+    assertNotTakenDown(capsule);
+    // Only a pack someone shared is put in force this way. The person's own capsule (or one made by hand before there was only one)
+    // is theirs, never a guest: asked here, the list stays as it is and nothing is written (R8).
+    if (capsule.payload?.imported !== true) return (await this.active(userId)).record;
     for (let attempt = 0; attempt < 3; attempt++) {
       const current = await this.active(userId);
-      const others = current.items.filter((x) => x.capsuleId !== capsuleId);
-      const items = [...others.filter((x) => x.mode === "own"), { capsuleId, mode: "guest" }, ...others.filter((x) => x.mode !== "own")];
-      if (items.length > ACTIVE_CAPSULE_LIMIT) throw new HttpError(400, "capsule_activation_limit", "At most eight capsules may be active together.");
+      const items = activationWithPack(current.items, capsuleId);
+      if (!items) throw new HttpError(400, "capsule_activation_limit", "At most eight capsules may be active together.");
       try {
         return await this.documents.put(userId, "preferences", ACTIVATION_KEY, { items }, { expectedRevision: current.record?.revision ?? 0 });
       } catch (error) { if (error.code !== "product_revision_conflict" || attempt === 2) throw error; }
@@ -745,7 +750,7 @@ export class CapsuleService {
    */
   async inForce(userId, capsuleId) {
     const { items } = await this.active(userId);
-    if (!items.slice(0, ACTIVE_CAPSULE_LIMIT).some((item) => item.capsuleId === capsuleId)) return false;
+    if (!inForceWindow(items).some((item) => item.capsuleId === capsuleId)) return false;
     const capsule = await this.documents.get(userId, "capsule", capsuleId);
     return Boolean(capsule) && !capsule.payload.takenDown;
   }
@@ -824,7 +829,7 @@ export class CapsuleService {
    */
   async profileFacts(userId, projectId, kinds) {
     for (const kind of kinds) member(kind, CAPSULE_FACT_KINDS, "fact kind");
-    const own = (await this.active(userId)).items.filter((item) => item.mode === "own").slice(0, ACTIVE_CAPSULE_LIMIT);
+    const own = inForceWindow((await this.active(userId)).items).filter((item) => item.mode === "own");
     const facts = [];
     for (const selection of own) {
       const capsule = await this.documents.get(userId, "capsule", selection.capsuleId);
@@ -855,7 +860,7 @@ export class CapsuleService {
   async lookupCount(userId, projectId, profileKinds) {
     const database = this.documents.database;
     if (typeof database?.query !== "function") return 0;
-    const active = (await this.active(userId)).items.slice(0, ACTIVE_CAPSULE_LIMIT);
+    const active = inForceWindow((await this.active(userId)).items);
     /** @type {string[]} */ const own = [];
     /** @type {string[]} */ const guest = [];
     for (const selection of active) {
@@ -886,7 +891,7 @@ export class CapsuleService {
     for (const kind of factKinds) member(kind, CAPSULE_FACT_KINDS, "fact kind");
     productInteger(limit, 1, 30);
     const listed = Array.isArray(named) ? named : (await this.active(userId)).items;
-    const active = listed.filter((x, i, all) => all.findIndex((y) => y.capsuleId === x.capsuleId) === i).slice(0, ACTIVE_CAPSULE_LIMIT);
+    const active = inForceWindow(listed);
     if (projectOnly) return this.#projectRecall(userId, { needle, active, limit, factKinds, since, projectId, authorizeEntry });
     if (this.indexing && active.length) {
       try {
@@ -967,7 +972,7 @@ export class CapsuleService {
       } while(cursor);
     }
     // A later page or authorizer may observe revocation of an earlier capsule.
-    const current=(await this.active(userId)).items.slice(0,ACTIVE_CAPSULE_LIMIT);
+    const current=inForceWindow((await this.active(userId)).items);
     const result=[];
     for(const item of items) {
       const snapshot=snapshots.get(item.id);

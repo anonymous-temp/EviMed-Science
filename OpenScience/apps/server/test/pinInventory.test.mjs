@@ -186,3 +186,15 @@ test("capsule measurements retain their kernel provenance without hiding runner 
   assert.equal(classify({ file, line: 1, text: 'text: [`C2 ${args.arm} arm on the product path (real control plane, DSH 0.2.2-rc.1,' })?.kind, "provenance");
   assert.equal(classify({ file, line: 1, text: 'const kernelVersion = "0.2.2-rc.1";' }), null);
 });
+
+test("the DeepSeek adapter's catalogue in the domain's model-wire module is provenance, and only those lines of the file", () => {
+  // `DEEPSEEK_MODEL_NATIVE_UPDATES` and `DEEPSEEK_MESSAGES_NATIVE_SHAPES` (12-11) say what `@deepseek-ai/dsh-llm-deepseek`
+  // declares at the release written beside them; the sweep found the first of the two comments unclassified.
+  const file = "OpenScience/packages/domain/src/modelWire.mjs";
+  for (const text of [" * (`@deepseek-ai/dsh-llm-deepseek` DEFAULT_MODELS, 0.2.2-rc.1).",
+    " * `@deepseek-ai/dsh-llm-deepseek` 0.2.2-rc.1), recorded so the model gateway admits exactly that and nothing else: the"]) {
+    assert.equal(classify({ file, line: 1, text }, { pin: "0.2.2-rc.1" })?.kind, "provenance", text);
+  }
+  // Narrow on purpose: a version literal in that file that names no adapter is still a decision for a person.
+  assert.equal(classify({ file, line: 1, text: "export const KERNEL = '0.2.2-rc.1'" }, { pin: "0.2.2-rc.1" }), null);
+});

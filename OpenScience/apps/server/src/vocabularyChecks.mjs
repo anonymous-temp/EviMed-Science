@@ -47,7 +47,7 @@ export function declaredVocabularyChecks(ddl, schema) {
     if (!words.length) return;
     found.set(`${tableName}.${columnName}`, { table: tableName, column: columnName, check, words });
   };
-  for (const line of ddl.split("\n")) {
+  for (const line of joinSplitChecks(ddl.split("\n"))) {
     const opened = create.exec(line);
     if (opened) { table = opened[1]; continue; }
     const added = alter.exec(line);
@@ -58,6 +58,51 @@ export function declaredVocabularyChecks(ddl, schema) {
     if (declared && declared[1].toUpperCase() !== "CHECK" && declared[1].toUpperCase() !== "CONSTRAINT") add(table, declared[1], declared[2]);
   }
   return [...found.values()];
+}
+
+/**
+ * The DDL's lines with a CHECK that is split over several lines joined into one, and a CHECK written on the line after its column
+ * joined to that column (2026-12-11, E7 C-15: the frontier's `entries.state` list ran over two lines, and `items.state` /
+ * `items.verification` / `user_state.hidden_reason` put the CHECK under the column; no refresh read them). Any other line is left
+ * as it is.
+ * @param {string[]} lines @returns {string[]}
+ */
+function joinSplitChecks(lines) {
+  /** @type {string[]} */
+  const out = [];
+  // Parentheses inside a quoted word do not count, a CHECK inside a quoted string is not one, and a CHECK that does not close
+  // within a few lines is left as it was.
+  const depth = (/** @type {string} */ text) => {
+    let sum = 0;
+    let quoted = false;
+    for (const char of text) {
+      if (char === "'") quoted = !quoted;
+      else if (!quoted) sum += char === "(" ? 1 : char === ")" ? -1 : 0;
+    }
+    return sum;
+  };
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const at = line.search(/\bCHECK\s*\(/);
+    if (at >= 0 && (line.slice(0, at).match(/'/g) ?? []).length % 2 === 0 && depth(line.slice(at)) > 0) {
+      let joined = line;
+      let end = index;
+      while (depth(joined.slice(at)) > 0 && end + 1 < lines.length && end - index < 5) joined = `${joined} ${lines[++end].trim()}`;
+      if (depth(joined.slice(at)) === 0) { out.push(joined); index = end; continue; }
+    }
+    out.push(line);
+  }
+  // A CHECK on a line of its own that continues the column above it (no comma, no opening parenthesis, no semicolon there) is that
+  // column's: `state text NOT NULL DEFAULT 'x'` / `CHECK (state IN (...)),`.
+  /** @type {string[]} */
+  const merged = [];
+  for (const line of out) {
+    const previous = merged.at(-1);
+    if (/^\s*CHECK\s*\(/.test(line) && previous !== undefined && /\S/.test(previous) && !/[,(;]\s*$/.test(previous) && !/^\s*(?:--|CREATE\b|\);)/.test(previous)) {
+      merged[merged.length - 1] = `${previous} ${line.trim()}`;
+    } else merged.push(line);
+  }
+  return merged;
 }
 
 /**
@@ -101,4 +146,14 @@ export async function refreshVocabularyChecks(client, ddl, schema) {
     }
   }
   return { replaced, kept };
+}
+
+/**
+ * `refreshVocabularyChecks` in a transaction of its own, for a module whose DDL is not run inside one (2026-12-11, E7 C-15: twelve
+ * modules declared list CHECKs that nothing refreshed). Call it after the module's DDL has run.
+ * @param {any} database a `ControlPlaneDatabase` (its `transaction`) @param {string} ddl @param {string} schema
+ * @returns {Promise<{ replaced: string[], kept: string[] }>}
+ */
+export async function refreshVocabularyChecksOnce(database, ddl, schema) {
+  return database.transaction((/** @type {any} */ client) => refreshVocabularyChecks(client, ddl, schema));
 }

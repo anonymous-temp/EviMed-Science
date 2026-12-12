@@ -21,6 +21,10 @@ import { Tooltip } from "@/components/ui/Tooltip";
 export interface StatTileProps {
   /** The metric's name. */
   label: string;
+  /** Optional decorative leading icon shown beside the label. */
+  icon?: ReactNode;
+  /** Visual arrangement for interactive `whole` tiles: stacked card (default), compact horizontal dock, or observatory HUD readout. */
+  layout?: "stack" | "dock" | "hud";
   /** The number, or the word that stands in its place. */
   reading: MetricReading;
   renderMeasured?: (reading: Measured) => ReactNode;
@@ -37,6 +41,8 @@ export interface StatTileProps {
   chart?: ReactNode;
   /** The page that lists what the number counts. */
   to?: string;
+  /** Optional router state handed to the route `to` opens. */
+  state?: unknown;
   /** Or: opens it in place (a drawer, the list narrowed). */
   onOpen?: () => void;
   /**
@@ -65,6 +71,8 @@ export interface StatTileProps {
 
 export function StatTile({
   label,
+  icon,
+  layout = "stack",
   reading,
   renderMeasured,
   rank,
@@ -73,6 +81,7 @@ export function StatTile({
   hint,
   chart,
   to,
+  state,
   onOpen,
   whole = false,
   leaves = false,
@@ -83,6 +92,26 @@ export function StatTile({
   className,
 }: StatTileProps) {
   if (reading.kind === "loading") {
+    if (layout === "hud") {
+      return (
+        <div aria-hidden="true" className={cn("flex min-h-12 animate-pulse items-center justify-between gap-2 px-3 py-2", className)}>
+          <div className="h-3 w-12 rounded bg-surface-2" />
+          <div className="h-4 w-7 rounded bg-surface-2" />
+        </div>
+      );
+    }
+    if (layout === "dock") {
+      return (
+        <div aria-hidden="true" className={cn("flex min-h-14 animate-pulse items-center gap-3 px-3 py-2.5", className)}>
+          <div className="size-8 shrink-0 rounded-xl bg-surface-2" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="h-3.5 w-14 rounded bg-surface-2" />
+            <div className="h-2.5 w-20 rounded bg-surface-2" />
+          </div>
+          <div className="h-6 w-8 shrink-0 rounded bg-surface-2" />
+        </div>
+      );
+    }
     return (
       <div aria-hidden="true" className={cn("flex animate-pulse flex-col gap-3 p-4", dense && "max-sm:gap-2 max-sm:p-3", className)}>
         <div className="h-3 w-16 rounded bg-surface-2" />
@@ -99,9 +128,49 @@ export function StatTile({
   if (whole && opens) {
     const Mark = leaves ? ArrowUpRight : ChevronRight;
     const text = typeof value === "string" || typeof value === "number" ? `${label} ${value}，查看` : label;
-    const body = (
+    const body = layout === "hud" ? (
       <>
-        <span className="block truncate pr-5 text-caption text-text-3">{label}</span>
+        <span className="flex min-w-0 flex-1 flex-col justify-center">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="block truncate text-caption text-text-3">{label}</span>
+            <span data-stat-value className="shrink-0 text-metric font-semibold tabular-nums text-text">
+              {value}
+              {unit != null && <span className="ml-0.5 text-caption font-normal text-text-3">{unit}</span>}
+            </span>
+          </span>
+          {(delta != null || note != null) && (
+            <span className="block truncate text-caption text-text-3">{delta}{note}</span>
+          )}
+        </span>
+        {measured && <span className="sr-only">范围：{measured.scope}</span>}
+        <Mark aria-hidden="true" size={16} data-stat-mark="" className="shrink-0 text-text-3" />
+      </>
+    ) : layout === "dock" ? (
+      <>
+        {icon && <span aria-hidden="true" data-stat-icon="" className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl">{icon}</span>}
+        <span className="flex min-w-0 flex-1 flex-col justify-center">
+          <span className="block truncate text-ui text-text">{label}</span>
+          {(delta != null || note != null) && (
+            <span className="block truncate text-caption text-text-3">{delta}{note}</span>
+          )}
+        </span>
+        {measured && <span className="sr-only">范围：{measured.scope}</span>}
+        <span data-stat-value className="shrink-0 text-metric font-semibold tabular-nums text-text">
+          {value}
+          {unit != null && <span className="ml-0.5 text-ui font-normal text-text-3">{unit}</span>}
+        </span>
+        <Mark aria-hidden="true" size={16} data-stat-mark="" className="shrink-0 text-text-3" />
+      </>
+    ) : (
+      <>
+        {icon ? (
+          <span className="flex min-w-0 items-center gap-2 pr-5">
+            <span aria-hidden="true" data-stat-icon="" className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg">{icon}</span>
+            <span className="block truncate text-caption text-text-3">{label}</span>
+          </span>
+        ) : (
+          <span className="block truncate pr-5 text-caption text-text-3">{label}</span>
+        )}
         {measured && <span className="sr-only">范围：{measured.scope}</span>}
         <span data-stat-value className={cn("mt-1.5 flex flex-wrap items-baseline gap-x-2 font-semibold tabular-nums text-text", valueSize === "section" ? "text-section" : "text-metric", dense && !lead && valueSize === "metric" && "max-sm:mt-1 max-sm:text-heading")}>
           {value}
@@ -114,9 +183,13 @@ export function StatTile({
       </>
     );
     // `-outline-offset-2`: the band clips what a ring would draw outside the tile.
-    const frame = cn("relative flex min-w-0 flex-col p-4 text-left hover:bg-surface-2 focus-visible:-outline-offset-2", dense && "max-sm:p-3", className);
+    const frame = layout === "hud"
+      ? cn("relative flex min-h-12 min-w-0 items-center gap-2 rounded-card px-3 py-1.5 text-left transition-colors duration-fast focus-visible:-outline-offset-2", className)
+      : layout === "dock"
+        ? cn("relative flex min-h-14 min-w-0 items-center gap-2.5 rounded-card px-3 py-2 text-left transition-colors duration-fast focus-visible:-outline-offset-2", className)
+        : cn("relative flex min-w-0 flex-col rounded p-4 text-left transition-colors duration-fast hover:bg-surface-2 focus-visible:-outline-offset-2", dense && "max-sm:p-3", className);
     return to !== undefined
-      ? <Link to={to} aria-label={text} className={frame}>{body}</Link>
+      ? <Link to={to} state={state} aria-label={text} className={frame}>{body}</Link>
       : <button type="button" onClick={onOpen} aria-label={text} className={frame}>{body}</button>;
   }
   const tile = (

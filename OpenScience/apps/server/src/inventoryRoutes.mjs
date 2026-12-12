@@ -73,7 +73,7 @@ export function createInventoryRoutes({ store, pluginService, config, builtinSet
     /** @type {Record<string, unknown>} */
     const data = {
       projectId: project.id,
-      groups: listInventory({ config: { ...deployment, searchTopicsAvailable: topicsAvailable }, projectSettings: { 'dsh-cite': citationEnabled, annotation, mermaid }, declinedTools: declined }),
+      groups: listInventory({ config: { ...deployment, searchTopicsAvailable: topicsAvailable, evidenceCardsAvailable: true }, projectSettings: { 'dsh-cite': citationEnabled, annotation, mermaid }, declinedTools: declined }),
       researchTools: listResearchTools(declined),
     };
     if (match[2] === 'plugin-inventory') {

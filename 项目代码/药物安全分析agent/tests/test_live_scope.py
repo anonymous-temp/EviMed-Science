@@ -182,7 +182,12 @@ async def test_adr_001_scope_reaches_openfda_as_searchable_codes_and_names(alias
     assert all('drugadministrationroute:"048"' in search for search in drug_side)
     assert not any('drugadministrationroute:"oral"' in search for search in searches)
     assert all("patient.drug.drugcharacterization:1" in search for search in drug_side)
-    assert all("receivedate:[20230101 TO 20251231]" in search for search in drug_side)
+    # Each drug-side query is the study window or the same predicate over the background
+    # window (the drug's reports outside the study window leave the comparator, W2-6).
+    study, background = "receivedate:[20230101 TO 20251231]", "receivedate:[20160101 TO 20251231]"
+    assert all(study in search or background in search for search in drug_side)
+    assert any(study in search for search in drug_side)
+    assert any(background in search for search in drug_side)
     # The alias that cannot be searched is named, not silently dropped.
     assert any("泰瑞沙" in note for note in result.degradation_notes) == ("泰瑞沙" in aliases)
     assert any("oral -> 048" in note for note in result.degradation_notes)

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useProjectStore } from "@/lib/projects";
 import { getWebProjectId, setWebProjectId } from "@/lib/apiClient";
 import { GlobalHomeRoute, SessionRoute } from "./SessionRoute";
+import { installRandomUUID } from "@/lib/polyfills";
 
 const mocks = vi.hoisted(() => ({ me: vi.fn() }));
 vi.mock("@/lib/apiClient", async (original) => ({
@@ -35,6 +36,19 @@ beforeEach(() => {
   mocks.me.mockResolvedValue({ project: { id: "default" } });
 });
 describe("global assistant entry", () => {
+  it("opens on HTTP LAN when randomUUID and structuredClone are unavailable", async () => {
+    const source = { getRandomValues: (bytes: Uint8Array) => { bytes.fill(0xab); return bytes; } } as unknown as Crypto;
+    vi.stubGlobal("crypto", source);
+    vi.stubGlobal("structuredClone", undefined);
+    try {
+      installRandomUUID(source);
+      expect(source.randomUUID()).toBe("abababab-abab-4bab-abab-abababababab");
+      setWebProjectId("default"); useProjectStore.setState({ currentId: "default" });
+      draw();
+      await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent('"path":"/app/chat"'));
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
+  });
   it.each(["geo_project", "vcr_project", "ordinary_project"])("proves default before creating a conversation after %s", async (project) => {
     setWebProjectId(project);
     useProjectStore.setState({ currentId: project });

@@ -16,7 +16,6 @@ from safety_agent.openfda.client import OpenFDAClient
 from safety_agent.core.exceptions import NoResults
 from safety_agent.openfda.queries import (
     FIELD_DRUG_EXACT,
-    FIELD_REACTION_EXACT,
     outcome_clause,
 )
 
@@ -66,11 +65,16 @@ class OverviewBuilder:
         drug_search: str,
         drug_name: str,
         drug_aliases: tuple[str, ...] = (),
+        unfiltered_search: str | None = None,
     ) -> CaseOverview:
+        """``unfiltered_search`` is the drug predicate without the role and
+        route filters; when given, the yearly counts are also taken without
+        them, so a year the filters nearly empty can be seen (D1-3)."""
         total = await self._count(drug_search)
-        yearly, sex, age, outcomes, countries, concomitant, indications = (
+        yearly, yearly_unfiltered, sex, age, outcomes, countries, concomitant, indications = (
             await asyncio.gather(
                 self._yearly(drug_search),
+                self._yearly(unfiltered_search) if unfiltered_search else self._none(),
                 self._sex(drug_search, total),
                 self._age(drug_search, total),
                 self._outcomes(drug_search),
@@ -84,6 +88,7 @@ class OverviewBuilder:
         return CaseOverview(
             total_reports=total,
             yearly=yearly,
+            yearly_unfiltered=yearly_unfiltered,
             sex=sex,
             age_buckets=age,
             outcomes=outcomes,
@@ -110,6 +115,10 @@ class OverviewBuilder:
             except NoResults:
                 return []
         return [CountBucket(term=t.term, count=t.count) for t in terms]
+
+    @staticmethod
+    async def _none() -> list[CountBucket]:
+        return []
 
     async def _yearly(self, drug_search: str) -> list[CountBucket]:
         this_year = date.today().year
@@ -195,11 +204,6 @@ class OverviewBuilder:
 
     async def _indications(self, drug_search: str) -> list[CountBucket]:
         return await self._count_terms("patient.drug.drugindication.exact", drug_search, 10)
-
-
-def top_reactions_query(drug_search: str) -> str:
-    """The count query behind the top-PT signal candidate list."""
-    return f"{drug_search} [count {FIELD_REACTION_EXACT}]"
 
 
 def _normalized_product_name(value: str) -> str:

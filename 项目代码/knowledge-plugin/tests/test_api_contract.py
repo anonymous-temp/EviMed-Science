@@ -184,13 +184,20 @@ async def test_manifest(client):
 
 
 async def test_sources_pages_and_filters(client):
-    first = (await client.get("/v1/sources")).json()
-    assert_schema(first, "SourcePage")
-    assert len(first["sources"]) == 500 and first["next_cursor"]
-    second = (await client.get("/v1/sources", params={"cursor": first["next_cursor"]})).json()
-    assert_schema(second, "SourcePage")
-    assert len(second["sources"]) == SOURCE_COUNT - 500 and second["next_cursor"] is None
-    assert len({s["id"] for s in first["sources"] + second["sources"]}) == SOURCE_COUNT
+    everyone = []
+    cursor = None
+    for offset in range(0, SOURCE_COUNT, 500):
+        if offset:
+            assert cursor
+        response = await client.get("/v1/sources", params={"cursor": cursor} if cursor else {})
+        assert response.status_code == 200
+        page = response.json()
+        assert_schema(page, "SourcePage")
+        assert len(page["sources"]) == min(500, SOURCE_COUNT - offset)
+        everyone.extend(page["sources"])
+        cursor = page["next_cursor"]
+    assert cursor is None
+    assert len({s["id"] for s in everyone}) == SOURCE_COUNT
     tier = (await client.get("/v1/sources", params={"tier": "P0", "egress": "direct", "limit": 1000})).json()
     assert tier["sources"] and all(s["launch_tier"] == "P0" and s["egress"] == "direct" for s in tier["sources"])
     one = await client.get("/v1/sources/j-0028-4793")
@@ -201,11 +208,37 @@ async def test_sources_pages_and_filters(client):
     platform = await client.get("/v1/sources/evimed-evidence")
     assert_schema(platform.json(), "Source")
     assert platform.json()["platform_produced"] is True and platform.json()["owner_entity"] == "EviMed 证据中心"
-    everyone = first["sources"] + second["sources"]
     assert [s["id"] for s in everyone if s["platform_produced"]] == ["evimed-evidence"]
     assert_error(await client.get("/v1/sources/nope"), 404, "not_found")
     assert_error(await client.get("/v1/sources", params={"lane": "news"}), 400, "invalid_params")
     assert_error(await client.get("/v1/sources", params={"limit": "1001"}), 400, "invalid_params")
+
+
+async def test_province_sources_match_the_registry_across_pages(client):
+    expected = sorted(row.source.id for row in load_registry(ROOT / "registry" / "sources.json", {})
+                      if row.source.region == "CN" and row.source.province == "JS")
+    assert len(expected) > 2
+    actual = []
+    cursor = None
+    for _ in range(len(expected)):
+        params = {"province": "JS", "limit": "2"}
+        if cursor:
+            params["cursor"] = cursor
+        response = await client.get("/v1/sources", params=params)
+        assert response.status_code == 200
+        page = response.json()
+        assert_schema(page, "SourcePage")
+        assert all(source["region"] == "CN" and source["province"] == "JS" for source in page["sources"])
+        actual.extend(source["id"] for source in page["sources"])
+        cursor = page["next_cursor"]
+        if not cursor:
+            break
+    assert cursor is None
+    assert actual == expected
+    detail = await client.get(f"/v1/sources/{actual[0]}")
+    assert detail.status_code == 200 and detail.json()["province"] == "JS"
+    error = assert_error(await client.get("/v1/sources", params={"province": "ZZ"}), 400, "invalid_params")
+    assert error["details"]["field"] == "province"
 
 
 async def test_entries_stream(client):

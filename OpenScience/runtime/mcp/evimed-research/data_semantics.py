@@ -13,8 +13,10 @@ meaning the next run starts from:
   named) or the model (what it was read from). It also says whether the files still are the bytes
   the meaning was read from.
 - ``write``: record what you establish, with its basis. A researcher's correction ("这一列的单位是
-  mmol/L") is written as ``researcher_confirmed`` with their words and is never overwritten by a
-  later inference -- a weaker statement that disagrees comes back as ``kept_stronger`` and stays
+  mmol/L") is written as ``researcher_confirmed`` with their words, quoted exactly as they typed
+  them: the platform keeps the basis only when the statement is in what the researcher typed in
+  this project, and otherwise stores the facts as ``model_inferred`` and says so in ``issues``
+  (``researcher_words_not_found``). A confirmed fact is never overwritten by a later inference -- a weaker statement that disagrees comes back as ``kept_stronger`` and stays
   beside the fact as a contested statement. ``files`` binds the exact versions (the tool hashes
   them); ``allowedValues: "observed"`` copies a coded column's values from the file instead of
   typing them.
@@ -105,7 +107,10 @@ def tool_definitions():
             "dictionary_stated (the file is named) or model_inferred (what it was read from) -- and whether the files still are the "
             "bytes it was read from. Start here before profiling a dataset the project may already hold. "
             "action=write: record what you establish, one basis per call (basis + statement | statedIn | inferredFrom). Write what the "
-            "researcher says as researcher_confirmed with their own words; it is never overwritten by a later inference (a weaker "
+            "researcher says as researcher_confirmed with statement = their words copied exactly from their message; the platform keeps "
+            "that basis only when the statement is in what they typed in this project, otherwise the facts are stored as model_inferred "
+            "and issues says researcher_words_not_found (a paraphrase is an inference). A confirmed fact is never overwritten by a later "
+            "inference (a weaker "
             "statement that disagrees comes back kept_stronger and is kept beside it). files=[{path}] binds the exact file versions "
             "(the tool hashes them); allowedValues:\"observed\" copies a coded column's values from the file. A refused item comes back "
             "in issues and the rest is written. "
@@ -129,7 +134,7 @@ def tool_definitions():
                 # write
                 "title": {"type": "string", "minLength": 1, "maxLength": 120},
                 "basis": {"type": "string", "enum": list(BASES), "description": "write: who vouches for every fact in this call."},
-                "statement": {"type": "string", "minLength": 1, "maxLength": 400, "description": "basis researcher_confirmed: what the researcher said, in their words."},
+                "statement": {"type": "string", "minLength": 1, "maxLength": 400, "description": "basis researcher_confirmed: the researcher's words, copied exactly from their message (a paraphrase is stored as model_inferred)."},
                 "statedIn": {"type": "string", "minLength": 1, "maxLength": 512, "description": "basis dictionary_stated: the data dictionary file (workspace-relative); the tool hashes it."},
                 "inferredFrom": {"type": "array", "minItems": 1, "maxItems": 5, "items": {"type": "string", "minLength": 1, "maxLength": 200},
                                  "description": "basis model_inferred: what the inference was read from (column names, values in data-profile.json ...)."},

@@ -9,7 +9,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-PREFLIGHT = ROOT / "capabilities/research-topic-selection/scripts/preflight.py"
+PREFLIGHT = ROOT / "capability-skills/research-topic-selection/scripts/preflight.py"
 
 
 class ResearchTopicPreflightTests(unittest.TestCase):

@@ -1,0 +1,424 @@
+openapi: 3.1.0
+info:
+  title: EviMed shared platform API
+  version: 1.1.0
+  description: >-
+    The first integration surface for web, Flutter and feature modules. The
+    control plane owns identity and project authorization. Runtime gateway
+    credentials and provider keys never belong in clients. Existing feature
+    APIs remain unchanged. Membership and real-money commerce are not certified
+    by this contract; an absent membership or balance remains null.
+servers:
+  - url: /
+security:
+  - sessionCookie: []
+paths:
+  /api/auth/login:
+    post:
+      operationId: createLocalSession
+      summary: Sign in where local authentication is enabled
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: {type: string, maxLength: 64}
+                password:
+                  type: string
+                  maxLength: 4096
+                  writeOnly: true
+      responses:
+        '200':
+          description: Session cookie and CSRF token; do not persist them in source or logs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [user, csrfToken]
+                    properties:
+                      user: {$ref: '#/components/schemas/User'}
+                      csrfToken:
+                        type: string
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/auth/password:
+    post:
+      operationId: changeLocalPassword
+      summary: Change the signed-in account's local password
+      description: >-
+        Requires the current password and a cookie session with CSRF. Existing
+        sessions remain valid by design; use revoke-others to sign them out.
+        Concurrent changes recheck the password under the same database row lock
+        as the update. OIDC and EviMed identities change credentials upstream.
+      parameters:
+        - {$ref: '#/components/parameters/Csrf'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                  maxLength: 4096
+                  writeOnly: true
+                newPassword:
+                  type: string
+                  minLength: 6
+                  maxLength: 4096
+                  writeOnly: true
+      responses:
+        '200':
+          description: The password changed; the response is data true
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/account/sessions:
+    get:
+      operationId: listLoginSessions
+      summary: List this account's unexpired cookie logins
+      description: >-
+        Uses the cookie session only; scoped App device tokens are forbidden.
+        Lists local, OIDC and EviMed cookie sessions, never upstream sessions or
+        device tokens. Requires no project or runtime. Newest first, with opaque
+        references as a stable tie-breaker; a revoked cursor still works. Public
+        references cannot authenticate and contain neither cookies, stored
+        authentication digests nor CSRF tokens. Responses are private, no-store.
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+        - name: cursor
+          in: query
+          description: The previous page's nextCursor, omitted on the first page
+          schema: {type: string, maxLength: 256}
+      responses:
+        '200':
+          description: Only active sessions of the authenticated account
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [items, nextCursor]
+                    properties:
+                      items:
+                        type: array
+                        maxItems: 100
+                        items: {$ref: '#/components/schemas/LoginSession'}
+                      nextCursor: {type: [string, 'null']}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+  /api/account/sessions/revoke-others:
+    post:
+      operationId: revokeOtherLoginSessions
+      summary: Sign out other cookie sessions while retaining this one
+      description: >-
+        Only this account's unexpired sessions are revoked. Repeat calls succeed
+        with revoked zero. Does not revoke scoped device tokens, sign out the
+        upstream identity provider, cancel running work or delete its results.
+        Other instances observe revocation on their next authorization read;
+        native mux connections recheck before each operation and periodically.
+      parameters:
+        - {$ref: '#/components/parameters/Csrf'}
+      requestBody: {$ref: '#/components/requestBodies/EmptySessionChange'}
+      responses:
+        '200': {$ref: '#/components/responses/SessionRevocation'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '413': {$ref: '#/components/responses/Error'}
+  /api/account/sessions/{id}:
+    delete:
+      operationId: revokeLoginSession
+      summary: Sign out a cookie session owned by this account
+      description: >-
+        Foreign, expired, malformed and already revoked references all return
+        404 auth_session_not_found. Revoking the caller's session also clears
+        the cookie, and the next request requires login. Authenticated requests
+        already admitted may complete; running work and its results are kept.
+      parameters:
+        - {$ref: '#/components/parameters/Csrf'}
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, pattern: '^login_[a-f0-9]{64}$'}
+      requestBody: {$ref: '#/components/requestBodies/EmptySessionChange'}
+      responses:
+        '200': {$ref: '#/components/responses/SessionRevocation'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '413': {$ref: '#/components/responses/Error'}
+  /api/me:
+    get:
+      operationId: readPlatformContext
+      summary: Read the account, selected project, CSRF token and feature flags
+      parameters:
+        - {$ref: '#/components/parameters/Project'}
+      responses:
+        '200':
+          description: The existing context envelope; additional context fields may be present
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [user, project, csrfToken, features]
+                    properties:
+                      user: {$ref: '#/components/schemas/User'}
+                      project: {$ref: '#/components/schemas/Project'}
+                      csrfToken:
+                        type: string
+                      features:
+                        type: object
+                        properties:
+                          loginSessions:
+                            type: boolean
+                            description: Cookie session management is available to this caller
+                          knowledgeSearch:
+                            type: boolean
+                            description: The shared knowledge index is composed on this deployment
+        '401': {$ref: '#/components/responses/Error'}
+  /api/projects:
+    get:
+      operationId: listOwnedProjects
+      summary: List projects owned by the authenticated account
+      responses:
+        '200':
+          description: Existing project list; organization-wide roles are outside this surface
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/Project'}
+        '401': {$ref: '#/components/responses/Error'}
+  /api/account/allowance:
+    get:
+      operationId: readAccountAllowance
+      summary: Read the existing allowance projection for this account
+      responses:
+        '200':
+          description: >-
+            The existing projection. An unavailable balance or unprovided
+            membership is null, never a zero balance or an invented entitlement.
+            simulated true means that amounts are test values, not real money.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [enabled, simulated, status, currency, available, membership]
+                    properties:
+                      enabled: {type: boolean}
+                      simulated: {type: boolean}
+                      status: {type: string, enum: [ready, disabled, unlinked, unavailable]}
+                      currency: {type: string, const: CNY}
+                      available: {type: [string, number, 'null']}
+                      membership: {type: [object, 'null']}
+        '401': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/kb/search:
+    post:
+      operationId: searchKnowledgeBase
+      summary: Search owned project documents and the account's personal library
+      description: >-
+        Shares the runtime's index, scope intersection, timeout and per-project
+        rate window. Returns passages even for a small library; the runtime's
+        file-reading shortcut is unchanged. No runtime starts. User and project
+        identifiers cannot be supplied in the payload. Source identifiers name
+        only documents the account can read. An empty sourceIds array searches
+        no documents. Optional sessionId further intersects the saved source
+        scope of that conversation. Offsets are UTF-16 indices in captured text,
+        not PDF byte offsets. Read the original through its authenticated source
+        or library API using sourceId and origin.
+      parameters:
+        - {$ref: '#/components/parameters/Project'}
+        - {$ref: '#/components/parameters/Csrf'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [query]
+              properties:
+                query: {type: string, minLength: 1, maxLength: 512}
+                limit: {type: integer, minimum: 1, maximum: 20, default: 8}
+                sourceIds:
+                  type: [array, 'null']
+                  maxItems: 50
+                  items: {type: string, pattern: '^src_[a-f0-9]{32}$'}
+                sessionId: {type: [string, 'null'], pattern: '^[A-Za-z0-9_-]{1,160}$'}
+            example: {query: evidence synthesis, limit: 8}
+      responses:
+        '200':
+          description: A scoped search result, including empty and indexing states
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [projectId, mode, query, library, hits, waiting]
+                    properties:
+                      projectId: {type: string}
+                      mode: {type: string, enum: [empty, indexing, keyword, hybrid]}
+                      query: {type: string}
+                      library:
+                        type: object
+                        required: [documents, searchable]
+                        properties:
+                          documents: {type: integer, minimum: 0}
+                          searchable: {type: integer, minimum: 0}
+                      hits:
+                        type: array
+                        items: {$ref: '#/components/schemas/KnowledgeHit'}
+                      waiting:
+                        type: array
+                        items:
+                          type: object
+                          required: [sourceId, title, status]
+                          properties:
+                            sourceId: {type: string}
+                            title: {type: string}
+                            status: {type: string}
+                      reranked: {type: boolean}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '405': {$ref: '#/components/responses/Error'}
+        '413': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+        '504': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: os_session
+      description: >-
+        Use the exact cookie name issued by login, whose default is os_session.
+        Native clients use their
+        cookie jar and the same CSRF header; no mobile token scheme is added here.
+  parameters:
+    Project:
+      name: X-Open-Science-Project
+      in: header
+      required: false
+      description: An owned project id; absent selects the default project
+      schema: {type: string}
+    Csrf:
+      name: X-Open-Science-CSRF
+      in: header
+      required: true
+      description: The token returned by login or api/me
+      schema: {type: string}
+  responses:
+    SessionRevocation:
+      description: Sessions revoked by this call; current says whether the caller must sign in again
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: object
+                required: [revoked, current]
+                properties:
+                  revoked: {type: integer, minimum: 0}
+                  current: {type: boolean}
+    Error:
+      description: A named failure; no internal gateway address or credential is returned
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error, code, requestId]
+            properties:
+              error: {type: string}
+              code: {type: string}
+              requestId: {type: [string, 'null']}
+  requestBodies:
+    EmptySessionChange:
+      required: false
+      description: Empty body or an empty JSON object; user, project and scope fields are forbidden
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            maxProperties: 0
+  schemas:
+    LoginSession:
+      type: object
+      additionalProperties: false
+      required: [id, createdAt, expiresAt, current]
+      properties:
+        id: {type: string, pattern: '^login_[a-f0-9]{64}$'}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        current: {type: boolean}
+    User:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        tenantId: {type: string}
+    Project:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string}
+        name: {type: string}
+    KnowledgeHit:
+      type: object
+      additionalProperties: false
+      required: [sourceId, title, snippet, start, end, score, origin]
+      properties:
+        sourceId: {type: string}
+        title: {type: string}
+        snippet: {type: string}
+        start: {type: integer, minimum: 0}
+        end: {type: integer, minimum: 0}
+        score: {type: number}
+        origin: {type: string, enum: [project, library]}
+        page: {type: integer, minimum: 1}
+        section: {type: string}
+        compiled:
+          type: boolean
+          description: A compiled knowledge page; cite its underlying documents

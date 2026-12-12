@@ -41,6 +41,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 import urllib.error
 import urllib.request
 from collections import OrderedDict
@@ -81,6 +82,7 @@ RENDITION_WARNING = (
 )
 
 _SNAPSHOTS: "OrderedDict[str, dict]" = OrderedDict()
+_SNAPSHOTS_LOCK = threading.Lock()  # calls of one batch run on worker threads
 
 
 class WebReadError(Exception):
@@ -282,10 +284,11 @@ def _preserve(receipt: dict, text: str) -> dict:
 
 
 def _remember(url: str, snapshot: dict) -> None:
-    _SNAPSHOTS[url] = snapshot
-    _SNAPSHOTS.move_to_end(url)
-    while len(_SNAPSHOTS) > SNAPSHOT_CACHE:
-        _SNAPSHOTS.popitem(last=False)
+    with _SNAPSHOTS_LOCK:
+        _SNAPSHOTS[url] = snapshot
+        _SNAPSHOTS.move_to_end(url)
+        while len(_SNAPSHOTS) > SNAPSHOT_CACHE:
+            _SNAPSHOTS.popitem(last=False)
 
 
 def _requested_page(arguments: dict) -> int:

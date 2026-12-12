@@ -164,7 +164,7 @@ class BrowserFetcher:
         return self._browser
 
     async def render(self, spec: RequestSpec, *, allowed_hosts: Iterable[str], wait_for: str | None,
-                     text: bool = False) -> tuple[int, dict, bytes, str]:
+                     text: bool = False, user_agent_override: str | None = None) -> tuple[int, dict, bytes, str]:
         """(status, lower-case headers, body, final URL) of the rendered page; raises ``FetchError``.
 
         ``text=True`` returns the document's text (robots.txt) instead of the DOM.
@@ -176,7 +176,8 @@ class BrowserFetcher:
             browser = await self._connect()
             try:
                 async with asyncio.timeout(self._timeout_s):
-                    return await self._render_in_context(browser, spec, allowed, wait_for, text)
+                    extra = {"user_agent_override": user_agent_override} if user_agent_override is not None else {}
+                    return await self._render_in_context(browser, spec, allowed, wait_for, text, **extra)
             except TimeoutError:
                 raise FetchError("timeout", "timeout") from None
             except FetchError:
@@ -188,8 +189,8 @@ class BrowserFetcher:
                 raise FetchError("http-error", "browser_render_failed") from None
 
     async def _render_in_context(self, browser, spec: RequestSpec, allowed: list[str], wait_for: str | None,
-                                 text: bool) -> tuple[int, dict, bytes, str]:
-        context = await browser.new_context(user_agent=self._user_agent, locale="zh-CN", service_workers="block",
+                                 text: bool, user_agent_override: str | None = None) -> tuple[int, dict, bytes, str]:
+        context = await browser.new_context(user_agent=user_agent_override or self._user_agent, locale="zh-CN", service_workers="block",
                                             accept_downloads=False, java_script_enabled=True)
         blocked: list[str] = []
         documents: list[Any] = []

@@ -12,8 +12,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 EVAL_DIR = pathlib.Path(__file__).resolve().parent
 CASES_FILE = EVAL_DIR / "benchmark_cases.json"
 COMPILER_FILE = ROOT / "runtime/mcp/evimed-research/drug_assessment.py"
-OFF_LABEL_SKILL = ROOT / "runtime/skills/evimed/off-label-analysis/SKILL.md"
-COMPREHENSIVE_SKILL = ROOT / "runtime/skills/evimed/comprehensive-drug-evaluation/SKILL.md"
+OFF_LABEL_SKILL = ROOT / "capability-skills/off-label-analysis/SKILL.md"
+COMPREHENSIVE_SKILL = ROOT / "capability-skills/comprehensive-drug-evaluation/SKILL.md"
 
 
 def load_compiler():

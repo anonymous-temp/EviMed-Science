@@ -3,7 +3,7 @@ from pathlib import Path
 from new_meta.core.extraction_ledger import migrate_extractions_to_ledger
 from new_meta.core.method_certainty import (
     build_method_certainty_draft,
-    complete_method_certainty_conservatively,
+    complete_method_certainty_unattended,
 )
 from new_meta.core.method_manuscript import build_method_manuscript
 from new_meta.core.method_planning import compile_project_method_plan
@@ -99,7 +99,7 @@ def test_dose_response_has_complete_article_delivery(tmp_path: Path) -> None:
     certainty_draft = build_method_certainty_draft(project)
     assert certainty_draft.status is MethodCertaintyStatus.NEEDS_INPUT
     assert certainty_draft.outcomes[0].starting_certainty == "low"
-    certainty = complete_method_certainty_conservatively(project, certainty_draft)
+    certainty = complete_method_certainty_unattended(project, certainty_draft)
     assert certainty.status is MethodCertaintyStatus.COMPLETED
 
     envelope = project.load_json("synthesis_result.json", subdir="analysis")

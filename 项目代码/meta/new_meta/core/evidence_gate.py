@@ -9,10 +9,18 @@ from __future__ import annotations
 
 import logging
 import re
-from difflib import SequenceMatcher
 from enum import Enum
 
 from pydantic import BaseModel, ConfigDict
+
+from new_meta.core.outcome_mapping import mapping_summary, reports_primary, study_outcome_mapping
+from new_meta.core.pico_judgement import (
+    MISMATCH,
+    UNJUDGED,
+    UNVERIFIED_MISMATCH,
+    judgement_state,
+    judgement_summary,
+)
 
 logger = logging.getLogger("metaagent.evidence_gate")
 
@@ -59,6 +67,11 @@ class GateResult(BaseModel):
     prisma_counts: dict[str, int] = {}     # 5 key numbers
     poolability_notes: list[str] = []
     summary: str = ""
+    # Per dimension (population, intervention): how many studies are in each judgement state and which
+    # (core/pico_judgement.py). Empty for a result written before the judgement existed.
+    pico_judgement: dict = {}
+    # How many studies have outcome rows with no protocol-outcome mapping and which (core/outcome_mapping.py).
+    outcome_mapping: dict = {}
 
 
 class ReportState(BaseModel):
@@ -174,171 +187,6 @@ def build_report_state(
 
 # ─────────────── Helper functions (migrated from start.py) ───────────────
 
-_OUTCOME_KEY_TERMS: dict[str, set[str]] = {
-    "hba1c": {"hba1c", "hba₁c", "glycated hemoglobin", "glycated haemoglobin",
-              "glycosylated hemoglobin", "糖化血红蛋白", "a1c"},
-    "fpg": {"fpg", "fasting plasma glucose", "fasting blood glucose", "fbg", "空腹血糖"},
-    "sbp": {"sbp", "systolic blood pressure", "收缩压"},
-    "dbp": {"dbp", "diastolic blood pressure", "舒张压"},
-    "bmi": {"bmi", "body mass index", "体质指数"},
-    "weight": {"body weight", "body weight change", "weight loss", "weight change", "体重变化", "体重"},
-    "cholesterol": {"total cholesterol", "总胆固醇"},
-    "ldl": {"ldl", "ldl-c", "low density lipoprotein", "低密度脂蛋白", "ldl cholesterol"},
-    "hdl": {"hdl", "hdl-c", "high density lipoprotein", "高密度脂蛋白", "hdl cholesterol"},
-    "tg": {"triglyceride", "tg", "甘油三酯", "triglycerides"},
-    "crp": {"crp", "c-reactive protein", "c反应蛋白"},
-    "insulin": {"insulin", "insulin resistance", "胰岛素抵抗", "fasting insulin", "空腹胰岛素"},
-    "homa_ir": {"homa-ir", "homa ir", "homeostasis model assessment"},
-    "creatinine": {"creatinine", "肌酐", "serum creatinine"},
-    "egfr": {"egfr", "estimated glomerular filtration rate", "肾小球滤过率"},
-    "mortality": {"mortality", "death", "all-cause mortality", "死亡率", "survival"},
-    "heart_failure_hospitalization": {
-        "heart failure hospitalization", "heart failure hospitalisation",
-        "hospitalization for heart failure", "hospitalisation for heart failure",
-        "worsening heart failure", "hf hospitalization", "hf hospitalisation",
-        "心衰住院", "心力衰竭住院",
-    },
-    "adverse": {"adverse event", "adverse events", "adverse reaction", "不良反应", "side effect", "safety"},
-    "qol": {"quality of life", "qol", "生活质量"},
-    "delirium": {"delirium", "postoperative delirium", "pod", "谵妄", "术后谵妄"},
-    "cognitive_dysfunction": {
-        "cognitive dysfunction", "postoperative cognitive dysfunction", "pocd",
-        "认知功能障碍", "术后认知功能障碍",
-    },
-}
-
-
-def _normalize_for_matching(text: str) -> str:
-    """Normalize Unicode subscripts/superscripts for matching."""
-    replacements = str.maketrans("₁₂₃₄₅₆₇₈₉₀⁰¹²³⁴⁵⁶⁷⁸⁹", "12345678900123456789")
-    return text.translate(replacements)
-
-
-def _outcome_key_groups(text: str) -> set[str]:
-    """Extract which clinical key-term groups a text mentions."""
-    t = _normalize_for_matching(text.lower())
-    groups = set()
-    for group_name, aliases in _OUTCOME_KEY_TERMS.items():
-        for alias in aliases:
-            if alias in t:
-                groups.add(group_name)
-                break
-    return groups
-
-
-# Patterns for extracting key abbreviations/codes from outcome text.
-# E.g. "SRI-4", "HbA1c", "SLEDAI", "BILAG", "PGA" etc.
-_OUTCOME_CODE_RE = re.compile(
-    r'(?:^|[\s（(，,/|])'            # word boundary
-    r'([a-z][\w/-]*[\d][\w/-]*'     # letter-started with digits: sri-4, hba1c
-    r'|[a-z]{2,}-[a-z0-9]+)'        # hyphenated: sledai-2k, sri-4
-    r'(?:$|[\s）)，,/|])',
-    re.IGNORECASE,
-)
-# Known clinical abbreviations that serve as strong matching anchors
-_CLINICAL_ABBREV = {
-    "hba1c", "a1c",
-    "fpg", "fbg",
-    "sbp", "dbp",
-    "bmi",
-    "ldl-c", "hdl-c", "ldl", "hdl",
-    "egfr",
-}
-
-
-def _keyword_crossmatch(name_lower: str, target_lower: str) -> bool:
-    """Check if outcome_name and target share clinically significant abbreviations.
-
-    Handles cases like:
-      target: "SLE反应指数（SRI-4）应答率" → extracts "sri4"
-      name:   "SRI4 response rate at Week 52" → extracts "sri4"
-    Both normalize to "sri4" → match.
-    """
-    def _extract_codes(text):
-        codes = set()
-        for m in _OUTCOME_CODE_RE.finditer(text):
-            code = m.group(1).lower().replace("-", "").replace("_", "")
-            codes.add(code)
-        # Also check for known abbreviations directly in text
-        for abbrev in _CLINICAL_ABBREV:
-            if abbrev in text:
-                codes.add(abbrev.replace("-", "").replace("_", ""))
-        return codes
-
-    name_codes = _extract_codes(name_lower)
-    target_codes = _extract_codes(target_lower)
-
-    if not name_codes or not target_codes:
-        return False
-
-    # If they share any clinically significant code, it's a match
-    shared = name_codes & target_codes
-    return bool(shared)
-
-
-def _has_mortality_concept(text: str) -> bool:
-    return any(term in text for term in ("mortality", "death", "deaths", "survival"))
-
-
-def _is_cause_specific_mortality(text: str) -> bool:
-    cause_markers = (
-        "cardiovascular", "cardiac", "cancer-specific", "disease-specific",
-        "infection-related", "covid-related", "stroke", "non-cardiovascular",
-    )
-    return "all-cause" not in text and any(marker in text for marker in cause_markers)
-
-
-def _is_composite_with_mortality(text: str) -> bool:
-    if "composite" in text and _has_mortality_concept(text):
-        return True
-    composite_markers = (
-        " or death", "death or ", "mortality or ", "or mortality",
-        "mechanical ventilation or death", "death or mechanical ventilation",
-        "respiratory support or death", "organ support or death",
-        "cardiovascular death or ", " or cardiovascular death",
-        "icu admission", "intensive care admission", "non-invasive ventilation",
-        "niv", "receipt of invasive mechanical ventilation",
-    )
-    return _has_mortality_concept(text) and any(marker in text for marker in composite_markers)
-
-
-def outcome_matches(outcome_name: str, target: str, threshold: float = 0.75) -> bool:
-    """Check if an outcome name matches the target (fuzzy + clinical key-term)."""
-    name_lower = outcome_name.strip().lower()
-    target_lower = target.strip().lower()
-    if not name_lower or not target_lower:
-        return False
-    name_days = set(re.findall(r"\b(\d+)\s*[- ]?\s*day", name_lower))
-    target_days = set(re.findall(r"\b(\d+)\s*[- ]?\s*day", target_lower))
-    if name_days and target_days and name_days.isdisjoint(target_days):
-        return False
-    if name_lower == target_lower:
-        return True
-    if target_lower in name_lower or name_lower in target_lower:
-        return True
-    if _has_mortality_concept(name_lower) and _has_mortality_concept(target_lower):
-        if _is_composite_with_mortality(name_lower) and not _is_composite_with_mortality(target_lower):
-            return False
-        if "all-cause" in target_lower and _is_cause_specific_mortality(name_lower):
-            return False
-        if "all-cause" in name_lower or "all-cause" in target_lower or "mortality" in name_lower:
-            return True
-    # Clinical key-term matching: same clinical indicator → match
-    name_groups = _outcome_key_groups(name_lower)
-    target_groups = _outcome_key_groups(target_lower)
-    if name_groups and target_groups:
-        if name_groups & target_groups:
-            return True
-        # Both have key groups but none shared → strong negative signal, skip fuzzy
-        return False
-    # Keyword cross-match: extract key abbreviations/codes from both strings
-    # Handles long target with definitions vs short outcome_name
-    if _keyword_crossmatch(name_lower, target_lower):
-        return True
-    # Fuzzy fallback — only when no key groups exist for at least one side
-    return SequenceMatcher(None, name_lower, target_lower).ratio() >= threshold
-
-
 def is_outcome_meta_extractable(outcome, effect_measure: str) -> bool:
     """Check if outcome has sufficient raw data for effect size computation."""
     ot = (outcome.outcome_type or "").lower()
@@ -409,7 +257,9 @@ def is_outcome_meta_extractable(outcome, effect_measure: str) -> bool:
 def assess_poolability(meta_eligible: list, classes: dict, protocol) -> tuple[bool, list[str]]:
     """Assess whether studies can be meaningfully pooled.
 
-    Returns (can_pool, notes).
+    Returns (can_pool, notes). Whether a study's intervention is the protocol's is the
+    extraction model's judgement (core/pico_judgement.py) and has already moved a study that
+    is not out of the direct evidence; no intervention text is compared here.
     """
     notes: list[str] = []
     if len(meta_eligible) < 2:
@@ -424,194 +274,7 @@ def assess_poolability(meta_eligible: list, classes: dict, protocol) -> tuple[bo
     if len(outcome_types) > 1 and "dichotomous" in outcome_types and "continuous" in outcome_types:
         notes.append("研究间结局类型混合（二分类+连续型），需分亚组分析")
 
-    compatible, reason = check_intervention_compatibility(meta_eligible, protocol)
-    if not compatible:
-        notes.append(f"干预措施不兼容: {reason}")
-        return False, notes
-
     return True, notes
-
-
-_SKIP_WORDS = {
-    "mg", "ml", "g", "mcg", "iu", "units", "%", "mg/kg", "mcg/kg",
-    "day", "days", "week", "weeks", "month", "months", "year", "years",
-    "hour", "hours", "minute", "minutes", "time", "times",
-    "daily", "weekly", "monthly", "annually", "once", "twice",
-    "once-daily", "once-weekly", "twice-daily", "twice-weekly",
-    "three-times", "three-times-weekly",
-    "oral", "iv", "im", "sc", "po", "topical", "inhaled", "sublingual",
-    "intravenous", "intramuscular", "subcutaneous",
-    "tablet", "capsule", "injection", "solution", "cream", "ointment",
-    "gel", "patch", "powder", "syrup", "drops", "spray",
-    "tablets", "capsules", "injections",
-    "bid", "tid", "qid", "qd", "qod", "prn", "stat",
-    "dose", "doses", "dosage", "amount", "concentration",
-    "milligram", "microgram", "gram",
-    "standard", "placebo", "control", "active", "high", "low",
-    "treatment", "therapy", "regimen", "course", "cycle", "duration",
-    "period", "follow-up", "followup", "versus", "vs", "compared",
-    "plus", "and", "with", "for", "the", "per", "each", "every",
-    "patients", "participants", "subjects", "group", "arm", "received",
-    "given", "administered", "randomly", "assigned", "based", "using",
-    "combined", "alone", "only", "both", "either", "neither", "not",
-    "including", "excluding", "without", "within", "after", "before",
-    "during", "over", "under", "from", "into", "about", "between",
-    "through", "among", "across", "along", "also", "been", "being",
-    "can", "could", "had", "has", "have", "more", "most", "much",
-    "must", "new", "nor", "other", "our", "same", "shall", "should",
-    "still", "such", "than", "that", "them", "then", "there", "these",
-    "they", "this", "those", "very", "was", "were", "what", "when",
-    "where", "which", "while", "who", "will", "would", "your",
-    "total", "mean", "median", "average", "range", "approximately",
-    "respectively", "significantly", "compared",
-}
-
-_DRUG_CLASS_SUFFIXES = [
-    "glutide", "tide", "mab", "nib", "statin", "pril", "artan", "sartan",
-    "dipine", "olol", "floxacin", "cillin", "cycline", "vir", "zosin",
-]
-
-_INTERVENTION_SYNONYMS: list[set[str]] = [
-    {
-        "corticosteroid", "corticosteroids", "systemic corticosteroid", "systemic corticosteroids",
-        "glucocorticoid", "glucocorticoids", "steroid", "steroids",
-        "hydrocortisone", "dexamethasone", "methylprednisolone", "prednisolone", "prednisone",
-    },
-]
-
-# Disease synonym groups — terms within each group refer to the same condition.
-# Used for PICO population matching: if both protocol and study mention any term
-# from the same group, the population is considered matching.
-_DISEASE_SYNONYMS: list[set[str]] = [
-    {"covid-19", "covid19", "covid", "sars-cov-2", "sars cov 2", "sars-cov2",
-     "sars cov2", "coronavirus disease 2019", "2019-ncov", "severe covid-19",
-     "critical covid-19", "critical covid", "severe acute respiratory syndrome coronavirus 2"},
-    {"type 2 diabetes", "type ii diabetes", "t2dm", "type 2 diabetes mellitus",
-     "type ii diabetes mellitus", "niddm", "non-insulin-dependent diabetes",
-     "adult-onset diabetes", "2型糖尿病", "二型糖尿病"},
-    {"type 1 diabetes", "type i diabetes", "t1dm", "type 1 diabetes mellitus",
-     "iddm", "insulin-dependent diabetes", "juvenile diabetes", "1型糖尿病"},
-    {"hypertension", "high blood pressure", "essential hypertension",
-     "高血压", "原发性高血压"},
-    {"obesity", "obese", "adiposity", "肥胖", "肥胖症"},
-    {"heart failure", "cardiac failure", "congestive heart failure", "chf",
-     "心力衰竭", "充血性心力衰竭"},
-    {"coronary artery disease", "cad", "coronary heart disease", "chd",
-     "ischemic heart disease", "ischaemic heart disease", "冠心病", "冠状动脉疾病"},
-    {"chronic kidney disease", "ckd", "chronic renal failure",
-     "慢性肾脏病", "慢性肾衰竭"},
-    {"non-alcoholic fatty liver disease", "nafld", "fatty liver",
-     "非酒精性脂肪肝", "脂肪肝"},
-    {"osteoarthritis", "oa", "degenerative joint disease", "骨关节炎"},
-    {"depression", "major depressive disorder", "mdd", "抑郁", "抑郁症"},
-    {"systemic lupus erythematosus", "sle", "lupus", "系统性红斑狼疮", "红斑狼疮",
-     "disseminated lupus erythematosus", "红斑性狼疮"},
-]
-
-
-def _population_disease_match(study_pop: str, protocol_pop: str) -> bool:
-    """Check if study and protocol populations refer to the same disease.
-
-    Uses static synonym groups first, then falls back to fuzzy title overlap.
-    """
-    s = study_pop.lower()
-    p = protocol_pop.lower()
-
-    # 1. Static synonym groups
-    for group in _DISEASE_SYNONYMS:
-        s_hit = any(term in s for term in group)
-        p_hit = any(term in p for term in group)
-        if s_hit and p_hit:
-            return True
-
-    # 2. Dynamic fuzzy fallback: extract key health terms (>=3 chars) and check overlap
-    _STOP = {"with", "from", "that", "this", "were", "have", "been", "their", "which",
-             "patients", "subjects", "participants", "adults", "children", "among",
-             "between", "treated", "receiving", "diagnosed", "history", "without",
-             "the", "and", "for", "was", "are", "all", "who", "had", "has", "not", "per",
-             "any", "age", "old", "new", "one", "two", "set"}
-    s_terms = {w for w in re.findall(r'[a-z]{3,}', s) if w not in _STOP}
-    p_terms = {w for w in re.findall(r'[a-z]{3,}', p) if w not in _STOP}
-    overlap = s_terms & p_terms
-    if len(overlap) >= 2:
-        return True
-
-    # 3. Extract disease abbreviations (3+ chars, lowercase) from both and check overlap
-    s_abbr = set(re.findall(r'[（(]\s*([a-z]{2,})\s*[）)]', s))
-    p_abbr = set(re.findall(r'[（(]\s*([a-z]{2,})\s*[）)]', p))
-    if s_abbr and p_abbr and (s_abbr & p_abbr):
-        return True
-
-    # 4. SequenceMatcher fallback for short/specific disease names
-    if SequenceMatcher(None, s, p).ratio() > 0.5:
-        return True
-
-    return False
-
-
-def _intervention_class_match(study_intervention: str, protocol_intervention: str, title: str = "") -> bool:
-    """Check whether a named intervention belongs to the protocol intervention class."""
-    text = " ".join([study_intervention or "", title or ""]).lower()
-    protocol = (protocol_intervention or "").lower()
-    for group in _INTERVENTION_SYNONYMS:
-        if any(term in protocol for term in group) and any(term in text for term in group):
-            return True
-    return False
-
-
-def check_intervention_compatibility(extracted_studies: list, protocol) -> tuple[bool, str]:
-    """Check whether studies are clinically compatible for pooling."""
-    if not extracted_studies:
-        return False, "无纳入研究"
-
-    interventions = []
-    for study in extracted_studies:
-        c = study.characteristics
-        desc = (c.intervention_description or "").strip().lower()
-        if desc:
-            interventions.append(desc)
-
-    if not interventions:
-        return True, ""
-
-    core_terms = set()
-    for desc in interventions:
-        words = desc.replace(",", " ").replace(";", " ").replace("+", " ").replace("-", " ").split()
-        for w in words:
-            w_clean = w.strip("()[]{}.")
-            if len(w_clean) >= 3 and w_clean not in _SKIP_WORDS:
-                try:
-                    float(w_clean)
-                    continue
-                except ValueError:
-                    pass
-                core_terms.add(w_clean)
-                break
-
-    if not core_terms or len(core_terms) <= 1:
-        return True, ""
-
-    terms_list = list(core_terms)
-
-    # Check 1: All terms in protocol intervention
-    if protocol and hasattr(protocol, 'pico') and hasattr(protocol.pico, 'intervention'):
-        proto_intervention = (protocol.pico.intervention or "").lower()
-        if all(term in proto_intervention for term in terms_list):
-            return True, ""
-
-    # Check 2: Same drug class by suffix
-    for suffix in _DRUG_CLASS_SUFFIXES:
-        matching = sum(1 for t in terms_list if t.endswith(suffix) and len(t) > len(suffix))
-        if matching >= len(terms_list) / 2 and matching >= 2:
-            return True, ""
-
-    # Check 3: Common prefix
-    if len(terms_list) >= 2:
-        prefixes = set(t[:4].lower() for t in terms_list if len(t) >= 4)
-        if len(prefixes) == 1:
-            return True, ""
-
-    return False, f"检测到不同类别干预措施: {', '.join(core_terms)}，临床异质性较大，不宜合并"
 
 
 # ─────────────── Correlated outcome pairs for anomaly detection ───────────────
@@ -842,14 +505,22 @@ class EvidenceGate:
         # Step 7: Computable effect sizes
         computable_ids = self._count_computable(matched, anomaly_ids, flags, classes, outcome_tiers)
 
-        # Step 8: Intervention compatibility
-        direct_studies = [s for s in matched if classes.get(s.characteristics.pmid or s.characteristics.study_id) == "direct_eligible_rct"]
-        compatible, compat_reason = check_intervention_compatibility(direct_studies, self.protocol)
+        # The judgement states of every study, so a study that is moved, not moved or never
+        # judged is counted and listed (the result carries them; the run reports them).
+        pico_summary = judgement_summary(
+            list(matched),
+            label=lambda study: f"{_first_author_lastname(study.characteristics.authors)} {study.characteristics.year}",
+        )
 
         return self._assemble_decision(
             studies, matched, indirect, computable_ids,
-            compatible, compat_reason, flags, reasons, classes,
+            flags, reasons, classes,
             outcome_tiers=outcome_tiers,
+            pico_judgement=pico_summary,
+            outcome_mapping=mapping_summary(
+                list(studies), self.protocol,
+                label=lambda study: f"{_first_author_lastname(study.characteristics.authors)} {study.characteristics.year}",
+            ),
         )
 
     # ── Step 1: Outcome matching ──
@@ -863,9 +534,12 @@ class EvidenceGate:
             sid = c.pmid or c.study_id
             label = f"{_first_author_lastname(c.authors)} {c.year}"
 
+            # Which row reports the protocol's primary outcome is the extraction
+            # model's judgement (outcome_mapping: a closed id on the row); no
+            # outcome name is compared with another here.
             best_outcome = None
             for o in study.outcomes:
-                if outcome_matches(o.outcome_name, self.primary_outcome):
+                if reports_primary(o, self.protocol):
                     best_outcome = o
                     break
 
@@ -883,11 +557,18 @@ class EvidenceGate:
                 else:
                     indirect.append(study)
                     outcome_tiers[sid] = OutcomeTier.OUTCOME_MISMATCH
-                    reported = ", ".join(o.outcome_name for o in study.outcomes[:5] if o.outcome_name) or "(无)"
+                    mapping = study_outcome_mapping(study.outcomes, self.protocol)
+                    reported = "; ".join(
+                        f"{row['outcome_name']} [{row['protocol_outcome_ref']}]"
+                        for row in mapping["rows"][:8] if row["outcome_name"]
+                    ) or "(无)"
                     flags.append(StudyFlag(
                         study_id=sid, study_label=label,
                         flag_type="indirect_evidence", severity="warning",
-                        detail=f"未报告主要结局 {self.primary_outcome}，报告: {reported}",
+                        detail=(
+                            f"无结局行被提取模型映射为主要结局 {self.primary_outcome}，报告: {reported}"
+                            + (f"；未映射: {', '.join(mapping['unmapped'][:5])}" if mapping["unmapped"] else "")
+                        ),
                     ))
             elif is_outcome_meta_extractable(best_outcome, self.effect_measure):
                 matched.append(study)
@@ -1008,8 +689,14 @@ class EvidenceGate:
     # ── Step 4: PICO matching ──
 
     def _check_pico_match(self, matched, flags, classes: dict[str, str]):
-        """Downgrade direct_eligible to indirect_clinical if PICO doesn't match."""
-        proto = self.protocol.pico
+        """Move a direct study to indirect evidence only on the extraction model's quoted judgement.
+
+        The model judged, with the protocol and the paper in front of it, whether the trial's
+        participants and its intervention are the protocol's (core/pico_judgement.py). A
+        mismatch moves the study when the passage that supports it occurs in the paper;
+        an unverified mismatch and a study with no judgement are flagged and stay where they
+        are. Nothing here compares a population or an intervention text with another.
+        """
         for study in matched:
             c = study.characteristics
             sid = c.pmid or c.study_id
@@ -1017,66 +704,27 @@ class EvidenceGate:
                 continue
 
             label = f"{_first_author_lastname(c.authors)} {c.year}"
-            downgrade_reasons = []
-
-            # Population check (fuzzy + disease synonym)
-            if proto.population and c.population_description:
-                pop_lower = c.population_description.lower()
-                proto_pop_lower = proto.population.lower()
-                pop_match = (
-                    proto_pop_lower in pop_lower
-                    or pop_lower in proto_pop_lower
-                    or SequenceMatcher(None, pop_lower, proto_pop_lower).ratio() > 0.45
-                    or _population_disease_match(pop_lower, proto_pop_lower)
-                )
-                if not pop_match:
-                    downgrade_reasons.append(f"人群不匹配: 研究'{pop_lower[:50]}' vs 协议'{proto_pop_lower[:50]}'")
-
-            # Intervention check (fuzzy + title fallback)
-            # Allow combination therapy: if protocol intervention appears ANYWHERE in
-            # the study intervention (e.g., "metformin" in "metformin + sitagliptin")
-            if proto.intervention and c.intervention_description:
-                intv_lower = c.intervention_description.lower()
-                proto_intv_lower = proto.intervention.lower()
-                _bracket_norm = lambda s: s.replace("（", " ").replace("）", " ").replace("(", " ").replace(")", " ").replace(",", " ").replace(";", " ").replace("、", " ")
-                proto_words = set(_bracket_norm(proto_intv_lower).split())
-                intv_words = set(_bracket_norm(intv_lower).split())
-                proto_core = {w for w in proto_words if len(w) >= 3 and w not in _SKIP_WORDS}
-                intv_core = {w for w in intv_words if len(w) >= 3 and w not in _SKIP_WORDS}
-                if proto_core and intv_core:
-                    overlap = proto_core & intv_core
-                    has_match = bool(overlap)
-                    if not has_match:
-                        # Substring match: protocol core words in study intervention text
-                        has_match = any(pw in intv_lower for pw in proto_core if len(pw) >= 4)
-                    if not has_match:
-                        # Check title for drug name
-                        title_lower = (c.title or "").lower()
-                        has_match = any(pw in title_lower for pw in proto_core if len(pw) >= 4)
-                    if not has_match:
-                        has_match = _intervention_class_match(
-                            intv_lower,
-                            proto_intv_lower,
-                            c.title or "",
-                        )
-                    if not has_match:
-                        # Extract English words and check overlap
-                        proto_en = set(re.findall(r'[a-z]{3,}', proto_intv_lower))
-                        intv_en = set(re.findall(r'[a-z]{3,}', intv_lower))
-                        has_match = bool(proto_en & intv_en)
-                    if not has_match:
-                        # Final fallback: check all study arms for protocol intervention
-                        # Handles combination therapy where intervention is in one arm
-                        arms_lower = intv_lower.replace("versus", "|").replace(" vs ", "|").replace("，", "|").replace(",", "|")
-                        has_match = any(pw in arms_lower for pw in proto_core if len(pw) >= 4)
-                    if not has_match:
-                        downgrade_reasons.append(
-                            f"干预不匹配: 研究'{intv_lower[:50]}' vs 协议'{proto_intv_lower[:50]}'"
-                        )
-
-            if downgrade_reasons:
+            moved: list[str] = []
+            for dimension, name in (("population", "人群"), ("intervention", "干预")):
+                state = judgement_state(c, dimension)
+                quote = str(getattr(c, f"{dimension}_match_quote", "") or "")[:160]
+                if state == MISMATCH:
+                    moved.append(f"{name}不匹配（提取模型判断，原文引文：{quote}）")
+                elif state == UNVERIFIED_MISMATCH:
+                    flags.append(StudyFlag(
+                        study_id=sid, study_label=label,
+                        flag_type=f"pico_{dimension}_mismatch_unverified", severity="warning",
+                        detail=f"提取模型判断{name}不匹配，但其引文在原文中找不到，未据此调整：{quote}",
+                    ))
+                elif state == UNJUDGED:
+                    flags.append(StudyFlag(
+                        study_id=sid, study_label=label,
+                        flag_type=f"pico_{dimension}_unjudged", severity="warning",
+                        detail=f"该研究没有{name}匹配判断（提取早于该字段），未据此调整。",
+                    ))
+            if moved:
                 classes[sid] = "indirect_clinical"
-                for reason in downgrade_reasons:
+                for reason in moved:
                     flags.append(StudyFlag(
                         study_id=sid, study_label=label,
                         flag_type="pico_mismatch", severity="warning",
@@ -1219,7 +867,7 @@ class EvidenceGate:
                 continue
             else:
                 for o in study.outcomes:
-                    if outcome_matches(o.outcome_name, self.primary_outcome):
+                    if reports_primary(o, self.protocol):
                         if is_outcome_meta_extractable(o, self.effect_measure):
                             if sid not in computable:
                                 computable.append(sid)
@@ -1232,8 +880,10 @@ class EvidenceGate:
 
     def _assemble_decision(
         self, all_studies, matched, indirect, computable_ids,
-        compatible, compat_reason, flags, reasons, classes: dict[str, str],
+        flags, reasons, classes: dict[str, str],
         outcome_tiers: dict[str, OutcomeTier] | None = None,
+        pico_judgement: dict | None = None,
+        outcome_mapping: dict | None = None,
     ) -> GateResult:
         outcome_tiers = outcome_tiers or {}
 
@@ -1290,8 +940,6 @@ class EvidenceGate:
                        f"{n_meta_eligible} 项满足Meta分析条件，进入定量合并分析。")
         elif n_direct_eligible >= 1:
             decision = GateDecision.NARRATIVE
-            if not compatible:
-                reasons.append(f"干预措施不兼容: {compat_reason}")
             reasons.append(f"{n_direct_eligible} 项直接证据研究不满足定量合并条件")
             summary = (f"纳入 {len(all_studies)} 项研究，"
                        f"{n_direct_eligible} 项直接证据，"
@@ -1329,4 +977,6 @@ class EvidenceGate:
             prisma_counts=prisma_counts,
             poolability_notes=pool_notes,
             summary=summary,
+            pico_judgement=pico_judgement or {},
+            outcome_mapping=outcome_mapping or {},
         )

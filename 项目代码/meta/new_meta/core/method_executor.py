@@ -200,7 +200,15 @@ class MethodExecutor:
         result_ids: list[str],
         options: dict[str, Any] | None = None,
         auto_select_ambiguous: bool = False,
+        stratum=None,
     ) -> MethodExecutionResult:
+        """Execute ``plan`` on ``result_ids``.
+
+        By default the ids must be the project's current analysis set, and the result and its input audit
+        are persisted (``method_result.json``). With ``stratum`` (an eligible ``AnalysisSetCandidate`` other
+        than the selected one) the same admissibility, alignment and ledger checks run on that stratum's
+        results, nothing is resolved or persisted, and the typed result is only returned (audit-1210 D5-5).
+        """
         from new_meta.core.extraction_status import require_complete_extraction
         require_complete_extraction(project)
         from new_meta.core.evidence_ledger import EvidenceLedger
@@ -258,27 +266,30 @@ class MethodExecutor:
             resolve_project_analysis_set,
         )
 
-        try:
-            analysis_set = resolve_project_analysis_set(
-                project,
-                plan,
-                auto_select_ambiguous=auto_select_ambiguous,
-            )
-        except AnalysisSetAdjudicationRequired as exc:
-            if plan.family in {
-                ReviewFamily.INTERVENTION_NRSI,
-                ReviewFamily.PROGNOSTIC_FACTOR,
-            } and any(
-                not isinstance(entity.estimate, EffectEstimate)
-                or not entity.estimate.adjusted
-                or not entity.estimate.adjusted_covariates
-                for entity in entities
-            ):
-                raise MethodExecutionBlocked(
-                    "NRSI/prognostic synthesis requires source-verified adjusted estimates "
-                    "with a reported adjustment set"
-                ) from exc
-            raise MethodExecutionBlocked(str(exc)) from exc
+        if stratum is not None:
+            analysis_set = stratum
+        else:
+            try:
+                analysis_set = resolve_project_analysis_set(
+                    project,
+                    plan,
+                    auto_select_ambiguous=auto_select_ambiguous,
+                )
+            except AnalysisSetAdjudicationRequired as exc:
+                if plan.family in {
+                    ReviewFamily.INTERVENTION_NRSI,
+                    ReviewFamily.PROGNOSTIC_FACTOR,
+                } and any(
+                    not isinstance(entity.estimate, EffectEstimate)
+                    or not entity.estimate.adjusted
+                    or not entity.estimate.adjusted_covariates
+                    for entity in entities
+                ):
+                    raise MethodExecutionBlocked(
+                        "NRSI/prognostic synthesis requires source-verified adjusted estimates "
+                        "with a reported adjustment set"
+                    ) from exc
+                raise MethodExecutionBlocked(str(exc)) from exc
         if requested != analysis_set.result_ids:
             raise MethodExecutionBlocked(
                 "requested result_ids do not match the current automatic/adjudicated analysis set"
@@ -449,6 +460,8 @@ class MethodExecutor:
             "input_result_ids": requested,
             "input_ledger_head_hash": verification.head_hash,
         })
+        if stratum is not None:
+            return result
         project.save_json(
             "method_input_audit.json",
             {

@@ -114,83 +114,6 @@ class ClaimMapMixin:
             groups.append(self._citation_cluster(numbers[i:i + group_size]))
         return groups
 
-    def _covid_corticosteroid_claim_cites(
-        self,
-        refs_text: str,
-        cite_map: dict[str, str],
-        background_cites: list[str],
-    ) -> dict[str, str]:
-        """Map COVID corticosteroid claims to supporting reference roles.
-
-        This is deliberately claim-oriented. The previous density-based citation
-        repairs could attach whichever citation was available; this map keeps
-        trial-specific, benchmark, non-oxygen, and background claims separate.
-        """
-        trial_patterns = {
-            "recovery": [r"Dexamethasone in Hospitalized Patients with Covid-19", r"NEJMoa2021436", r"NCT04381936"],
-            "codex": [r"CoDEX", r"Tomazini", r"10\.1001/jama\.2020\.17021", r"NCT04327401"],
-            "remap_cap": [r"REMAP-CAP.*Corticosteroid", r"10\.1001/jama\.2020\.17022", r"NCT02735707"],
-            "cape_covid": [r"CAPE COVID", r"10\.1001/jama\.2020\.16761", r"NCT02517489"],
-            "dexa_covid_19": [r"DEXA-COVID", r"10\.1186/s13063-020-04643-1", r"NCT04325061"],
-            "covid_steroid": [r"COVID STEROID", r"NCT04348305", r"2020-001395-15"],
-            "steroids_sari": [r"Steroids-SARI", r"NCT04244591", r"COVID-NMA"],
-        }
-        cites = {
-            key: self._citation_for_reference_patterns(refs_text, patterns)
-            for key, patterns in trial_patterns.items()
-        }
-        cites["who_react"] = cite_map.get("benchmark:who_react", "") or self._citation_for_reference_patterns(
-            refs_text,
-            [r"WHO REACT", r"10\.1001/jama\.2020\.17023"],
-        )
-        cites["non_oxygen"] = self._citation_for_reference_patterns(
-            refs_text,
-            [r"Not Receiving Oxygen", r"EVIDoa2200283", r"NEJM evidence"],
-        )
-        cites["ards_background"] = self._citation_for_reference_patterns(
-            refs_text,
-            [r"COVID-19 and non-COVID-19 ARDS", r"10\.1007/s00134-021-06394-2"],
-        )
-        cites["steroid_reviews"] = self._citation_for_reference_patterns(
-            refs_text,
-            [
-                r"Corticosteroids in COVID-19 and non-COVID-19 ARDS",
-                r"Dexamethasone for treating SARS-CoV-2",
-                r"COVID-19, corticosteroids and public health",
-            ],
-        )
-        cites["primary_trials"] = self._merge_citation_suffixes(
-            cites.get("recovery", ""),
-            cites.get("codex", ""),
-            cites.get("remap_cap", ""),
-            cites.get("cape_covid", ""),
-            cites.get("dexa_covid_19", ""),
-            cites.get("covid_steroid", ""),
-            cites.get("steroids_sari", ""),
-        ).strip()
-        cites["dexamethasone_trials"] = self._merge_citation_suffixes(
-            cites.get("recovery", ""),
-            cites.get("codex", ""),
-        ).strip()
-        cites["hydrocortisone_trials"] = self._merge_citation_suffixes(
-            cites.get("remap_cap", ""),
-            cites.get("cape_covid", ""),
-            cites.get("covid_steroid", ""),
-        ).strip()
-        cites["small_opposite_trials"] = self._merge_citation_suffixes(
-            cites.get("dexa_covid_19", ""),
-            cites.get("covid_steroid", ""),
-        ).strip()
-        if not cites.get("steroid_reviews"):
-            cites["steroid_reviews"] = (background_cites[0] if background_cites else "")
-        if not cites.get("ards_background"):
-            cites["ards_background"] = cites.get("steroid_reviews", "")
-        for key, value in list(cites.items()):
-            text = str(value or "")
-            if text and not text.startswith(" "):
-                cites[key] = f" {text}"
-        return cites
-
     def _load_methodology_citation_context(
         self,
         project: Project | None,
@@ -353,26 +276,13 @@ class ClaimMapMixin:
     def _resolve_manuscript_mode(self, protocol: ResearchProtocol, facts: dict) -> str:
         """Choose the writing contract before rendering prose."""
         report_type = str((facts or {}).get("report_type") or "meta").strip().lower()
-        if report_type in {"evidence_gap", "failed", "narrative", "benchmark_reconstruction"}:
+        if report_type in {"evidence_gap", "failed", "narrative"}:
             return report_type
         primary = (facts or {}).get("primary_effect") or {}
         n_studies = self._int(primary.get("n_studies"))
         if n_studies < 2:
             return "narrative"
-        if self._is_covid_corticosteroid_topic(protocol) and self._allow_legacy_topic_template(facts):
-            return "clinical_meta_analysis_with_published_anchor"
         return "clinical_meta_analysis"
-
-    @staticmethod
-    def _allow_legacy_topic_template(facts: dict | None) -> bool:
-        """Legacy topic scripts are opt-in only.
-
-        They are useful as regression fixtures, but publication generation
-        should use the generic fact-locked skeleton plus LLM semantic editing
-        rather than a topic-specific manuscript script.
-        """
-        constraints = (facts or {}).get("writing_constraints") if isinstance(facts, dict) else {}
-        return bool(isinstance(constraints, dict) and constraints.get("allow_legacy_topic_template") is True)
 
     def _build_manuscript_claim_map(self, protocol: ResearchProtocol, facts: dict, mode: str) -> list[dict]:
         """Declare the finite set of claims the manuscript is allowed to make."""
@@ -456,19 +366,6 @@ class ClaimMapMixin:
                 "support_source": "manuscript_facts.primary_effect.n_studies",
             },
         ]
-        if mode in {"clinical_meta_analysis_with_published_anchor", "benchmark_reconstruction"}:
-            claims.append({
-                "id": "published_anchor",
-                "section": "Introduction/Discussion",
-                "claim": "WHO REACT is a published reference synthesis for trial set and pooled effect, not the primary source of extracted counts.",
-                "support_source": "references.benchmark:who_react + selected_primary_rows.source_location",
-            })
-            claims.append({
-                "id": "clinical_boundary",
-                "section": "Discussion/Conclusion",
-                "claim": "The finding applies most directly to critically ill adults requiring respiratory or ICU-level support.",
-                "support_source": "protocol.pico.population + selected_primary_rows.population_rank",
-            })
         safety_note_examples = self._study_card_safety_note_examples(facts)
         if safety_note_examples:
             claims.append({
@@ -526,15 +423,11 @@ class ClaimMapMixin:
         population = facts.get("primary_population") if isinstance(facts.get("primary_population"), dict) else {}
         grade = ((facts.get("grade") or {}).get("outcomes") or [{}])[0] if isinstance(facts.get("grade"), dict) else {}
         reporting_outcome = self._reporting_outcome_label(facts, protocol, zh=self._zh)
-        endpoint_definition_caveat = self._endpoint_definition_caveat(facts, zh=self._zh)
-        endpoint_definition_discussion = self._endpoint_definition_discussion(facts, zh=self._zh)
         facts_block = {
             "output_language": self._lang,
             "research_question": facts.get("research_question"),
             "pico": facts.get("pico"),
             "reporting_outcome_label": reporting_outcome,
-            "endpoint_definition_caveat": endpoint_definition_caveat,
-            "endpoint_definition_discussion": endpoint_definition_discussion,
             "claim_strength": self._claim_strength_guidance(facts),
             "report_type": facts.get("report_type"),
             "primary_effect": primary,
@@ -580,12 +473,6 @@ class ClaimMapMixin:
             "argument chain rather than only one background sentence: clinical_problem, evidence_context or endpoint "
             "relevance, and objective. Use only references whose title/summary supports the assertion, and put any "
             "unsupported background idea into excluded_or_deferred_claims.\n\n"
-            "If reporting_outcome_label or endpoint_definition_caveat is supplied, use that outcome wording in result, "
-            "discussion, and conclusion claims. Do not collapse a broader worsening-heart-failure endpoint into a "
-            "hospitalization-only endpoint. Treat endpoint_definition_caveat as the detailed Methods wording. For "
-            "Discussion endpoint claims, do not name individual trials or list their component definitions when Methods "
-            "already contains endpoint_definition_caveat; use endpoint_definition_discussion itself as the claim text "
-            "and keep trial names/component definitions in source_quote, Methods, or tables only.\n\n"
             "Calibrate clinical claim strength to claim_strength. When certainty is not high or fewer than three studies "
             "contribute, prefer cautious effect verbs such as 'may reduce' or 'suggests a reduction' rather than stronger "
             "phrasing such as 'reduces', 'establishes', or 'points toward a lower risk'.\n\n"
@@ -650,9 +537,6 @@ class ClaimMapMixin:
             initial_prompt_summary=claim_map.summary,
         )
         claims = [item.model_dump() for item in claim_map.claims if item.can_write_main_text and item.manuscript_use != "exclude"]
-        claims, low_k_claim_rewrites = self._normalize_low_k_heterogeneity_claims(claims, facts_block)
-        claims, claim_strength_rewrites = self._normalize_claim_strength_claims(claims, facts_block)
-        claims, grade_public_language_rewrites = self._normalize_grade_public_claim_language(claims, facts_block)
         claims, absolute_effect_claim_rewrites = self._normalize_absolute_effect_claims(claims, facts_block)
         claims, safety_scope_inserted = self._ensure_safety_scope_claim(claims, facts_block)
         claims, primary_conclusion_inserted = self._ensure_primary_conclusion_claim(claims, facts_block)
@@ -667,9 +551,6 @@ class ClaimMapMixin:
             "background_evidence_count": len(background_evidence.get("references") or []),
             "domain_controversy_candidate_count": len(controversy_candidates),
             "excluded_or_deferred_count": len(claim_map.excluded_or_deferred_claims or []),
-            "low_k_heterogeneity_claim_rewrites": low_k_claim_rewrites,
-            "claim_strength_rewrites": claim_strength_rewrites,
-            "grade_public_language_rewrites": grade_public_language_rewrites,
             "absolute_effect_claim_rewrites": absolute_effect_claim_rewrites,
             "safety_scope_claim_inserted": safety_scope_inserted,
             "primary_conclusion_claim_inserted": primary_conclusion_inserted,
@@ -1051,68 +932,6 @@ class ClaimMapMixin:
             merge_count += 1
         return merged, merge_count
 
-    def _normalize_low_k_heterogeneity_claims(self, claims: list[dict], facts: dict) -> tuple[list[dict], int]:
-        """Apply the low-k heterogeneity invariant at the claim-map level."""
-        primary = facts.get("primary_effect") if isinstance(facts, dict) else {}
-        primary = primary if isinstance(primary, dict) else {}
-        n_studies = self._int(primary.get("n_studies"))
-        if n_studies <= 0 or n_studies >= 3:
-            return claims, 0
-        i2 = primary.get("i_squared")
-        tau2 = primary.get("tau_squared")
-        q_value = primary.get("q_statistic")
-        q_p = primary.get("q_p_value")
-        stat_parts: list[str] = []
-        if i2 is not None:
-            stat_parts.append(f"I²={self._fmt(i2, 1)}%")
-        if q_value is not None:
-            stat_parts.append(f"Cochran Q={self._fmt(q_value, 2)}")
-        if q_p is not None:
-            stat_parts.append(self._p_text(q_p))
-        if tau2 is not None:
-            stat_parts.append(f"tau²={self._fmt(tau2, 3)}")
-        stat_text = ", ".join(part for part in stat_parts if part) or "heterogeneity statistics"
-        replacement_claim = (
-            f"With only {n_studies} contributing studies, heterogeneity statistics ({stat_text}) are descriptive and "
-            "cannot reliably exclude clinically important between-study differences."
-        )
-        replacement_quote = (
-            f"Heterogeneity statistics were reported as {stat_text}; because only {n_studies} studies contributed, "
-            "formal heterogeneity assessment was limited."
-        )
-        rewritten = 0
-        updated: list[dict] = []
-        for claim in claims:
-            if not isinstance(claim, dict):
-                updated.append(claim)
-                continue
-            if str(claim.get("argument_step") or "").strip().lower() == "future_research":
-                updated.append(claim)
-                continue
-            joined = " ".join(
-                str(claim.get(key) or "")
-                for key in ("id", "claim", "support_source", "source_location", "source_quote", "caveat")
-            ).lower()
-            has_heterogeneity_subject = any(
-                token in joined
-                for token in ("heterogeneity", "i²", "i2", "tau", "τ", "cochran")
-            )
-            has_overinterpretation = any(
-                token in joined
-                for token in ("low", "no significant", "no statistical", "absence", "consistent", "compatible", "coherent")
-            )
-            if has_heterogeneity_subject and has_overinterpretation:
-                claim = dict(claim)
-                claim["claim"] = replacement_claim
-                claim["source_quote"] = replacement_quote
-                claim["caveat"] = (
-                    "Low study count: do not describe I²/tau² as proof of low, absent, or reassuring heterogeneity."
-                )
-                if not claim.get("argument_step"):
-                    claim["argument_step"] = "evidence_limit"
-                rewritten += 1
-            updated.append(claim)
-        return updated, rewritten
 
     def _claim_strength_guidance(self, facts: dict) -> dict:
         """Return evidence-strength guidance for clinical interpretation verbs."""
@@ -1134,55 +953,6 @@ class ClaimMapMixin:
             ),
         }
 
-    def _normalize_claim_strength_claims(self, claims: list[dict], facts: dict) -> tuple[list[dict], int]:
-        """Calibrate main-effect claim wording to certainty and sparse-study constraints."""
-        guidance = self._claim_strength_guidance(facts)
-        if not guidance.get("cautious_main_effect_language"):
-            return claims, 0
-        rewritten = 0
-        updated: list[dict] = []
-        for claim in claims:
-            if not isinstance(claim, dict):
-                updated.append(claim)
-                continue
-            claim_type = str(claim.get("claim_type") or "").strip().lower()
-            argument_step = str(claim.get("argument_step") or "").strip().lower()
-            target_claim = claim_type in {"result", "conclusion", "applicability"} or argument_step in {
-                "primary_finding",
-                "clinical_significance",
-                "practice_implication",
-            }
-            if not target_claim:
-                updated.append(claim)
-                continue
-            original = str(claim.get("claim") or "")
-            revised = re.sub(r"\breduced the risk of\b", "may reduce the risk of", original, flags=re.IGNORECASE)
-            revised = re.sub(r"\breduces the risk of\b", "may reduce the risk of", revised, flags=re.IGNORECASE)
-            revised = re.sub(r"\blowered the risk of\b", "may lower the risk of", revised, flags=re.IGNORECASE)
-            revised = re.sub(r"\blowers the risk of\b", "may lower the risk of", revised, flags=re.IGNORECASE)
-            revised = re.sub(r"\bpoints toward a lower risk of\b", "suggests a reduction in", revised, flags=re.IGNORECASE)
-            revised = re.sub(
-                r"\bsupporting their consideration in this population\b",
-                "suggesting potential benefit in this population",
-                revised,
-                flags=re.IGNORECASE,
-            )
-            revised = re.sub(
-                r"\bsupporting its consideration in this population\b",
-                "suggesting potential benefit in this population",
-                revised,
-                flags=re.IGNORECASE,
-            )
-            revised = revised.replace("支持在该人群中使用", "提示该人群可能获益")
-            if revised != original:
-                claim = dict(claim)
-                claim["claim"] = revised
-                caveat = str(claim.get("caveat") or "").strip()
-                strength_note = "Claim strength calibrated to certainty and sparse-study constraints."
-                claim["caveat"] = f"{caveat} {strength_note}".strip()
-                rewritten += 1
-            updated.append(claim)
-        return updated, rewritten
 
     def _normalize_absolute_effect_claims(self, claims: list[dict], facts: dict) -> tuple[list[dict], int]:
         """Bind absolute-effect claims to the deterministic scenario representation."""
@@ -1249,73 +1019,6 @@ class ClaimMapMixin:
             updated.append(claim)
         return updated, rewritten
 
-    def _normalize_grade_public_claim_language(self, claims: list[dict], facts: dict) -> tuple[list[dict], int]:
-        """Render GRADE-domain claims in reader-facing language before authoring."""
-        primary = facts.get("primary_effect") if isinstance(facts, dict) else {}
-        primary = primary if isinstance(primary, dict) else {}
-        population = facts.get("primary_population") if isinstance(facts, dict) else {}
-        population = population if isinstance(population, dict) else {}
-        total_n = self._int(population.get("selected_total_participants"))
-        effect_measure = str(primary.get("effect_measure") or "").upper()
-        ci_lower = primary.get("ci_lower")
-        ci_upper = primary.get("ci_upper")
-        null_value = 0 if effect_measure in {"MD", "SMD", "WMD", "RD"} else 1
-        crosses_null = False
-        try:
-            crosses_null = float(ci_lower) <= float(null_value) <= float(ci_upper)
-        except (TypeError, ValueError):
-            crosses_null = False
-        rewritten = 0
-        updated: list[dict] = []
-        for claim in claims:
-            if not isinstance(claim, dict):
-                updated.append(claim)
-                continue
-            joined = " ".join(
-                str(claim.get(key) or "")
-                for key in ("id", "claim", "support_source", "source_location", "source_quote", "caveat")
-            ).lower()
-            grade_related = "grade" in joined or "证据确定性" in joined
-            internal_terms = bool(GradeTablesMixin._grade_rationale_has_internal_terms(joined))
-            if not grade_related and not internal_terms:
-                updated.append(claim)
-                continue
-            claim = dict(claim)
-            changed = False
-            if "imprecision" in joined or "不精确" in joined or "ois" in joined or "ci crosses null" in joined:
-                if self._zh:
-                    claim["claim"] = (
-                        f"入池比较共{total_n}名参与者；样本量达到预设信息量要求，"
-                        f"置信区间{'跨越' if crosses_null else '未跨越'}无效值，因此未因不精确性降级。"
-                        if total_n else
-                        f"样本量和置信区间支持不因不精确性降级，置信区间{'跨越' if crosses_null else '未跨越'}无效值。"
-                    )
-                    claim["source_quote"] = "不精确性判断基于入池样本量、置信区间宽度以及置信区间是否跨越无效值。"
-                else:
-                    claim["claim"] = (
-                        f"The analysis included {total_n} participants; the information size was sufficient and the confidence interval "
-                        f"{'crossed' if crosses_null else 'did not cross'} the null, so no downgrade was applied for imprecision."
-                        if total_n else
-                        f"The information size and confidence interval supported no downgrade for imprecision; the confidence interval "
-                        f"{'crossed' if crosses_null else 'did not cross'} the null."
-                    )
-                    claim["source_quote"] = "Imprecision was judged from contributing sample size, confidence interval width, and whether the confidence interval crossed the null."
-                changed = True
-            for key in ("claim", "source_quote", "caveat"):
-                if key in claim:
-                    value = str(claim.get(key) or "")
-                    cleaned = re.sub(r"\bOIS\s*=\s*[0-9,]+\b", "the prespecified information-size requirement", value, flags=re.IGNORECASE)
-                    cleaned = re.sub(r"\bCI crosses null\s*=\s*(?:True|False)\b", "whether the confidence interval crossed the null", cleaned, flags=re.IGNORECASE)
-                    cleaned = re.sub(r"\bTotal N\s*=\s*[0-9,]+\b", "the contributing sample size", cleaned, flags=re.IGNORECASE)
-                    cleaned = re.sub(r"Rule-based\s+P/I/C/O\s+directness\s+check", "directness assessment", cleaned, flags=re.IGNORECASE)
-                    cleaned = re.sub(r"P/I/C/design fields", "population, intervention, comparator, outcome, and design fields", cleaned, flags=re.IGNORECASE)
-                    if cleaned != value:
-                        claim[key] = cleaned
-                        changed = True
-            if changed:
-                rewritten += 1
-            updated.append(claim)
-        return updated, rewritten
 
     def _llm_develop_claim_map_if_thin(
         self,
@@ -1382,10 +1085,6 @@ class ClaimMapMixin:
             "- add safety_scope when study-card safety_notes are supplied; summarize those notes narratively and state "
             "whether safety was quantitatively pooled;\n"
             "- add practice_implication and future_research only when the source material supports cautious statements.\n\n"
-            "If endpoint_definition_caveat and endpoint_definition_discussion are both present, keep the full endpoint "
-            "definition contrast in Methods-oriented claims and use only the clinical implication in Discussion claims. "
-            "Discussion endpoint claims should use endpoint_definition_discussion itself as the claim text; keep trial "
-            "names and component definitions in source_quote, Methods, or tables only.\n\n"
             "For a full meta-analysis with primary effect data, target 9-14 main claims, including at least 4 Discussion "
             "claims. Each main claim must have claim_type, argument_step, support_source, and source_quote or structured "
             "fact location. The source_quote must support every substantive clinical phrase in the claim. Do not infer "
@@ -1561,7 +1260,7 @@ class ClaimMapMixin:
                 "The JSON below is the only structured fact base for this section. Follow these rules:\n"
                 "- Use only allowed_claims_for_this_section and study_cards to support clinical interpretation; do not add mechanisms, guidelines, or prior-evidence claims unless supplied in citation context.\n"
                 "- Numbers, study counts, sample sizes, effect estimates, confidence intervals, GRADE certainty, and provenance status must match the JSON exactly.\n"
-                "- Do not describe the pipeline, parser, fact table, source of truth, hard validation, or writing process.\n"
+                "- Write for clinical readers: report what was searched, extracted, assessed and found; leave the software, files and writing process out of the text.\n"
                 "- Do not claim two independent human reviewers or dual independent extraction unless that reviewer process is explicitly supplied in the JSON; describe screening and extraction neutrally.\n"
                 "- When naming search sources in Methods, use search.sources_text exactly; do not infer or add statements that other databases were not searched unless explicitly supplied.\n"
                 "- Methods and Results must report what was done and found; do not teach generic meta-analysis principles.\n"
@@ -1619,11 +1318,6 @@ class ClaimMapMixin:
         prior_reviews = positioning.get("prior_reviews") if isinstance(positioning.get("prior_reviews"), list) else []
         cite = cite or ""
         if self._zh:
-            if category == "reproduction_or_benchmark_alignment":
-                return (
-                    f"本综述的定位是与既有发表证据进行基准对照的重建性Meta分析，而不是把相同资料包装成新的临床发现。"
-                    f"既有锚点为{anchor_label}；本研究的增量在于按预设PICO重新追溯入池研究、主要结局行、效应量构建、模型选择和证据确定性，并明确区分原始试验来源与既往合成结果{cite}。"
-                )
             if category == "potential_update_or_expansion":
                 count_text = f"检索记录中识别到{len(prior_reviews)}条可能相关的既往系统综述或Meta分析；" if prior_reviews else ""
                 return (
@@ -1633,13 +1327,6 @@ class ClaimMapMixin:
             return (
                 "本综述不以是否存在既往系统综述作为新颖性声明，而是把贡献限定为截至本次检索日期、"
                 "按预设PICO和来源核验规则形成的可复查证据合成。"
-            )
-        if category == "reproduction_or_benchmark_alignment":
-            return (
-                "This review is positioned as a benchmark-aligned reconstruction rather than as a claim of a new "
-                f"clinical discovery. The published anchor is {anchor_label}; the added value is the source-level "
-                "reconstruction of the included trials, selected outcome rows, effect-size calculations, model choice, "
-                f"and certainty assessment while keeping primary trial sources separate from prior syntheses{cite}."
             )
         if category == "potential_update_or_expansion":
             count_text = f"{len(prior_reviews)} candidate prior systematic reviews or meta-analyses were recorded; " if prior_reviews else ""
@@ -1761,7 +1448,6 @@ class ClaimMapMixin:
         manuscript, fact_validation = validate_and_repair_manuscript(manuscript, facts)
         manuscript = self._backfill_after_fact_repair(manuscript)
         manuscript, fact_validation = validate_and_repair_manuscript(manuscript, facts)
-        manuscript = self._repair_covid_contextual_citation_attribution(manuscript)
         manuscript = self._normalize_citation_marker_style(manuscript, lang=self._lang)
         manuscript = self._normalize_figure_heading_spacing(manuscript)
         manuscript = remove_near_duplicate_sentences(manuscript)
@@ -1783,7 +1469,6 @@ class ClaimMapMixin:
         if project:
             self._save_citation_contract(project, facts)
         manuscript, methodology_audit = self._llm_methodology_review_low_k_heterogeneity(manuscript, facts)
-        manuscript = self._harmonize_open_section_outcome_label(manuscript, facts, protocol)
         manuscript = self._deduplicate_adjacent_subsections(manuscript)
         manuscript = self._normalize_citation_marker_style(manuscript, lang=self._lang)
         if isinstance(semantic_audit, dict):
@@ -1794,7 +1479,6 @@ class ClaimMapMixin:
         # Open-section authoring and claim-map passes may rebalance citations.
         # Reapply the conservative publication anchors before the terminal fact
         # check so a clean draft cannot end with an uncited Introduction.
-        manuscript = self._backfill_publication_inline_citations(manuscript)
         manuscript, fact_validation = validate_and_repair_manuscript(manuscript, facts)
         manuscript = remove_near_duplicate_sentences(manuscript, cross_section=True)
         manuscript, fact_validation = validate_and_repair_manuscript(manuscript, facts)
@@ -2014,7 +1698,7 @@ class ClaimMapMixin:
         GRADE, tables, declarations, and figure references) must be rendered
         from the same facts that passed the evidence gate.
         """
-        if facts.get("report_type") not in {"meta", "benchmark_reconstruction"}:
+        if facts.get("report_type") != "meta":
             return False
         compiled_method = bool(
             facts.get("method_family")
@@ -2025,8 +1709,6 @@ class ClaimMapMixin:
             return False
         constraints = facts.get("writing_constraints") if isinstance(facts.get("writing_constraints"), dict) else {}
         if constraints.get("force_fact_locked_first") is True:
-            return True
-        if str(facts.get("report_type") or "").lower() == "benchmark_reconstruction":
             return True
         readiness = facts.get("evidence_readiness") or {}
         if readiness.get("blockers"):
@@ -2536,8 +2218,6 @@ class ClaimMapMixin:
                 [
                     str(row.get("study_label") or ""),
                     str(row.get("title") or ""),
-                    "Empagliflozin in Heart Failure with a Preserved Ejection Fraction" if source_id == "34449189" else "",
-                    "Dapagliflozin in Heart Failure with Mildly Reduced or Preserved Ejection Fraction" if source_id == "36027570" else "",
                 ],
             )
             if numbers:
@@ -2826,14 +2506,6 @@ class ClaimMapMixin:
                 return citation
         if has_internal_source and not has_external_source:
             return ""
-        known_id_terms = {
-            "34449189": ["Empagliflozin in Heart Failure with a Preserved Ejection Fraction", "Anker"],
-            "36027570": ["Dapagliflozin in Heart Failure with Mildly Reduced or Preserved Ejection Fraction", "Solomon"],
-            "32876695": ["CoDEX", "Tomazini"],
-            "32876697": ["REMAP-CAP", "Angus"],
-            "32876689": ["CAPE COVID", "Dequin"],
-            "32785710": ["Metcovid", "Jeronimo"],
-        }
         for raw_source_id in source_ids:
             source_id = str(raw_source_id or "").strip()
             if not source_id:
@@ -2841,8 +2513,6 @@ class ClaimMapMixin:
             source_id = source_id.split(":", 1)[-1]
             if len(source_id) >= 4 and not source_id.isdigit():
                 patterns.append(re.escape(source_id))
-            for term in known_id_terms.get(source_id, []):
-                patterns.append(re.escape(term))
         source_location = str(claim.get("source_location") or "").strip()
         if len(source_location) >= 12:
             patterns.append(re.escape(source_location[:120]))
@@ -2850,27 +2520,17 @@ class ClaimMapMixin:
         if citation:
             return citation
         terms = [source_location]
-        for term in known_id_terms.get(str(claim.get("source_study_id") or "").strip(), []):
-            terms.append(term)
         numbers = self._reference_numbers_for_terms(entries, terms)
         return self._citation_cluster(numbers)
 
     @staticmethod
     def _reference_numbers_for_source_ids(entries: list[dict[str, object]], source_ids: list[str]) -> list[int]:
-        known_exact_terms = {
-            "34449189": ["Empagliflozin in Heart Failure with a Preserved Ejection Fraction"],
-            "36027570": ["Dapagliflozin in Heart Failure with Mildly Reduced or Preserved Ejection Fraction"],
-            "32876695": ["CoDEX"],
-            "32876697": ["REMAP-CAP"],
-            "32876689": ["CAPE COVID"],
-            "32785710": ["Metcovid"],
-        }
         numbers: list[int] = []
         for raw_source_id in source_ids or []:
             source_id = str(raw_source_id or "").strip().split(":", 1)[-1]
             if not source_id:
                 continue
-            terms = known_exact_terms.get(source_id, [])
+            terms: list[str] = []
             if source_id.isdigit():
                 terms = [source_id] + terms
             for entry in entries:
@@ -2917,11 +2577,6 @@ class ClaimMapMixin:
                 value = str(row.get(key) or "").strip()
                 if value:
                     terms.append(value)
-            study_id = str(row.get("study_id") or "").strip()
-            if study_id == "34449189":
-                terms.append("Empagliflozin in Heart Failure with a Preserved Ejection Fraction")
-            if study_id == "36027570":
-                terms.append("Dapagliflozin in Heart Failure with Mildly Reduced or Preserved Ejection Fraction")
         return self._citation_cluster(self._reference_numbers_for_terms(entries, terms))
 
     @staticmethod

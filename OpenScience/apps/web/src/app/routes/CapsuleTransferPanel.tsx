@@ -333,7 +333,7 @@ export function ExportPanel({ capsule }: { capsule: CapsuleRecord | null }) {
             ) : undefined} />)}
         </List>
       )}
-      {historyCursor && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void perform(async () => { const page = await listCapsuleExports(capsuleId, historyCursor); if (currentCapsuleId.current === capsuleId) { setHistory(items => [...items, ...page.items]); setHistoryCursor(page.nextCursor); } })}>更多</Button>}
+      {historyCursor && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void perform(async () => { const page = await listCapsuleExports(capsuleId, historyCursor); if (currentCapsuleId.current === capsuleId) { setHistory(items => [...items, ...page.items]); setHistoryCursor(page.nextCursor); } })}>加载更早的导出</Button>}
     </section>}
   </div>;
 }

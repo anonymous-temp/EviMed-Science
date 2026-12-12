@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+const devApiOrigin = process.env.OPEN_SCIENCE_DEV_API_ORIGIN ?? "http://127.0.0.1:8798";
 
 /**
  * The browsers the build is written for, stated rather than inherited from
@@ -24,9 +25,10 @@ export default defineConfig({
     // Vite owns 5173. Proxying the complete API namespace preserves the
     // browser's same-origin cookies, event streams and remote.mux WebSocket.
     proxy: {
-      "/api": {
-        target: process.env.OPEN_SCIENCE_DEV_API_ORIGIN ?? "http://127.0.0.1:8798",
-        changeOrigin: true,
+      "^/api(?:/|\\?|$)": {
+        target: devApiOrigin,
+        // Preserve the browser-facing Host for the server's same-origin checks.
+        changeOrigin: false,
         ws: true,
       },
     },

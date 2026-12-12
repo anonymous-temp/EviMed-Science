@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
  * colours come back.
  *
  * Inline rather than an <img>, so currentColor follows the independent
- * brand-ink token: warm black on paper, light ink on dark surfaces.
+ * brand-ink token: original EviMed blue, with lighter blue on dark surfaces.
  * The mark never changes colour on hover (§3.2).
  */
 export const EVIMED_MARK_PATH =

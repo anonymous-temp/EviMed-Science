@@ -117,9 +117,9 @@ section("Phase 2: Effect Size — Numerical Accuracy")
 from new_meta.engines.effect_size import (
     odds_ratio, risk_ratio, risk_difference, mean_difference,
     standardized_mean_difference, hazard_ratio, proportion_freeman_tukey,
-    proportion_back_transform, correlation_fisher_z, fisher_z_back_transform,
-    incidence_rate_ratio, compute_effect_size,
+    correlation_fisher_z, incidence_rate_ratio, compute_effect_size,
 )
+from new_meta.engines.meta_engine import _to_original
 
 # OR: verified against R metafor: escalc(measure="OR", ai=15, bi=85, ci=10, di=90)
 yi_or, vi_or = odds_ratio(15, 85, 10, 90)
@@ -168,7 +168,7 @@ check("HR variance from SE", approx(vi_hr2, 0.15**2, 0.001))
 # Proportion (Freeman-Tukey)
 yi_p, vi_p = proportion_freeman_tukey(15, 100)
 check("Proportion FT finite", math.isfinite(yi_p) and math.isfinite(vi_p))
-p_back = proportion_back_transform(yi_p, vi_p, 100)
+p_back = _to_original(yi_p, "PROP", n=100)
 check("Proportion back-transform", approx(p_back, 0.15, 0.02),
       f"got {p_back}")
 
@@ -183,7 +183,7 @@ yi_z, vi_z = correlation_fisher_z(0.5, 100)
 expected_z = 0.5 * math.log(1.5 / 0.5)
 check("Fisher z value", approx(yi_z, expected_z, 0.001))
 check("Fisher z variance", approx(vi_z, 1 / 97, 0.001))
-r_back = fisher_z_back_transform(yi_z)
+r_back = _to_original(yi_z, "COR")
 check("Fisher z back-transform", approx(r_back, 0.5, 0.001))
 
 # IRR

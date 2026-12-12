@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { defineProcessCounter, incrementProcessCounter } from "./isolatedFailure.mjs";
 
 /**
  * What a deletion owes the recall index, kept where the deletion is: in
@@ -19,6 +20,13 @@ import { randomUUID } from "node:crypto";
  * the account's own: the row that must outlive the account is the whole point.
  * Nothing in it is personal data — a subtree address, which is a hash of an id,
  * and a count.
+ *
+ * Bounded (2026-12-11, E2 A5): a withdrawal is a privacy obligation — what a person deleted must leave the index — so a retry that
+ * never ends and tells nobody is the wrong failure. After `maxAttempts` refusals (`OPEN_SCIENCE_MEMORY_INDEX_WITHDRAWAL_MAX_ATTEMPTS`,
+ * backoff thirty seconds doubling to an hour between them) the row is held as `stalled`: no longer tried, counted
+ * (`open_science_memory_index_withdrawals_stalled_total`), exported as a gauge an alert reads
+ * (`open_science_memory_index_withdrawals_stalled`) and logged. The row stays: the obligation is not dropped, and the same
+ * deletion asked again, or `retryStalled`, gives it another try.
  */
 
 const migrations = new WeakMap();
@@ -38,7 +46,13 @@ CREATE TABLE IF NOT EXISTS evimed_memory.index_withdrawals (
   UNIQUE (user_id, uri)
 );
 CREATE INDEX IF NOT EXISTS index_withdrawals_due_idx ON evimed_memory.index_withdrawals (next_attempt_at, created_at);
+ALTER TABLE evimed_memory.index_withdrawals ADD COLUMN IF NOT EXISTS stalled_at timestamptz(3);
 `;
+
+/** The default attempt cap (`memoryIndexWithdrawalMaxAttempts` in config.mjs): about three days at the backoff below. */
+export const WITHDRAWAL_MAX_ATTEMPTS = 72;
+const STALLED = defineProcessCounter("open_science_memory_index_withdrawals_stalled_total",
+  "Owed memory-index withdrawals that reached their attempt cap and stopped being tried (held as stalled; the gauge counts what is held).");
 
 /** A withdrawal that keeps failing is asked again after this long: thirty seconds, doubling to an hour. */
 export function withdrawalBackoffMs(attempts) {
@@ -46,16 +60,19 @@ export function withdrawalBackoffMs(attempts) {
 }
 
 export class MemoryIndexWithdrawals {
-  /** @param {{ database: any, openViking: any }} dependencies */
-  constructor({ database, openViking }) {
+  /** @param {{ database: any, openViking: any, maxAttempts?: number }} dependencies */
+  constructor({ database, openViking, maxAttempts = WITHDRAWAL_MAX_ATTEMPTS }) {
     this.database = database;
     this.openViking = openViking;
+    this.maxAttempts = Number.isSafeInteger(Number(maxAttempts)) && Number(maxAttempts) >= 1 ? Number(maxAttempts) : WITHDRAWAL_MAX_ATTEMPTS;
   }
 
   /** Before any transaction that will `enqueue`: DDL cannot run on a second connection from inside one. */
   async migrate() {
     if (migrations.has(this.database)) return migrations.get(this.database);
     const attempt = this.database.transaction(async (/** @type {any} */ client) => {
+      // Waiting for another process's migration is the point: the maintenance bounds, not the connection's.
+      if (typeof this.database.raiseMaintenanceBounds === "function") await this.database.raiseMaintenanceBounds(client);
       await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-memory-index-withdrawals-v1'))");
       await client.query(SQL);
     });
@@ -79,7 +96,7 @@ export class MemoryIndexWithdrawals {
         throw new TypeError("A withdrawal names a subtree of the memory index.");
       }
       await client.query(`INSERT INTO evimed_memory.index_withdrawals(id,user_id,uri) VALUES ($1,$2,$3)
-        ON CONFLICT (user_id,uri) DO UPDATE SET next_attempt_at=clock_timestamp(), lease_until=NULL`,
+        ON CONFLICT (user_id,uri) DO UPDATE SET next_attempt_at=clock_timestamp(), lease_until=NULL, stalled_at=NULL`,
       [randomUUID(), owner, uri]);
     }
   }
@@ -101,7 +118,7 @@ export class MemoryIndexWithdrawals {
       SET lease_until = clock_timestamp() + ($2::int * interval '1 millisecond')
       WHERE id IN (
         SELECT id FROM evimed_memory.index_withdrawals
-        WHERE next_attempt_at <= clock_timestamp() AND (lease_until IS NULL OR lease_until < clock_timestamp())
+        WHERE stalled_at IS NULL AND next_attempt_at <= clock_timestamp() AND (lease_until IS NULL OR lease_until < clock_timestamp())
         ORDER BY created_at, id LIMIT $1 FOR UPDATE SKIP LOCKED)
       RETURNING id`, [Math.max(1, Math.min(100, Number(limit) || 25)), Math.max(1000, Number(leaseMs) || 120_000)]);
     // Oldest first, in the database's own order: an UPDATE ... RETURNING has none, and two rows written in
@@ -118,10 +135,16 @@ export class MemoryIndexWithdrawals {
         removed += 1;
       } catch (error) {
         const code = typeof error?.code === "string" ? error.code : "memory_index_unavailable";
+        const stalled = Number(row.attempts) + 1 >= this.maxAttempts;
         await this.database.query(`UPDATE evimed_memory.index_withdrawals
           SET attempts=attempts+1, last_error=$2, lease_until=NULL,
-              next_attempt_at=clock_timestamp() + ($3::int * interval '1 millisecond')
-          WHERE id=$1`, [row.id, code, withdrawalBackoffMs(row.attempts + 1)]);
+              next_attempt_at=clock_timestamp() + ($3::int * interval '1 millisecond'),
+              stalled_at=CASE WHEN $4::boolean THEN clock_timestamp() ELSE NULL END
+          WHERE id=$1`, [row.id, code, withdrawalBackoffMs(row.attempts + 1), stalled]);
+        if (stalled) {
+          incrementProcessCounter(STALLED);
+          process.stderr.write(`memory index withdrawal stalled: id=${row.id} attempts=${Number(row.attempts) + 1} code=${code}\n`);
+        }
         const unreached = rows.slice(index + 1).map((other) => other.id);
         if (unreached.length) {
           await this.database.query("UPDATE evimed_memory.index_withdrawals SET lease_until=NULL WHERE id = ANY($1::text[])", [unreached]);
@@ -132,14 +155,28 @@ export class MemoryIndexWithdrawals {
     return { removed, failed: 0 };
   }
 
-  /** How many are owed and for how long the oldest has waited, for `/api/ops/metrics`. */
+  /**
+   * Give every stalled withdrawal one more try now (an operator's act after the index is repaired). The attempt count stays, so a
+   * row that is refused again stalls again at once rather than earning a fresh budget.
+   * @returns {Promise<number>} how many were given back
+   */
+  async retryStalled() {
+    await this.migrate();
+    const result = await this.database.query(`UPDATE evimed_memory.index_withdrawals SET stalled_at=NULL, lease_until=NULL,
+      next_attempt_at=clock_timestamp() WHERE stalled_at IS NOT NULL`);
+    return result.rowCount ?? 0;
+  }
+
+  /** How many are owed, how many are stalled and for how long the oldest has waited, for `/api/ops/metrics`. */
   async pending() {
     await this.migrate();
     const result = await this.database.query(`SELECT count(*)::int AS pending,
+        count(*) FILTER (WHERE stalled_at IS NOT NULL)::int AS stalled,
         COALESCE(EXTRACT(EPOCH FROM (clock_timestamp() - min(created_at))), 0)::float AS oldest_seconds,
         COALESCE(max(attempts), 0)::int AS most_attempts
       FROM evimed_memory.index_withdrawals`);
     const row = result.rows[0] ?? {};
-    return { pending: Number(row.pending) || 0, oldestSeconds: Number(row.oldest_seconds) || 0, mostAttempts: Number(row.most_attempts) || 0 };
+    return { pending: Number(row.pending) || 0, stalled: Number(row.stalled) || 0, oldestSeconds: Number(row.oldest_seconds) || 0,
+      mostAttempts: Number(row.most_attempts) || 0, maxAttempts: this.maxAttempts };
   }
 }

@@ -15,7 +15,7 @@ const REQUIRED = Object.freeze({
  * fails mid-run. A closed vocabulary, so it is code (principle 1): every backticked name of a skill in a switchable root
  * (core, curated, office, community) that a capability's own body or one of the shared bodies its manifest injects names,
  * and that the manifest does not inject itself. `apps/server/test/workflowLoadedSkills.test.mjs` derives the same set from
- * `capabilities/` and `capability-skills/` and fails when a capability names one that is not here, or one here is no longer
+ * each `capabilities/<id>/capability.yaml` and the bodies in `capability-skills/` and fails when a capability names one that is not here, or one here is no longer
  * named. What a workflow injects (its manifest's `skills`) needs no entry: it travels with the workflow.
  */
 export const WORKFLOW_LOADED_PLATFORM_SKILLS = Object.freeze([

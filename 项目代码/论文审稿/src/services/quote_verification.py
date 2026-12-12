@@ -179,6 +179,9 @@ def verify_meta_review(meta_review, manuscript_text: str) -> dict:
             if record["checked"] == 0:
                 summary["issues_without_quotes"] += 1
             issue.quote_verification = record
+            # A label, never a condition: either a quoted span of this finding
+            # occurs in the manuscript text, or the finding says it is not located.
+            issue.location_status = "located" if record["located"] else "not_located"
             if record["checked"] and not record["verified"] and bucket != "minor_issues":
                 demoted.append((bucket, issue))
 
@@ -194,6 +197,7 @@ def verify_meta_review(meta_review, manuscript_text: str) -> dict:
         meta_review.minor_issues.append(issue)
         summary["issues_demoted"] += 1
 
+    summary["withdrawals"] = verify_withdrawals(meta_review, haystack)
     logger.info(
         "Quote verification: %d/%d quotes located, %d issues demoted",
         summary["quotes_located"], summary["quotes_checked"], summary["issues_demoted"],
@@ -201,9 +205,28 @@ def verify_meta_review(meta_review, manuscript_text: str) -> dict:
     return summary
 
 
-def verified_quotes(issues: Iterable) -> list[str]:
-    """Every quote that survived verification, in order."""
-    result: list[str] = []
-    for issue in issues:
-        result.extend(getattr(issue, "evidence_quotes", None) or [])
-    return result
+def verify_withdrawals(meta_review, haystack: str) -> dict:
+    """Label each withdrawn finding by whether its manuscript passage exists.
+
+    The review model withdraws a finding by pointing at the passage that shows
+    the content is there. Code only checks that the passage occurs in the
+    manuscript (label ``quote_found``); the withdrawal itself stands either way,
+    and the number is reported so a withdrawal never disappears silently.
+    """
+    summary = {"withdrawn": 0, "quote_found": 0, "quote_not_found": 0, "no_quote": 0}
+    for entry in getattr(meta_review, "hallucination_rejected", None) or []:
+        if not isinstance(entry, dict):
+            continue
+        summary["withdrawn"] += 1
+        quote = str(entry.get("manuscript_quote") or "").strip()
+        if not quote:
+            entry["quote_found"] = "no_quote"
+            summary["no_quote"] += 1
+        elif locate_quote(quote, haystack)["located"]:
+            entry["quote_found"] = "found"
+            summary["quote_found"] += 1
+        else:
+            entry["quote_found"] = "not_found"
+            summary["quote_not_found"] += 1
+    return summary
+

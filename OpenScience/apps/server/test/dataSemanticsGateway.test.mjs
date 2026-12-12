@@ -16,7 +16,11 @@ import { productDocumentsDouble } from "./helpers/productDocumentsDouble.mjs";
 const inferred = { basis: "model_inferred", inferredFrom: ["the header"] };
 const TOKEN = "runtime-token-for-tests";
 
-async function gatewayFixture(t, { enabled = true, service = undefined, projectId = "p1" } = {}) {
+/** A run ledger holding what the person typed: one person-started run with its question and a steer. */
+const ledgerOf = (/** @type {any[]} */ runs) => ({ list: async () => runs });
+const PERSON_RUNS = [{ id: "r1", question: "帮我看看这个数据，单位是 mg", automated: false, steers: [{ text: "对，编码就是 M、F、U" }] }];
+
+async function gatewayFixture(t, { enabled = true, service = undefined, projectId = "p1", agentRuns = ledgerOf(PERSON_RUNS) } = {}) {
   const documents = productDocumentsDouble();
   const real = new DataSemanticsService({ documents });
   const failures = [];
@@ -25,6 +29,7 @@ async function gatewayFixture(t, { enabled = true, service = undefined, projectI
     runtimeManager: { assertActiveModelGatewayToken: (token) => { if (token !== TOKEN) throw new Error("no"); return { userId: "owner", projectId }; } },
     store: { userById: async (id) => (id === "owner" ? { id } : null), requireProject: async (_user, id) => ({ id, userId: "owner" }) },
     service: service === undefined ? real : service,
+    agentRuns,
   });
   const server = createServer((req, res) => { void handler(req, res, (failure) => failures.push(failure)); });
   server.listen(0, "127.0.0.1");
@@ -196,4 +201,30 @@ test("a runtime is given the gateway where the module is on and the ledger exist
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
+});
+
+test("C-07: a conversation's researcher_confirmed holds only for words the person typed; anything else is stored as model_inferred and said so", async (t) => {
+  const platformRuns = [
+    ...PERSON_RUNS,
+    { id: "r2", question: "单位是 mmol/mol", automated: true },
+    { id: "r3", question: "单位是 mmol/mol", effectiveRouteReason: "vcr:turn:protocol" },
+  ];
+  const { call } = await gatewayFixture(t, { agentRuns: ledgerOf(platformRuns) });
+  const typed = await call("write", { patch: { datasetId: "d", basis: "researcher_confirmed", statement: "编码就是 M、F、U", variables: [{ table: "t.csv", name: "sex", allowedValues: ["M", "F", "U"] }] } });
+  assert.equal(typed.body.data.summary.researcherConfirmed, 1, "a steer the person typed vouches");
+  // The model's own sentence, and a platform-started run's question, vouch for nothing.
+  const invented = await call("write", { patch: { datasetId: "d", basis: "researcher_confirmed", statement: "单位是 mmol/mol", variables: [{ table: "t.csv", name: "c", unit: "mmol/mol" }] } });
+  assert.equal(invented.status, 200);
+  assert.deepEqual(invented.body.data.issues.map((issue) => issue.code), ["researcher_words_not_found"]);
+  const unit = (await call("read", { datasetId: "d" })).body.data.dataset.asset.tables[0].variables.find((v) => v.name === "c").facts.unit;
+  assert.deepEqual([unit.basis, unit.inferredFrom], ["model_inferred", ["单位是 mmol/mol"]]);
+  // A ledger that cannot be read confirms nothing.
+  const broken = await gatewayFixture(t, { agentRuns: { list: async () => { throw new Error("agent_runs_corrupt"); } } });
+  const unread = await broken.call("write", { patch: { datasetId: "d", basis: "researcher_confirmed", statement: "单位是 mg", variables: [{ table: "t.csv", name: "c", unit: "mg" }] } });
+  assert.equal(unread.body.data.summary.researcherConfirmed, 0);
+  assert.equal(unread.body.data.summary.modelInferred, 1);
+  // Nor does a deployment that handed in no ledger.
+  const none = await gatewayFixture(t, { agentRuns: null });
+  const blind = await none.call("write", { patch: { datasetId: "d", basis: "researcher_confirmed", statement: "单位是 mg", variables: [{ table: "t.csv", name: "c", unit: "mg" }] } });
+  assert.equal(blind.body.data.summary.researcherConfirmed, 0);
 });

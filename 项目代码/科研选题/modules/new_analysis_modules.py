@@ -35,6 +35,16 @@ try:
     import os as _os, subprocess as _sp
 
     # ── 工具函数：通过 fc-list 或固定路径查找 CJK 字体文件（绕过 matplotlib 缓存）
+    def _register_first_loadable_font(paths):
+        """Register the first font file FreeType can open; return its family name, or None when none loads."""
+        for path in paths:
+            try:
+                fm.fontManager.addfont(path)
+                return fm.FontProperties(fname=path).get_name()
+            except (RuntimeError, OSError, ValueError) as error:
+                logger.warning(f"字体文件无法加载，已跳过: {path} ({error})")
+        return None
+
     def _find_cjk_font_file():
         # 1. fc-list 是 Linux 上最可靠的方式（直接查询 fontconfig 数据库）
         try:
@@ -79,29 +89,23 @@ try:
         matplotlib.rcParams['font.sans-serif'] = [_cn_font, 'DejaVu Sans']
         logger.info(f"matplotlib 中文字体(缓存): {_cn_font}")
     else:
-        # ── 第二步：fc-list + 硬编码路径查找（解决 Ubuntu .ttc 文件不在缓存的问题）
+        # ── 第二步：fc-list + 硬编码路径查找（解决 Ubuntu .ttc 文件不在缓存的问题）；
+        # ── 第三步：扫描全局字体目录（兜底）。A file FreeType cannot open (a colour-emoji or variable face whose
+        # name merely contains "noto", found first on a CI runner on 2026-12-11) must not fail the import of the
+        # whole engine: every candidate is tried in order and the first one that loads is used.
         _cjk_path = _find_cjk_font_file()
-        if _cjk_path:
-            fm.fontManager.addfont(_cjk_path)
-            _prop = fm.FontProperties(fname=_cjk_path)
-            _font_name = _prop.get_name()
+        _cjk_font_paths = ([_cjk_path] if _cjk_path else []) + [
+            p for p in fm.findSystemFonts(fontext='ttf')
+            + fm.findSystemFonts(fontext='otf')
+            if any(k in p.lower() for k in ['cjk', 'chinese', 'noto', 'wqy', 'simsun', 'simhei', 'yahei', 'gothic'])
+        ]
+        _font_name = _register_first_loadable_font(_cjk_font_paths)
+        if _font_name:
             matplotlib.rcParams['font.sans-serif'] = [_font_name, 'DejaVu Sans']
-            logger.info(f"matplotlib 中文字体(fc-list/路径): {_cjk_path} [{_font_name}]")
+            logger.info(f"matplotlib 中文字体(路径): {_font_name}")
         else:
-            # ── 第三步：扫描全局字体目录（兜底）
-            _cjk_font_paths = [
-                p for p in fm.findSystemFonts(fontext='ttf')
-                + fm.findSystemFonts(fontext='otf')
-                if any(k in p.lower() for k in ['cjk', 'chinese', 'noto', 'wqy', 'simsun', 'simhei', 'yahei', 'gothic'])
-            ]
-            if _cjk_font_paths:
-                fm.fontManager.addfont(_cjk_font_paths[0])
-                _prop = fm.FontProperties(fname=_cjk_font_paths[0])
-                matplotlib.rcParams['font.sans-serif'] = [_prop.get_name(), 'DejaVu Sans']
-                logger.info(f"matplotlib 中文字体(扫描): {_cjk_font_paths[0]}")
-            else:
-                matplotlib.rcParams['font.sans-serif'] = ['DejaVu Sans']
-                logger.warning("未找到中文字体，图表汉字将显示为方块。建议：apt install fonts-noto-cjk")
+            matplotlib.rcParams['font.sans-serif'] = ['DejaVu Sans']
+            logger.warning("未找到中文字体，图表汉字将显示为方块。建议：apt install fonts-noto-cjk")
 
     matplotlib.rcParams['axes.unicode_minus'] = False  # 防止负号显示为方块
     MATPLOTLIB_AVAILABLE = True
@@ -125,6 +129,14 @@ from config.prompts import (
 )
 
 
+class ModuleAnalysisFailed(Exception):
+    """The model call or its reply failed; the engine records the module as ``failed`` with this message.
+
+    A module never returns a stand-in analysis with ``status: success``: the failure is
+    the module's status and its code (``llm_analysis_failed``), not a sentence in its data.
+    """
+
+
 class BaseAnalysisModule:
     """分析模块基类 V5.0 - 增加图表生成和论据支撑"""
 
@@ -133,28 +145,6 @@ class BaseAnalysisModule:
 
     # 图表输出目录
     CHARTS_DIR = "/tmp/research_topic_charts"
-
-    # 主题同义词映射表
-    THEME_SYNONYMS = {
-        'rituximab': ['rituximab', 'rituxan', '美罗华', '利妥昔单抗'],
-        'nephrotic syndrome': ['nephrotic syndrome', 'ns', '肾病综合征'],
-        'membranous nephropathy': ['membranous nephropathy', 'mn', '膜性肾病'],
-        'minimal change disease': ['minimal change disease', 'mcd', '微小病变'],
-        'fsgs': ['fsgs', 'focal segmental glomerulosclerosis', '局灶节段性肾小球硬化'],
-        'lupus nephritis': ['lupus nephritis', 'ln', '狼疮性肾炎'],
-        'iga nephropathy': ['iga nephropathy', 'igan', 'iga肾病'],
-        'anca vasculitis': ['anca vasculitis', 'anca相关性血管炎'],
-        'treatment': ['treatment', 'therapy', '治疗'],
-        'efficacy': ['efficacy', 'effectiveness', '疗效'],
-        'safety': ['safety', 'adverse effects', '安全性', '不良反应'],
-        'remission': ['remission', '缓解'],
-        'relapse': ['relapse', 'recurrence', '复发'],
-        'b cells': ['b cells', 'b lymphocytes', 'b细胞'],
-        'cd20': ['cd20', 'ms4a1'],
-        'immunosuppression': ['immunosuppression', '免疫抑制'],
-        'proteinuria': ['proteinuria', '蛋白尿'],
-        'mechanism': ['mechanism', 'pathway', '机制', '通路'],
-    }
 
     def __init__(self):
         # 确保图表目录存在
@@ -374,14 +364,7 @@ class BaseAnalysisModule:
 
         canonical_map = defaultdict(list)
         for original_kw, normalized_kw in normalized_keywords:
-            found_canonical = None
-            for canonical, synonyms in self.THEME_SYNONYMS.items():
-                if normalized_kw in [s.lower().strip() for s in synonyms]:
-                    found_canonical = canonical
-                    break
-            if not found_canonical:
-                found_canonical = normalized_kw
-            canonical_map[found_canonical].append(original_kw)
+            canonical_map[normalized_kw].append(original_kw)
 
         sorted_canonical = sorted(canonical_map.items(), key=lambda x: len(x[1]), reverse=True)[:max_themes]
         return {k: v for k, v in sorted_canonical}
@@ -583,14 +566,7 @@ class M1_ProblemLandscapeModule(BaseAnalysisModule):
             return safe_parse_json(response)
         except Exception as e:
             logger.error(f"[M1] 分析失败: {e}")
-            return {
-                "domain_stage": "分析失败",
-                "stage_reasoning": "",
-                "scientific_tensions": [],
-                "problem_space_tree": {},
-                "research_evolution": {},
-                "deep_analysis": "分析生成失败，使用默认输出。",
-            }
+            raise ModuleAnalysisFailed(f"llm_analysis_failed: {e}") from e
 
 
 class M2_ResearchEcosystemModule(BaseAnalysisModule):
@@ -603,35 +579,13 @@ class M2_ResearchEcosystemModule(BaseAnalysisModule):
     MODULE_ID = "M2_RESEARCH_ECOSYSTEM"
     MODULE_NAME = "研究生态结构分析"
 
-    # 研究热点分类关键词映射
-    _HOTSPOT_CATEGORIES = {
-        "治疗/干预":    ["treatment", "therapy", "therapeutic", "drug", "medication",
-                        "intervention", "regimen", "antibiotic", "inhibitor", "surgery",
-                        "management", "clinical trial", "randomized", "efficacy", "dose",
-                        "pharmacological", "surgical", "procedure", "protocol", "regimen",
-                        "acupuncture", "exercise", "rehabilitation", "analgesic", "pain relief"],
-        "诊断/检测":    ["diagnosis", "diagnostic", "detection", "biomarker", "test",
-                        "screening", "imaging", "assay", "sensitivity", "specificity",
-                        "ultrasound", "mri", "ct scan", "biopsy", "laboratory", "marker",
-                        "classification", "criteria", "score", "questionnaire", "assessment"],
-        "病理机制":     ["mechanism", "pathogenesis", "pathway", "signaling", "expression",
-                        "pathophysiology", "molecular", "inflammation", "immune", "receptor",
-                        "gene", "protein", "cytokine", "oxidative", "fibrosis", "apoptosis",
-                        "prostaglandin", "endometrium", "hormonal", "neurological", "central"],
-        "流行病学":     ["epidemiology", "prevalence", "incidence", "risk factor",
-                        "cohort", "population", "surveillance", "mortality", "morbidity",
-                        "cross-sectional", "survey", "demographic", "burden", "distribution",
-                        "adolescent", "women", "female", "age", "primary", "secondary"],
-        "预防/疫苗":    ["prevention", "vaccine", "prophylaxis", "protective",
-                        "vaccination", "immunization", "risk reduction", "lifestyle",
-                        "dietary", "physical activity", "behavioral", "education"],
-        "预后/结局":    ["prognosis", "outcome", "survival", "recurrence", "complication",
-                        "mortality", "follow-up", "long-term", "quality of life", "disability",
-                        "functional", "symptom", "relief", "remission", "response"],
-        "基础研究":     ["in vitro", "in vivo", "animal model", "mouse", "rat", "cell line",
-                        "culture", "experiment", "laboratory", "preclinical", "model",
-                        "study", "analysis", "investigation", "research", "effect"],
-    }
+    # The closed set of research-direction labels the chart uses; the model assigns each
+    # record to the labels that apply (a record may carry several), no word list does.
+    _HOTSPOT_CATEGORIES = (
+        "治疗/干预", "诊断/检测", "病理机制", "流行病学", "预防/疫苗", "预后/结局", "基础研究",
+    )
+    _HOTSPOT_BATCH = 40
+    _HOTSPOT_UNCLASSIFIED = "未分类"
 
     async def execute(
         self,
@@ -658,12 +612,12 @@ class M2_ResearchEcosystemModule(BaseAnalysisModule):
         keyword_network = self._build_keyword_network(evidence_records)
 
         # 4. 研究热点分类统计
-        hotspot_counts, other_keywords = self._classify_research_hotspots(evidence_records)
+        hotspot_counts = await self._classify_research_hotspots(evidence_records)
         total_evidence = len(evidence_records)
 
         # 5. 生成图表：研究热点分布
         charts = []
-        hotspot_chart = await self._create_chart_safe(self._create_research_hotspots_chart, hotspot_counts, total_evidence, other_keywords)
+        hotspot_chart = await self._create_chart_safe(self._create_research_hotspots_chart, hotspot_counts, total_evidence)
         if hotspot_chart:
             charts.append(hotspot_chart)
 
@@ -704,147 +658,70 @@ class M2_ResearchEcosystemModule(BaseAnalysisModule):
             charts=charts
         )
 
-    def _create_author_chart(self, author_counts: Counter) -> Optional[ChartInfo]:
-        """V5.0: 创建核心作者发文量图"""
-        if not MATPLOTLIB_AVAILABLE or not author_counts:
-            return None
-
+    async def _label_hotspot_batch(self, batch: List[LiteratureRecord], allowed: set) -> Dict[int, List[str]]:
+        """The closed labels the model gives each record of one batch, by position in the batch."""
+        labels_by_index: Dict[int, List[str]] = {}
+        if not llm_service.client:
+            return labels_by_index
+        lines = [
+            f"{i}. {(r.title or '')[:200]} | {'; '.join((r.keywords or [])[:6])} | {'; '.join((r.mesh_terms or [])[:6])}"
+            for i, r in enumerate(batch)
+        ]
+        prompt = (
+            "按研究方向给下列文献分类。可用标签（可多选）：" + "、".join(self._HOTSPOT_CATEGORIES) + "。\n"
+            "每行格式：序号. 标题 | 关键词 | MeSH。只输出 JSON："
+            '{"items": [{"i": 序号, "categories": ["标签", ...]}]}；没有合适标签的文献给空列表。\n\n'
+            + "\n".join(lines)
+        )
         try:
-            top_authors = author_counts.most_common(10)
-            names = [a[0][:20] for a in top_authors]  # 截断长名
-            counts = [a[1] for a in top_authors]
-
-            fig, ax = plt.subplots(figsize=(10, 6))
-            y_pos = range(len(names))
-            ax.barh(y_pos, counts, color='#A23B72')
-            ax.set_yticks(y_pos)
-            ax.set_yticklabels(names)
-            ax.invert_yaxis()
-            ax.set_xlabel('文献数量', fontsize=12)
-            ax.set_title('核心作者 Top10', fontsize=14, fontweight='bold')
-
-            # 添加数值标签
-            for i, v in enumerate(counts):
-                ax.text(v + 0.1, i, str(v), va='center', fontsize=9)
-
-            path = self._generate_chart(fig, self.MODULE_ID, "core_authors", "bar")
-            return self._create_chart_info(
-                "核心作者发文量图", path, "bar",
-                "展示该领域发文量最多的Top 10作者"
+            response = await llm_service.complete(
+                prompt, json_mode=True, max_tokens=2500, temperature=0, model_tier="flash"
             )
+            for item in (safe_parse_json(response) or {}).get("items", []):
+                if isinstance(item, dict) and isinstance(item.get("i"), int):
+                    labels_by_index[item["i"]] = [
+                        c for c in item.get("categories") or [] if isinstance(c, str) and c in allowed
+                    ]
         except Exception as e:
-            logger.warning(f"作者图生成失败: {e}")
-            return None
+            logger.warning(f"[M2] 研究方向分类失败，本批 {len(batch)} 篇记为未分类: {e}")
+        return labels_by_index
 
-    def _create_journal_chart(self, journal_counts: Counter) -> Optional[ChartInfo]:
-        """V5.0: 创建核心期刊发文量图"""
-        if not MATPLOTLIB_AVAILABLE or not journal_counts:
-            return None
+    async def _classify_research_hotspots(self, records: List[LiteratureRecord]) -> Counter:
+        """Count records by research direction, the direction read by the model.
 
-        try:
-            top_journals = journal_counts.most_common(10)
-            names = [j[0][:25] for j in top_journals]
-            counts = [j[1] for j in top_journals]
-
-            fig, ax = plt.subplots(figsize=(10, 6))
-            y_pos = range(len(names))
-            ax.barh(y_pos, counts, color='#F18F01')
-            ax.set_yticks(y_pos)
-            ax.set_yticklabels(names, fontsize=9)
-            ax.invert_yaxis()
-            ax.set_xlabel('文献数量', fontsize=12)
-            ax.set_title('核心期刊 Top10', fontsize=14, fontweight='bold')
-
-            path = self._generate_chart(fig, self.MODULE_ID, "core_journals", "bar")
-            return self._create_chart_info(
-                "核心期刊发文量图", path, "bar",
-                "展示该领域发文量最多的Top 10期刊"
-            )
-        except Exception as e:
-            logger.warning(f"期刊图生成失败: {e}")
-            return None
-
-    def _classify_research_hotspots(self, records: List[LiteratureRecord]):
-        """按研究方向（治疗/诊断/病理机制等）统计论文分布，同时收集"其他"类的高频关键词"""
+        Each batch of records goes to the model with the closed label set; the labels it
+        returns are checked against that set, and a record it gave no valid label (or whose
+        batch failed, or when no model is configured) is counted under "未分类", so the
+        counts always add up to the records and nothing is classified by a word. The batches
+        are independent and are asked together (the model client bounds how many are in
+        flight); a batch that fails fails alone, and the counts add up the same for any
+        order the batches finish in.
+        """
         counts: Counter = Counter()
-        other_word_counts: Counter = Counter()
-        for r in records:
-            text = (
-                (r.title or "") + " " +
-                " ".join(r.keywords or []) + " " +
-                " ".join(r.mesh_terms or [])
-            ).lower()
-            matched = False
-            for category, kws in self._HOTSPOT_CATEGORIES.items():
-                if any(kw in text for kw in kws):
-                    counts[category] += 1
-                    matched = True
-            if not matched:
-                counts["其他"] += 1
-                # 收集"其他"类文献的高频词（过滤停用词和过短词）
-                _stopwords = {"the", "and", "for", "with", "from", "this", "that",
-                              "are", "was", "were", "has", "have", "been", "not",
-                              "its", "our", "their", "also", "may", "can", "but"}
-                words = [w.strip("(),.:;") for w in text.split()
-                         if len(w) > 4 and w not in _stopwords]
-                other_word_counts.update(words)
+        allowed = set(self._HOTSPOT_CATEGORIES)
+        batches = [
+            records[start:start + self._HOTSPOT_BATCH]
+            for start in range(0, len(records), self._HOTSPOT_BATCH)
+        ]
+        labelled = await asyncio.gather(*(self._label_hotspot_batch(batch, allowed) for batch in batches))
+        for batch, labels_by_index in zip(batches, labelled):
+            for i, _record in enumerate(batch):
+                labels = labels_by_index.get(i)
+                if labels:
+                    counts.update(dict.fromkeys(labels, 1))
+                else:
+                    counts[self._HOTSPOT_UNCLASSIFIED] += 1
+        return counts
 
-        # 医学专业名词特征：常见医学后缀/前缀，用于判断是否为专业术语
-        _medical_suffixes = (
-            "itis", "osis", "emia", "uria", "pathy", "plasty", "ectomy",
-            "otomy", "oscopy", "graphy", "therapy", "toxin", "kinase",
-            "receptor", "inhibitor", "antibody", "antigen", "peptide",
-            "protein", "enzyme", "cytokine", "syndrome", "disorder",
-            "carcinoma", "lymphoma", "sarcoma", "adenoma", "fibroma",
-            "sclerosis", "stenosis", "necrosis", "fibrosis", "atrophy",
-            "hypertrophy", "dysplasia", "metastasis", "angiogenesis",
-        )
-        _medical_prefixes = (
-            "cardio", "neuro", "hepato", "nephro", "pulmo", "gastro",
-            "onco", "immuno", "hemato", "endo", "myelo", "osteo",
-            "arthro", "dermato", "ophthalmo", "rheumat",
-        )
-        # 非医学通用词黑名单（即使长度>4也排除）
-        _generic_blacklist = {
-            "study", "studies", "report", "reports", "review", "reviews",
-            "analysis", "results", "method", "methods", "effect", "effects",
-            "level", "levels", "group", "groups", "model", "models",
-            "based", "using", "among", "after", "before", "during",
-            "between", "within", "compared", "associated", "related",
-            "increased", "decreased", "higher", "lower", "significant",
-            "patients", "subjects", "controls", "follow", "years",
-            "months", "weeks", "acute", "chronic", "severe", "mild",
-            "primary", "secondary", "clinical", "medical", "health",
-            "disease", "factor", "factors", "index", "score", "rate",
-        }
-
-        def _is_medical_term(word: str) -> bool:
-            w = word.lower()
-            if w in _generic_blacklist:
-                return False
-            if any(w.endswith(s) for s in _medical_suffixes):
-                return True
-            if any(w.startswith(p) for p in _medical_prefixes):
-                return True
-            return False
-
-        # 取"其他"类高频词，只保留医学专业名词，过滤掉已在分类关键词中出现的词
-        all_category_kws = {kw for kws in self._HOTSPOT_CATEGORIES.values() for kw in kws}
-        other_top = [w for w, _ in other_word_counts.most_common(30)
-                     if w not in all_category_kws and _is_medical_term(w)][:5]
-
-        return counts, other_top
-
-    def _create_research_hotspots_chart(self, hotspot_counts: Counter, total_evidence: int = 0, other_keywords: list = None) -> Optional[ChartInfo]:
+    def _create_research_hotspots_chart(self, hotspot_counts: Counter, total_evidence: int = 0) -> Optional[ChartInfo]:
         """创建研究热点分布横条图"""
         if not MATPLOTLIB_AVAILABLE or not hotspot_counts:
             return None
-        active_categories = [v for v in hotspot_counts.values() if v > 0]
-        if sum(active_categories) < 2 or len(active_categories) < 1:
+        classified = {k: v for k, v in hotspot_counts.items() if k != self._HOTSPOT_UNCLASSIFIED and v > 0}
+        if sum(classified.values()) < 2:
             return None
         try:
-            items = hotspot_counts.most_common()
-            # "其他"类直接显示"其他"，不展示代表词
+            items = Counter(hotspot_counts).most_common()
             labels = [item[0] for item in items]
             values = [item[1] for item in items]
 
@@ -948,14 +825,7 @@ class M2_ResearchEcosystemModule(BaseAnalysisModule):
             return safe_parse_json(response)
         except Exception as e:
             logger.error(f"[M2] 分析失败: {e}")
-            return {
-                "research_structure": {"structure_type": "分析失败"},
-                "dominance_analysis": {},
-                "journal_structure": {},
-                "knowledge_network": {},
-                "ecological_bottlenecks": [],
-                "deep_analysis": "生态分析生成失败。",
-            }
+            raise ModuleAnalysisFailed(f"llm_analysis_failed: {e}") from e
 
 
 class M3_EvidenceSystemModule(BaseAnalysisModule):
@@ -1297,13 +1167,7 @@ class M3_EvidenceSystemModule(BaseAnalysisModule):
             return safe_parse_json(response)
         except Exception as e:
             logger.error(f"[M3] 分析失败: {e}")
-            return {
-                "chain_completeness": 0,
-                "fracture_type": "",
-                "fracture_analysis": {},
-                "cross_domain_signals": [],
-                "deep_analysis": "证据体系分析生成失败。",
-            }
+            raise ModuleAnalysisFailed(f"llm_analysis_failed: {e}") from e
 
 
 class M4_ScientificContradictionModule(BaseAnalysisModule):
@@ -1518,13 +1382,7 @@ class M4_ScientificContradictionModule(BaseAnalysisModule):
             return safe_parse_json(response)
         except Exception as e:
             logger.error(f"[M4] 分析失败: {e}")
-            return {
-                "contradictions": [],
-                "knowledge_fractures": [],
-                "paradigm_shift_signal": {},
-                "precision_medicine_opportunity": {},
-                "deep_analysis": "矛盾分析生成失败。",
-            }
+            raise ModuleAnalysisFailed(f"llm_analysis_failed: {e}") from e
 
 
 # Fewer than this many evidence-traceable opportunities is a failed module,
@@ -1649,126 +1507,23 @@ class M5_BreakthroughOpportunityModule(BaseAnalysisModule):
             supporting_evidence=supporting_evidence,
         )
 
-    @staticmethod
-    def _sanitize_generated_value(value):
-        """Remove publication-style certainty and marketing from generated plans."""
-        if isinstance(value, dict):
-            return {
-                key: M5_BreakthroughOpportunityModule._sanitize_generated_value(item)
-                for key, item in value.items()
-            }
-        if isinstance(value, list):
-            return [M5_BreakthroughOpportunityModule._sanitize_generated_value(item) for item in value]
-        if not isinstance(value, str):
-            return value
-        replacements = (
-            ("已充分揭示", "间接提示"),
-            ("已证明", "拟检验"),
-            ("已证实", "拟检验"),
-            ("首次", "拟探索"),
-            ("必然", "可能"),
-            ("彻底改变", "可能改进"),
-            ("颠覆性", "探索性"),
-            ("改写指南", "为指南更新提供证据"),
-            ("模型已利用", "模型拟利用"),
-            ("可直接生成高影响力", "可形成可复核"),
-            ("国际认可", "已有方法学应用"),
-            ("全球首个", "拟验证的"),
-            ("国际首个", "拟验证的"),
-            ("国内首个", "拟验证的"),
-            ("首创", "拟探索"),
-            ("里程碑式", "后续"),
-            ("高引用潜力", "可复核性"),
-            ("直接转化", "为转化评估提供依据"),
-            ("直接支持", "可为后续评估提供依据"),
-            ("直接指导", "为后续决策评估提供待验证依据"),
-            ("已完成", "尚待核实"),
-            ("证实", "评估"),
-            ("明确的临床指导", "待验证的临床评估依据"),
-            ("全面接纳", "进一步评估"),
-            ("金标准", "常用的因果效应评估设计之一"),
-            ("最高级别的证据", "较高等级的干预证据"),
-            ("近似因果级别的证据", "更贴近预先定义因果问题的估计"),
-            ("最大限度控制混杂", "通过预先定义策略降低已测混杂的影响"),
-            ("直接关联", "用于评估"),
-            ("开源发布", "在许可证与复现审查通过后考虑开源发布"),
-            ("范式飞跃", "路径演进"),
-            ("树立范例", "提供可复用的方法学线索"),
-            ("亟需", "可优先考虑"),
-            ("唯有如此", "若能落实上述条件"),
-        )
-        for source, target in replacements:
-            value = value.replace(source, target)
-        value = re.sub(r"显著(?=降低|提高|提升|改善|增加)", "可能", value)
-        value = value.replace("能可能", "可能").replace("可可能", "可能")
-        value = re.sub(
-            r"(?:纳入|每组)?\s*\d+\s*[–—~-]\s*\d+\s*例",
-            "纳入先导样本（例数待基于预注册主要结局与可核对先导数据估算）",
-            value,
-        )
-        value = re.sub(
-            r"[（(]\s*\d+\s*例\s*[）)]",
-            "（例数待基于预注册主要结局与可核对先导数据估算）",
-            value,
-        )
-        value = re.sub(
-            r"(?:纳入|招募|样本量(?:为)?|每组)\s*\d+\s*例",
-            "例数待基于预注册主要结局与可核对先导数据估算",
-            value,
-        )
-        value = re.sub(
-            r"\d+\s*例",
-            "例数待基于预注册主要结局与可核对先导数据估算",
-            value,
-        )
-        value = re.sub(r"至少\s*\d+\s*个(?:以上)?", "经预设标准筛选的多个", value)
-        value = re.sub(
-            r"至少\s*\d+(?:\s*[-–—~]\s*\d+)?\s*家(?:三甲医院|医院|中心)?",
-            "多家符合预设条件的中心",
-            value,
-        )
-        value = re.sub(r"开启[^，。；]{0,24}新纪元", "形成可验证的新路径", value)
-        return value
-
-    @staticmethod
-    def _concept_families(text):
-        text = str(text or "").casefold()
-        families = {
-            "reinforcement_learning": ("强化学习", "reinforcement learning", "deep q", "q网络", "policy gradient", "策略梯度"),
-            "machine_learning": ("机器学习", "machine learning", "xgboost", "neural network", "神经网络"),
-            "immune_biomarker": ("宿主生物标志", "免疫标志", "il-6", "hla-dr", "immune biomarker"),
-            "pathogen_genomics": ("病原体基因组", "全基因组测序", "耐药基因", "pathogen genom", "whole-genome"),
-            "multimodal": ("多模态", "multimodal", "多维特征"),
-            "target_trial": ("目标试验", "target trial"),
-            "precision_dosing": ("精准给药", "precision dosing", "model-informed precision dosing", "mipd"),
-            "tdm": ("治疗药物监测", "therapeutic drug monitoring", "tdm"),
-            "causal_forest": ("因果森林", "causal forest"),
-            "adaptive_dosing": ("自适应给药", "adaptive dosing", "闭环"),
-            "kidney_function": ("肾功能", "kidney function", "renal function", "ckrt", "crrt"),
-            "digital_twin": ("数字孪生", "digital twin"),
-            "pbpk": ("生理药动", "physiologically based pharmacokinetic", "pbpk"),
-            "biosensor": ("微流控", "电化学传感", "biosensor", "microfluidic"),
-            "model_predictive_control": ("模型预测控制", "model predictive control", "mpc"),
-            "neurologic_biomarker": ("nse", "s100b", "神经损伤标志", "neurologic biomarker"),
-        }
-        return {
-            name for name, aliases in families.items()
-            if any(alias.casefold() in text for alias in aliases)
-        }
+    #: How an opportunity's own words about its support are read: a closed vocabulary.
+    SUPPORT_LEVELS = ("direct", "indirect", "speculative")
+    _NARRATIVE_PMID = re.compile(r"PMID\s*[:：]?\s*(\d{6,9})", flags=re.IGNORECASE)
 
     @staticmethod
     def _validate_opportunities(opportunities, records):
-        """Keep only traceable opportunities and normalize their release fields."""
-        record_by_pmid = {record.pmid: record for record in records if record.pmid}
-        valid_pmids = set(record_by_pmid)
-        mechanism_terms = (
-            ("铁死亡", "ferroptosis"), ("铜死亡", "cuproptosis"),
-            ("泛凋亡", "panoptosis"), ("肠-肾轴", "gut-kidney"),
-            ("空间转录组", "spatial transcriptomics"),
-            ("空间代谢组", "spatial metabolomics"),
-            ("单细胞", "single-cell"), ("类器官", "organoid"),
-            ("昼夜节律", "circadian"),
-        )
+        """Keep the opportunities that cite retrieved evidence; label what the code can check.
+
+        Only identifiers and structure are decided here: an opportunity with no
+        retrieved PMID has no evidence base and is dropped (the module then fails
+        with ``insufficient_grounded_opportunities`` when too few remain); a PMID
+        written in its prose that was never retrieved is listed under
+        ``unknown_narrative_pmids`` and kept out of ``evidence_pmids``. How strongly
+        the cited abstracts support the proposal is the model's own judgement
+        (``support_level``, ``missing_evidence_concepts``); the text is not rewritten.
+        """
+        valid_pmids = {record.pmid for record in records if record.pmid}
         validated = []
         seen_opportunity_ids = set()
         for index, raw in enumerate(opportunities or []):
@@ -1781,135 +1536,52 @@ class M5_BreakthroughOpportunityModule(BaseAnalysisModule):
                     pmids.append(pmid)
             if not pmids:
                 continue
-            narrative_pmids = re.findall(
-                r"PMID\s*[:：]?\s*(\d{6,9})",
-                json.dumps(raw, ensure_ascii=False),
-                flags=re.IGNORECASE,
-            )
-            if any(pmid not in valid_pmids for pmid in narrative_pmids):
-                continue
+            narrative_pmids = list(dict.fromkeys(
+                M5_BreakthroughOpportunityModule._NARRATIVE_PMID.findall(json.dumps(raw, ensure_ascii=False))
+            ))
             for pmid in narrative_pmids:
-                if pmid not in pmids:
+                if pmid in valid_pmids and pmid not in pmids:
                     pmids.append(pmid)
-            item = M5_BreakthroughOpportunityModule._sanitize_generated_value(dict(raw))
-            item_text = json.dumps(item, ensure_ascii=False).casefold()
-            evidence_texts = [
-                ((record_by_pmid[pmid].title or "") + " " + (record_by_pmid[pmid].abstract or "")).casefold()
-                for pmid in pmids
-            ]
-            evidence_text = " ".join(evidence_texts)
-            unsupported_mechanism = any(
-                any(term.casefold() in item_text for term in aliases)
-                and not any(term.casefold() in evidence_text for term in aliases)
-                for aliases in mechanism_terms
-            )
-            if unsupported_mechanism:
-                continue
+            item = dict(raw)
+            unknown = [pmid for pmid in narrative_pmids if pmid not in valid_pmids]
+            if unknown:
+                item["unknown_narrative_pmids"] = unknown
             item["opportunity_id"] = str(item.get("opportunity_id") or f"BOM{index + 1}")
             if item["opportunity_id"] in seen_opportunity_ids:
                 raise ValueError(f"duplicate opportunity id: {item['opportunity_id']}")
             seen_opportunity_ids.add(item["opportunity_id"])
             item["evidence_pmids"] = pmids
-            proposal_concepts = M5_BreakthroughOpportunityModule._concept_families(item_text)
-            evidence_concepts = M5_BreakthroughOpportunityModule._concept_families(evidence_text)
-            missing = sorted(proposal_concepts - evidence_concepts)
-            critical = {
-                "reinforcement_learning", "immune_biomarker", "pathogen_genomics",
-                "multimodal", "causal_forest", "adaptive_dosing",
-                "digital_twin", "biosensor", "model_predictive_control", "neurologic_biomarker",
-            }
-            directly_cooccurs = bool(proposal_concepts) and any(
-                proposal_concepts.issubset(M5_BreakthroughOpportunityModule._concept_families(text))
-                for text in evidence_texts
-            )
-            requested_level = str(item.get("support_level") or "indirect").casefold()
-            if requested_level == "speculative" or set(missing).intersection(critical):
-                level = "speculative"
-            elif requested_level == "direct" and directly_cooccurs:
-                level = "direct"
-            else:
-                level = "indirect"
-            item["support_level"] = level
+            missing = item.get("missing_evidence_concepts")
+            missing = [str(value).strip() for value in missing if str(value).strip()] if isinstance(missing, list) else []
             item["missing_evidence_concepts"] = missing
-            item["support_rationale"] = (
-                "候选方案含引用文献摘要未直接出现的关键概念，仅作为待验证假说。"
-                if level == "speculative" else
-                "引用文献为相邻方法或部分构件提供支持，尚不构成完整方案的直接验证。"
-                if level == "indirect" else
-                "至少一条引用文献的标题或摘要同时包含候选方案的核心方法概念。"
-            )
-            expected_impact = item.get("expected_impact")
-            if isinstance(expected_impact, dict):
-                expected_impact["clinical"] = (
-                    "潜在临床效应的方向和大小尚未知，须由预注册研究估计；"
-                    "当前证据不足以预设达标率、风险降低幅度或提前预警时间。"
+            level = str(item.get("support_level") or "indirect").strip().casefold()
+            if level not in M5_BreakthroughOpportunityModule.SUPPORT_LEVELS:
+                level = "indirect"
+            if missing:
+                # The model itself names parts of the proposal the cited abstracts do not cover.
+                level = "speculative"
+            item["support_level"] = level
+            if not str(item.get("support_rationale") or "").strip():
+                item["support_rationale"] = (
+                    "候选方案含引用文献摘要未覆盖的构件，仅作为待验证假说。"
+                    if level == "speculative" else
+                    "引用文献为相邻方法或部分构件提供支持，尚不构成完整方案的直接验证。"
+                    if level == "indirect" else
+                    "模型判定引用文献的标题或摘要直接覆盖候选方案的核心方法。"
                 )
-            if item["support_level"] == "speculative":
+            if level == "speculative":
                 validation_pathway = str(item.get("validation_pathway") or "").strip()
                 caution = "启动前须核对数据与样本可用性、使用授权和伦理条件。"
                 if validation_pathway and caution not in validation_pathway:
                     item["validation_pathway"] = validation_pathway + caution
-            if item["support_level"] == "speculative" and "待验证" not in str(item.get("title") or ""):
-                item["title"] = "待验证假说：" + str(item.get("title") or f"突破机会{index + 1}")
+                if "待验证" not in str(item.get("title") or ""):
+                    item["title"] = "待验证假说：" + str(item.get("title") or f"突破机会{index + 1}")
             for score_name in (
                 "priority_score", "feasibility_score", "novelty_score", "clinical_impact_score"
             ):
                 item.pop(score_name, None)
             validated.append(item)
         return validated[:3]
-
-    def _create_opportunity_bubble_chart(
-        self,
-        opportunities: List[Dict]
-    ) -> Optional[ChartInfo]:
-        """V5.0: 创建突破机会气泡图"""
-        if not MATPLOTLIB_AVAILABLE or len(opportunities) < 2:
-            return None
-
-        try:
-            fig, ax = plt.subplots(figsize=(10, 8))
-
-            # 提取数据
-            feasibilities = [o.get("feasibility_score", 0.5) for o in opportunities]
-            novelties = [o.get("novelty_score", 0.5) for o in opportunities]
-            impacts = [o.get("clinical_impact_score", 0.5) * 500 for o in opportunities]  # 气泡大小
-            labels = [o.get("type", f"O{i+1}")[:20] for i, o in enumerate(opportunities)]
-
-            # 根据优先级着色
-            priorities = [o.get("priority_score", 0.5) for o in opportunities]
-            colors = plt.cm.viridis(priorities)
-
-            scatter = ax.scatter(feasibilities, novelties, s=impacts, c=colors,
-                                alpha=0.6, edgecolors='black', linewidth=1)
-
-            # 添加标签
-            for i, label in enumerate(labels):
-                ax.annotate(label, (feasibilities[i], novelties[i]),
-                           fontsize=9, ha='center', va='bottom')
-
-            ax.set_xlabel('可行性评分', fontsize=12)
-            ax.set_ylabel('新颖性评分', fontsize=12)
-            ax.set_title('突破机会分布图\n（气泡大小 = 临床影响力）',
-                        fontsize=14, fontweight='bold')
-            ax.set_xlim(0, 1)
-            ax.set_ylim(0, 1)
-            ax.grid(True, alpha=0.3)
-
-            # 添加象限标注
-            ax.axhline(y=0.5, color='gray', linestyle='--', alpha=0.5)
-            ax.axvline(x=0.5, color='gray', linestyle='--', alpha=0.5)
-            ax.text(0.25, 0.95, '低可行性\n高新颖性', ha='center', fontsize=9, alpha=0.7)
-            ax.text(0.75, 0.95, '高可行性\n高新颖性', ha='center', fontsize=9, alpha=0.7)
-
-            path = self._generate_chart(fig, self.MODULE_ID, "opportunity_bubble", "bubble")
-            n_opps = len(opportunities)
-            return self._create_chart_info(
-                "突破机会气泡图", path, "bubble",
-                f"共 {n_opps} 个突破机会，X轴为研究可行性，Y轴为科学新颖性，气泡大小为预期临床影响力（LLM基于本次筛选文献评估）"
-            )
-        except Exception as e:
-            logger.warning(f"气泡图生成失败: {e}")
-            return None
 
     async def _mine_breakthrough_opportunities(self, records, evidence_stats, m4_data, m3_data, query_context, stream_callback=None) -> Dict:
         """深度挖掘跨领域突破机会"""
@@ -1939,12 +1611,7 @@ class M5_BreakthroughOpportunityModule(BaseAnalysisModule):
             return safe_parse_json(response)
         except Exception as e:
             logger.error(f"[M5] 分析失败: {e}")
-            return {
-                "breakthrough_opportunities": [],
-                "bridge_hypotheses": [],
-                "cross_domain_mapping": {},
-                "deep_analysis": "跨域分析生成失败。",
-            }
+            raise ModuleAnalysisFailed(f"llm_analysis_failed: {e}") from e
 
 
 class M6_ResearchAgendaModule(BaseAnalysisModule):
@@ -2067,7 +1734,7 @@ class M6_ResearchAgendaModule(BaseAnalysisModule):
             if not source or source_id in seen:
                 continue
             seen.add(source_id)
-            item = M5_BreakthroughOpportunityModule._sanitize_generated_value(dict(raw))
+            item = dict(raw)
             item["source_opportunity_title"] = source.get("title", "")
             item["design_gaps"] = [
                 field for field in DESIGN_FIELDS.values()
@@ -2257,11 +1924,5 @@ class M6_ResearchAgendaModule(BaseAnalysisModule):
             logger.info(f"[M6] JSON解析成功，生成了 {n_topics} 个研究选题")
             return result
         except Exception as e:
-            logger.error(f"[M6] 分析失败: {e}", exc_info=True)
-            return {
-                "research_topics": [],
-                "research_roadmap": {},
-                "resource_plan": {},
-                "risk_management": [],
-                "deep_analysis": "研究议程生成失败。",
-            }
+            logger.error(f"[M6] 分析失败: {e}")
+            raise ModuleAnalysisFailed(f"llm_analysis_failed: {e}") from e

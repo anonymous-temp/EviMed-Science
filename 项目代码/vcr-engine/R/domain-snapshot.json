@@ -9153,21 +9153,18 @@
                 "higher_better",
                 "lower_better"
               ],
-              "when": [
-                {
-                  "path": "hypothesis.kind",
-                  "in": [
-                    "non_inferiority"
-                  ]
-                },
-                {
-                  "path": "endpoint.type",
-                  "notIn": [
-                    "time_to_event"
-                  ]
-                }
-              ],
-              "req": true
+              "when": {
+                "path": "endpoint.type",
+                "notIn": [
+                  "time_to_event"
+                ]
+              },
+              "reqWhen": {
+                "path": "hypothesis.kind",
+                "in": [
+                  "non_inferiority"
+                ]
+              }
             }
           }
         }
@@ -10100,21 +10097,18 @@
                 "higher_better",
                 "lower_better"
               ],
-              "when": [
-                {
-                  "path": "hypothesis.kind",
-                  "in": [
-                    "non_inferiority"
-                  ]
-                },
-                {
-                  "path": "endpoint.type",
-                  "notIn": [
-                    "time_to_event"
-                  ]
-                }
-              ],
-              "req": true
+              "when": {
+                "path": "endpoint.type",
+                "notIn": [
+                  "time_to_event"
+                ]
+              },
+              "reqWhen": {
+                "path": "hypothesis.kind",
+                "in": [
+                  "non_inferiority"
+                ]
+              }
             }
           }
         },
@@ -12713,21 +12707,18 @@
                 "higher_better",
                 "lower_better"
               ],
-              "when": [
-                {
-                  "path": "hypothesis.kind",
-                  "in": [
-                    "non_inferiority"
-                  ]
-                },
-                {
-                  "path": "endpoint.type",
-                  "notIn": [
-                    "time_to_event"
-                  ]
-                }
-              ],
-              "req": true
+              "when": {
+                "path": "endpoint.type",
+                "notIn": [
+                  "time_to_event"
+                ]
+              },
+              "reqWhen": {
+                "path": "hypothesis.kind",
+                "in": [
+                  "non_inferiority"
+                ]
+              }
             }
           }
         },

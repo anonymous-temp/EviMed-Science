@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { ControlPlaneDatabase } from "../src/controlPlaneDatabase.mjs";
 import { migrateChannels } from "../src/channels/store.mjs";
-import { EVIDENCE_ZONE_SQL, migrateEvidenceZones } from "../src/evidenceZonePersistence.mjs";
+import { migrateEvidenceZones } from "../src/evidenceZonePersistence.mjs";
 import { migrateEvimedCredits } from "../src/evimedCreditsPersistence.mjs";
 import { migrateFrontier } from "../src/frontierPersistence.mjs";
 import { migrateGeo } from "../src/geoPersistence.mjs";
@@ -18,6 +18,13 @@ import { migrateNativeMemory } from "../src/nativeMemoryPersistence.mjs";
 import { migrateProductStore } from "../src/productPersistence.mjs";
 import { migrateMemorySettings } from "../src/memorySettingsPersistence.mjs";
 import { migrateVcr } from "../src/vcrPersistence.mjs";
+import { migrateCapsuleShare } from "../src/capsuleShareLinks.mjs";
+import { migrateSimulatedWallet } from "../src/evimedCreditsWallet.mjs";
+import { migrateFrontierLeads } from "../src/frontierLeads.mjs";
+import { migrateNotifications } from "../src/notificationPersistence.mjs";
+import { migrateReview } from "../src/reviewPersistence.mjs";
+import { migrateServiceAudit } from "../src/serviceAudit.mjs";
+import { migrateUsageLedger } from "../src/usagePersistence.mjs";
 import { createGeoTestDatabase } from "./helpers/geoTestDatabase.mjs";
 
 const url = process.env.OPEN_SCIENCE_TEST_POSTGRES_URL ?? "";
@@ -33,11 +40,17 @@ const restart = () => /** @type {any} */ (Object.create(database));
 const modules = [
   ["evimed_product", (/** @type {any} */ db) => migrateProductStore(db)],
   ["evimed_memory", async (/** @type {any} */ db) => { await migrateMemorySettings(db); await migrateNativeMemory(db); }],
-  ["evimed_credits", (/** @type {any} */ db) => migrateEvimedCredits(db)],
+  ["evimed_credits", async (/** @type {any} */ db) => { await migrateEvimedCredits(db); await migrateSimulatedWallet(db); }],
   ["evimed_channels", (/** @type {any} */ db) => migrateChannels(db)],
-  ["evimed_frontier", async (/** @type {any} */ db) => { await migrateEvidenceZones(db); }],
+  // 2026-12-11 (E7 C-15): the feed's own literal CHECKs are refreshed too, so the whole schema is held.
+  ["evimed_frontier", async (/** @type {any} */ db) => { await migrateFrontier(db, { dimension: 1024 }); await migrateFrontierLeads(db); await migrateEvidenceZones(db); }],
   ["evimed_geo", (/** @type {any} */ db) => migrateGeo(db)],
   ["evimed_vcr", (/** @type {any} */ db) => migrateVcr(db)],
+  ["evimed_inbox", (/** @type {any} */ db) => migrateNotifications(db)],
+  ["evimed_review", (/** @type {any} */ db) => migrateReview(db)],
+  ["evimed_audit", (/** @type {any} */ db) => migrateServiceAudit(db)],
+  ["evimed_share", (/** @type {any} */ db) => migrateCapsuleShare(db)],
+  ["evimed_usage", (/** @type {any} */ db) => migrateUsageLedger(db)],
 ];
 
 /**
@@ -48,13 +61,15 @@ const modules = [
  * widening block in `notificationPersistence.mjs`; that schema holds no list CHECK, so it is not in the table below.)
  */
 const LITERAL_CHECKS = new Map([
+  // Table-level constraints kept by a block of their own, by name (not column lines, which the refresh reads):
+  ["evimed_credits.simulated_entries.simulated_entries_kind_v2", "a table-level constraint its own DO block re-adds by name"],
+  ["evimed_inbox.notifications.inbox_notifications_severity_check", "a table-level constraint its own DO block adds by name"],
+
   ["evimed_memory.settings.settings_engine_check", "a two-word literal added with its column inside a DO block"],
   ["evimed_credits.research_tasks.research_tasks_status_check", "a literal in the credits DDL, outside the lists the module splices"],
   ["evimed_credits.settlements.settlements_charge_basis_check", "a literal in a multi-line ALTER"],
   ["evimed_credits.settlements.settlements_wallet_contract_check", "the two contract constants, in a multi-line ALTER"],
 ]);
-/** The evidence zones share `evimed_frontier` with the feed's own tables, whose CHECKs are literals; only the zones' tables are theirs. */
-const zoneTables = new Set([...EVIDENCE_ZONE_SQL.matchAll(/CREATE TABLE IF NOT EXISTS evimed_frontier\.(\w+)/g)].map((match) => match[1]));
 
 /** The single-column CHECKs of a schema that list at least two quoted words, by constraint. */
 async function listChecks(/** @type {string} */ schema) {
@@ -68,7 +83,10 @@ async function listChecks(/** @type {string} */ schema) {
       ORDER BY r.relname, c.conname`, [schema]);
   return rows.map((/** @type {any} */ row) => ({ ...row, words: [...new Set([...String(row.definition).matchAll(/'([^']*)'::text/g)].map((match) => match[1]))] }))
     .filter((/** @type {any} */ row) => /= ANY \(ARRAY\[/.test(row.definition) && row.words.length >= 2)
-    .filter((/** @type {any} */ row) => !LITERAL_CHECKS.has(`${schema}.${row.table_name}.${row.name}`) && (schema !== "evimed_frontier" || zoneTables.has(row.table_name)));
+    .filter((/** @type {any} */ row) => !LITERAL_CHECKS.has(`${schema}.${row.table_name}.${row.name}`))
+    // The usage purposes are named by a hash of their list (usagePersistence.mjs): a new word is a new constraint name, so a narrowed copy
+    // under the same name is not a state a deployment can be in.
+    .filter((/** @type {any} */ row) => !/^usage_model_requests_purpose_[0-9a-f]+_check$/.test(row.name));
 }
 
 before(async () => {

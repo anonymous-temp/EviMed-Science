@@ -28,6 +28,9 @@ import source_transport
 MAX_QUERY = 512
 MAX_RESULTS = 25
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+# The gateway answers or refuses within its own 30 s (`webSearchTimeoutMs`); the client waits that long plus a margin for the
+# transfer, so a stalled gateway is reported after 35 s and not after a minute.
+GATEWAY_TIMEOUT_SECONDS = 35
 CATEGORIES = ("general", "science", "news", "it", "files")
 TIME_RANGES = ("day", "week", "month", "year")
 
@@ -127,7 +130,7 @@ def search(arguments: dict) -> dict:
         method="POST",
     )
     try:
-        with public_sources._OPENER.open(request, timeout=60) as response:  # noqa: SLF001
+        with public_sources._OPENER.open(request, timeout=GATEWAY_TIMEOUT_SECONDS) as response:  # noqa: SLF001
             body = response.read(MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as error:
         code, said, wait = _refusal(error)

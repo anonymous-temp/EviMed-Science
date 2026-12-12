@@ -831,6 +831,53 @@ class CancelAndLimitsTest(EngineCase):
         accounting_tolerance = 2 / os.sysconf("SC_CLK_TCK") + 0.001
         self.assertGreaterEqual(state["cpuSeconds"], 1.0 - accounting_tolerance)
 
+    def test_wall_clock_bound_is_the_cpu_limit_times_the_factor_never_below_the_floor(self) -> None:
+        # A seeded generator loop (the engine's test environment has no property library): for any CPU limit, factor and floor the
+        # bound is finite, at least the floor, at least the CPU limit, and grows with the limit.
+        import random
+        rng = random.Random(1211)
+        for _ in range(300):
+            factor, floor = rng.uniform(1, 10), rng.uniform(0.5, 120)
+            settings = engine_app.load_settings(self.environ(VCR_ENGINE_WALL_FACTOR=f"{factor}", VCR_ENGINE_WALL_FLOOR_SECONDS=f"{floor}"))
+            cpu = rng.randint(1, 3600)
+            wall = engine_app.wall_limit_seconds(settings, cpu)
+            self.assertGreaterEqual(wall, floor)
+            self.assertGreaterEqual(wall, cpu * factor - 1e-9)
+            self.assertGreaterEqual(engine_app.wall_limit_seconds(settings, cpu + 1), wall)
+        for bad in ("0.5", "0", "nan"):
+            with self.assertRaises(RuntimeError):
+                engine_app.load_settings(self.environ(VCR_ENGINE_WALL_FACTOR=bad))
+
+    def test_a_job_that_uses_no_cpu_ends_at_its_wall_clock_bound_and_the_queue_moves_on(self) -> None:
+        # The liveness property (the E1 audit's liveness check): a wedged job burns no CPU, so the CPU ceiling never ends it; before the
+        # wall-clock bound it stayed `running` for ever and, the engine running one job at a time, held every job behind it.
+        client = self.client(VCR_ENGINE_WALL_FACTOR="1", VCR_ENGINE_WALL_FLOOR_SECONDS="1")
+        client.post("/jobs", json=self.job("wedged_wall", "sleep_ignore", cpuSecondsLimit=1))
+        client.post("/jobs", json=self.job("behind_wall", "ok"))
+        self.wait_for_file(self.stub / "grandchild-wedged_wall.txt")
+        grandchild = int((self.stub / "grandchild-wedged_wall.txt").read_text())
+        leader = int((self.stub / "pid-wedged_wall.txt").read_text())
+        started = time.monotonic()
+        state = self.wait_for(client, "wedged_wall", timeout=60)
+        self.assertEqual((state["state"], state["error"]), ("failed", "wall_clock_exceeded"))
+        self.assertLess(time.monotonic() - started, 30)
+        self.assertFalse(alive(leader))
+        self.assertFalse(alive(grandchild), "the job's grandchild outlived the wall-clock bound")
+        self.assertEqual(self.wait_for(client, "behind_wall", timeout=60)["state"], "succeeded")
+
+    def test_a_cooperative_job_keeps_its_partial_result_when_the_wall_clock_runs_out(self) -> None:
+        client = self.client(VCR_ENGINE_WALL_FACTOR="1", VCR_ENGINE_WALL_FLOOR_SECONDS="1")
+        client.post("/jobs", json=self.job("polite_wall", "sleep_honour", cpuSecondsLimit=1))
+        state = self.wait_for(client, "polite_wall", timeout=60)
+        self.assertEqual((state["state"], state["error"]), ("canceled", "wall_clock_exceeded"))
+        self.assertEqual(client.get("/jobs/polite_wall/result").json()["status"], "canceled")
+
+    def test_a_job_that_finishes_inside_its_bound_is_not_marked(self) -> None:
+        client = self.client(VCR_ENGINE_WALL_FACTOR="1", VCR_ENGINE_WALL_FLOOR_SECONDS="30")
+        client.post("/jobs", json=self.job("quick_wall", "ok", cpuSecondsLimit=1))
+        state = self.wait_for(client, "quick_wall", timeout=60)
+        self.assertEqual((state["state"], state["error"]), ("succeeded", None))
+
     def test_the_child_environment_is_an_allowlist(self) -> None:
         client = self.client(VCR_ENGINE_CORES="2", VCR_R_LIBS="/opt/somewhere", VCR_ENGINE_MAX_INPUT_BYTES="1048576")
         client.post("/jobs", json=self.job("envcheck", cores=8))

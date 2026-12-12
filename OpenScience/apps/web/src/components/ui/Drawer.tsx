@@ -1,22 +1,25 @@
 import { useUnsavedGuard } from "@/lib/useUnsavedGuard";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { MOTION } from "@evimed/design-tokens";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { IconButton } from "@/components/ui/IconButton";
 import { ResultModalSurface, useResultModalFocus } from "@/components/workspace/WorkspaceResultActivity";
+import { IconButton } from "@/components/ui/IconButton";
+import { useMediaQuery } from "@/lib/useMediaQuery";
+import "./drawer.css";
 
 /**
  * Component: Drawer; owner: H; rules: DS21, DESIGN.md component adoption.
  * Anatomy: heading, scrolling body and optional sticky footer.
  * Variants: right drawer or bottom sheet; bare content option.
- * States: dirty exits share unsaved guard; busy blocks dismissal.
+ * States: Controlled entry/exit retains content; closing immediately releases focus and guards; dirty exits share unsaved guard; busy blocks dismissal.
  * Hit area: shared close IconButton.
  * Keyboard: top layer traps Tab; Escape requests close and focus returns.
  * Long content: body scrolls while footer stays reachable.
- * Theme: semantic surface and border.
- * Responsive: full width below maximum; bottom sheet bounded at 85vh.
- * Verification: focusTrap.test.ts and FormDialog.test.tsx; browser/AT remain separate.
+ * Theme: Semantic surface and border; token-based travel and fades, with fade only under reduced motion.
+ * Responsive: Right-side entry or bottom-sheet rise; full width below maximum, sheet bounded at 85vh.
+ * Verification: Drawer.test.tsx covers retained exit, interruption, focus and guards; focusTrap/FormDialog regressions and browser motion checks remain separate from AT.
  */
 export function Drawer({
   title,
@@ -31,6 +34,7 @@ export function Drawer({
   placement = "right",
   dirty = false,
   busy = false,
+  open = true,
 }: {
   /** Names the dialog; with `bare`, it must be text (it becomes the label). */
   title: ReactNode;
@@ -50,37 +54,61 @@ export function Drawer({
   placement?: "right" | "bottom";
   dirty?: boolean;
   busy?: boolean;
+  /** Keeps the content mounted while closed, preserving its draft and scroll state. */
+  open?: boolean;
 }) {
   const sheet = placement === "bottom";
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const [present, setPresent] = useState(open);
+  const visible = open || present;
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const descriptionId = useId();
-  const guard = useUnsavedGuard(dirty, onClose, busy);
-  // Announce the heading on entry without opening the close button's tooltip.
-  const modal = useResultModalFocus(panelRef, "drawer", () => panelRef.current, guard.requestClose);
+  const guard = useUnsavedGuard(open && dirty, onClose, open && busy);
+  const close = useRef(guard.requestClose);
+  close.current = () => { if (open) guard.requestClose(); };
+  const keepEditing = useRef(guard.keepEditing);
+  keepEditing.current = guard.keepEditing;
 
-  return <ResultModalSurface scoped={modal.scoped} suspended={modal.suspended}>
+  useEffect(() => {
+    if (open) { setPresent(true); return; }
+    if (!present) return;
+    // Animation events normally settle the exit; the token-length fallback also
+    // handles hidden documents or a stylesheet that never dispatches the event.
+    const timer = window.setTimeout(() => setPresent(false), Number.parseFloat(reducedMotion ? MOTION.fast : MOTION.base));
+    return () => window.clearTimeout(timer);
+  }, [open, present, reducedMotion]);
+
+  const modal = useResultModalFocus(panelRef, "drawer", () => panelRef.current, () => close.current(), { open });
+  useEffect(() => { if (!open) keepEditing.current(); }, [open]);
+
+  return (<ResultModalSurface scoped={modal.scoped} suspended={modal.suspended}>
     {/* Escape is the keyboard equivalent of clicking the presentation backdrop. */}
     <div
       role="presentation"
-      className={cn("fixed inset-0 z-drawer flex bg-scrim", sheet ? "items-end justify-center" : "justify-end")}
-      onClick={(event) => { if (event.target === event.currentTarget) guard.requestClose(); }}
+      data-state={open ? "open" : "closed"}
+      data-placement={placement}
+      hidden={!visible}
+      aria-hidden={!open || undefined}
+      inert={!open}
+      // Author display rules (including flex) override the browser's default [hidden] rule.
+      style={visible ? undefined : { display: "none" }}
+      className={cn("drawer-layer fixed inset-0 z-drawer flex bg-scrim", sheet ? "items-end justify-center" : "justify-end")}
+      onAnimationEnd={event => { if (event.target === event.currentTarget && !open) setPresent(false); }}
+      onClick={(event) => { if (event.target === event.currentTarget) close.current(); }}
     >
       <div
-        ref={panelRef}
+        ref={panelRef} onFocus={modal.onFocus}
         role="dialog"
-        aria-modal="true"
+        aria-modal={open || undefined}
         tabIndex={-1}
-        onFocus={modal.onFocus}
         aria-labelledby={bare ? undefined : titleId}
         aria-label={bare && typeof title === "string" ? title : undefined}
         aria-describedby={description && !bare ? descriptionId : undefined}
         className={cn(
-          // Slides in 24 px; a pure fade under reduced motion (the distance
-          // token is 0 there), which is why this is not `motion-safe:` only.
-          "flex w-full flex-col border-border bg-surface shadow-e3 focus:outline-none",
-          sheet ? "max-h-[85vh] rounded-t-panel border-t animate-toast-in" : cn("h-full border-l animate-drawer-in", widthClassName),
+          "drawer-panel flex w-full flex-col border-border bg-surface shadow-e3 focus:outline-none",
+          sheet ? "max-h-[85vh] rounded-t-panel border-t" : cn("h-full border-l", widthClassName),
           className,
         )}
       >
@@ -95,7 +123,8 @@ export function Drawer({
               </div>
               {actions}
               {/* The dialog's corner close: a 36 px icon button (spec §17.2). */}
-              <IconButton ref={closeRef} icon={X} label="关闭" disabled={busy} onClick={() => guard.requestClose()} />
+              {open ? <IconButton ref={closeRef} icon={X} label="关闭" disabled={busy} onClick={() => close.current()} />
+                : <span aria-hidden="true" className="inline-grid h-control w-9 shrink-0 place-items-center text-text-3"><X size={16} /></span>}
 
             </header>
             <div className={cn("min-h-0 flex-1 overflow-y-auto", sheet ? "px-4 py-4" : "px-6 py-6")}>{children}</div>
@@ -106,6 +135,6 @@ export function Drawer({
         )}
       </div>
     </div>
-    {guard.confirming && <ConfirmDialog title="放弃未保存的修改？" consequences="未保存的修改将丢失。" recovery="返回编辑可继续保留修改。" confirmLabel="放弃修改" onConfirm={guard.discard} onCancel={guard.keepEditing} />}
-  </ResultModalSurface>;
+    {open && guard.confirming && <ConfirmDialog title="放弃未保存的修改？" consequences="未保存的修改将丢失。" recovery="返回编辑可继续保留修改。" confirmLabel="放弃修改" onConfirm={guard.discard} onCancel={guard.keepEditing} />}
+  </ResultModalSurface>);
 }

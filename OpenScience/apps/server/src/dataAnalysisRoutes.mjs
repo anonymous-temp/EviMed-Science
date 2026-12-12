@@ -4,8 +4,8 @@ import { isPlatformAccount } from './platformAccount.mjs';
 import { dataAnalysisOpenApi } from './dataAnalysisOpenApi.mjs';
 import { recordDataAnalysisRefusal } from './dataAnalysisMetrics.mjs';
 export const DATA_ANALYSIS_PATH='/api/data-analysis/v1';
-/** @param {{config:any,apiKeys:any,store:any,service:any,mutation:(operation:()=>Promise<any>)=>Promise<any>}} dependencies */
-export function createDataAnalysisRoutes({config,apiKeys,store,service,mutation}) {
+/** @param {{config:any,apiKeys:any,store:any,service:any,mutation:(operation:()=>Promise<any>)=>Promise<any>,resolveAgentKey?:(request:any,token:string|undefined)=>Promise<any>}} dependencies */
+export function createDataAnalysisRoutes({config,apiKeys,store,service,mutation,resolveAgentKey=(_request,token)=>apiKeys.resolve(token)}) {
   const windows=new Map();
   // Input handling holds a request body, a decoded copy and the bytes being preserved in memory, whatever key sent it:
   // the rate limit above is per key and a key costs nothing to mint, so the bound here is per account and for the server.
@@ -26,14 +26,16 @@ export function createDataAnalysisRoutes({config,apiKeys,store,service,mutation}
     if(req.method==='GET'&&url.pathname===`${DATA_ANALYSIS_PATH}/openapi.json`){sendJson(res,200,dataAnalysisOpenApi());return true;}
     if(req.headers['x-subject']!==undefined)throw new HttpError(400,'analysis_subject_unsupported','X-Subject is not supported by this API.');
     const token=/^Bearer ([^\s]+)$/.exec(String(req.headers.authorization??''))?.[1];
-    const identity=await apiKeys.resolve(token),user=await store.userById(identity.userId);
+    const identity=await resolveAgentKey(req,token),user=await store.userById(identity.userId);
     if(!user||isPlatformAccount(user))throw new HttpError(401,'agent_key_invalid','The API key is not valid.');
     const mutating=req.method!=='GET';
     if(!identity.scopes.includes(mutating?'analysis.write':'analysis.read'))throw new HttpError(403,'analysis_scope_forbidden','The API key does not grant this operation.');
-    const now=Date.now();for(const [key,value] of windows)if(value.until<=now)windows.delete(key);
-    if(windows.size>=10000&&!windows.has(identity.keyId))throw new HttpError(503,'analysis_api_busy','The data-analysis API is busy.');
-    const window=windows.get(identity.keyId)??{until:now+60000,count:0};windows.set(identity.keyId,window);
-    if(++window.count>120)throw new HttpError(429,'analysis_rate_limited','Too many analysis operations.');
+    if(config.businessRateLimitsEnabled!==false){
+      const now=Date.now();for(const [key,value] of windows)if(value.until<=now)windows.delete(key);
+      if(windows.size>=10000&&!windows.has(identity.keyId))throw new HttpError(503,'analysis_api_busy','The data-analysis API is busy.');
+      const window=windows.get(identity.keyId)??{until:now+60000,count:0};windows.set(identity.keyId,window);
+      if(++window.count>120)throw new HttpError(429,'analysis_rate_limited','Too many analysis operations.');
+    }
     const parts=url.pathname.slice(DATA_ANALYSIS_PATH.length).split('/').filter(Boolean);
     const operation=async()=>{
       if(parts.length===1&&parts[0]==='analyses'&&req.method==='POST'){

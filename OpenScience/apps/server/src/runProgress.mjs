@@ -50,6 +50,7 @@ const maxTitle = 80;
  *   children: RunProgressChild[],
  *   usage?: RunUsage,
  *   startedAt: string | null,
+ *   firstServerTextAt?: string,
  *   updatedAt: string,
  * }} RunProgress
  * @typedef {{ callId: string, tool: string, input: Record<string, string> | null, phase: string | null, ok: boolean | null, fullText: boolean,
@@ -370,11 +371,12 @@ export function progressChildren({ projection = null, kernelChildren = [], ended
  *   children: RunProgressChild[],
  *   usage?: RunUsage | null,
  *   startedAt: string | null,
+ *   firstServerTextAt?: string | null,
  *   now: string,
  * }} input
  * @returns {RunProgress}
  */
-export function assembleRunProgress({ deliverables, calls, projection = null, matrixClaims = null, children, usage = null, startedAt, now }) {
+export function assembleRunProgress({ deliverables, calls, projection = null, matrixClaims = null, children, usage = null, startedAt, firstServerTextAt, now }) {
   // Oldest first, so `current` is the phase of the most recent labelled call
   // across the parent and every child.
   const list = [...calls].sort((left, right) => (left.at ?? 0) - (right.at ?? 0));
@@ -418,6 +420,7 @@ export function assembleRunProgress({ deliverables, calls, projection = null, ma
     children,
     ...(usage ? { usage } : {}),
     startedAt: startedAt ?? null,
+    ...(firstServerTextAt ? { firstServerTextAt } : {}),
     updatedAt: now,
   };
 }
@@ -484,6 +487,7 @@ export function normalizeStoredProgress(value) {
   const usage = raw.usage && typeof raw.usage === "object" ? normalizeRunUsage(raw.usage) : undefined;
   const updatedAt = typeof raw.updatedAt === "string" && Number.isFinite(Date.parse(raw.updatedAt)) ? raw.updatedAt : null;
   if (!updatedAt) return undefined;
+  const firstTextMs = typeof raw.firstServerTextAt === "string" ? Date.parse(raw.firstServerTextAt) : NaN;
   return {
     phaseCounts,
     reachedPhases,
@@ -493,6 +497,7 @@ export function normalizeStoredProgress(value) {
     children,
     ...(usage ? { usage } : {}),
     startedAt: typeof raw.startedAt === "string" ? raw.startedAt : null,
+    ...(Number.isFinite(firstTextMs) ? { firstServerTextAt: new Date(firstTextMs).toISOString() } : {}),
     updatedAt,
   };
 }
@@ -514,7 +519,7 @@ export function normalizeRunUsage(value) {
  *
  * `total` counts every claim; `verified` those whose quotation was found in
  * the preserved source it names; `unverified` those whose quotation was not
- * found, whose source could not be read, or which name no quotation at all.
+ * found, whose source could not be read, which name no quotation at all, or whose quotation lacks a quantity the claim states.
  * A derived claim is the analyst's own estimate — it has inputs, not a
  * quotation — so it is neither.
  *
@@ -529,6 +534,8 @@ export function claimSummaryOf(verification) {
   return {
     total,
     verified: count(counts.verified),
-    unverified: count(counts.quote_not_found) + count(counts.source_unavailable) + count(counts.no_quote),
+    // `number_not_in_quote`: the quotation is in the file but a quantity the claim states is not in it - drawn ⚠ by the report, so counted
+    // with what the reader is asked to check (the domain's new status of 2026-12-10; it was in `total` and in neither column).
+    unverified: count(counts.quote_not_found) + count(counts.source_unavailable) + count(counts.no_quote) + count(counts.number_not_in_quote),
   };
 }

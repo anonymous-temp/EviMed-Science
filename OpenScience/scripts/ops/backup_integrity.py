@@ -14,8 +14,10 @@ import uuid
 
 # Shared with backup-archive.mjs; round-trip tests bind writer and reader.
 MANIFEST_NAME = ".open-science-backup-manifest.json"
-MAX_MANIFEST_BYTES = 64 * 1024 * 1024
-MAX_MANIFEST_ENTRIES = 1_000_000
+# The byte cap derives from the entry cap; backup-archive.mjs states the same numbers.
+MANIFEST_BYTES_PER_ENTRY = 512
+MAX_MANIFEST_ENTRIES = 262_144
+MAX_MANIFEST_BYTES = MAX_MANIFEST_ENTRIES * MANIFEST_BYTES_PER_ENTRY
 MAX_LINK_TARGET_BYTES = 4096
 IDENTITY_FIELDS = ("st_dev", "st_ino", "st_mode", "st_uid", "st_gid", "st_size", "st_mtime_ns", "st_ctime_ns", "st_nlink")
 

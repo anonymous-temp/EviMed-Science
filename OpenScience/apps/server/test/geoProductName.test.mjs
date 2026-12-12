@@ -40,7 +40,7 @@ test("no server, domain, capability or runtime-tool text uses a retired module n
   const roots = [
     ["apps/server/src", /\.mjs$/],
     ["packages/domain/src", /\.(mjs|json)$/],
-    ["capabilities", /\.(yaml|md)$/],
+    ["capabilities", /\.yaml$/],
     ["capability-skills", /\.md$/],
     ["deploy/runtime-dsh/capabilities", /\.json$/],
     ["runtime/mcp/evimed-research", /\.py$/],

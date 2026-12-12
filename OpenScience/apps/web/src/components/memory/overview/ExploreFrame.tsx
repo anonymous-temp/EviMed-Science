@@ -27,10 +27,10 @@ export interface ExploreSwitch {
 export function ExploreHead({ views, controls, className }: { views?: ExploreSwitch; controls?: ReactNode; className?: string }) {
   if (!views && !controls) return null;
   const end = controls ? <div className="flex items-center gap-1">{controls}</div> : undefined;
-  if (!views) return <div className={cn("flex h-10 shrink-0 items-center justify-end border-b border-border", className)}>{end}</div>;
+  if (!views) return <div data-memory-stage-head="" className={cn("flex h-11 shrink-0 items-center justify-end border-b border-border px-4", className)}>{end}</div>;
   return (
     <Toolbar
-      label="记忆的视图" className={cn("shrink-0", className)} actions={end}
+      label="记忆的视图" className={cn("memory-stage-head shrink-0", className)} actions={end}
       views={{ label: "记忆的视图", items: views.items.map((item) => ({ value: item.value, label: item.label })), value: views.value, onChange: views.onChange }}
     />
   );
@@ -40,17 +40,26 @@ export function ExploreHead({ views, controls, className }: { views?: ExploreSwi
  * Where the relation graph and the topics stand: the views row, then the view, on the page itself — no card around a picture (owner,
  * 2026-11-30). The ring draws the same row over its own canvas.
  */
-export function ExploreFrame({ label, views, controls, children }: {
+export function ExploreFrame({ label, views, controls, footer, fullscreen = false, children }: {
   /** The card's accessible name: the view it shows. */
   label: string;
   views?: ExploreSwitch;
   controls?: ReactNode;
+  footer?: ReactNode;
+  fullscreen?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section aria-label={label} className="flex min-w-0 flex-col">
+    <section
+      data-memory-stage=""
+      data-theme="dark"
+      data-fullscreen={fullscreen ? "true" : undefined}
+      aria-label={label}
+      className="flex min-w-0 flex-1 flex-col text-text"
+    >
       <ExploreHead views={views} controls={controls} />
-      <div className="min-w-0 flex-1 pt-4">{children}</div>
+      <div className="min-w-0 flex-1 px-4 pb-4 pt-4">{children}</div>
+      {!fullscreen && footer && <div data-memory-stage-hud="" className="shrink-0">{footer}</div>}
     </section>
   );
 }

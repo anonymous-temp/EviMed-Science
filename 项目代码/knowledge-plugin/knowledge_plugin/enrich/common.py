@@ -89,11 +89,14 @@ class Trace:
 
 async def get(fetcher: Any, url: str, *, api: bool = True, source_id: str | None = None, egress: str = "direct",
               method: str = "GET", body: bytes | None = None, headers: dict | None = None,
-              allowed_hosts: list[str] | None = None, priority: str = "normal") -> Attempt:
+              allowed_hosts: list[str] | None = None, priority: str = "normal",
+              user_agent_override: str | None = None) -> Attempt:
     """One request through the core's protected fetcher; a ``FetchError`` is returned, not raised. ``allowed_hosts``
     is passed only when given (the browser exit's route list)."""
     spec = RequestSpec(url=url, method=method, body=body, headers=dict(headers or {}), conditional=False, api=api, priority=priority)
     extra = {"allowed_hosts": allowed_hosts} if allowed_hosts else {}
+    if user_agent_override is not None:
+        extra["user_agent_override"] = user_agent_override
     try:
         result = await fetcher.fetch(spec, source_id=source_id, egress=egress, **extra)
     except FetchError as error:

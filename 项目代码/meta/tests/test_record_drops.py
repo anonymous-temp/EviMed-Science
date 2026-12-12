@@ -145,7 +145,6 @@ def test_search_keeps_returning_a_plain_id_list(monkeypatch) -> None:
 
 
 def _stub_sources(monkeypatch, *, pubmed_result, fetched: list[dict], internal: list[dict], openalex: list[dict]):
-    monkeypatch.setattr(paper_retriever, "ENABLE_PUBMED_PRECISION_SUPPLEMENT", False)
     monkeypatch.setattr(paper_retriever, "ENABLE_CLINICALTRIALS_FALLBACK", False)
     monkeypatch.setattr(paper_retriever, "ENABLE_REGISTRY_SEED_FALLBACK", False)
     monkeypatch.setattr(paper_retriever.internal_db, "search_internal_db", lambda query: [dict(row) for row in internal])

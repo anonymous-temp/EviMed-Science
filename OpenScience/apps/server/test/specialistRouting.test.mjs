@@ -9,7 +9,7 @@ import {
   classifierFailureReason,
   namedSpecialistIds,
   routeOpenDomain,
-  routeSafetyMedicine,
+  safetyMedicineNamed,
   routeSlashCommand,
 } from "../src/specialistRouting.mjs";
 
@@ -17,6 +17,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const registry = await loadAgentRegistry({
   packageDirs: [path.join(root, "runtime/skills/evimed")],
   capabilityDirs: [path.join(root, "capabilities")],
+  capabilitySkillsDir: path.join(root, "capability-skills"),
 });
 const agents = registry.list().filter((agent) => agent.id !== "open-domain-answer");
 const { cases } = JSON.parse(await readFile(path.join(root, "evals/routing/cases.json"), "utf8"));
@@ -140,37 +141,28 @@ test("a leading slash command is a structured choice: it routes by name and the 
   }
 });
 
-// A high-risk medicine named in clinical-safety-rules.json — a closed vocabulary the pharmacists own — together with an
-// explicit request for a report reaches the clinical gate whatever the model said or whether it answered at all. It is
-// the only rule left under the model.
-test("the one rule that remains is the pharmacists' medicine list together with a request for a report", async () => {
-  const medicine = "请就速效救心丸的疗效与安全性做一份循证证据综述报告。";
-  const refused = await routeOpenDomain({ query: medicine, agents, classifier: classifier("none") });
-  assert.equal(refused.specialist?.agentId, "clinical-evidence-synthesis");
-  assert.equal(refused.specialist?.reason, "matched:safety-medicine");
-  assert.equal(refused.decidedBy, "rules");
-  // Not answered: the ledger says the model never ran, not that the rule overruled it.
-  const silent = await routeOpenDomain({ query: medicine, agents, classifier: classifier(null) });
-  assert.equal(silent.specialist?.agentId, "clinical-evidence-synthesis");
-  assert.match(silent.specialist?.reason ?? "", /^matched:safety-medicine:classifier:timeout$/);
-  assert.match(silent.specialist?.reason ?? "", /^[a-z][a-z0-9_.:-]{0,63}$/);
-  assert.equal((await routeOpenDomain({ query: medicine, agents, classifier: null })).specialist?.agentId, "clinical-evidence-synthesis");
-  // A model that names a specialist is not overruled by it.
-  assert.equal((await routeOpenDomain({ query: medicine, agents, classifier: classifier("adr-analysis") })).specialist?.agentId, "adr-analysis");
-  // Both halves are needed: the medicine alone is a question, a report alone is not about it, and a medicine off the list is not on it.
-  for (const query of ["速效救心丸一次吃几粒", "速效救心丸疗效证据分析", "这篇论文说速效救心丸能长期服用，是真的吗？", "速效救心丸长期吃安全吗",
-    "请就某种保健品的口碑做一份综述报告。", "学术论文一般怎么组织结构？"]) {
-    assert.equal(routeSafetyMedicine(query, agents), null, query);
+// The pharmacists' high-risk medicine list (clinical-safety-rules.json, a closed vocabulary) is a fact the classifier is handed, not a rule
+// over the request's wording: nothing outranks the model's answer, and a request it declined or never answered is the ordinary conversation
+// (R-CLASS CL-53: the regex that used to combine the list with a report-intent phrase took a patient leaflet and a question for a report).
+test("CL-53 the medicine list is a fact handed to the classifier, and the model's answer stands, a silent model included", async () => {
+  const seen = [];
+  const asking = (answer) => ({ classify: async (query, ...rest) => { seen.push(safetyMedicineNamed(query)); return typeof answer === "function" ? answer(query, ...rest) : answer; } });
+  assert.equal(safetyMedicineNamed("请就速效救心丸的疗效与安全性做一份循证证据综述报告。"), true);
+  assert.equal(safetyMedicineNamed("请就某种保健品的口碑做一份综述报告。"), false);
+  assert.equal(safetyMedicineNamed(""), false);
+  const wordings = ["请就速效救心丸的疗效与安全性做一份循证证据综述报告。", "华法林患者教育材料怎么撰写？", "给我看看华法林说明书报告的出血率", "华法林有 systematic review 吗？", "速效救心丸一次吃几粒"];
+  for (const query of wordings) {
+    // The model said none, or did not answer: the ordinary conversation, with no rule to take it anywhere else.
+    for (const classifier of [asking(null), { classify: async () => null }, null]) {
+      const routed = await routeOpenDomain({ query, agents, classifier });
+      assert.equal(routed.specialist, null, query);
+      assert.equal(routed.decidedBy, "default", query);
+    }
+    // Its answer is final in either direction.
+    assert.equal((await routeOpenDomain({ query, agents, classifier: classifier("clinical-evidence-synthesis") })).specialist?.agentId, "clinical-evidence-synthesis", query);
+    assert.equal((await routeOpenDomain({ query, agents, classifier: classifier("adr-analysis") })).specialist?.agentId, "adr-analysis", query);
   }
-  // A commissioned paper is a commissioned document.
-  for (const query of [
-    "速效救心丸连续用药三个月及以上的有效性与安全性证据评价。交付：一篇面向临床医师与药师的中文学术论文。",
-    "Suxiao Jiuxin Wan evidence report",
-    "请评估速效救心丸的临床证据并出一份报告",
-    "胸口发闷，请结合速效救心丸生成一份临床证据报告",
-  ]) {
-    assert.equal(routeSafetyMedicine(query, agents)?.agentId, "clinical-evidence-synthesis", query);
-  }
+  assert.ok(seen.length >= wordings.length, "the classifier was asked for every request");
 });
 
 test("a classifier that throws is a failure named in the trace, never an exception", async () => {
@@ -181,7 +173,7 @@ test("a classifier that throws is a failure named in the trace, never an excepti
 });
 
 test("classifier failure attribution remains a valid bounded AgentRun reason", () => {
-  for (const base of ["matched:safety-medicine", "unrouted:open-domain"]) {
+  for (const base of ["unrouted:open-domain", "route"]) {
     const reason = classifierFailureReason(base, "empty_content");
     assert.match(reason, /^[a-z][a-z0-9_.:-]{0,63}$/);
     assert.match(reason, /:classifier:empty_content$/);

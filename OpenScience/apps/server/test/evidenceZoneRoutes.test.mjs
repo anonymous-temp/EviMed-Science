@@ -33,12 +33,25 @@ function fixture({ withReads = true, enabled = true, topic = true } = {}) {
     async overview(user, id) { calls.push(["overview", id]); return { zoneId: id, modules: [] }; },
     async items(user, id, params) { calls.push(["items", id, params.get("role"), params.get("cursor")]); return { items: [], nextCursor: null }; },
     async cards(user, id) { calls.push(["cards", id]); return { cards: [], provider: "none" }; },
+    async sourceCard(user, id, cardId) { calls.push(["sourceCard", user.id, id, cardId]); return { zone: { id }, card: { id: cardId } }; },
   };
   const routes = createEvidenceZoneRoutes({ store, service, frontier: { allows: () => true }, config: { frontierEnabled: enabled }, maxJsonBytes: 65_536, ...(withReads ? { reads } : {}) });
   return { routes, calls };
 }
 
 const get = async (routes, url) => { const res = response(); assert.equal(await routes(request("GET", url), res), true, url); assert.equal(res.status, 200); return res.json().data; };
+
+test("supplier cards are authenticated read-only reads of the resolved zone, with no shared caching", async () => {
+  const { routes, calls } = fixture();
+  const res = response();
+  await routes(request("GET", "/api/frontier/zones/glp1-obesity/source-cards/9007199254740993"), res);
+  assert.deepEqual(calls, [["resolveId", "glp1-obesity"], ["sourceCard", "reader", "ez_glp1", "9007199254740993"]]);
+  assert.equal(res.headers["Cache-Control"], "private, no-store");
+  assert.equal(res.json().data.card.id, "9007199254740993");
+  for (const method of ["POST", "PATCH", "DELETE"]) {
+    await assert.rejects(routes(request(method, "/api/frontier/zones/ez_glp1/source-cards/123"), response()), error => error.status === 404);
+  }
+});
 
 test("a view makes the list the directory; without one the old list is what answers", async () => {
   const { routes, calls } = fixture();

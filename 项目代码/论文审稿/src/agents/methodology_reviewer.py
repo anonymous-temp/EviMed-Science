@@ -49,7 +49,6 @@ class MaterialEngineAgent:
     def __init__(self, llm_gateway: LLMGateway):
         self.llm = llm_gateway
         self.evidence_retriever = EvidenceRetriever(llm_gateway)
-        self.synonym_map = self._build_synonym_map()
 
     async def gather_materials(
         self,
@@ -179,8 +178,10 @@ class MaterialEngineAgent:
             )
 
         else:
-            # No evidence found - need to confirm with full-text search
-            status = await self._confirm_not_found(item, document_ir)
+            # Nothing was retrieved by the structure, embedding and full-text model stages: the
+            # item is not reported where the retriever looked. With no text to look in (the
+            # manuscript did not parse) nothing can be said: the status is unclear.
+            status = MaterialStatus.NOT_FOUND if self._searched_text(document_ir) else MaterialStatus.UNCLEAR
 
             return MaterialSnippet(
                 material_id=material_id,
@@ -255,41 +256,15 @@ Return ONLY the summary sentence, nothing else.
             print(f"Neutral summary generation failed: {e}")
             return f"The manuscript contains content related to {item.item_id}."
 
-    async def _confirm_not_found(
-        self,
-        item: RubricItem,
-        document_ir: DocumentIR
-    ) -> MaterialStatus:
-        """
-        Confirm that evidence is truly not found by doing a thorough search.
-
-        Returns NOT_FOUND only if confident, otherwise UNCLEAR.
-        """
-        # Construct search context from full text
+    @staticmethod
+    def _searched_text(document_ir: DocumentIR) -> str:
+        """The manuscript text the retriever searched; empty when the document has none."""
         if document_ir.fulltext:
-            search_text = document_ir.fulltext.lower()
-        else:
-            # Construct from sections
-            parts = []
-            if document_ir.methods.full_text.text:
-                parts.extend(document_ir.methods.full_text.text)
-            if document_ir.results.full_text.text:
-                parts.extend(document_ir.results.full_text.text)
-            search_text = " ".join(parts).lower()
-
-        # Get keywords from item
-        keywords = self._get_search_keywords(item)
-
-        # Check if ANY keyword appears in the text
-        found_any = any(kw.lower() in search_text for kw in keywords)
-
-        if found_any:
-            # Some keywords found but structured search failed
-            # This suggests the information might be present but not structured
-            return MaterialStatus.UNCLEAR
-        else:
-            # No keywords found at all - confident NOT_FOUND
-            return MaterialStatus.NOT_FOUND
+            return document_ir.fulltext
+        parts = []
+        for section in (document_ir.methods, document_ir.results):
+            parts.extend(section.full_text.text or [])
+        return " ".join(parts)
 
     def _get_searched_sections(self, item: RubricItem, focus: ReviewFocus) -> List[str]:
         """Get list of sections that were searched"""
@@ -324,21 +299,6 @@ Return ONLY the summary sentence, nothing else.
         # Deduplicate and limit
         return list(set(keywords))[:15]
 
-    def _build_synonym_map(self) -> dict:
-        """Build a synonym mapping for common methodological terms."""
-        return {
-            "randomization": ["random assignment", "randomisation", "allocation", "randomized", "randomly assigned"],
-            "participants": ["subjects", "patients", "individuals", "participants", "cases"],
-            "blinding": ["masking", "concealment", "blinded", "masked"],
-            "sample": ["sample size", "participants", "subjects", "cohort"],
-            "intervention": ["treatment", "therapy", "procedure", "protocol"],
-            "outcome": ["endpoint", "result", "measure", "assessment"],
-            "statistical": ["analysis", "statistics", "statistical analysis", "statistical methods"],
-            "ethics": ["ethical approval", "irb", "ethics committee", "institutional review"],
-            "consent": ["informed consent", "consent form", "patient consent"],
-            "funding": ["financial support", "grant", "sponsor", "financial disclosure"],
-        }
-
 
 # =============================================================================
 # Legacy MethodologyReviewerAgent for backwards compatibility
@@ -357,7 +317,6 @@ class MethodologyReviewerAgent:
 
     def __init__(self, llm_gateway: LLMGateway):
         self.llm = llm_gateway
-        self.synonym_map = self._build_synonym_map()
         self.evidence_retriever = EvidenceRetriever(llm_gateway)
         # Also initialize the new material engine for hybrid use
         self.material_engine = MaterialEngineAgent(llm_gateway)
@@ -385,42 +344,32 @@ class MethodologyReviewerAgent:
         results: List[RubricItemOutputSchema] = []
         errors: List[str] = []
 
-        # ── 调试指纹：确认当前 system prompt 版本（每块打印一次）──
-        # 通过检查已嵌入 _evaluate_item 内的 system prompt 文本来验证
-        _sp_marker = "2026年"          # 时间锚
-        _sp_marker2 = "同义词反向搜索"  # 反向搜索
-        _sp_marker3 = "禁止无中生有"    # 防幻觉
-        # 用 source 代码字符串检查（轻量，只搜索已知锚点）
-        import inspect
-        _src = inspect.getsource(self._evaluate_item)
-        print(f"  → [MethodologyReviewer·指纹] block={rubric_block.block_name} | "
-              f"时间锚2026={'Y' if _sp_marker in _src else 'N'} | "
-              f"反向搜索={'Y' if _sp_marker2 in _src else 'N'} | "
-              f"禁止无中生有={'Y' if _sp_marker3 in _src else 'N'} | "
-              f"items={len(rubric_block.items)}")
-
         self._consort_passes = await self._prepare_consort(rubric_block, document_ir, evidence_map, language)
 
-        # Process each item in the block
-        for item in rubric_block.items:
+        async def evaluate(item):
             try:
-                result = await self._evaluate_item(item, document_ir, evidence_map, language, rubric_block.block_name)
-                results.append(result)
-            except Exception as e:
-                # Record error but continue with other items
-                error_msg = f"Failed to evaluate {item.item_id}: {str(e)}"
-                errors.append(error_msg)
+                return await self._evaluate_item(item, document_ir, evidence_map, language, rubric_block.block_name), ""
+            except Exception as e:  # noqa: BLE001 — recorded below, the other items continue
+                return None, f"Failed to evaluate {item.item_id}: {str(e)}"
 
-                # Add a failed result
-                results.append(RubricItemOutputSchema(
-                    item_id=item.item_id,
-                    status=ItemStatus.EXECUTION_FAILED,
-                    verdict=VerdictType.UNCERTAIN,
-                    score=0,
-                    confidence=0.0,
-                    severity=SeverityLevel.NONE,
-                    confidence_score=0.0
-                ))
+        # Items are independent model calls: run them together (the gateway's own
+        # semaphore bounds how many are in flight) and keep the checklist's order,
+        # whatever order they finish in.
+        outcomes = await asyncio.gather(*(evaluate(item) for item in rubric_block.items))
+        for item, (result, error) in zip(rubric_block.items, outcomes):
+            if result is not None:
+                results.append(result)
+                continue
+            errors.append(error)
+            results.append(RubricItemOutputSchema(
+                item_id=item.item_id,
+                status=ItemStatus.EXECUTION_FAILED,
+                verdict=VerdictType.UNCERTAIN,
+                score=0,
+                confidence=0.0,
+                severity=SeverityLevel.NONE,
+                confidence_score=0.0
+            ))
 
         execution_time = time.time() - start_time
 
@@ -539,34 +488,10 @@ class MethodologyReviewerAgent:
         prompt = self._build_evaluation_prompt(item, context_text, context_quality)
 
         # Call LLM with JSON response format
-        lang_instruction = " Write all text fields (missing_detail, risk_reason, actionable_fix, what_would_change_verdict) in Chinese (中文)." if language == "zh" else ""
-
-        # Build rubric-specific checklist (extracted to avoid nested triple quotes in f-string for Python 3.10 compat)
-        if any(k in rubric_name.lower() for k in ["prisma_scr", "prisma_2020", "scoping", "systematic"]):
-            checklist_text = (
-                "以下问题是范围综述中常见的真实缺陷，你必须重点核查：\n\n"
-                "1. PRISMA 流程图（Item 14）：\n"
-                "   核查方式：在全文中搜索是否有\"Figure\"显示文献筛选流程，以及是否报告了\"初始检索数量\"、\"去重后数量\"、\"最终纳入数量\"等具体数字。\n"
-                "   判断标准：如果全文没有任何流程图，且没有报告各阶段的文献数量，判定为 FAIL。\n\n"
-                "2. 完整的数据提取表（Item 15）：\n"
-                "   核查方式：检查是否有一个表格列出了所有纳入文献的关键特征（不仅是\"Selected\"的几篇）。\n"
-                "   判断标准：如果只有部分文献的特征展示，或只有\"Selected\"文献，判定为 PARTIAL（不完整）。\n\n"
-                "3. 检索策略的专业度（Item 8）：\n"
-                "   核查方式：在 Table 1 或检索策略部分，检查 PubMed 的检索式是否包含 MeSH terms（格式通常为 [MeSH Terms] 或 [MeSH Major Topic]）。\n"
-                "   判断标准：如果 PubMed 检索式全部为自由词（free text），没有任何 MeSH terms，判定为 PARTIAL（方法学缺陷）。\n\n"
-                "4. 研究方案注册（Item 5）：\n"
-                "   核查方式：检查文章是否说明了未注册的原因，以及该原因是否充分。\n"
-                "   判断标准：如果未注册且理由不充分，标记为次要问题。"
-            )
-        else:
-            checklist_text = (
-                "以下问题是叙述性综述/文献综述中常见的真实缺陷，重点核查：\n\n"
-                "1. 引用准确性：动物实验结论是否被误引为人群证据？检查\"studies show\"\"evidence demonstrates\"等泛化表达是否有具体文献支撑且研究类型正确标注。\n\n"
-                "2. 证据等级混用：是否区分了体外研究、动物实验、观察性研究、RCT和Meta分析？低等级证据是否被呈现为高确定性结论？\n\n"
-                "3. 结论的推论合理性：综述结论是否超出所引文献的支持范围？是否存在\"尽管证据有限，但可以确定\"等过度外推表述？\n\n"
-                "4. 文献覆盖完整性：关键领域的代表性文献是否有明显缺失？是否对现有证据的局限性和异质性进行了讨论？\n\n"
-                "5. 写作与结构：各章节是否有机衔接？摘要与正文是否一致？是否存在逻辑断裂或未完成句子？"
-            )
+        lang_instruction = (
+            " Write all text fields (missing_detail, risk_reason, actionable_fix, what_would_change_verdict) in "
+            + ("Chinese (中文)." if language == "zh" else "English.")
+        )
 
         try:
             result = await self.llm.call_with_json_response(
@@ -583,7 +508,7 @@ class MethodologyReviewerAgent:
                             "3. 如果你想批评'缺少方法/结果部分'，必须先扫描各级标题（如 1. 方法，2. 结果，Methods, Results）。\n"
                             "4. 如果你想批评'缺少PCC框架'，必须先寻找'PCC'、'Population'、'Concept'、'Context'等字眼或相关表格。\n"
                             "5. 如果你想批评'缺少数据提取表'，必须先寻找'Data Charting'、'Data Extraction'、'提取变量'等字眼或相关表格。\n\n"
-                            "只有当你穷尽了所有同义词，确信原文中绝对没有任何相关表述时，才能提出缺失指控。只要有任何疑似表述，就必须判定为'已提供'（即使格式不完美）。\n\n"
+                            "只有当你穷尽了所有同义词，确信原文中绝对没有任何相关表述时，才能提出缺失指控。找到了相关表述但不满足下面条目的标准，判定为 PARTIAL 并写明不足之处。\n\n"
                             "【最高优先级：先读后判，禁止猜测式批评】\n\n"
                             "在对文章的任何部分做出批评之前，你必须先在原文中找到明确的证据，证明该内容\"确实不存在\"或\"确实不符合要求\"。\n\n"
                             "禁止行为：\n"
@@ -594,8 +519,7 @@ class MethodologyReviewerAgent:
                             "1. 先在原文中主动寻找该规范条目要求的内容（使用同义词反向搜索）\n"
                             "2. 如果找到了（即使格式不同），则判定为\"符合\"\n"
                             "3. 只有在原文中确实找不到任何对应内容时，才判定为\"不符合\"\n\n"
-                            "【实质性缺失核查清单（根据当前审查规范选择适用项）】\n\n"
-                            + checklist_text + lang_instruction
+                            "判断标准以用户消息中给出的清单条目（checklist、条目号、评价标准）为准。" + lang_instruction
                         )
                     },
                     {
@@ -625,7 +549,7 @@ class MethodologyReviewerAgent:
         document_ir: DocumentIR,
         evidence_map: EvidenceMap
     ) -> tuple[str, str, str]:
-        """Extract relevant text context for evaluation with three-tier fallback mechanism."""
+        """Extract relevant text context for evaluation with a two-tier fallback (exact section, then the manuscript text)."""
         hint = item.evidence_location_hint
         context_parts = []
         context_quality = "exact"
@@ -659,15 +583,8 @@ class MethodologyReviewerAgent:
         except Exception:
             pass
 
-        # TIER 2: Fuzzy matching if exact match failed
-        if not context_parts or len("\n\n".join(context_parts)) < 100:
-            fuzzy_results = self._fuzzy_match_section(hint, document_ir)
-            if fuzzy_results:
-                context_parts = fuzzy_results
-                context_quality = "fuzzy"
-                search_strategy = "keyword_search"
-
-        # TIER 3: Full-text fallback
+        # TIER 2: Full-text fallback. The evaluator reads the manuscript itself (capped, in priority
+        # order of sections); no keyword picks which paragraphs it may see.
         if not context_parts or len("\n\n".join(context_parts)) < 100:
             full_text = self._extract_full_text(document_ir)
             if full_text:
@@ -681,62 +598,6 @@ class MethodologyReviewerAgent:
             context = context[:8000] + "... [truncated]"
 
         return context, context_quality, search_strategy
-
-    def _build_synonym_map(self) -> dict:
-        """Build a synonym mapping for common methodological terms."""
-        return {
-            "randomization": ["random assignment", "randomisation", "allocation", "randomized", "randomly assigned"],
-            "participants": ["subjects", "patients", "individuals", "participants", "cases"],
-            "blinding": ["masking", "concealment", "blinded", "masked"],
-            "sample": ["sample size", "participants", "subjects", "cohort"],
-            "intervention": ["treatment", "therapy", "procedure", "protocol"],
-            "outcome": ["endpoint", "result", "measure", "assessment"],
-            "statistical": ["analysis", "statistics", "statistical analysis", "statistical methods"],
-            "ethics": ["ethical approval", "irb", "ethics committee", "institutional review"],
-            "consent": ["informed consent", "consent form", "patient consent"],
-            "funding": ["financial support", "grant", "sponsor", "financial disclosure"],
-        }
-
-    def _extract_keywords(self, location_hint: str) -> list[str]:
-        """Extract keywords from location hint for fuzzy matching."""
-        hint = location_hint.replace("methods.", "").replace("results.", "").replace("discussion.", "")
-        hint = hint.replace("introduction.", "").replace("abstract.", "").replace("conclusion.", "")
-
-        base_keyword = hint.lower().strip()
-        keywords = [base_keyword]
-
-        if base_keyword in self.synonym_map:
-            keywords.extend(self.synonym_map[base_keyword])
-
-        return keywords
-
-    def _fuzzy_match_section(self, location_hint: str, document_ir: DocumentIR) -> list[str]:
-        """Perform fuzzy matching to find relevant sections."""
-        keywords = self._extract_keywords(location_hint)
-        matched_paragraphs = []
-
-        sections = []
-        if hasattr(document_ir, 'abstract') and document_ir.abstract:
-            sections.append(('abstract', document_ir.abstract))
-        if hasattr(document_ir, 'introduction') and document_ir.introduction:
-            sections.append(('introduction', document_ir.introduction))
-        if hasattr(document_ir, 'methods') and document_ir.methods:
-            sections.append(('methods', document_ir.methods))
-        if hasattr(document_ir, 'results') and document_ir.results:
-            sections.append(('results', document_ir.results))
-        if hasattr(document_ir, 'discussion') and document_ir.discussion:
-            sections.append(('discussion', document_ir.discussion))
-        if hasattr(document_ir, 'conclusion') and document_ir.conclusion:
-            sections.append(('conclusion', document_ir.conclusion))
-
-        for section_name, section in sections:
-            paragraphs = self._extract_section_text_list(section)
-            for paragraph in paragraphs:
-                paragraph_lower = paragraph.lower()
-                if any(keyword in paragraph_lower for keyword in keywords):
-                    matched_paragraphs.append(paragraph)
-
-        return matched_paragraphs
 
     def _extract_section_text_list(self, section) -> list[str]:
         """Extract text from a section as a list of paragraphs."""
@@ -894,16 +755,9 @@ Evaluate whether the manuscript adequately addresses this criterion. Provide you
         evidence_quote = evaluation.get("evidence_quote", [])
         evidence_location = evaluation.get("evidence_location", [])
 
-        if not evidence_quote:
-            if verdict == VerdictType.UNCERTAIN:
-                evidence_quote = ["[No clear evidence found in provided text]"]
-            elif verdict == VerdictType.FAIL:
-                evidence_quote = ["[Confirmed absence after thorough search]"]
-            else:
-                evidence_quote = ["[Evidence not properly extracted]"]
-
-        if not evidence_location:
-            evidence_location = [context_quality if context_quality else "unknown"]
+        # No placeholder strings: an item that quotes nothing has no quote and no location.
+        evidence_quote = [q for q in evidence_quote if isinstance(q, str) and q.strip()] if isinstance(evidence_quote, list) else []
+        evidence_location = [l for l in evidence_location if isinstance(l, str) and l.strip()] if isinstance(evidence_location, list) else []
 
         what_would_change_verdict = evaluation.get("what_would_change_verdict")
 

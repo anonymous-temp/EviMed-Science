@@ -15,6 +15,7 @@ import { memoryExcerpt } from "@/lib/memoryText";
 import { productErrorMessage, updateCapsuleEntry } from "@/lib/productClient";
 import { getSource } from "@/lib/sourceClient";
 import { toast } from "@/lib/toast";
+import { performWrite, unknownOutcomeMessage } from "@/lib/writeOutcome";
 import { MarkdownViewer } from "@/components/markdown-viewer/MarkdownViewer";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -179,18 +180,26 @@ export function FactDrawer({ item, formerly = [], projectName, conversations, si
     // A line of the profile is named by its words: the edited line has a new name, and the drawer follows it.
     if (saved && saved.id !== record.id) onOpenRecord?.(saved.id);
   });
-  const forgetRecord = () => run(async () => {
+  // Forgetting is reversible and almost always accepted (`WRITE_GRADES["memory.forget"]`): the drawer closes at once, the toast offers
+  // 撤销 once the server confirmed, a refusal says so with the way back to the line, and an answer that never came says the result is
+  // not yet known rather than that it failed (UX-memory-forget-optimistic).
+  const forgetOptimistically = async <T,>(write: () => Promise<T>, undo: (done: T) => Promise<unknown>, reason: (error: unknown) => string, reopen?: () => void) => {
+    const outcome = await performWrite("memory.forget", { write, apply: onClose });
+    announceMemoryChanged();
+    onChanged();
+    if (outcome.kind === "succeeded") {
+      toast.success("已忘记", {
+        action: { label: "撤销", onClick: () => void undo(outcome.value).then(() => { announceMemoryChanged(); onChanged(); }, (error) => toast.error(reason(error))) },
+      });
+    } else if (outcome.kind === "unknown") toast.error(unknownOutcomeMessage("忘记"));
+    else if (isMemoryConflict(outcome.error)) toast.error(MEMORY_CONFLICT_SENTENCE);
+    else toast.error(`没能忘记：${reason(outcome.error)}`, reopen ? { action: { label: "重新打开", onClick: reopen } } : undefined);
+  };
+  const forgetRecord = () => {
     if (!record) return;
-    const archived = await archiveMemoryRecord(record.id, record.version);
-    onClose();
-    toast.success("已忘记", {
-      action: {
-        label: "撤销",
-        onClick: () => void undoMemoryRecord(record.id, archived.version)
-          .then(() => { announceMemoryChanged(); onChanged(); }, (reason) => toast.error(failed(reason))),
-      },
-    });
-  });
+    void forgetOptimistically(() => archiveMemoryRecord(record.id, record.version), (archived) => undoMemoryRecord(record.id, archived.version), failed,
+      onOpenRecord ? () => onOpenRecord(record.id) : undefined);
+  };
   const undoRecord = () => run(async () => {
     if (!record) return;
     const result = await undoMemoryRecord(record.id, record.version);
@@ -221,18 +230,10 @@ export function FactDrawer({ item, formerly = [], projectName, conversations, si
     flushSync(() => setEditing(false));
     toast.success("已保存");
   }, productErrorMessage);
-  const forgetEntry = () => run(async () => {
+  const forgetEntry = () => {
     if (!entry) return;
-    const retired = await retireCapsuleEntry(capsuleId, entry.id, entry.revision);
-    onClose();
-    toast.success("已忘记", {
-      action: {
-        label: "撤销",
-        onClick: () => void undoCapsuleEntry(capsuleId, retired)
-          .then(() => { announceMemoryChanged(); onChanged(); }, (reason) => toast.error(productErrorMessage(reason))),
-      },
-    });
-  }, productErrorMessage);
+    void forgetOptimistically(() => retireCapsuleEntry(capsuleId, entry.id, entry.revision), (retired) => undoCapsuleEntry(capsuleId, retired), productErrorMessage);
+  };
   const undoEntry = () => run(async () => {
     if (!entry) return;
     const result = await undoCapsuleEntry(capsuleId, entry);

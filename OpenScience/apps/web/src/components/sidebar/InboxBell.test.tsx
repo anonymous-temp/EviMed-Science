@@ -20,7 +20,9 @@ describe("the inbox bell", () => {
     mocks.fetchInboxUnreadCount.mockResolvedValue({ unreadTotal: 137, safetyUnread: 0 });
     render(<MemoryRouter><InboxBell /></MemoryRouter>);
     const bell = await screen.findByRole("button", { name: "收件箱，137 条未读" });
-    expect(bell.textContent).toBe("");
+    expect(bell).toHaveTextContent("收件箱");
+    expect(bell.querySelector(".lucide-mail")).not.toBeNull();
+    expect(bell.querySelector(".lucide-mail")?.parentElement).toHaveClass("bg-info-soft", "text-info");
     expect(bell.querySelector("span.rounded-full")).not.toBeNull();
     expect(unreadBadgeText(99)).toBe("99");
     expect(unreadBadgeText(100)).toBe("99+");
@@ -32,6 +34,7 @@ describe("the inbox bell", () => {
     const bell = await screen.findByRole("button", { name: "收件箱" });
     await waitFor(() => expect(mocks.fetchInboxUnreadCount).toHaveBeenCalled());
     expect(bell.querySelector("span.rounded-full")).toBeNull();
+    expect(bell.querySelector(".lucide-mail-open")).not.toBeNull();
   });
 
   // Safety is the one class allowed to interrupt, so it is told apart by
@@ -41,6 +44,9 @@ describe("the inbox bell", () => {
     render(<MemoryRouter><InboxBell /></MemoryRouter>);
     const bell = await screen.findByRole("button", { name: "收件箱，3 条未读，其中 1 条需要优先查看" });
     expect(bell).toHaveAttribute("data-safety", "true");
+    expect(bell.querySelector(".lucide-shield-alert")).not.toBeNull();
+    expect(bell.querySelector(".lucide-mail")).toBeNull();
+    expect(bell.querySelector(".lucide-shield-alert")?.parentElement).toHaveClass("bg-danger-soft", "text-danger");
     expect(inboxBellLabel({ unreadTotal: 3, safetyUnread: 0 })).toBe("收件箱，3 条未读");
   });
 
@@ -49,9 +55,12 @@ describe("the inbox bell", () => {
   it("re-reads the count as soon as a page says the inbox changed", async () => {
     mocks.fetchInboxUnreadCount.mockResolvedValueOnce({ unreadTotal: 4, safetyUnread: 0 });
     render(<MemoryRouter><InboxBell /></MemoryRouter>);
-    await screen.findByRole("button", { name: "收件箱，4 条未读" });
+    const bell = await screen.findByRole("button", { name: "收件箱，4 条未读" });
+    expect(bell.querySelector(".lucide-mail")).not.toBeNull();
     mocks.fetchInboxUnreadCount.mockResolvedValueOnce({ unreadTotal: 0, safetyUnread: 0 });
     await act(async () => { window.dispatchEvent(new Event("evimed:inbox-changed")); });
     expect(await screen.findByRole("button", { name: "收件箱" })).toBeInTheDocument();
+    expect(bell.querySelector(".lucide-mail-open")).not.toBeNull();
+    expect(bell.querySelector(".lucide-mail-open")?.parentElement).not.toHaveClass("bg-info-soft");
   });
 });

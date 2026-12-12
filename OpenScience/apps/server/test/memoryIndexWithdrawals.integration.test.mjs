@@ -104,7 +104,41 @@ test("a slow index does not stop the deletion: the withdrawal waits, backs off a
   assert.deepEqual(await ledger.drain(), { removed: 1, failed: 0 });
   assert.deepEqual(await rows(), [], "a withdrawal the index has made is gone");
   assert.deepEqual(index.asked.at(-1), { userId: owner, uri, recursive: true });
-  assert.deepEqual(await ledger.pending(), { pending: 0, oldestSeconds: 0, mostAttempts: 0 });
+  assert.deepEqual(await ledger.pending(), { pending: 0, stalled: 0, oldestSeconds: 0, mostAttempts: 0, maxAttempts: 72 });
+});
+
+test("E2-A5: a withdrawal the index keeps refusing stops at its attempt cap as stalled — counted, exported, kept — and a new ask gives it one more try", options, async () => {
+  const { processCounterValue } = await import("../src/isolatedFailure.mjs");
+  const index = indexDouble();
+  const ledger = new MemoryIndexWithdrawals({ database, openViking: index, maxAttempts: 3 });
+  await clear();
+  const uri = projectMemoryUri(owner, "paper-stalled");
+  await database.transaction((client) => ledger.enqueue(client, owner, [uri]));
+  index.failure = timeout();
+  const before = processCounterValue("open_science_memory_index_withdrawals_stalled_total");
+  let claims = 0;
+  for (let pass = 0; pass < 10; pass += 1) {
+    await due();
+    const result = await ledger.drain();
+    claims += result.failed + result.removed;
+  }
+  assert.equal(claims, 3, "claimed exactly max attempts times, then never again");
+  const [row] = await rows();
+  assert.equal(row.attempts, 3);
+  assert.ok(row.stalled_at, "the terminal state is held on the row, not dropped");
+  assert.equal(processCounterValue("open_science_memory_index_withdrawals_stalled_total") - before, 1);
+  const pending = await ledger.pending();
+  assert.equal(pending.stalled, 1, "the gauge an alert reads");
+  assert.equal(pending.pending, 1, "the obligation stays owed");
+  // The same deletion asked again: one more try, not a fresh budget.
+  await database.transaction((client) => ledger.enqueue(client, owner, [uri]));
+  await ledger.drain();
+  assert.equal(index.asked.length, 4);
+  assert.ok((await rows())[0].stalled_at, "refused again, it stalls again at once");
+  assert.equal(await ledger.retryStalled(), 1);
+  index.failure = null;
+  assert.deepEqual(await ledger.drain(), { removed: 1, failed: 0 });
+  assert.deepEqual(await rows(), []);
 });
 
 test("one failure ends the pass, the rows behind it are released, and the backoff doubles to an hour", options, async () => {

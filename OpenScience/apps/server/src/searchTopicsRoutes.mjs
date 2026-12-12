@@ -1,5 +1,5 @@
 import { HttpError, sendJson } from './security.mjs';
-import { searchTopicsQuery } from './searchTopicsRuntime.mjs';
+import { searchTopicsQuery, SearchTopicsUnavailable } from './searchTopicsRuntime.mjs';
 
 /** Only an authenticated project reader can invoke that project's installed topic plugin. */
 export function createSearchTopicsRoutes(/** @type {{store:any, runtimeManager:any, ensureCurrent?:()=>Promise<any>}} */ { store, runtimeManager, ensureCurrent }) {
@@ -21,7 +21,7 @@ export function createSearchTopicsRoutes(/** @type {{store:any, runtimeManager:a
         && data.recommendation?.generatedAt === publication.generatedAt && data.recommendation?.corpusVersion === publication.corpusVersion;
       // A second process may publish between the producer and native read. Retry once instead of mixing generations.
       if (!matches()) { publication = await ensureCurrent(); data = await runtimeManager.searchTopicsFor(project, query); }
-      if (!matches()) throw new HttpError(503, 'evimed_search_topics_unavailable', 'Search topic recommendations are temporarily unavailable.');
+      if (!matches()) throw new SearchTopicsUnavailable('topics_generation_mismatch');
       data.recommendation = { ...data.recommendation, stale: publication.stale };
     }
     res.setHeader('Cache-Control', 'no-store');

@@ -63,13 +63,11 @@ def classify_source_provenance(text: str) -> tuple[str, str]:
     if not raw:
         return "unknown", "No source text was available."
 
-    if "who react" in raw or (
-        "figure 2" in raw and re.search(r"\b(meta-analysis|meta analysis|pooled|published synthesis)\b", raw)
-    ):
+    if "figure 2" in raw and re.search(r"\b(meta-analysis|meta analysis|pooled|published synthesis)\b", raw):
         return "secondary_meta_figure", "Source points to a published secondary meta-analysis figure."
     if re.search(r"\bclinicaltrials\.gov\b|\bnct\d{8}\b|\beudract\b|clinicaltrialsregister\.eu", raw):
         return "trial_registry", "Source points to a trial registry or registry results record."
-    if re.search(r"\bcovid-nma\b|\bliving data\b|\bliving systematic review\b|\bliving platform\b", raw):
+    if re.search(r"\bliving data\b|\bliving systematic review\b|\bliving platform\b", raw):
         return "living_data", "Source points to a living-data record."
     if re.search(r"\bprotocol\b", raw) and not re.search(r"\bresults?\b|\btable\b|\bfigure\b", raw):
         return "protocol", "Source appears to be a protocol without primary results."

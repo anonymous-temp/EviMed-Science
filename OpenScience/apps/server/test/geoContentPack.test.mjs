@@ -283,7 +283,7 @@ test("the gate is told which article files to read, and only paths inside the pa
 test("the capability ships no second implementation of these rules", async () => {
   // The clinical run-side preflight was deleted rather than pinned, because a
   // mirror drifts and it drifted three times.
-  const skill = await readFile(new URL("../../../capabilities/geo-content/SKILL.md", import.meta.url), "utf8");
+  const skill = await readFile(new URL("../../../capability-skills/geo-content/SKILL.md", import.meta.url), "utf8");
   assert.ok(!/preflight\.py/.test(skill), "the skill must send the run to evimed_submit_deliverable, not to a local checker");
   assert.match(skill, /evimed_submit_deliverable/);
   assert.match(skill, /one implementation/);

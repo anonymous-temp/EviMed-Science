@@ -596,13 +596,3 @@ class LLMGateway:
                 pass
 
             raise ValueError(f"Failed to parse JSON from LLM response: {str(e)}\nContent: {content[:500]}")
-    def clear_cache(self):
-        """Clear the response cache"""
-        self._cache.clear()
-
-    def get_cache_stats(self) -> Dict[str, int]:
-        """Get cache statistics"""
-        return {
-            "cache_size": len(self._cache),
-            "cache_enabled": self.enable_cache
-        }

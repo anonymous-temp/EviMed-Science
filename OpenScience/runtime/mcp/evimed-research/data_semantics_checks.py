@@ -248,10 +248,6 @@ DATE = re.compile(r"^(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})
 STANDARD_MISSING = frozenset({"na", "n/a", "nan", "null", "none", "-", "--", ".", "?"})
 
 
-def is_blank(value: str) -> bool:
-    return not value or not value.strip()
-
-
 def is_missing(value: str, tokens) -> bool:
     text = value.strip() if value else ""
     return not text or text in tokens

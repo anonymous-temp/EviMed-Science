@@ -104,7 +104,7 @@ test("a capability that declares a delivery summary lists its own, which the pla
   // lists both, the real summary and the bare root one). Nothing else ever listed it: the file routes need a path, the
   // hosted frame has no workspace tree (runtimeUiShell.mjs removes the kernel's sidebar), and the web's `listDir` has no caller.
   // It is a per-run record under the protected run directory now, and the capability's own summary is the one that is listed.
-  const registry = await loadAgentRegistry({ packageDirs: [new URL("../../../runtime/skills/evimed", import.meta.url).pathname], capabilityDirs: [new URL("../../../capabilities", import.meta.url).pathname] });
+  const registry = await loadAgentRegistry({ packageDirs: [new URL("../../../runtime/skills/evimed", import.meta.url).pathname], capabilityDirs: [new URL("../../../capabilities", import.meta.url).pathname], capabilitySkillsDir: new URL("../../../capability-skills", import.meta.url).pathname });
   const name = workspaceLayout.deliverySummaryFile;
   const owners = registry.list({ includeInternal: true }).filter((agent) => agent.outputs.some((output) => output.path === name && output.required));
   assert.ok(owners.length >= 3, `the walk found ${owners.length} capabilities that declare ${name}`);

@@ -368,7 +368,7 @@ none for the replays: CNY 3.86 of this stream's budget of 30; CNY 16.83 of the h
 For each patient, one DeepSeek call (`deepseek-v4-flash`, temperature 0, JSON output, thinking off; the API served it as `deepseek-flash`) reads the whole
 file (2-5 dated records, "now" is the latest record's date as the guide says) and returns, for the 13 criteria, located facts
 with verbatim quotations and answers for the four criteria only language can decide. The instructions are the shipping skill: three
-stretches of `capabilities/vcr-matching/SKILL.md` are cut out of the file when the run starts and placed in the prompt unchanged; the
+stretches of `capability-skills/vcr-matching/SKILL.md` are cut out of the file when the run starts and placed in the prompt unchanged; the
 prompt, the skill file and the excerpts are digested in `FROZEN.json`. Code then does what a study does:
 
 1. `acceptExtractedFacts` (the domain's closed vocabulary for a batch reading) drops what no criterion asked for.

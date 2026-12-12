@@ -18,8 +18,8 @@ import {
 } from "@/lib/evidenceTopicClient";
 import { cardEyebrow, feedDay, feedDayKey, itemLine } from "../frontierText";
 
-/** The page's three views; the address holds the tab (`?tab=`) and 概览 is the one with none. */
-export type ZoneTab = "overview" | "items" | "cards";
+/** Addressed views; the overview remains the default and business functions keep their own selection. */
+export type ZoneTab = "overview" | "functions" | "items" | "cards";
 
 /**
  * How long a zone with no content at all is taken to be still collecting its first batch, from its last edit: the first items come within
@@ -63,6 +63,7 @@ export const eventPath = (id: string) => `/app/frontier/events/${encodeURICompon
 
 /** The tab an address names; anything else is 概览, and 证据卡片 is only a tab of a zone that has cards. */
 export function zoneTabOf(value: string | null, hasCards: boolean): ZoneTab {
+  if (value === "functions") return "functions";
   if (value === "items") return "items";
   return value === "cards" && hasCards ? "cards" : "overview";
 }

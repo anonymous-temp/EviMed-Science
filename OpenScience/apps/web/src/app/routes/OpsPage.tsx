@@ -8,6 +8,7 @@ import { WebSecurityCard } from "@/components/settings/WebSecurityCard";
 import { WebTasksCard } from "@/components/settings/WebTasksCard";
 import { GeoMarketCard } from "@/components/settings/GeoMarketCard";
 import { FrontierTagsCard } from "@/components/settings/FrontierTagsCard";
+import { UserFeedbackOpsCard } from "@/components/settings/UserFeedbackOpsCard";
 import { Section } from "@/components/ui/Section";
 
 /**
@@ -64,6 +65,9 @@ export function OpsPage() {
         <WebAuditCard key={`audit-${projectId}`} />
         <WebErrorsCard key={`errors-${projectId}`} />
         <WebSecurityCard key={`security-${projectId}`} />
+      </Section>
+      <Section title="用户反馈">
+        <UserFeedbackOpsCard />
       </Section>
       <GeoMarketCard />
       <FrontierTagsCard />

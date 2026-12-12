@@ -7,9 +7,13 @@ const ENGINE_TOOLS = Object.freeze(['meta_analysis', 'mendelian_randomization', 
  * Decorate existing global definitions without registering scoped shadows or
  * changing visibility, schemas, guards, or result projection. Public arguments
  * are frozen by DSH; only the fresh object handed to the MCP body is extended.
- * @param {any} ctx @returns {() => void}
+ *
+ * A rewrite of the kernel's tool definition, declared in `seam-manifest.json` (`notes.engineToolContext`, N10): DSH 0.2.2's
+ * MCP client forwards no per-call context. A definition whose `execute` cannot be replaced (a frozen definition in a
+ * later kernel) is reported through `onUndecorated` and the tool runs as the kernel built it, without the context.
+ * @param {any} ctx @param {(name: string, reason: string) => void} [onUndecorated] @returns {() => void}
  */
-export function decorateEngineToolContext(ctx) {
+export function decorateEngineToolContext(ctx, onUndecorated = () => {}) {
   /** @type {Map<any, {original: Function, wrapped: Function}>} */
   const decorated = new Map()
   const refresh = () => {
@@ -48,7 +52,16 @@ export function decorateEngineToolContext(ctx) {
         }
         return original.call(definition, forwarded, exec)
       }
-      definition.execute = wrapped
+      try {
+        definition.execute = wrapped
+      } catch (error) {
+        onUndecorated(name, error instanceof Error ? error.message : String(error))
+        continue
+      }
+      if (definition.execute !== wrapped) {
+        onUndecorated(name, 'the definition kept its own execute')
+        continue
+      }
       decorated.set(definition, { original, wrapped })
     }
   }

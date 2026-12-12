@@ -130,6 +130,14 @@ export const RULES = [
     why: "the compaction thresholds were read off this exact backend package; moving the version without re-reading them would claim defaults the named release never shipped",
   },
   {
+    // `DEEPSEEK_MODEL_NATIVE_UPDATES` and `DEEPSEEK_MESSAGES_NATIVE_SHAPES` name what the kernel's DeepSeek adapter
+    // declares and writes at the release named beside them (its DEFAULT_MODELS and its Messages `serialize`).
+    kind: "provenance",
+    where: /^OpenScience\/packages\/domain\/src\/modelWire\.mjs$/,
+    line: /@deepseek-ai\/dsh-llm-deepseek/,
+    why: "the DeepSeek adapter's native update modes and Messages-route shapes were read off this exact package; moving the version without re-reading them would claim a catalogue the named release never shipped",
+  },
+  {
     kind: "provenance",
     where: /^OpenScience\/packages\/harness-port\/src\/runtimeUi[A-Za-z]*\.mjs$/,
     why: "the frame layer's slot contracts, service providers, token readers and layout selectors were read off this exact kernel client; a test holds the recorded version equal to the pin, so moving the pin fails until they are re-read — they never move with it",
@@ -221,6 +229,7 @@ export const RULES = [
   // it, so a literal reappearing in any of them is an unclassified occurrence and a decision, not a quiet fourth copy.
   { kind: "pin", where: /^OpenScience\/packages\/domain\/src\/extensions\.mjs$/, why: "the extension proof domain enforces the current supported kernel rather than records a historical observation; a test holds it equal to the pin" },
   { kind: "pin", where: /^OpenScience\/scripts\/ops\/test\/prepareExtensionAcceptance\.test\.mjs$/, why: "the preparation identity fixture asserts the current supported kernel contract and does not represent a recorded acceptance result" },
+  { kind: "prose", where: /^OpenScience\/scripts\/ops\/test\/hostDeltaRelease\.test\.mjs$/, why: "a synthetic Dockerfile and .env the delta script is run against: the version in them is a fixture the script copies, never the pin, and it moves with nothing" },
   { kind: "pin", where: /^OpenScience\/apps\/server\/test\//, why: "a fixture or an assertion that a derived copy equals the pin; moves with them" },
   { kind: "pin", where: /^OpenScience\/apps\/web\/src\//, why: "frontend commentary naming the kernel it decodes" },
 ];
@@ -258,7 +267,7 @@ export async function findOccurrences(version) {
       if (Number(/** @type {any} */ (error)?.code) === 1) continue;
       throw error;
     }
-    for (const row of stdout.split("\n")) {
+    for (const row of stdout.split(/\r?\n/)) {
       if (!row.trim()) continue;
       const match = /^([^:]+):(\d+):(.*)$/.exec(row);
       if (!match) throw new Error(`git grep produced a line this parser cannot read: ${JSON.stringify(row)}`);
@@ -311,7 +320,7 @@ export async function kernelVersionsPresent(currentPin) {
   } catch (error) {
     if (Number(/** @type {any} */ (error)?.code) !== 1) throw error;
   }
-  for (const row of stdout.split("\n")) {
+  for (const row of stdout.split(/\r?\n/)) {
     if (!/dsh|deepseek/i.test(row)) continue;
     for (const match of row.matchAll(/\b\d+\.\d+\.\d+-(?:rc|alpha|beta)\.\d+\b/g)) versions.add(match[0]);
   }

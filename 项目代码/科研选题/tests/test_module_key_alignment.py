@@ -124,13 +124,56 @@ def test_every_key_the_code_reads_is_a_key_the_prompt_emits(tag):
 
 
 @pytest.mark.parametrize("tag", sorted(MODULES))
-def test_the_failure_fallback_uses_the_same_key_vocabulary(tag):
-    prompt_name, class_name, _ = MODULES[tag]
-    emitted = _top_level_keys(_schema_block(_prompt_bodies()[prompt_name]))
-    fallbacks = _fallback_dicts(class_name)
-    assert fallbacks, f"{tag}: no failure fallback dict found"
-    for keys in fallbacks:
-        assert keys <= emitted, f"{tag} fallback emits unknown keys: {sorted(keys - emitted)}"
+def test_CL_12_a_failed_model_call_raises_instead_of_returning_a_stand_in_analysis(tag):
+    """A module never returns a default dict with a "failed" sentence as its data (the run read it as success)."""
+    _, class_name, _ = MODULES[tag]
+    assert _fallback_dicts(class_name) == []
+    raised = [
+        node for node in ast.walk(_class_node(class_name))
+        if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call)
+        and getattr(node.exc.func, "id", "") == "ModuleAnalysisFailed"
+    ]
+    assert raised, f"{tag}: the failed model call must raise ModuleAnalysisFailed"
+
+
+@pytest.mark.parametrize("tag", sorted(MODULES))
+def test_CL_12_the_engine_records_a_failed_model_call_as_a_failed_module(tag, monkeypatch):
+    import asyncio
+    from collections import Counter
+    from types import SimpleNamespace
+
+    import modules.new_analysis_modules as analysis_modules
+    from core.new_analysis_engine import AnalysisEngine
+
+    async def failing(*args, **kwargs):
+        raise RuntimeError("upstream unavailable")
+
+    monkeypatch.setattr(analysis_modules.llm_service, "complete", failing)
+    monkeypatch.setattr(analysis_modules.llm_service, "complete_streaming_extract", failing)
+    module = getattr(analysis_modules, MODULES[tag][1])()
+    generator = {
+        "M1": "_generate_problem_landscape_analysis", "M2": "_generate_ecosystem_analysis",
+        "M3": "_generate_evidence_system_analysis", "M4": "_generate_contradiction_analysis",
+        "M5": "_mine_breakthrough_opportunities", "M6": "_generate_research_agenda",
+    }[tag]
+    stats = SimpleNamespace(
+        evidence_count=3, clinical_ratio=0.5, design_distribution={}, year_counts={}, earliest_year=2020,
+        latest_year=2024, keyword_diversity=0.1, author_counts={}, journal_counts={}, year_span=4,
+    )
+    arguments = {
+        "M1": ([2020], {2020: 1}, {}, stats, "q"), "M2": (Counter(), Counter(), {"density": 0}, stats, "q"),
+        "M3": ({}, {k: {"count": 0, "strength": "weak"} for k in (
+            "mechanism", "animal", "human_observational", "clinical_endpoint")}, {}, stats, "q"), "M4": ([], stats, {}, "q"),
+        "M5": ([], stats, {}, {}, "q"), "M6": ([], {}, stats, "q"),
+    }[tag]
+    with pytest.raises(analysis_modules.ModuleAnalysisFailed, match="llm_analysis_failed"):
+        asyncio.run(getattr(module, generator)(*arguments))
+
+    engine = AnalysisEngine.__new__(AnalysisEngine)
+    engine.modules = {"X": SimpleNamespace(execute=lambda **kw: getattr(module, generator)(*arguments))}
+    engine._collect_dependencies = lambda module_id, existing: {}
+    output = asyncio.run(engine.execute_module("X", None, [], None, {}))
+    assert output.status == "failed" and output.error_message.startswith("llm_analysis_failed")
 
 
 def test_m3_feeds_m5_a_populated_bridge_gap_list():

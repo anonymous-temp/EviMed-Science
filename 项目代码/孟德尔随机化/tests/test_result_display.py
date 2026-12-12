@@ -49,6 +49,7 @@ def test_the_run_record_carries_display_strings_next_to_raw_values():
     assert ivw["display"] == {
         "nsnp": "64", "beta": "0.427", "se": "0.0645", "pval": "3.5×10⁻¹¹",
         "or_value": "1.53", "ci_lower": "1.35", "ci_upper": "1.74", "or_ci": "1.35–1.74",
+        "beta_ci": None,  # a binary outcome displays its interval on the ratio scale only
     }
     assert dumped["heterogeneity"][0]["display"] == {"q": "123", "q_df": "63", "q_pval": "1.0×10⁻⁵"}
     assert dumped["pleiotropy"]["display"] == {"egger_intercept": "-0.00309", "se": "0.00443", "pval": "0.49"}
@@ -56,7 +57,7 @@ def test_the_run_record_carries_display_strings_next_to_raw_values():
     assert shown["convention"] == "evimed-display-v1"
     assert shown["f_statistic_mean"] == "70.6"
     assert shown["steiger"] == {
-        "status": "computed", "reason": "", "correct_causal_direction": True, "pval": "1.9×10⁻¹⁹²",
+        "status": "computed", "reason": "", "scale": None, "correct_causal_direction": True, "pval": "1.9×10⁻¹⁹²",
         "r2_exposure": "0.0140", "r2_outcome": "0.00111",
     }
     presso = shown["mr_presso"]

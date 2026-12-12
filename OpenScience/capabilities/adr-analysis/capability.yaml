@@ -7,7 +7,7 @@
 # child is) and `produces` (which contract validates the result) are
 # required. `tools` uses the model-visible names.
 id: adr-analysis
-version: 1.3.1
+version: 1.3.2
 title: Drug Safety Analysis
 category: Pharmacovigilance
 description: Mine adverse-event signals, compare labels, and synthesize drug-safety evidence.
@@ -64,7 +64,7 @@ dataSources:
 - literature
 starterPrompts:
 - Analyze cardiac safety signals associated with osimertinib.
-- Summarize the leading adverse events reported for a drug in FAERS.
+- Summarize the leading adverse events reported for dapagliflozin in FAERS.
 
 # What a researcher is shown, in Chinese: read by people, not by the
 # orchestrator (the fields above). The generator derives the shell's and the
@@ -73,16 +73,15 @@ display:
   title: "药品安全性分析"
   category: "药学评价"
   description: "基于 FAERS 不良事件报告识别药物安全信号，并说明数据局限。"
+  materials: "需要一个药品通用名；不良事件、时间窗、角色范围可选，不给时取报告数最多的事件"
   starterPrompts:
   - "分析奥希替尼相关的心脏安全性信号，并形成可追溯的证据报告。"
-  - "比较阿托伐他汀与瑞舒伐他汀的肝损伤报告信号。"
-  - "梳理达格列净相关酮症酸中毒的报告特征与时间分布。"
-  estimatedMinutes:
-    min: 20
-    max: 40
+  - "分析阿托伐他汀相关肝损伤的 FAERS 报告信号。"
+  - "梳理达格列净相关酮症酸中毒的报告特征与报告年份分布。"
   outputs:
   - "安全性证据报告"
   - "信号统计表（ROR、PRR 等）"
   knownLimits:
-  - "信号来自 FAERS 自发报告：报告数不等于发生率，不能单凭信号推断因果或比较两药风险。"
+  - "信号来自 FAERS 自发报告：它是待验证的假设，报告数不等于发生率，不能单凭信号推断因果或比较两药风险；要求比较两药时只并列呈现各自的信号。"
+  - "不计算发病时间（只给按报告年份的报告数）；宽泛的终点要拆成具体的 MedDRA 首选术语逐项分析。"
   - "国内药品不良反应监测数据不在数据源里。"

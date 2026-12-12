@@ -220,6 +220,10 @@ function narrowed(text, quote) {
   return at < 0 ? text.slice(0, 600) : text.slice(Math.max(0, at - 300), at + quote.length + 300);
 }
 
+if (!results.length) {
+  process.stderr.write(`no case ran${values.only ? ` (--only ${values.only} matched nothing)` : ""}\n`);
+  process.exit(1);
+}
 const failed = results.filter((result) => !result.pass).length;
 await mkdir(join(here, "results"), { recursive: true });
 const file = join(here, "results", `${new Date().toISOString().replace(/[:.]/g, "-")}${values.live ? "-live" : ""}${values.narrow ? "-narrow" : ""}${values["no-date"] ? "-no-date" : ""}.json`);

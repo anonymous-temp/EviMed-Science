@@ -54,9 +54,11 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
   let activated = false;
   /** @type {string | null} */ let selectedSession = null;
   let disposed = false;
-  let refreshing = false;
+  /** @type {{ generation: any, pending: boolean } | null} */ let readiness = null;
   let resumeRequested = false;
   /** @type {string | null | undefined} */ let previousSession;
+  /** @type {string | null} */ let requestedMainView = null;
+  /** @type {Set<string>} */ let retainedMainViews = new Set();
   let actions = Promise.resolve();
   const requests = new Map();
   /** @type {string | null} */ let latestNavigationRequest = null;
@@ -103,13 +105,34 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
   let layout = null;
   ctx.inject?.(['layout'], (/** @type {any} */ scope) => { layout = scope.layout; });
   /**
+   * Yield until the selected panel has committed and painted a frame before acknowledging
+   * navigation, so lifting the host cover never reveals the previous blank conversation hero.
+   * @param {string} panel
+   */
+  async function waitForPanelPaint(panel) {
+    if (typeof target.requestAnimationFrame !== 'function') return;
+    const selector = panel === SCHEDULED_TASKS_PANEL ? '[data-testid="task-manager-page"]' : null;
+    const doc = target.document;
+    for (let frameIndex = 0; frameIndex < 8 && !disposed; frameIndex += 1) {
+      if (selector && doc?.querySelector?.(selector)) {
+        await new Promise(resolve => target.requestAnimationFrame(() => resolve(undefined)));
+        return;
+      }
+      await new Promise(resolve => target.requestAnimationFrame(() => resolve(undefined)));
+    }
+  }
+  /**
    * Show one of the kernel's main-view pages. Its row registers the page in its own time, and `selectPanel` throws on one it does not
    * know yet. A page that never comes leaves the conversation open, which is what the person would have without it.
    * @param {string} panel
    */
   async function showPanel(panel) {
     for (let attempt = 0; attempt < 50 && !disposed; attempt += 1) {
-      if (layout?.hasMainPanel(panel)) { layout.selectPanel(panel); return; }
+      if (layout?.hasMainPanel(panel)) {
+        layout.selectPanel(panel);
+        await waitForPanelPaint(panel);
+        return;
+      }
       await new Promise(resolve => (target.setTimeout ?? globalThis.setTimeout)(resolve, 100));
     }
   }
@@ -201,6 +224,7 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
           }
         }
         activated = true; selectedSession = sessionId; previousSession = sessionId;
+        requestedMainView = sessionId;
         request.ack = { requestId, ok: true, sessionId, ...(intent.restoreDraft === true ? { draftRestored: draftRestored === true } : {}) };
       } catch (error) {
         const code = /** @type {{code?:string}} */ (error)?.code;
@@ -264,7 +288,19 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
     openScopedStartup();
     if (!ready || !activated || disposed) return;
     const snapshot = ctx.sessions.list.getSnapshot();
-    const sessionId = mainViewSession(snapshot, previousSession ?? null);
+    const retained = new Set();
+    for (const row of Object.values(/** @type {Record<string, any>} */ (snapshot?.byId ?? {}))) {
+      if (validId(row?.id) && row.retainedBy?.mainView > 0) retained.add(row.id);
+    }
+    // The native view can publish the departing retain before it publishes
+    // the requested session, then publish both until the old one is released.
+    // A shell acknowledgement must not be undone by either transient state.
+    const newlyRetained = [...retained].find(id => !retainedMainViews.has(id));
+    retainedMainViews = retained;
+    if (requestedMainView && !retained.has(requestedMainView)) return;
+    const stillRetained = previousSession && retained.has(previousSession) ? previousSession : null;
+    const sessionId = requestedMainView ?? newlyRetained ?? stillRetained ?? retained.values().next().value ?? null;
+    requestedMainView = null;
     // SessionSummary.running is the controller's public host-running state.
     // Observe it before the same-session navigation guard: a turn does not
     // change the selected conversation, but may have changed its project.
@@ -282,28 +318,35 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
     post('session', { sessionId, ...lineage });
   }
   async function establish() {
-    if (disposed || refreshing) return;
+    if (disposed) return;
     const generation = ctx.connection.generation.getSnapshot();
-    if (!generation) { unavailable(); return; }
-    refreshing = true;
+    if (!generation) { readiness = null; unavailable(); return; }
+    if (readiness && readiness.generation === generation && (readiness.pending || ready)) return;
+    // A replaced carrier may still have a pending list read. Only the current
+    // carrier can restore this frame, and its own concurrent reads are joined.
+    const attempt = { generation, pending: true };
+    readiness = attempt;
     resumeRequested = false;
     unavailable();
     try {
       await ctx.sessions.refresh();
-      if (disposed || ctx.connection.generation.getSnapshot() !== generation) return;
-      if (activated && selectedSession) ctx.uiWorkspace.openSession(selectedSession);
+      if (disposed || readiness !== attempt || ctx.connection.generation.getSnapshot() !== generation) return;
+      if (activated && selectedSession) {
+        ctx.uiWorkspace.openSession(selectedSession);
+        requestedMainView = selectedSession;
+      }
       ready = true;
       post('ready'); sessionChanged();
       const pending = pendingNavigation;
       pendingNavigation = undefined;
       if (pending) schedule(pending);
     } catch {
-      if (ctx.connection.generation.getSnapshot() === generation) post('error', { error: 'NATIVE_NOT_READY' });
+      if (readiness === attempt && ctx.connection.generation.getSnapshot() === generation) post('error', { error: 'NATIVE_NOT_READY' });
     }
     finally {
-      refreshing = false;
-      if (!disposed && ctx.connection.generation.getSnapshot()
-        && (ctx.connection.generation.getSnapshot() !== generation || (!ready && resumeRequested))) void establish();
+      attempt.pending = false;
+      if (!disposed && readiness === attempt && !ready && resumeRequested
+        && ctx.connection.generation.getSnapshot() === generation) void establish();
     }
   }
 
@@ -403,7 +446,16 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
      */
     capability(data) {
       const id = typeof data.capabilityId === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(data.capabilityId) ? data.capabilityId : null;
-      return { capabilityId: id, sessionId: validId(data.sessionId) ? data.sessionId : null };
+      // `unknown`: the shell could not read which tool the conversation runs (UX-8); the frame must not offer a picker for it.
+      return { capabilityId: id, sessionId: validId(data.sessionId) ? data.sessionId : null, ...(data.unknown === true ? { unknown: true } : {}) };
+    },
+    /**
+     * What came of a stop the person asked for (UX-15): `ok`, or `reason: 'finished'` for a run already over; anything else is
+     * a failure the frame says and gives the button back for.
+     * @param {any} data
+     */
+    'stop-run-result'(data) {
+      return { ok: data.ok === true, ...(data.reason === 'finished' ? { reason: 'finished' } : {}) };
     },
     /**
      * The reply checks of the open conversation (L1), polled by the shell from
@@ -567,7 +619,7 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
       || !/^rr_[a-f0-9]{64}$/.test(intent.resultRevision.referenceId))) return;
     if (intent.geoPlanContext && (Object.keys(intent.geoPlanContext).length !== 1 || !/^gpc_[a-f0-9]{64}$/.test(intent.geoPlanContext.referenceId))) return;
     incoming = data.seq;
-    const signature = JSON.stringify([intent.kind, intent.sessionId, intent.draft ?? null, intent.restoreDraft === true, intent.vcrReference ?? null, intent.resultRevision?.referenceId ?? null, intent.geoPlanContext?.referenceId ?? null, (intent.references ?? []).map((/** @type {{ id: string }} */ reference) => reference.id)]);
+    const signature = JSON.stringify([intent.kind, intent.sessionId, intent.panel ?? null, intent.draft ?? null, intent.restoreDraft === true, intent.vcrReference ?? null, intent.resultRevision?.referenceId ?? null, intent.geoPlanContext?.referenceId ?? null, (intent.references ?? []).map((/** @type {{ id: string }} */ reference) => reference.id)]);
     const existing = requests.get(data.requestId);
     if (existing) {
       if (existing.signature !== signature) return;
@@ -637,8 +689,16 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
   };
   const OUTBOUND = {
     /** @param {any} fields */
+    'home-visibility'(fields) {
+      return typeof fields.visible === 'boolean' ? { visible: fields.visible } : null;
+    },
+    /** @param {any} fields */
     'stop-run'(fields) {
       return validId(fields.runId) ? { runId: fields.runId } : null;
+    },
+    /** @param {any} fields */
+    'capability-reread'(fields) {
+      return validId(fields.sessionId) ? { sessionId: fields.sessionId } : null;
     },
     /** @param {any} fields */
     'source-citations'(fields) {
@@ -786,10 +846,7 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
   const unsubscribe = ctx.sessions.list.subscribe(sessionChanged);
   scopedStartup?.onFailure?.(() => { if (!disposed) { unavailable(); post('error', { error: 'NATIVE_NOT_READY' }); } });
   openScopedStartup();
-  const unsubscribeGeneration = ctx.connection.generation.subscribe(() => {
-    if (!ctx.connection.generation.getSnapshot()) unavailable();
-    void establish();
-  });
+  const unsubscribeGeneration = ctx.connection.generation.subscribe(() => { void establish(); });
   // Said at once, before the kernel's session list is read: the shell answers
   // with its theme, which is the difference between the first paint following
   // the reader's choice and following the deployment default until `ready`.

@@ -61,6 +61,17 @@ const validComparison = (
       (comparison.measure === "rate" || events <= comparison.denominator),
   );
 
+/**
+ * Anatomy: supplied evidence context, comparisons, tables and source references.
+ * Variants: renders the structured blocks present in the evidence record.
+ * States: missing content is omitted; the caller owns retrieval state.
+ * Hit area: source links use the surrounding evidence inspector when available.
+ * Keyboard: native reference links; no custom row navigation.
+ * Long content: paragraphs wrap and wide tables remain in local overflow regions.
+ * Theme: semantic text roles and regular-weight caption-sized table headers.
+ * Responsive: fluid text with locally scrollable structured content.
+ * Verification: EvidenceContent.test.tsx covers source-linked structured evidence.
+ */
 export function EvidenceContent({ evidence }: { evidence: EvidenceCard }) {
   const content = evidence.content;
   if (!content) return null;
@@ -186,7 +197,7 @@ export function EvidenceContent({ evidence }: { evidence: EvidenceCard }) {
                     <th
                       scope="col"
                       key={columnIndex}
-                      className="p-3 font-semibold text-text"
+                      className="p-3 font-normal text-text"
                     >
                       {column}
                     </th>
@@ -201,7 +212,7 @@ export function EvidenceContent({ evidence }: { evidence: EvidenceCard }) {
                         <th
                           scope="row"
                           key={columnIndex}
-                          className="p-3 align-top font-semibold"
+                          className="p-3 align-top font-normal"
                         >
                           {row[columnIndex] || "—"}
                         </th>

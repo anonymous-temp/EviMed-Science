@@ -4,14 +4,8 @@ from datetime import date
 import sqlite3
 
 import pytest
-from fastapi.testclient import TestClient
-from pydantic import SecretStr
 
-from safety_agent.api.app import create_app
-from safety_agent.api.service import ServiceContext
-from safety_agent.core.config import Settings
 from safety_agent.drug_classes import ClassAnalysisEngine
-from safety_agent.evidence.evimed import EviMedEvidenceClient
 from safety_agent.core.exceptions import NoDataError
 from safety_agent.faers import (
     DrugEntry,
@@ -209,66 +203,3 @@ def test_legacy_v2_snapshot_degrades_tto_without_failing_class_analysis(tmp_path
     assert result.time_to_onset_available is False
     assert result.time_to_onset == []
     assert any("schema v3" in note for note in result.limitations)
-
-
-class _ClosableOpenFDA:
-    async def aclose(self):
-        return None
-
-
-def test_class_rest_api_lists_definitions_and_runs_frozen_analysis(tmp_path):
-    service = ServiceContext(
-        Settings(deepseek_api_key=SecretStr("")),
-        openfda=_ClosableOpenFDA(),
-        llm=None,
-        evidence=EviMedEvidenceClient("", ""),
-        faers_snapshot=_snapshot(),
-        jobs_dir=tmp_path,
-    )
-    with TestClient(create_app(service=service, enable_ws=False)) as client:
-        listing = client.get("/api/v1/adr/classes")
-        assert listing.status_code == 200
-        assert "sglt2i" in {item["id"] for item in listing.json()["classes"]}
-
-        response = client.post(
-            "/api/v1/adr/classes/analyze",
-            json={"class_id": "sglt2i", "reactions": ["diabetic ketoacidosis"]},
-        )
-        assert response.status_code == 200
-        body = response.json()
-        assert body["snapshot_id"] == "class-e2e-v1"
-        assert body["suspect_binding"] == "same_drug_object"
-        assert body["statistics_version"] == "gps-v2"
-        assert {row["comparator"] for row in body["comparisons"]} >= {
-            "all_faers", "rest_of_class", "therapeutic_area"
-        }
-
-        report = client.post(
-            "/api/v1/adr/classes/analyze?report=true",
-            json={"class_id": "sglt2i", "reactions": ["diabetic ketoacidosis"]},
-        )
-        assert report.status_code == 200
-        assert "First-year post-approval sensitivity" in report.text
-
-
-def test_class_rest_api_bounds_reaction_workload(tmp_path):
-    service = ServiceContext(
-        Settings(deepseek_api_key=SecretStr("")),
-        openfda=_ClosableOpenFDA(),
-        llm=None,
-        evidence=EviMedEvidenceClient("", ""),
-        faers_snapshot=_snapshot(),
-        jobs_dir=tmp_path,
-    )
-    with TestClient(create_app(service=service, enable_ws=False)) as client:
-        too_many = client.post(
-            "/api/v1/adr/classes/analyze",
-            json={"class_id": "sglt2i", "reactions": [f"pt-{i}" for i in range(21)]},
-        )
-        too_long = client.post(
-            "/api/v1/adr/classes/analyze",
-            json={"class_id": "sglt2i", "reactions": ["x" * 201]},
-        )
-
-    assert too_many.status_code == 422
-    assert too_long.status_code == 422

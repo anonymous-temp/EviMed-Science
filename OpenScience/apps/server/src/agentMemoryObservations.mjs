@@ -44,6 +44,7 @@ import { METHOD_SKILL_SCHEMA, TCM_TOXIC_HERBS, cleanMethodDisplay, hasSensitiveT
 import { learnedMethodId } from "./learningService.mjs";
 import { callModelForControlPlane } from "./modelGateway.mjs";
 import { HttpError } from "./security.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /** A change must be seen this many times, in at least this share of the
  *  recent related edits, to be a habit. */
@@ -95,6 +96,7 @@ CREATE INDEX IF NOT EXISTS agent_observations_syndrome_idx ON evimed_agent.obser
 export async function migrateAgentObservations(database) {
   if (migrations.has(database)) return migrations.get(database);
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-agent-observations-v1'))");
     await client.query(sql);
   });

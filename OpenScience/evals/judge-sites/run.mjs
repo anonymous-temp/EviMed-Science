@@ -212,3 +212,9 @@ try {
 if (incumbentOn) report.incumbentMeter = { ...meter.totals };
 if (output) await fs.writeFile(output, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 });
 process.stdout.write(JSON.stringify({ ...report, rows: undefined }, null, 2) + '\n');
+// A site with no corpus, or whose corpus yielded no case, ran nothing: that is a failure, never a quiet report (E8-19, E2 D5).
+const emptySites = Object.entries(report.sites).filter(([, entry]) => !entry.cases);
+if (!Object.keys(report.sites).length || emptySites.length) {
+  process.stderr.write(`judge-sites: no case ran for ${emptySites.map(([site, entry]) => `${site} (${entry.status ?? 'no cases'})`).join(', ') || 'any site'}\n`);
+  process.exitCode = 1;
+}

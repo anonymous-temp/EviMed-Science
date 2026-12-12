@@ -14,6 +14,16 @@ import { bindingFormatLabel, bindingLocatorLabel, bindingStatusLabel, bindingsFo
  * How it was made is said plainly — the method and its settings, the seed, the script, the inputs, the interpreter. What the platform
  * recorded about its own record is not: digests, the image the run was in, the exit status, which parts were "not observed", and the
  * verdicts it gives its own record are the back office's (owner ruling 2026-10-10), and a version whose origin is unknown says nothing here.
+ *
+ * Anatomy: disclosure with production context, numerical bindings and calculation links.
+ * Variants: complete chain or the supplied partial/unknown facts.
+ * States: independent lineage read with local error/retry and selected-text bindings.
+ * Hit area: shared disclosure and calculation Buttons.
+ * Keyboard: native disclosure and Buttons without table grid navigation.
+ * Long content: calculation values wrap and the binding table scrolls locally.
+ * Theme: semantic text/verification roles and explicit regular table headers.
+ * Responsive: follows the inspector width with bounded table overflow.
+ * Verification: ResultLineagePanel.test.tsx owns behavioral acceptance; this change adjusts type only.
  */
 export function ResultLineagePanel({ version, selectedText = null, onOpen }: {
   version: ResultVersion; selectedText?: string | null; onOpen: (target: { versionId: string; path: string; runId: string | null }) => void;
@@ -57,7 +67,7 @@ export function ResultLineagePanel({ version, selectedText = null, onOpen }: {
           {selected.unbound.map((item, index) => <p key={`u${index}`} className="text-verify-pending">“{item.printed}”：{unboundReasonLabel(item)}。</p>)}
         </div>}
         {bindings.items.length > 0 && <div className="max-h-64 overflow-auto"><table className="w-full text-left text-ui"><caption className="py-2 text-left">文中数值与计算值的对应</caption>
-          <thead><tr><th>文中</th><th>计算值</th><th>格式</th><th>位置</th><th /></tr></thead>
+          <thead className="[&_th]:font-normal"><tr><th>文中</th><th>计算值</th><th>格式</th><th>位置</th><th /></tr></thead>
           <tbody>{bindings.items.map((item, index) => <tr key={index}>
             <td className="font-mono">{item.printed}</td>
             <td className="break-all">{item.calculation.key} = <span className="font-mono">{item.calculation.value}</span>{item.calculation.unit ? ` ${item.calculation.unit}` : ""}</td>

@@ -668,6 +668,10 @@ class LeadReader:
                                        now=now, cover=None, detail=detail, alias=str(detail.get("alias") or "") or None)
         if entry is None:
             return Read("failed", "wechat_no_title")
+        from .social.media import MediaStore
+
+        entry.media = await wechat_mod.stored_media(
+            detail, MediaStore(self._settings, self._pool, fetcher=self._fetcher, clock=self._clock))
         if registered:
             return Read("fetched", entry=entry, source=registered["id"])
         candidate = candidate_from_lead_read(

@@ -1,0 +1,31 @@
+.data-table-rows > tr[data-row-open]:not([data-row-ours]):hover {
+  --data-row-fill: var(--surface-1);
+}
+
+.data-table-rows > tr[data-row-ours] {
+  --data-row-fill: var(--accent-soft);
+}
+
+/* Paint beneath the cell content so the frozen column keeps its opaque ground. */
+.data-table-rows > tr:is([data-row-open]:hover, [data-row-ours]) > * {
+  isolation: isolate;
+}
+
+.data-table-rows > tr:is([data-row-open]:hover, [data-row-ours]) > *::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--data-row-fill);
+  pointer-events: none;
+  content: "";
+}
+
+.data-table-rows > tr > :first-child::before {
+  border-start-start-radius: var(--radius-control);
+  border-end-start-radius: var(--radius-control);
+}
+
+.data-table-rows > tr > :last-child::before {
+  border-start-end-radius: var(--radius-control);
+  border-end-end-radius: var(--radius-control);
+}

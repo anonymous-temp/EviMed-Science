@@ -36,6 +36,7 @@
 import { randomBytes, createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import http from "node:http";
+import { noteIsolatedFailure } from "./isolatedFailure.mjs";
 
 const WS_ACCEPT_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
@@ -272,10 +273,9 @@ export class DshMux {
             let frame;
             try {
               frame = JSON.parse(text);
-            } catch {
-              // isolated: evimed_runtime_mux_decode_failures_total — one
-              // malformed frame must not end a socket every other frame on it
-              // decodes fine.
+            } catch (error) {
+              // One malformed frame must not end a socket every other frame on it decodes fine.
+              noteIsolatedFailure("evimed_runtime_mux_decode_failures_total", error);
               return;
             }
             const streamId = String(frame?.streamId ?? "");

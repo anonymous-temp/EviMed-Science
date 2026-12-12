@@ -39,20 +39,22 @@ describe("the issue's own text", () => {
 });
 
 describe("the issue's header", () => {
-  it("is the date and how long the issue takes to read, and holds no control: they are the page toolbar's (R19, audit D C1c)", () => {
+  it("retains a screen-reader heading for the issue date and shows its metadata", () => {
     show(issue());
     const header = screen.getByRole("banner");
     expect(header).not.toHaveClass("sticky");
-    expect(within(header).getByRole("heading", { name: "10月7日 周三" })).toBeInTheDocument();
+    expect(within(header).getByText("2026年10月7日 周三", { selector: "time" })).toHaveAttribute("datetime", "2026-10-07");
+    expect(within(header).getByRole("heading", { name: "2026年10月7日 周三" })).toHaveClass("sr-only");
     expect(header).toHaveTextContent("12 条 · 约 7 分钟");
     expect(within(header).queryAllByRole("button")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "复制" })).not.toBeInTheDocument();
   });
 
-  it("puts 分类, 往期 and 复制 in the toolbar, where the issue's controls stay while it scrolls", () => {
+  it("puts 分类 and 复制 in the toolbar without a duplicate daily archive", () => {
     showWithToolbar(issue());
     const toolbar = screen.getByRole("group", { name: "简报的控制" });
-    for (const name of ["分类", "往期", "复制"]) expect(within(toolbar).getByRole("button", { name })).toBeInTheDocument();
+    for (const name of ["分类", "复制"]) expect(within(toolbar).getByRole("button", { name })).toBeInTheDocument();
+    expect(within(toolbar).queryByRole("button", { name: "往期" })).not.toBeInTheDocument();
     expect(toolbar.compareDocumentPosition(screen.getByRole("article")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -139,7 +141,7 @@ describe("a day's lanes in full, a week's in a preview", () => {
 });
 
 const lead = (over: Partial<NonNullable<FrontierDaily["lead"]>> = {}): NonNullable<FrontierDaily["lead"]> => ({
-  item: frontierItem({ id: "lead", title: "FDA 发布新方法学专题", url: "https://example.org/fda-nams" }), text: "FDA 发布直接最终规则。", event: null, ...over,
+  item: frontierItem({ id: "lead", title: "FDA 发布新方法学专题", url: "https://example.org/fda-nams", thumb: { id: "a".repeat(64) } }), text: "FDA 发布直接最终规则。", event: null, ...over,
 });
 
 describe("the lead story, in an issue with fewer than three things to show", () => {
@@ -182,7 +184,15 @@ describe("AI 一分钟 opens the issue, and a day's safety lane shows three rows
     show(issue({ aiMinute: minute, lead: lead({ event: null }), safety: [], sections: [lane("evidence", "临床证据", 1)] }));
     const section = screen.getByRole("region", { name: "AI 一分钟" });
     expect(section.compareDocumentPosition(screen.getByRole("region", { name: "头条" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole("region", { name: "头条" })).toHaveClass("mt-8");
+    expect(screen.getByRole("region", { name: "头条" })).toHaveClass("mt-6");
+  });
+
+  it("shows the entire AI minute as soon as an issue opens, including a long final sentence", () => {
+    const full = `${"临床研究证据".repeat(19)}。${"方法和结果".repeat(20)}。局限仍待后续研究评估。`;
+    show(issue({ aiMinute: full }));
+    const section = screen.getByRole("region", { name: "AI 一分钟" });
+    expect(section.querySelector("[data-prose]")?.textContent).toBe(full);
+    expect(within(section).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("is not drawn without a minute, and the first section then sits where it did", () => {
@@ -227,7 +237,9 @@ describe("先看三件事", () => {
     expect(screen.getByRole("heading", { level: 3, name: "先看三件事" })).toBeInTheDocument();
     expect(things().map((row) => row.querySelector("[data-row-title]")?.textContent)).toEqual(["FDA 发布新方法学专题", "e2 标题", "g1 标题"]);
     expect(things().map((row) => row.querySelector("[data-prose]:not([data-row-title])")?.textContent)).toEqual(["FDA 发布直接最终规则。事件页 ›", "e2 的速读", "g1 的速读"]);
-    expect(things().map((row) => row.firstElementChild?.textContent)).toEqual(["01", "02", "03"]);
+    expect(things().map((row) => row.querySelector(".tabular-nums")?.textContent)).toEqual(["01", "02", "03"]);
+    expect(things().map((row) => row.querySelector("img")?.getAttribute("src") ?? null)).toEqual([lead().item.thumb!.url, null, null]);
+    expect(things()[0].querySelector("img")).toHaveAttribute("alt", "");
     // not a row of a lane: no source line and no 详情, the title opens the reader
     for (const row of things()) {
       expect(within(row).queryByText(frontierItem().source.name)).not.toBeInTheDocument();
@@ -325,7 +337,7 @@ describe("the freshness stamp", () => {
   });
 });
 
-describe("the archive beside the issue", () => {
+describe("the daily date picker", () => {
   const archive = [
     { day: "2026-10-27", title: null, itemCount: 18, generatedAt: null },
     { day: "2026-10-26", title: null, itemCount: 12, generatedAt: null },
@@ -333,150 +345,35 @@ describe("the archive beside the issue", () => {
     { day: "2026-09-29", title: null, itemCount: 0, generatedAt: null },
   ];
   const withArchive = (over: Partial<DailyState> = {}): DailyState => ({ ...state(issue({ day: "2026-10-26" })), index: archive, ...over });
-  const phone = () => vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
-    matches: query === "(max-width: 639px)", media: query, onchange: null,
-    addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
-  }) as unknown as MediaQueryList);
+  const renderIssue = (current: DailyState, onDay = vi.fn(), weekly = false) => {
+    const controls = dailyControls(current, { onDay, weekly });
+    return render(<MemoryRouter><Toolbar label="简报的控制" filters={controls.filters} actions={controls.actions} /><DailyIssue state={current} onDay={onDay} weekly={weekly} /></MemoryRouter>);
+  };
   afterEach(() => { vi.restoreAllMocks(); });
 
-  const beside = (current: DailyState, props: { onDay?: (day: string) => void } = {}) => {
-    const controls = dailyControls(current, { onDay: props.onDay ?? (() => {}), beside: true });
-    return render(<MemoryRouter><Toolbar label="简报的控制" filters={controls.filters} actions={controls.actions} /><DailyIssue state={current} onDay={props.onDay ?? (() => {})} /></MemoryRouter>);
-  };
-
-  it("cuts the issues into months, newest first, each day with its number of items, and marks the one open", () => {
-    beside(withArchive());
-    const column = screen.getByRole("navigation", { name: "往期日报" });
-    expect(within(column).getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual(["2026年10月", "2026年9月"]);
-    expect(within(column).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["10月27日 周二，18 条", "10月26日 周一，12 条", "9月30日 周三，9 条", "9月29日 周二"]);
-    expect(within(column).getAllByRole("button").map((button) => button.textContent)).toEqual(["27日 周二18", "26日 周一12", "30日 周三9", "29日 周二"]);
-    expect(within(column).getByRole("button", { name: /^10月26日/ })).toHaveAttribute("aria-current", "date");
-    expect(within(column).getAllByRole("button").filter((button) => button.hasAttribute("aria-current"))).toHaveLength(1);
-  });
-
-  it("opens an issue from its day, and the issue stands beside the column", async () => {
+  it("keeps an accessible issue heading and metadata without visually repeating the date", () => {
     const onDay = vi.fn();
-    beside(withArchive(), { onDay });
-    await userEvent.click(within(screen.getByRole("navigation", { name: "往期日报" })).getByRole("button", { name: /^9月30日/ }));
-    expect(onDay).toHaveBeenCalledWith("2026-09-30");
-    expect(screen.getByRole("navigation", { name: "往期日报" }).parentElement).toContainElement(screen.getByRole("article"));
-  });
-
-  it("is the toolbar's 往期 no longer: the same list is not drawn twice", () => {
-    beside(withArchive());
-    const toolbar = screen.getByRole("group", { name: "简报的控制" });
-    expect(within(toolbar).queryByRole("button", { name: "往期" })).not.toBeInTheDocument();
-    expect(within(toolbar).getByRole("button", { name: "复制" })).toBeInTheDocument();
-  });
-
-  it("ends in 「更早的日报」 where a full page was read, and reads the next page from it", async () => {
-    const load = vi.fn();
-    beside(withArchive({ more: { loading: false, load } }));
-    await userEvent.click(within(screen.getByRole("navigation", { name: "往期日报" })).getByRole("button", { name: "更早的日报" }));
-    expect(load).toHaveBeenCalledTimes(1);
-    cleanup();
-    beside(withArchive());
-    expect(screen.queryByRole("button", { name: "更早的日报" })).not.toBeInTheDocument();
-  });
-
-  it("scrolls its own column to the open issue where that is out of sight, and leaves the page's ground alone", () => {
-    // jsdom has no layout: the column is 400 high and a row 36, so the issue 30 rows down is a screen and more below the top.
-    const rows = Array.from({ length: 60 }, (_, at) => ({ day: new Date(Date.UTC(2026, 9, 27 - at)).toISOString().slice(0, 10), title: null, itemCount: 5, generatedAt: null }));
-    const offset = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
-      const at = [...(this.closest("nav")?.querySelectorAll("button") ?? [])].indexOf(this as HTMLButtonElement);
-      return at < 0 ? 0 : at * 36;
-    });
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(36);
-    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(400);
-    const scrolled = new WeakMap<Element, number>();
-    Object.defineProperty(HTMLElement.prototype, "scrollTop", { configurable: true, get() { return scrolled.get(this) ?? 0; }, set(value: number) { scrolled.set(this, value); } });
-    try {
-      const open = rows[30].day;
-      render(<MemoryRouter><DailyIssue state={{ ...state(issue({ day: open })), index: rows }} onDay={() => {}} /></MemoryRouter>);
-      const column = screen.getByRole("navigation", { name: "往期日报" });
-      expect(scrolled.get(column)).toBe(30 * 36 - (400 - 36) / 2);
-      expect(scrollIntoView).not.toHaveBeenCalled();
-      cleanup();
-      // An issue already in sight moves nothing.
-      render(<MemoryRouter><DailyIssue state={{ ...state(issue({ day: rows[3].day })), index: rows }} onDay={() => {}} /></MemoryRouter>);
-      expect(scrolled.get(screen.getByRole("navigation", { name: "往期日报" }))).toBeUndefined();
-    } finally {
-      offset.mockRestore();
-      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTop;
-    }
-  });
-
-  it("is not drawn for the one issue there is, which keeps its 往期 in the toolbar", () => {
-    const only = withArchive({ index: [archive[1]] });
-    const controls = dailyControls(only, { onDay: () => {}, beside: false });
-    render(<MemoryRouter><Toolbar label="简报的控制" filters={controls.filters} /><DailyIssue state={only} onDay={() => {}} /></MemoryRouter>);
+    renderIssue(withArchive(), onDay);
+    const header = screen.getByRole("banner");
+    const date = within(header).getByText("2026年10月26日 周一", { selector: "time" });
+    expect(date).toHaveAttribute("datetime", "2026-10-26");
+    expect(date.closest("h2")).toHaveClass("sr-only");
+    expect(header).toHaveTextContent("12 条 · 约 7 分钟");
+    expect(within(header).queryByRole("button", { name: "选择日期" })).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "往期日报" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "往期" })).toBeInTheDocument();
+    expect(dailyControls(withArchive(), { onDay }).filters.map(filter => filter.label)).not.toEqual(expect.arrayContaining(["月份", "往期"]));
   });
 
-  it("is a daily's: a week keeps its menu, whatever the room", () => {
-    const week = withArchive({ index: archive.map((entry) => ({ ...entry, weekStart: entry.day, weekEnd: entry.day })) });
-    const controls = dailyControls(week, { onDay: () => {}, weekly: true, beside: true });
-    render(<MemoryRouter><Toolbar label="简报的控制" filters={controls.filters} /><DailyIssue state={week} onDay={() => {}} weekly laneLimit={5} /></MemoryRouter>);
-    expect(screen.queryByRole("navigation", { name: "往期日报" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "往期" })).toBeInTheDocument();
+  it("does not show a date picker when the open issue is the only issue", () => {
+    renderIssue(withArchive({ index: [archive[1]] }));
+    expect(screen.queryByRole("button", { name: "选择日期" })).not.toBeInTheDocument();
   });
 
-  describe("on a phone", () => {
-    beforeEach(() => { phone(); });
-    /** The toolbar folds its filters into 「筛选」 on a phone, so these read what the page hands it. */
-    const filters = (current: DailyState, onDay: (day: string) => void = () => {}) => dailyControls(current, { onDay, beside: false }).filters;
-    const labelled = (list: ReturnType<typeof filters>, label: string) => {
-      const found = list.find((filter) => filter.label === label);
-      if (!found || found.kind !== "select") throw new Error(`no select named ${label}`);
-      return found;
-    };
-
-    it("has no column; 月份 comes before 往期, which lists the open issue's month", () => {
-      const onDay = vi.fn();
-      const current = withArchive({ browse: { month: null, setMonth: () => {} } });
-      render(<MemoryRouter><DailyIssue state={current} onDay={onDay} /></MemoryRouter>);
-      expect(screen.queryByRole("navigation", { name: "往期日报" })).not.toBeInTheDocument();
-      const list = filters(current, onDay);
-      expect(list.map((filter) => filter.label)).toEqual(["分类", "月份", "往期"]);
-      const past = labelled(list, "往期");
-      expect(past.options).toEqual([{ value: "2026-10-27", label: "10月27日 周二" }, { value: "2026-10-26", label: "10月26日 周一" }]);
-      past.onChange("2026-10-27");
-      expect(onDay).toHaveBeenCalledWith("2026-10-27");
-    });
-
-    it("lists the months with their numbers of issues, and a month chosen is the month 往期 lists", () => {
-      const setMonth = vi.fn();
-      const month = labelled(filters(withArchive({ browse: { month: null, setMonth } })), "月份");
-      expect(month.options.map((option) => option.label)).toEqual(["2026年10月 · 2 期", "2026年9月 · 2 期"]);
-      expect(month.value).toBeNull();
-      month.onChange("2026-09");
-      expect(setMonth).toHaveBeenCalledWith("2026-09");
-      const chosen = filters(withArchive({ browse: { month: "2026-09", setMonth } }));
-      expect(labelled(chosen, "往期").options.map((option) => option.label)).toEqual(["9月30日 周三", "9月29日 周二"]);
-    });
-
-    it("gives the oldest month no count while older issues remain unread: the page ended inside it", () => {
-      const more = { loading: false, load: () => {} };
-      const held = labelled(filters(withArchive({ browse: { month: null, setMonth: () => {} }, more })), "月份");
-      expect(held.options.map((option) => option.label)).toEqual(["2026年10月 · 2 期", "2026年9月", "更早的日报"]);
-      // with nothing older the whole of every month is held, and each says so
-      const whole = labelled(filters(withArchive({ browse: { month: null, setMonth: () => {} }, more: null })), "月份");
-      expect(whole.options.map((option) => option.label)).toEqual(["2026年10月 · 2 期", "2026年9月 · 2 期"]);
-    });
-
-    it("offers the next page of the archive as the last month, where a full page was read", () => {
-      const load = vi.fn();
-      const month = labelled(filters(withArchive({ browse: { month: null, setMonth: () => {} }, more: { loading: false, load } })), "月份");
-      expect(month.options.at(-1)).toEqual({ value: "older", label: "更早的日报" });
-      month.onChange("older");
-      expect(load).toHaveBeenCalledTimes(1);
-    });
-
-    it("offers no 月份 for one month, or for a state that cannot browse", () => {
-      expect(filters(withArchive({ index: archive.slice(0, 2), browse: { month: null, setMonth: () => {} } })).map((filter) => filter.label)).toEqual(["分类", "往期"]);
-      expect(filters(withArchive()).map((filter) => filter.label)).toEqual(["分类", "往期"]);
-    });
+  it("keeps a week's existing archive menu", () => {
+    const week = withArchive({ index: archive.map(entry => ({ ...entry, weekStart: entry.day, weekEnd: entry.day })) });
+    renderIssue(week, vi.fn(), true);
+    expect(screen.getByRole("button", { name: "往期" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "选择日期" })).not.toBeInTheDocument();
   });
 });
 
@@ -486,16 +383,16 @@ describe("a day without an issue", () => {
     render(<MemoryRouter><DailyIssue state={state} onDay={() => {}} {...props} /></MemoryRouter>);
 
   it.each([
-    ["pending", "10月1日 周四的日报尚未发布。"],
-    ["failed", "10月1日 周四的日报生成失败。"],
-    ["empty", "10月1日 周四没有符合条件的内容，没有出刊。"],
-  ] as const)("keeps the real publication date for a %s outcome and offers past issues", (outcome, title) => {
+    ["pending", "2026年10月1日 周四的日报尚未发布。"],
+    ["failed", "2026年10月1日 周四的日报生成失败。"],
+    ["empty", "2026年10月1日 周四没有符合条件的内容，没有出刊。"],
+  ] as const)("keeps the real publication date for a %s outcome", (outcome, title) => {
     showEmpty(empty({
       publication: { day: "2026-10-01", state: outcome },
       index: [{ day: "2026-09-30", title: null, itemCount: 3, generatedAt: null }],
     }));
     expect(screen.getByText(title)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "往期" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "选择日期" })).not.toBeInTheDocument();
   });
 
   it("names the publication time and time zone the server reports, not a time written into the page", () => {
@@ -514,22 +411,19 @@ describe("a day without an issue", () => {
     expect(screen.getByText("今日日报尚未发布")).toBeInTheDocument();
     expect(screen.queryByText(/\d{2}:\d{2}/)).not.toBeInTheDocument();
     // With nothing published at all there is no past to open — and the page is still not a dead end: the feed is a link away.
-    expect(screen.queryByRole("button", { name: "往期" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "选择日期" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "看精选动态" })).toHaveAttribute("href", "/app/frontier");
   });
 
-  it("lets the reader open a past issue from the empty state when there are any, for the real day that has none", async () => {
-    const onDay = vi.fn();
+  it("identifies the requested day without repeating the navigation's date picker", () => {
     showEmpty(empty({
       day: "2026-10-01", schedule: { time: "07:30", timeZone: "Asia/Shanghai" },
       index: [{ day: "2026-10-07", title: null, itemCount: 12, generatedAt: null }, { day: "2026-10-06", title: null, itemCount: 9, generatedAt: null }],
-    }), { onDay });
+    }));
     // One sentence: the fact once, and no 「周四日报」 run together (R19, audit D C3).
-    expect(screen.getByText("10月1日 周四没有日报：当天没有符合条件的内容时不出刊。")).toBeInTheDocument();
+    expect(screen.getByText("2026年10月1日 周四没有日报：当天没有符合条件的内容时不出刊。")).toBeInTheDocument();
     expect(screen.queryByText(/07:30/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "往期" }));
-    await userEvent.click(await screen.findByRole("menuitemradio", { name: "10月6日 周二" }));
-    expect(onDay).toHaveBeenCalledWith("2026-10-06");
+    expect(screen.queryByRole("button", { name: "选择日期" })).not.toBeInTheDocument();
   });
 
   it("keeps saying 暂无日报 where the server has no daily at all, and 暂无周报 for a week", () => {

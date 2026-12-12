@@ -11,6 +11,23 @@ import { EVIDENCE_UPKEEP_ERROR_MESSAGES_ZH } from "./evidenceUpkeep.mjs";
 import { GENE_EXPRESSION_ERROR_MESSAGE_ZH, GENE_EXPRESSION_LIMITATION_ERROR_CODES, GENE_EXPRESSION_LIMIT_MESSAGE_ZH, GENE_EXPRESSION_RUN_FIX_ERROR_CODES } from "./geneExpression.mjs";
 
 const EVIMED_SEARCH_MESSAGES = Object.freeze({
+  evimed_membership_invalid_input: "请检查会员、订单或发票的填写内容后重试。",
+  evimed_membership_response_invalid: "会员服务返回的数据暂时无法读取，请稍后重试。",
+  evimed_membership_login_required: "会员授权已失效，请重新登录 EviMed 账号。",
+  evimed_membership_forbidden: "当前账号没有执行这项会员操作的权限。",
+  evimed_membership_rate_limited: "会员请求较多，请稍后重试。",
+  evimed_membership_timeout: "会员服务响应超时，请稍后重试。",
+  evimed_membership_unavailable: "会员服务暂时无法连接，请稍后重试。",
+  evimed_membership_rejected: "会员服务未接受这次请求，请检查内容或刷新状态后重试。",
+  evimed_membership_order_changed: "订单状态已变化，请刷新订单列表后继续。",
+  evimed_membership_order_not_found: "当前账号中未找到这笔订单，请刷新订单列表。",
+  evimed_membership_product_changed: "商品或价格已更新，请刷新套餐后重新选择。",
+  evimed_membership_payment_invalid: "支付信息暂时无法确认，请刷新订单后重试。",
+  evimed_membership_mutation_unknown: "暂未确认操作结果，请先刷新订单状态，避免重复提交。",
+  evimed_membership_avatar_invalid: "头像暂时无法读取，请刷新资料或重新上传。",
+  evimed_membership_profile_moderation_unavailable: "资料内容校验暂时不可用，请稍后重试。",
+  evimed_membership_profile_content_rejected: "资料或头像未通过内容校验，请修改后重试。",
+  evimed_membership_profile_update_unknown: "资料保存结果暂未确认，请先刷新资料，避免重复提交。",
   evimed_search_unavailable: "医学检索暂未开通，请联系管理员。",
   evimed_search_topics_unavailable: "主题推荐暂时无法加载，请稍后重试；你也可以直接输入检索词。",
   evimed_search_login_required: "请重新登录 EviMed 账号后继续检索。",
@@ -23,6 +40,21 @@ const EVIMED_SEARCH_MESSAGES = Object.freeze({
   evimed_search_upstream_unavailable: "资料来源暂时无法连接，请稍后重试。",
   evimed_search_response_invalid: "资料来源返回的数据暂时无法读取，请稍后重试。",
   evimed_search_detail_unavailable: "暂时无法读取这条资料的详情，可尝试打开来源页面。",
+  evimed_search_collection_unavailable: "当前分类暂不支持收藏。",
+  evimed_evidence_zone_invalid_input: "请检查证据专区的填写内容后重试。",
+  evimed_evidence_zone_invalid_response: "证据专区返回的内容暂时无法读取，请稍后重试。",
+  evimed_evidence_zone_creation_forbidden: "当前账号暂无创建证据专区的权限。",
+  evidence_zone_creation_unknown: "广场发布结果尚未确认，请先检查创建结果，避免重复创建。",
+  evidence_zone_link_pending: "专区已创建，证据卡片尚未关联完成，请继续关联。",
+  evidence_zone_creation_incomplete: "专区尚未创建完成，请继续完成这次创建。",
+  evimed_evidence_zone_moderation_unavailable: "内容校验暂时不可用，请稍后重试。",
+  evimed_evidence_zone_content_rejected: "内容未通过校验，请修改后再提交。",
+  evimed_evidence_zone_image_rejected: "图片未通过校验，请选择其他图片。",
+  evimed_evidence_zone_follow_conflict: "关注状态已发生变化，请刷新专区后再试。",
+  evimed_evidence_factory_review_expired: "审核记录已变化或失效，请刷新待审核列表后再试。",
+  evimed_evidence_factory_unavailable: "重新生成服务暂未开通，请联系管理员。",
+  evimed_evidence_factory_failed: "重新生成请求未成功，请刷新列表确认卡片状态后再试。",
+  evimed_evidence_factory_timeout: "重新生成请求等待超时，请刷新列表确认卡片状态，避免重复提交。",
 });
 
 /** The team's account adapter (the login page's phone form) and the names a registration cannot take: what the control plane refuses before it asks anything. */
@@ -293,6 +325,20 @@ export const recoverableEvidenceSourceErrorCodes = new Set([
   // The service's own name for it, which the gateway reads and answers as the line above: classified the same, so it is never fatal
   // should it reach a run unchanged.
   "frontier_item_not_found",
+  // AI-ReAct synthesis is optional. A failed paid generation falls back to original-source search.
+  "evidence_answer_gateway_error",
+  "evidence_answer_unavailable",
+  "evidence_answer_response_invalid",
+  "ai_react_credential_rejected",
+  "ai_react_generation_failed",
+  "ai_react_generation_partial",
+  "ai_react_invalid_stream",
+  "ai_react_rate_limited",
+  "ai_react_response_too_large",
+  "ai_react_stream_truncated",
+  "ai_react_timeout",
+  "ai_react_unavailable",
+  "ai_react_unconfigured",
   // 「循证 GEO」's runtime tools (geo_platform.py → geoGateway.mjs) not
   // answering: the module off or not open to this account, a conversation
   // outside a GEO project, the social channel not configured, an outage. The
@@ -459,6 +505,8 @@ export const recoverableEvidenceSourceErrorCodes = new Set([
   "geo_probe_rate_limited",
   "geo_probe_timeout",
   "geo_probe_unavailable",
+  // The probe host refused this deployment's credential: no visibility was measured, which is a limitation to record, not a result.
+  "geo_probe_unauthorized",
   "geo_probe_upstream_error",
   "geo_probe_not_found",
   "geo_probe_response_invalid",
@@ -649,6 +697,8 @@ export const terminalEvidenceSourceErrorCodes = new Set([
   // that does not validate, an assessment request that is not well formed.
   "unknown_tool",
   "invalid_input",
+  "ai_react_invalid_input",
+  "ai_react_question_invalid",
   "invalid_assessment",
   "invalid_assessment_action",
   "invalid_assessment_requirements",
@@ -827,6 +877,10 @@ export const terminalEvidenceSourceErrorCodes = new Set([
   "specialist_input_required",
   "specialist_input_invalid",
   "specialist_input_path_invalid",
+  // The manuscript or data file the run named is not in the project workspace, or holds no readable text: the engine did not start and
+  // the answer says what is there instead. The run asks the person for the file; it does not retry the same call.
+  "specialist_input_not_found",
+  "specialist_no_input",
   // Declared local MR inputs need correction or a fresh job. Missing clumping
   // evidence must never be repaired by inventing a preclumped declaration.
   "mr_input_invalid",
@@ -835,6 +889,8 @@ export const terminalEvidenceSourceErrorCodes = new Set([
   "mr_input_size_limit",
   "mr_input_clumping_required",
   "mr_input_manifest_invalid",
+  // A declared input that gives no way to derive the effect size (no beta/OR with its standard error, interval or z value).
+  "mr_input_effect_underivable",
   // GWAS Catalog sources run one direction per job; the run starts two.
   "mr_input_direction_unsupported",
   // A catalogue identifier the run gave that resolves to no study, or a PubMed
@@ -1039,6 +1095,10 @@ export const ANALYSIS_ERROR_CODES = Object.freeze([
   'source_too_large',
   'source_duplicate',
   'source_missing',
+  // The engine's own terminal record says the analysis did not run or did not finish (D4-5 / D5-1, 2026-12-10): a peer review
+  // that never got a manuscript, a Mendelian randomization that failed at its data source. The run's files are still handed over;
+  // its label is 未完成, never 已完成. The engine's own code travels in `errorDetail`, said by `analysisNotRunMessage`.
+  'specialist_analysis_not_run',
 ])
 
 /** Codes the credit and metering layer raises (§25). */
@@ -1105,6 +1165,10 @@ export const RUN_VERDICT_ERROR_CODES = Object.freeze([
   'runtime_prompt_admission_busy',
   'runtime_prompt_admission_invalid',
   'runtime_prompt_lost',
+  // The run's dispatch ended before the prompt reached the kernel (2026-12-10, R-PERF A1): the work never started, so retrying is safe.
+  'dispatch_timeout',
+  'dispatch_interrupted',
+  'runtime_prompt_not_seen',
   // Manufactured by `sanitizeErrorCode` for a code that is not a well-formed
   // identifier. The system invents it for itself, so it has to be able to
   // explain it: it used to reach the browser's table, miss, and be reported as
@@ -1188,7 +1252,8 @@ export const RUNTIME_ROOM_REFUSAL_CODES = Object.freeze([...RUNTIME_ROOM_WAIT_CO
  *  - `autopilot`  the project's own scheduled research holds the runtime: a retry, and the page of scheduled tasks
  *  - `slots`      the researcher's own ceiling of simultaneous conversations: end one, then retry
  *  - `room`       every slot of the deployment is taken: a place in line (`RUNTIME_ROOM_WAIT_CODES`)
- *  - `preparing`  the project's runtime settings are being applied: opened again by itself a few times
+ *  - `preparing`  the project's runtime settings are being applied, or one of its short admission holds (memory upkeep, another
+ *                 input being admitted) is on: opened again by itself a few times
  *  - `spend`      a spending ceiling or an empty allowance: no retry can lift it, the page that states it can
  *  - `retry`      anything else, including a rate limit and a code this table has never heard of
  *
@@ -1207,6 +1272,11 @@ export const RUNTIME_START_RECOVERY = Object.freeze({
   runtime_limit_exceeded: 'slots',
   runtime_capacity_full: 'room',
   plugin_apply_in_progress: 'preparing',
+  // 2026-12-11: every admission-busy code waits like an apply (E6 #12, P05). Each is a short hold on one project or conversation that
+  // the control plane names a definitive refusal (`RuntimeManager.dispatchPrompt`), and the frame reads its wait set from this table.
+  memory_source_cleanup_busy: 'preparing',
+  memory_context_publication_busy: 'preparing',
+  runtime_prompt_admission_busy: 'preparing',
   usage_budget_exceeded: 'spend',
   runtime_spend_limit_reached: 'spend',
   credits_exhausted: 'spend',
@@ -1240,6 +1310,11 @@ export function runtimeStartRecovery(code, status) {
  * entirely.
  */
 export const CONTROL_PLANE_ERROR_CODES = Object.freeze([
+  // The product job ledger's own terminal and waiting words (`productJobRetry.mjs`, the source and plugin workers): they end or hold a
+  // background job, never a run.
+  'product_job_deferrals_exhausted',
+  'source_ingestion_waiting',
+  'plugin_waiting_for_runtime',
   // 2026-11-02: the data-analysis API's own limits (`dataAnalysisRoutes.mjs`, `dataAnalysisService.mjs`).
   'analysis_input_busy',
   'analysis_limit_reached',
@@ -1450,6 +1525,11 @@ const capsuleTransferErrorCodes = Object.freeze([
   // method, not 「内容已发生变化」 — what a bare 409 used to be read as.
   'method_no_earlier_version',
   'method_revision_unavailable',
+  'user_feedback_invalid',
+  'user_feedback_attachment_invalid',
+  'user_feedback_not_found',
+  'user_feedback_forbidden',
+  'user_feedback_rate_limited',
 ])
 
 /**
@@ -2076,6 +2156,7 @@ export const EVIDENCE_PUBLISH_ERROR_MESSAGES_ZH = Object.freeze({
  * run. The page maps some of them to its own words; these are the sentences for every other surface that shows a code.
  */
 export const EVIDENCE_ZONE_ERROR_MESSAGES_ZH = Object.freeze({
+  evidence_zone_link_conflict: '这个 EviMed 专区已经关联到另一个主题，请先解除原关联，或选择其他专区。',
   evidence_revision_conflict: '内容已有更新，这次没有保存，你填写的内容仍保留。请先复制修改，再关闭编辑并重新打开最新版本后保存。',
   evidence_request_conflict: '这次提交的内容和同一个请求之前提交的不一样，没有保存。请刷新后重新提交。',
   evidence_owner_required: '只有创建者可以修改或发布这项内容。',
@@ -2133,6 +2214,12 @@ export const CAPSULE_SHARE_ERROR_CODES = Object.freeze([
   'capsule_share_delivery_closed',
   'capsule_share_links_limit',
   'capsule_share_rate_limited',
+  // 2026-12-11: a delivery whose request id another attempt is still carrying out (`CapsuleSharing.deliver`, UX-capsule-send-request-id).
+  'capsule_share_request_pending',
+  // 2026-12-11: project instructions longer than the kernel's instruction budget (`projectInstructions.mjs`).
+  'project_instructions_too_large',
+  // 2026-12-11: the EviMed main-site account changed while a sign-in was being completed (`PostgresStore`, the other line's sign-in fix).
+  'evimed_identity_changed',
   'capsule_share_operator_required',
   'capsule_pack_taken_down',
   'evidence_zone_subscription_not_enabled',
@@ -2949,6 +3036,26 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   runtime_prompt_lost:
     '这次提问没有送达运行时：等了很久，运行时的记录里始终没有它，任务从未开始。'
     + '这不是质量问题，也没有产出任何内容；稍后重试即可。',
+  dispatch_timeout:
+    '这次提问在送达运行时之前就等得太久，已停止：任务从未开始，没有产出任何内容。稍后重试即可。',
+  dispatch_interrupted:
+    '服务在把这次提问送达运行时的途中重启了：任务从未开始，没有产出任何内容。重新发起即可。',
+  runtime_prompt_not_seen:
+    '这次提问发出后，运行时的记录里始终没有出现它：任务从未开始，没有产出任何内容。稍后重试即可。',
+  product_job_deferrals_exhausted:
+    '这项后台任务一直等不到可以运行的时机，已经停止重试。稍后重新发起即可。',
+  source_ingestion_waiting:
+    '这份资料在等运行环境或理解任务，还没有处理；到时会自动重试，也可以稍后手动重新分析。',
+  plugin_waiting_for_runtime:
+    '这项插件配置在等项目的运行环境空闲，到时会自动重试。',
+  specialist_input_not_found:
+    '要分析的文件不在这个项目的工作区里，引擎没有开始。把文件上传到对话里，或告诉助手它的位置，再继续。',
+  specialist_no_input:
+    '这份文件里没有读到可分析的文字，引擎没有开始。请换一份带文字层的文件（扫描件先做文字识别），或把内容粘贴进对话。',
+  mr_input_effect_underivable:
+    '这个孟德尔随机化输入无法得出效应量：需要效应值与其标准误（或置信区间、z 值）；请补全后再提交。',
+  geo_probe_unauthorized:
+    '可见度探测服务不接受本部署的凭据，这次没有测量；报告会把它记为限制，不会当成「没被提到」。需要管理员更新探测令牌。',
   runtime_error: '运行以一个本版本无法识别的原因结束，已记录待排查。这不是对成果的质量判断。',
   superseded_by_dispatch:
     '这次运行被你随后发出的新任务取代，已按取消收尾。'
@@ -3057,7 +3164,7 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   source_original_media: '音频和视频只保存原件：录音和视频还不能转成文字，所以搜不到里面的内容。原件可以照常打开和下载；需要引用内容时，可以另外上传讲稿或逐字稿。',
   source_original_unread: '这种格式的文件只保存了原件：现在还读不出里面的文字，所以搜不到它的内容。原件可以照常打开和下载。',
   source_original_engine_failed: '这份文件只保存了原件：这一次没能读出里面的文字，所以暂时搜不到它的内容。原件可以照常打开和下载，稍后可以重新读取。',
-  source_original_no_text: '这份文件里没有读到文字，只保存了原件。原件可以照常打开和下载。',
+  source_original_no_text: '这份文件里没有读到文字，只保存了原件。原件可以照常打开和下载；若是扫描件，请上传带文字层的版本（先做文字识别的 PDF 或 Word），或把需要的内容粘贴进对话。',
   source_parser_payload_too_large: '文件超过文档解析服务 100 MB 的上限，拆分后再上传即可。',
   source_parser_input_too_large: '文件超过可解析的大小上限，拆分后再上传即可。',
   source_parser_checksum_failed: '文件在传给解析服务的途中发生了变化，校验没有通过；重新分析一次即可。',
@@ -3135,6 +3242,9 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   capsule_share_delivery_closed: '这份分享已经处理过，或已被撤回。',
   capsule_share_links_limit: '有效的分享链接太多了，先撤回不用的再新建。',
   capsule_share_rate_limited: '今天发出的分享已经够多了，明天再试。',
+  capsule_share_request_pending: '上一次发送还在处理，稍后刷新就能看到结果。',
+  project_instructions_too_large: '项目说明超过了长度上限，请删减后再保存。',
+  evimed_identity_changed: '登录过程中账号发生了变化，请重新登录。',
   capsule_share_operator_required: '只有平台管理员可以下架一位作者的全部分享。',
   capsule_pack_taken_down: '这个胶囊已被下架，不能再启用或试用。',
   evidence_zone_subscription_not_enabled: '证据专区订阅这个部署没有开放。',
@@ -3222,6 +3332,11 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   invalid_input: '这次工具调用的参数不符合要求。',
   engine_execution_context_invalid: '这次计算的执行设置无法确认，尚未启动。',
   upstream_failed: '下游服务这次没能完成。',
+  user_feedback_invalid: '请填写反馈内容并选择有效的反馈类型。',
+  user_feedback_attachment_invalid: '仅支持 PNG、JPEG、WebP 或 GIF 图片，最多 3 张且每张不超过 4 MB。',
+  user_feedback_not_found: '未找到这条反馈记录。',
+  user_feedback_forbidden: '没有权限查看或处理这条反馈。',
+  user_feedback_rate_limited: '提交反馈过于频繁，请稍后再试。',
 })
 
 /**
@@ -3307,6 +3422,7 @@ export const ERROR_CODE_FAMILIES = Object.freeze([
   [/^kb_browse_/, '知识库目录这次没能打开；运行会改用资料库检索或直接读取知识库里的文件继续。'],
   [/^clinical_score_/, '这次临床评分没有算出：输入有缺项、单位不对或超出该评分的适用人群；请按提示补充后再算，其余结论不受影响。'],
   [/^semantics_/, DATA_SEMANTICS_ERROR_MESSAGE_ZH],
+  [/^(?:evidence_answer_|ai_react_)/, '这次循证问答未能取得完整结果，可以继续检索原始文献或指南。'],
   [/^frontier_(?:disabled$|search_)/, '前沿动态检索这次没能完成；回答会改用文献、指南和监管来源继续。'],
   // The engine protocol's per-field issues (`VCR_PROTOCOL_ISSUE_CODES`), last so
   // no earlier family can take one of them. Three families, because each is
@@ -3357,10 +3473,12 @@ export function knownErrorCodeMessage(code) {
  * necessary: a sentence that declines to guess the cause is honest, and keeping
  * the code inside it keeps the one handle support has for finding the run. The
  * fallback deliberately makes no claim about quality, delivery or files.
- * @param {string} code @returns {string}
+ * @param {string} code @param {unknown} [detail] the record's `errorDetail`, which only `specialist_analysis_not_run` reads
+ * @returns {string}
  */
-export function errorCodeMessage(code) {
+export function errorCodeMessage(code, detail = null) {
   const text = String(code ?? '')
+  if (text === ANALYSIS_NOT_RUN_CODE) return analysisNotRunMessage(detail)
   const known = knownErrorCodeMessage(text)
   if (known) return known
   if (!text) return '这次没有完成，系统没有记下原因。'
@@ -3414,6 +3532,13 @@ export const RUN_OUTCOME_KINDS = Object.freeze([
 const ERROR_CODE_OUTCOMES = Object.freeze({
   // The provider's bad minutes, which ended a turn with nothing to read: the platform's trouble and not a verdict.
   model_empty_reply: 'stopped',
+  // The run's dispatch ended before the prompt reached the kernel: the platform stopped it, nothing was produced.
+  dispatch_timeout: 'stopped',
+  dispatch_interrupted: 'stopped',
+  // Background jobs: one that waited too long and was given up, and two that are holding for a runtime.
+  product_job_deferrals_exhausted: 'stopped',
+  source_ingestion_waiting: 'capped',
+  plugin_waiting_for_runtime: 'capped',
   // `specialist_*` and `meta_*` are gate codes by prefix (below), but these
   // three name a downstream service or a subagent that did not answer, which is
   // the same fact as an unreachable source.
@@ -3618,6 +3743,51 @@ export function errorCodeOutcome(code) {
   // The deployment's own configuration, as `/api/ready` reports it: it describes the platform, never a run.
   if (Object.hasOwn(READINESS_ERROR_MESSAGES_ZH, text)) return 'upstream'
   return 'unknown'
+}
+
+/** The code of a run whose analysis engine's own record says it did not run or did not finish (UX-4). */
+export const ANALYSIS_NOT_RUN_CODE = 'specialist_analysis_not_run'
+
+/**
+ * Why an analysis did not run, by the engine's own terminal word (a closed map: the engine names the reason, the platform
+ * says it in the researcher's language). An unknown word says only that it did not start or stopped.
+ * @type {Readonly<Record<string, string>>}
+ */
+export const ANALYSIS_NOT_RUN_REASONS_ZH = Object.freeze({
+  not_started_missing_input: '没有拿到需要的输入文件',
+  failed_at_source_resolution: '没能读到所需的公开数据',
+})
+
+/**
+ * The sentence for a run whose analysis did not run (UX-4): what happened, and that what was written is still there.
+ * @param {unknown} detail the engine's terminal word, from the record's `errorDetail`
+ * @returns {string}
+ */
+export function analysisNotRunMessage(detail) {
+  const reason = ANALYSIS_NOT_RUN_REASONS_ZH[String(detail ?? '')] ?? '分析没有开始或中途停止'
+  return `这次没有完成分析：${reason}。已写出的文件仍在对话里。`
+}
+
+/**
+ * The one status word a run is read by on every surface that names it — the sidebar, the inbox (UX-5). The same record gives
+ * the same word wherever it is drawn: a run that did not deliver (including one whose analysis did not run) is 未完成; one that
+ * delivered with something to check — a verification mark, a degraded phase, claims still pending — is 待核对; the rest are 已完成.
+ * A run still working is 进行中, a cancelled one 已停止. The words are the existing state vocabulary; none is new.
+ * @param {{ status?: string | null, errorCode?: string | null, verification?: string | null, phase?: string | null, claimSummary?: { total?: number, unverified?: number } | null }} run
+ * @param {number | null} [pending] claims or findings the caller counts as still to check, when it knows more than the record
+ * @returns {{ key: 'running' | 'canceled' | 'failed' | 'review' | 'done', label: '进行中' | '已停止' | '未完成' | '待核对' | '已完成' }}
+ */
+export function runStatusWord(run, pending = null) {
+  const status = String(run?.status ?? '')
+  if (status === 'running') return { key: 'running', label: '进行中' }
+  if (status === 'canceled') return { key: 'canceled', label: '已停止' }
+  const kind = runOutcomeKind({ status, errorCode: run?.errorCode ?? null, verification: run?.verification ?? null })
+  if (status === 'failed' || (kind !== 'delivered' && kind !== 'qualified')) return { key: 'failed', label: '未完成' }
+  const claims = run?.claimSummary
+  const owed = pending ?? (claims && Number(claims.total) > 0 && Number.isFinite(Number(claims.unverified)) ? Math.max(0, Math.trunc(Number(claims.unverified))) : 0)
+  return run?.phase === 'degraded' || run?.verification != null || owed > 0
+    ? { key: 'review', label: '待核对' }
+    : { key: 'done', label: '已完成' }
 }
 
 /**

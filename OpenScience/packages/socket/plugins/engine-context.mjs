@@ -8,5 +8,10 @@ export const inject = ['tools']
 
 /** @param {any} ctx */
 export function apply(ctx) {
-  ctx.effect(() => decorateEngineToolContext(ctx))
+  const said = new Set()
+  ctx.effect(() => decorateEngineToolContext(ctx, (tool, reason) => {
+    if (said.has(tool)) return
+    said.add(tool)
+    ctx.get('evimedDiagnostics')?.degrade?.(`engine context not decorated: ${tool} runs without its model route (${reason})`)
+  }))
 }

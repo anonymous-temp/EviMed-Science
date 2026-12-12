@@ -521,5 +521,47 @@ raise SystemExit(EXIT_CODE)
         self.assertTrue(result["error"]["retryable"])
 
 
+class IdempotentStartW111(unittest.TestCase):
+    """W1-11: the same request while its job is queued or running is the same job, not a second multi-hour run."""
+
+    setUpClass = classmethod(ManagedMetaAgentTests.setUpClass.__func__)
+    setUp = ManagedMetaAgentTests.setUp
+    tearDown = ManagedMetaAgentTests.tearDown
+
+    def start(self, **arguments):
+        worker = mock.Mock()
+        worker.poll.return_value = None  # alive
+        with mock.patch.object(self.meta_agent.subprocess, "Popen", return_value=worker) as popen:
+            result = self.meta_agent.call({"action": "start", **arguments})
+        return result, popen
+
+    def test_W1_11_a_repeated_start_returns_the_running_job_and_spawns_no_second_worker(self):
+        first, popen_first = self.start(topic="Metformin in PCOS", outputLanguage="en")
+        self.assertEqual(popen_first.call_count, 1)
+        second, popen_second = self.start(topic="  Metformin   in PCOS ", outputLanguage="en")
+        self.assertEqual(popen_second.call_count, 0)
+        self.assertEqual(second["data"]["jobId"], first["data"]["jobId"])
+        self.assertEqual(second["data"]["duplicateOf"], first["data"]["jobId"])
+        self.assertIn("not started again", second["summary"])
+
+    def test_W1_11_a_different_request_or_a_finished_or_dead_job_starts_a_new_one(self):
+        first, _ = self.start(topic="Metformin in PCOS")
+        other_topic, _ = self.start(topic="Metformin in gestational diabetes")
+        other_option, _ = self.start(topic="Metformin in PCOS", maxPapers=10)
+        self.assertEqual(len({first["data"]["jobId"], other_topic["data"]["jobId"], other_option["data"]["jobId"]}), 3)
+        job_id = first["data"]["jobId"]
+        _, state_path, _ = self.meta_agent._job_paths(job_id)
+        state = self.meta_agent._read_json_no_follow(state_path)
+        self.meta_agent._atomic_json(state_path, {**state, "status": "succeeded"})
+        again, popen = self.start(topic="Metformin in PCOS")
+        self.assertEqual(popen.call_count, 1)
+        self.assertNotEqual(again["data"]["jobId"], job_id)
+        # a worker that is known dead does not hold the request
+        self.meta_agent._BACKGROUND_WORKERS[again["data"]["jobId"]].poll.return_value = 1
+        replaced, popen = self.start(topic="Metformin in PCOS")
+        self.assertEqual(popen.call_count, 1)
+        self.assertNotEqual(replaced["data"]["jobId"], again["data"]["jobId"])
+
+
 if __name__ == "__main__":
     unittest.main()

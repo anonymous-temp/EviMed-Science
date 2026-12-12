@@ -24,13 +24,13 @@ const read = (/** @type {string} */ file, /** @type {string | null} */ rev) => {
   } catch { return null; }
 };
 
-const CONTRACT = "capabilities/vcr-protocol/references/operating-contract.md";
-const PROTOCOL = "capabilities/vcr-protocol/SKILL.md";
-const ANALYSIS = "capabilities/vcr-analysis/SKILL.md";
-const EVIDENCE = "capabilities/vcr-evidence/SKILL.md";
-const PACKAGE = "capabilities/vcr-package/SKILL.md";
-const MATCHING = "capabilities/vcr-matching/SKILL.md";
-const part = (/** @type {string} */ name) => `capabilities/vcr-analysis/references/${name}.md`;
+const CONTRACT = "capability-skills/vcr-protocol/references/operating-contract.md";
+const PROTOCOL = "capability-skills/vcr-protocol/SKILL.md";
+const ANALYSIS = "capability-skills/vcr-analysis/SKILL.md";
+const EVIDENCE = "capability-skills/vcr-evidence/SKILL.md";
+const PACKAGE = "capability-skills/vcr-package/SKILL.md";
+const MATCHING = "capability-skills/vcr-matching/SKILL.md";
+const part = (/** @type {string} */ name) => `capability-skills/vcr-analysis/references/${name}.md`;
 
 /** @type {Record<string, string[]>} */
 export const TASKS = {

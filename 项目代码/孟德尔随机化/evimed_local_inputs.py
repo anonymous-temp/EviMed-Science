@@ -52,7 +52,12 @@ SOURCE_KEYS = {
 #: engine can run without OpenGWAS.
 OPEN_DATA_SOURCES = ("gwas_catalog",)
 OPEN_PROVENANCE_NAME = "mendelian-randomization-open-sources.json"
-OPEN_INPUT_NAMES = {"exposure": "open-exposure.csv", "outcome": "open-outcome.csv"}
+OPEN_INPUT_NAMES = {
+    "exposure": "open-exposure.csv", "outcome": "open-outcome.csv",
+    # A bidirectional request reads the swapped pair too: the outcome study's own
+    # instruments and the exposure study's rows at them.
+    "reverse_exposure": "open-reverse-exposure.csv", "reverse_outcome": "open-reverse-outcome.csv",
+}
 
 
 class MRInputError(ValueError):
@@ -90,13 +95,19 @@ def relative_parts(value: Any) -> tuple[str, ...]:
     return parts
 
 
+def _declared_effect_type(source: dict[str, Any]) -> str:
+    from mr_agent.source_context import outcome_effect_type
+    return outcome_effect_type(declared=(source.get("effectScale") or {}).get("outcomeType"))
+
+
 def _validate_source(source: Any) -> None:
     if not isinstance(source, dict):
         raise _invalid("Each GWAS source must be an object.")
     scale = source.get("effectScale")
-    if "effectScale" in source and (not isinstance(scale, dict) or not scale or set(scale) - {"unit", "transformation", "evidence"}
-                              or any(not _text(value, 1000) for value in scale.values())):
-        raise _invalid("effectScale accepts only bounded unit, transformation and evidence declarations.")
+    if "effectScale" in source and (not isinstance(scale, dict) or not scale or set(scale) - {"unit", "transformation", "evidence", "outcomeType"}
+                              or any(not _text(value, 1000) for value in scale.values())
+                              or scale.get("outcomeType", "binary") not in ("binary", "continuous")):
+        raise _invalid("effectScale accepts only bounded unit, transformation, evidence and outcomeType (binary or continuous) declarations.")
     if source.get("type") == "opengwas":
         if (
             set(source) - {"effectScale"} != {"type", "gwasId"}
@@ -184,14 +195,9 @@ def validate_request(request: dict[str, Any]) -> bool:
                 "GWAS Catalog sources are read as a pair: give both exposureSource and "
                 "outcomeSource as gwas_catalog, or supply local files."
             )
-        if request.get("analysisDirection", "forward") != "forward":
-            # Each direction selects its own instruments from its own exposure;
-            # one job reads one direction honestly.
-            raise MRInputError(
-                "mr_input_direction_unsupported",
-                "GWAS Catalog sources run one direction per job: start a forward job, then a "
-                "second forward job with exposure and outcome swapped for the reverse direction.",
-            )
+        # A bidirectional request is accepted: the engine reads the swapped pair as a
+        # second internal pair (the outcome study's own instruments), so the first
+        # starter works without a token and without a second job.
         return True
     if "local_file" not in types:
         raise _invalid(
@@ -673,6 +679,7 @@ def runner_sources(
                             source_type=DataSourceType.OPENGWAS,
                             gwas_id=source["gwasId"],
                             effect_scale=declared_scale(source.get("effectScale")),
+                            effect_type=_declared_effect_type(source),
                             trait_name=request[role],
                         )
                         continue
@@ -683,6 +690,7 @@ def runner_sources(
                         file_path=str(private_root / f"{role}.csv"),
                         column_mapping=ColumnMapping(**source["columnMapping"]),
                         effect_scale=declared_scale(source.get("effectScale")),
+                        effect_type=_declared_effect_type(source),
                         trait_name=request[role],
                         sample_size=source.get("sampleSize"),
                         population=source.get("population"),
@@ -713,7 +721,7 @@ def open_catalog_sources(
     replay package re-run offline.
     """
     from mr_agent.models import ColumnMapping, DataSource, DataSourceType
-    from mr_agent.source_context import declared_scale, unknown_scale
+    from mr_agent.source_context import declared_scale, outcome_effect_type, unknown_scale
     from mr_agent.tools import open_sumstats
 
     if (
@@ -725,12 +733,22 @@ def open_catalog_sources(
         raise _manifest_failure()
     from mr_agent.source_context import merge_scale
     partial_error = None
+    builder = build or open_sumstats.build_pair
     try:
-        pair = (build or open_sumstats.build_pair)(request["exposureSource"], request["outcomeSource"])
+        pair = builder(request["exposureSource"], request["outcomeSource"])
     except open_sumstats.OpenSourceError as error:
         if error.partial_pair is None:
             raise MRInputError(error.code, str(error)) from None
         pair, partial_error = error.partial_pair, error
+    reverse = None
+    if partial_error is None and request.get("analysisDirection") == "bidirectional":
+        # The swapped pair. Its failure keeps the forward result: the run says the reverse
+        # direction had no instruments (the ledger's reverseMR), it does not fail.
+        try:
+            reverse = builder(request["outcomeSource"], request["exposureSource"])
+            pair.record["reverse"] = reverse.record
+        except open_sumstats.OpenSourceError as error:
+            pair.record["reverse"] = {"analysisStatus": "not_computed", "code": error.code, "message": str(error)}
     for role in ("exposure", "outcome"):
         samples = pair.record[role].setdefault("sampleMetadata", {}) or {}
         samples["effectScale"] = merge_scale(declared_scale(request[f"{role}Source"].get("effectScale")), samples.get("effectScale") or unknown_scale())
@@ -746,13 +764,18 @@ def open_catalog_sources(
             ):
                 raise _manifest_failure()
             with directory_fd(parent, ("inputs",)) as inputs, directory_fd(private_root.resolve()) as private:
-                for role, rows in (("exposure", pair.exposure_rows), ("outcome", pair.outcome_rows)):
+                files = [("exposure", pair.record["exposure"], pair.exposure_rows),
+                         ("outcome", pair.record["outcome"], pair.outcome_rows)]
+                if reverse is not None:
+                    files += [("reverse_exposure", reverse.record["exposure"], reverse.exposure_rows),
+                              ("reverse_outcome", reverse.record["outcome"], reverse.outcome_rows)]
+                for role, study, rows in files:
                     content = open_sumstats.csv_bytes(rows)
                     _write_new(private, OPEN_INPUT_NAMES[role], content)
                     _write_new(inputs, OPEN_INPUT_NAMES[role], content)
-                    pair.record[role]["preparedPath"] = f"inputs/{OPEN_INPUT_NAMES[role]}"
-                    pair.record[role]["preparedSha256"] = hashlib.sha256(content).hexdigest()
-                    pair.record[role]["preparedRows"] = len(rows)
+                    study["preparedPath"] = f"inputs/{OPEN_INPUT_NAMES[role]}"
+                    study["preparedSha256"] = hashlib.sha256(content).hexdigest()
+                    study["preparedRows"] = len(rows)
             _write_new(
                 parent,
                 OPEN_PROVENANCE_NAME,
@@ -766,21 +789,38 @@ def open_catalog_sources(
         raise MRInputError(partial_error.code, str(partial_error)) from None
     mapping = ColumnMapping(**STANDARD_MAPPING, samplesize="samplesize", chr="chr", pos="pos")
     sources = {}
-    for role in ("exposure", "outcome"):
-        study = pair.record[role]
-        sources[role] = DataSource(
+
+    def catalogue_source(role: str, study: dict[str, Any], file_role: str, request_role: str, record: dict[str, Any]):
+        """A DataSource for one study of a pair: `role` is its place in this pair, `request_role` the one it
+        has in the request (a reverse pair swaps them)."""
+        samples = study.get("sampleMetadata") or {}
+        return DataSource(
             source_type=DataSourceType.GWAS_CATALOG,
             gwas_id=study["accession"],
-            file_path=str(private_root / OPEN_INPUT_NAMES[role]),
+            file_path=str(private_root / OPEN_INPUT_NAMES[file_role]),
             column_mapping=mapping,
-            trait_name=request[role],
+            trait_name=request[request_role],
             population=open_sumstats.population_label(study),
             instruments_preclumped=role == "exposure",
-            clumping_provenance=open_sumstats.provenance_sentence(pair.record)[:4000] if role == "exposure" else None,
-            selection=open_sumstats.selection_record(pair.record) if role == "exposure" else None,
-            sample_size=(study.get("sampleMetadata") or {}).get("sampleSize"),
-            effect_scale=(study.get("sampleMetadata") or {}).get("effectScale") or unknown_scale(),
+            clumping_provenance=open_sumstats.provenance_sentence(record)[:4000] if role == "exposure" else None,
+            selection=open_sumstats.selection_record(record) if role == "exposure" else None,
+            sample_size=samples.get("sampleSize"),
+            effect_scale=samples.get("effectScale") or unknown_scale(),
+            effect_type=outcome_effect_type(
+                case_count=samples.get("caseCount"),
+                control_count=samples.get("controlCount"),
+                case_control_study=samples.get("caseControlStudy"),
+                declared=(request[f"{request_role}Source"].get("effectScale") or {}).get("outcomeType"),
+            ),
         )
+
+    for role in ("exposure", "outcome"):
+        sources[role] = catalogue_source(role, pair.record[role], role, role, pair.record)
+    if reverse is not None:
+        sources["reverse_exposure"] = catalogue_source(
+            "exposure", reverse.record["exposure"], "reverse_exposure", "outcome", reverse.record)
+        sources["reverse_outcome"] = catalogue_source(
+            "outcome", reverse.record["outcome"], "reverse_outcome", "exposure", reverse.record)
     return sources, pair.record
 
 
@@ -874,6 +914,8 @@ def remote_metadata(sources: dict[str, Any]) -> dict[str, dict[str, Any]]:
             metadata[source.gwas_id] = gwas.fetch_gwas_metadata(source.gwas_id)
             metadata[source.gwas_id]["effect_scale"] = merge_scale(source.effect_scale, metadata[source.gwas_id].get("effect_scale") or unknown_scale())
             source.effect_scale = copy.deepcopy(metadata[source.gwas_id]["effect_scale"])
+            if source.effect_type == "unknown":
+                source.effect_type = metadata[source.gwas_id].get("effect_type") or "unknown"
             source.sample_size = metadata[source.gwas_id]["sample_size"]
             source.population = metadata[source.gwas_id]["population"]
         except gwas.OpenGwasAuthError:

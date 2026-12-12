@@ -149,7 +149,8 @@ export function createCapsuleRoutes({ store, service, transferService = null, ma
       const { sharing: sharedWith, links: ownLinks } = shares();
       if (parts[1] === "deliveries" && parts.length === 2) {
         if (method === "POST") {
-          const body = await bodyOf(req, 16 * 1024, ["recipients", "scopes", "card", "excludeEntryIds", "includePrivateEntries"]);
+          // `requestId`: a repeated send of one intent is done once (`CapsuleSharing.deliver`, UX-capsule-send-request-id).
+          const body = await bodyOf(req, 16 * 1024, ["recipients", "scopes", "card", "excludeEntryIds", "includePrivateEntries", "requestId"]);
           const result = await sharedWith.deliver(user.id, parts[0], body, await shareContext());
           await audit(user, "capsule.share.deliver", { capsuleId: parts[0], delivered: result.delivered, notDelivered: result.notDelivered, snapshotId: result.snapshot?.id ?? null });
           return reply(result, 201);

@@ -1,8 +1,11 @@
 import { useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { MOTION, TOOLTIP_DELAYS } from "@evimed/design-tokens";
 import { FrontierLightbox } from "@/components/frontier/FrontierLightbox";
+import { focusableIn, isFocusLayer } from "@/lib/focusTrap";
+import { dirtyRouteShouldBlock, dirtyRouteState } from "@/lib/useUnsavedGuard";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Drawer } from "./Drawer";
 import { FormDialog } from "./FormDialog";
@@ -23,7 +26,224 @@ function Harness({ onClose = vi.fn() }: { onClose?: () => void }) {
   );
 }
 
+function PersistentDraft() {
+  const [draft, setDraft] = useState("");
+  return <input aria-label="关键词" value={draft} onChange={event => setDraft(event.target.value)} />;
+}
+
+function PersistentHarness({ onClose = vi.fn() }: { onClose?: () => void }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" onClick={() => setOpen(true)}>打开</button>
+    <button type="button">继续</button>
+    <Drawer title="筛选" open={open} onClose={() => { onClose(); setOpen(false); }}>
+      <PersistentDraft />
+    </Drawer>
+  </>;
+}
+
 describe("Drawer", () => {
+  it("cancels the corner control's pending portalled tooltip when closed", async () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<Drawer title="筛选" onClose={() => {}}>内容</Drawer>);
+      fireEvent.pointerEnter(screen.getByRole("button", { name: "关闭" }), { pointerType: "mouse" });
+      rerender(<Drawer title="筛选" open={false} onClose={() => {}}>内容</Drawer>);
+      await act(async () => { vi.advanceTimersByTime(TOOLTIP_DELAYS.show); });
+      expect(document.querySelector("[role='tooltip']")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the same input and scrolling body mounted through close and reopen", async () => {
+    render(<PersistentHarness />);
+    const trigger = screen.getByRole("button", { name: "打开" });
+    await userEvent.click(trigger);
+    const dialog = screen.getByRole("dialog", { name: "筛选" });
+    const input = screen.getByRole("textbox", { name: "关键词" });
+    const scroller = input.closest(".overflow-y-auto") as HTMLElement;
+    fireEvent.change(input, { target: { value: "retained draft" } });
+    scroller.scrollTop = 160;
+
+    await userEvent.keyboard("{Escape}");
+    expect(input).toBeInTheDocument();
+    expect(scroller).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(dialog).not.toHaveAttribute("aria-modal");
+    expect(dialog.parentElement).not.toHaveAttribute("hidden");
+    expect(dialog.parentElement).toHaveAttribute("aria-hidden", "true");
+    expect(dialog.parentElement).toHaveAttribute("inert");
+    expect(dialog.parentElement?.style.display).toBe("");
+    expect(focusableIn(document.body)).not.toContain(input);
+
+    fireEvent.animationEnd(dialog.parentElement!);
+    expect(dialog.parentElement).toHaveAttribute("hidden");
+    expect(dialog.parentElement).toHaveStyle({ display: "none" });
+    expect(dialog).not.toBeVisible();
+
+    await userEvent.click(trigger);
+    expect(screen.getByRole("dialog", { name: "筛选" })).toBe(dialog);
+    expect(screen.getByRole("textbox", { name: "关键词" })).toBe(input);
+    expect(input).toHaveValue("retained draft");
+    expect(input.closest(".overflow-y-auto")).toBe(scroller);
+    expect(scroller.scrollTop).toBe(160);
+    expect(dialog.parentElement).not.toHaveAttribute("hidden");
+    expect(dialog.parentElement).not.toHaveAttribute("aria-hidden");
+    expect(dialog.parentElement).not.toHaveAttribute("inert");
+    expect(dialog.parentElement?.style.display).toBe("");
+  });
+
+  it("releases focus and keyboard ownership immediately while exiting, once after every reopening", async () => {
+    const onClose = vi.fn();
+    const { unmount } = render(<PersistentHarness onClose={onClose} />);
+    const trigger = screen.getByRole("button", { name: "打开" });
+    const dialog = screen.getByRole("dialog", { hidden: true });
+    expect(isFocusLayer(dialog)).toBe(false);
+
+    for (let cycle = 1; cycle <= 3; cycle += 1) {
+      await userEvent.click(trigger);
+      expect(isFocusLayer(dialog)).toBe(true);
+      expect(dialog).toHaveFocus();
+      const restoreFocus = vi.spyOn(trigger, "focus");
+      await userEvent.keyboard("{Escape}");
+      expect(onClose).toHaveBeenCalledTimes(cycle);
+      expect(restoreFocus).toHaveBeenCalledTimes(1);
+      expect(trigger).toHaveFocus();
+      expect(isFocusLayer(dialog)).toBe(false);
+      expect(dialog.parentElement).not.toHaveAttribute("hidden");
+      expect(dialog.parentElement).toHaveAttribute("aria-hidden", "true");
+      expect(dialog.parentElement).toHaveAttribute("inert");
+      await userEvent.keyboard("{Escape}");
+      fireEvent.click(dialog.parentElement!);
+      expect(onClose).toHaveBeenCalledTimes(cycle);
+      expect(restoreFocus).toHaveBeenCalledTimes(1);
+      restoreFocus.mockRestore();
+      await userEvent.tab();
+      expect(screen.getByRole("button", { name: "继续" })).toHaveFocus();
+      fireEvent.animationEnd(dialog.parentElement!);
+      expect(dialog.parentElement).toHaveAttribute("hidden");
+    }
+    const restoreFocus = vi.spyOn(trigger, "focus");
+    unmount();
+    expect(restoreFocus).not.toHaveBeenCalled();
+    restoreFocus.mockRestore();
+  });
+
+  it("ignores a child's animation end while the exit is still playing", () => {
+    render(<PersistentHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "打开" }));
+    const dialog = screen.getByRole("dialog", { name: "筛选" });
+    const layer = dialog.parentElement!;
+    fireEvent.keyDown(dialog, { key: "Escape" });
+
+    fireEvent.animationEnd(screen.getByRole("textbox", { hidden: true }));
+    fireEvent.animationEnd(dialog);
+    expect(layer).not.toHaveAttribute("hidden");
+    expect(layer).toHaveAttribute("inert");
+
+    fireEvent.animationEnd(layer);
+    expect(layer).toHaveAttribute("hidden");
+  });
+
+  it("keeps a reopened drawer visible when an interrupted exit finishes", () => {
+    vi.useFakeTimers();
+    const { unmount } = render(<PersistentHarness />);
+    try {
+      const trigger = screen.getByRole("button", { name: "打开" });
+      fireEvent.click(trigger);
+      const dialog = screen.getByRole("dialog", { name: "筛选" });
+      const layer = dialog.parentElement!;
+      fireEvent.change(screen.getByRole("textbox", { name: "关键词" }), { target: { value: "rapid reopen" } });
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      expect(layer).toHaveAttribute("aria-hidden", "true");
+
+      fireEvent.click(trigger);
+      fireEvent.animationEnd(layer);
+      act(() => { vi.advanceTimersByTime(Number.parseFloat(MOTION.base)); });
+      expect(screen.getByRole("dialog", { name: "筛选" })).toBe(dialog);
+      expect(layer).not.toHaveAttribute("hidden");
+      expect(layer).not.toHaveAttribute("aria-hidden");
+      expect(layer).not.toHaveAttribute("inert");
+      expect(screen.getByRole("textbox", { name: "关键词" })).toHaveValue("rapid reopen");
+      expect(dialog).toHaveFocus();
+
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      fireEvent.animationEnd(layer);
+      expect(layer).toHaveAttribute("hidden");
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    { reduced: false, duration: Number.parseFloat(MOTION.base) },
+    { reduced: true, duration: Number.parseFloat(MOTION.fast) },
+  ])("settles the exit after the token duration without an animation event (reduced=$reduced)", ({ reduced, duration }) => {
+    vi.useFakeTimers();
+    const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      matches: reduced && query === "(prefers-reduced-motion: reduce)", media: query, onchange: null,
+      addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+    }));
+    const { rerender, unmount } = render(<Drawer title="筛选" onClose={() => {}}>内容</Drawer>);
+    try {
+      const layer = screen.getByRole("dialog", { name: "筛选" }).parentElement!;
+      rerender(<Drawer title="筛选" open={false} onClose={() => {}}>内容</Drawer>);
+      act(() => { vi.advanceTimersByTime(duration - 1); });
+      expect(layer).not.toHaveAttribute("hidden");
+      expect(layer).toHaveAttribute("aria-hidden", "true");
+      expect(layer).toHaveAttribute("inert");
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(layer).toHaveAttribute("hidden");
+      expect(layer).toHaveStyle({ display: "none" });
+    } finally {
+      unmount();
+      media.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("suspends dirty route and unload guards while closed and resets an interrupted confirmation", async () => {
+    const onClose = vi.fn();
+    const content = (open: boolean, busy = false) => <>
+      <button type="button">打开</button>
+      <Drawer title="Draft" open={open} dirty busy={busy} onClose={onClose}><input aria-label="Name" /></Drawer>
+    </>;
+    const { rerender } = render(content(false, true));
+    const trigger = screen.getByRole("button", { name: "打开" });
+    trigger.focus();
+    expect(dirtyRouteState()).toBe("clean");
+    const unloadClosed = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unloadClosed);
+    expect(unloadClosed.defaultPrevented).toBe(false);
+
+    rerender(content(true));
+    expect(dirtyRouteState()).toBe("dirty");
+    const unloadOpen = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unloadOpen);
+    expect(unloadOpen.defaultPrevented).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(dirtyRouteState()).toBe("local-confirm");
+
+    rerender(content(false));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(dirtyRouteState()).toBe("clean");
+    expect(dirtyRouteShouldBlock({ pathname: "/before", search: "" }, { pathname: "/after", search: "" })).toBe(false);
+    const unloadAfterClose = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unloadAfterClose);
+    expect(unloadAfterClose.defaultPrevented).toBe(false);
+    expect(trigger).toHaveFocus();
+
+    rerender(content(true));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(dirtyRouteState()).toBe("dirty");
+    expect(screen.getByRole("dialog", { name: "Draft" })).toHaveFocus();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("is a modal dialog named by its heading, with focus moved in", async () => {
     render(<Harness />);
     await userEvent.click(screen.getByRole("button", { name: "打开" }));

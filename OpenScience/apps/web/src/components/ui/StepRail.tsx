@@ -143,12 +143,10 @@ export function StepRail({ label, steps, activeSteps = [], trailing, className, 
               </span>
             </>
           );
-          // The one look of the tab row beneath it (`Tabs`: 40 high, 14 / 400, square): the step the open tab is built from is told by its
-          // rule and its colour, never by a weight or a corner of its own — a rail and a tab row that differ in how they are drawn are two
-          // kinds of control on every module page, for the one job of saying where the person is.
+          // Keep the current-step rule separate from the rounded pointer target.
           const look = cn(
-            "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-none border-b-2 px-2 text-ui font-normal outline-none transition-colors duration-fast",
-            active ? "border-accent text-text" : cn("border-transparent", step.state === "todo" ? "text-text-3" : "text-text-2"),
+            "relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 pb-0.5 text-ui font-normal outline-none transition-colors duration-fast",
+            active ? "text-text after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent" : step.state === "todo" ? "text-text-3" : "text-text-2",
           );
           const tip = step.outside ? (step.summary || "不在本次工作范围") : `${word(step)}${step.summary ? `：${step.summary}` : ""}`;
           const control = step.href ? (

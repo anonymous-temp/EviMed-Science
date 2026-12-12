@@ -66,6 +66,7 @@ import { createModuleEvolutionPolicies } from "./moduleEvolutionPolicies.mjs";
  */
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   FRONTIER_CRAWL_PLATFORMS,
   FRONTIER_ITEM_FLAGS,
@@ -114,6 +115,7 @@ import { FRONTIER_BRIEF_VERSION, frontierBriefWanted, frontierWriteBrief } from 
 import { FRONTIER_FAITH_VERSION, FRONTIER_STUDY_FACTS_VERSION, faithDiagnostic, faithSource, frontierEnsureStudyFacts, frontierFaithCheckBrief, frontierFaithCheckLead,
   frontierFaithCheckSummary, frontierStudyFactsWanted, frontierWriteFaith } from "./frontierFaithStep.mjs";
 import { frontierStudyFactsView } from "./frontierStudyFacts.mjs";
+import { FrontierStageRest } from "./frontierStageRest.mjs";
 import { FRONTIER_PRIMARY_LIMITS, frontierJudgeReports, frontierLexicalScore, frontierPrimarySource, frontierReportBody, frontierReportsText } from "./frontierPrimaryReports.mjs";
 import { frontierTextOverlap, frontierTextTokens } from "./frontierEvents.mjs";
 import { frontierScreenExcerpt, frontierScreenSource } from "./frontierIngest.mjs";
@@ -939,7 +941,9 @@ export function frontierReaderWorthy(item, threshold) {
  * @param {string} alias the items row's alias
  */
 export function frontierBesideSelectedSql(alias) {
-  return `EXISTS (SELECT 1 FROM evimed_frontier.items beside WHERE beside.id = (to_jsonb(${alias})->>'same_event_item_id')::bigint
+  // The column itself, not `to_jsonb(row)` of it: that serialised the whole row (its brief, its diagnostics) for each of a day's items to
+  // read one id (2026-12-11, 7 of 200 samples were the day's selection read). The column is created by the migration every batch runs first.
+  return `EXISTS (SELECT 1 FROM evimed_frontier.items beside WHERE beside.id = ${alias}.same_event_item_id
     AND beside.state = 'published' AND beside.selected)`;
 }
 
@@ -1018,8 +1022,8 @@ export class FrontierPipeline {
       : glossary && typeof glossary.current === "function" ? glossary : new FrontierGlossaryStore({ database });
     this.leaseMs = Math.max(MINUTE, Number(this.config.frontierLeaseMs) || 10 * MINUTE);
     this.idleStageRecheckMs = Math.max(0, Number(this.config.frontierIdleStageRecheckMs) || 0);
-    /** @type {Map<string, number>} a stage that found nothing owed → when it may look again */
-    this.stageRestingUntil = new Map();
+    /** A stage that found nothing owed rests before it looks again. */
+    this.stageRest = new FrontierStageRest(this.idleStageRecheckMs);
     this.policies = policies;
     this.threshold = frontierSelectThreshold(this.config);
     this.preprintLanePerDay = frontierPreprintLanePerDay(this.config);
@@ -1033,7 +1037,7 @@ export class FrontierPipeline {
     this.offpeak = this.config.frontierOffpeak === true;
     this.timeZone = String(this.config.frontierTimeZone || this.config.frontierTimezone || "Asia/Shanghai");
     /** 追踪 (c3-track 2026-10-25, `frontierTrack.mjs`): the approval and guideline records and the congress recaps this pipeline writes. */
-    this.track = new FrontierTrack({ database, now, timeZone: this.timeZone, recapLookMs: FRONTIER_RECAP_LIMITS.lookMs });
+    this.track = new FrontierTrack({ database, now, timeZone: this.timeZone, recapLookMs: FRONTIER_RECAP_LIMITS.lookMs, recapPastLookMs: FRONTIER_RECAP_LIMITS.pastLookMs });
     // The width the schema's vector column is created with; it must be the
     // one the server migrates with, or the migration would empty the vectors.
     this.dimension = Number(this.config.kbEmbeddingDimension) || Number(embedder?.dimension) || 1024;
@@ -1151,10 +1155,9 @@ export class FrontierPipeline {
    */
   async #stage(name, context, run) {
     const now = context.now.getTime();
-    if ((this.stageRestingUntil.get(name) ?? 0) > now) return 0;
+    if (this.stageRest.resting(name, now)) return 0;
     const answer = await run();
-    if (answer === 0 && this.idleStageRecheckMs > 0) this.stageRestingUntil.set(name, now + this.idleStageRecheckMs);
-    else this.stageRestingUntil.delete(name);
+    this.stageRest.settle(name, now, answer);
     return Number(answer ?? 0);
   }
 
@@ -1182,7 +1185,7 @@ export class FrontierPipeline {
       await this.#sweepPosts(context);
       await this.#processEntries(context);
       await this.#primaryTexts(context);
-      await this.#postPictures(context);
+      await this.#stage("post-pictures", context, () => this.#postPictures(context));
       await this.#processItems(context);
       await this.#processOwedEdits(context);
       if (summary.published || summary.rescored) {
@@ -1203,7 +1206,9 @@ export class FrontierPipeline {
       await this.#track(context);
       summary.translated += await this.#stage("translate", context, () => this.#translate(context));
       summary.retagged += await this.#stage("retag", context, () => this.#retag(context));
-      summary.embedded += await this.#embed(context);
+      // An item published in this round is embedded in it: only a round that published nothing may find the stage resting.
+      if (summary.published) this.stageRest.settle("embed", now.getTime(), 1);
+      summary.embedded += await this.#stage("embed", context, () => this.#embed(context));
       this.counters.batches += 1;
       for (const key of /** @type {Array<keyof FrontierBatchSummary>} */ (Object.keys(summary))) {
         if (key in this.counters && typeof this.counters[key] === "number") this.counters[key] += summary[key];
@@ -1606,6 +1611,7 @@ export class FrontierPipeline {
       const item = (await client.query("SELECT * FROM evimed_frontier.items WHERE id = $1 FOR UPDATE", [earlier.itemId])).rows[0];
       const previous = (await client.query("SELECT title_raw, summary_raw FROM evimed_frontier.entries WHERE id = $1", [earlier.entryId])).rows[0];
       const moved = previous?.title_raw !== entry.title_raw || (previous?.summary_raw ?? null) !== (entry.summary_raw ?? null);
+      const mediaChanged = !isDeepStrictEqual(Array.isArray(item.media) ? item.media : [], Array.isArray(entry.media) ? entry.media : []);
       // A revision that brings a picture the post did not have makes a post whose pictures were tried and held no words claimable again.
       if (frontierCrawlPost(entry.platform)) {
         const had = new Set((Array.isArray(item.media) ? item.media : []).map((/** @type {any} */ picture) => String(picture?.id ?? "")));
@@ -1635,7 +1641,8 @@ export class FrontierPipeline {
       await client.query(`UPDATE evimed_frontier.entries SET state = 'merged', state_reason = 'superseded', hold_until = NULL,
           lease_owner = NULL, lease_until = NULL WHERE id = $1 AND state IN ('received', 'held', 'promoted')`, [earlier.entryId]);
       await client.query("UPDATE evimed_frontier.entries SET item_id = $2 WHERE id = $1", [entry.id, item.id]);
-      if (item.state === "published" && moved) await bumpFrontierVersion(client);
+      // A source image is visible as soon as this revision commits, before the asynchronous text step can finish.
+      if (item.state === "published" && (moved || mediaChanged)) await bumpFrontierVersion(client);
     });
     await this.#textStep({ ...entry, item_id: earlier.itemId }, earlier.itemId, source, context);
   }
@@ -2617,7 +2624,7 @@ export class FrontierPipeline {
             i.safety_alert, i.lane, i.lang, i.title_raw, i.score_total, i.verification, i.selected, i.selected_rule,
             i.primary_source_id, i.event_id, i.practice_changing, i.practice_zh, length(btrim(coalesce(i.summary_zh, ''))) > 0 AS summarized,
             i.editor_diagnostics->>'scoreVersion' AS score_version,
-            (to_jsonb(i)->'event_selection'->>'addsValue')::boolean AS adds_value,
+            (i.event_selection->>'addsValue')::boolean AS adds_value,
             s.authority AS source_authority, s.source_type AS source_source_type, t.publication_types,
             ${frontierBesideSelectedSql("i")} AS beside_selected
           FROM evimed_frontier.items i
@@ -2857,10 +2864,11 @@ export class FrontierPipeline {
    * and 60 minutes) and not tried — it is not withdrawn and not failed for an hour of gateway errors — until the fifth time, when it is
    * decided by what its pictures gave. A post not reached this round keeps its wait. `OPEN_SCIENCE_FRONTIER_POST_PICTURES_ENABLED`, and a configured parser.
    * @param {any} context
+   * @returns {Promise<number | undefined>} the posts claimed: 0 when none was due, undefined when the step is off
    */
   async #postPictures(context) {
     const { now, summary } = context;
-    if (this.config.frontierPostPicturesEnabled === false || !this.parser || !this.media) return;
+    if (this.config.frontierPostPicturesEnabled === false || !this.parser || !this.media) return undefined;
     const claimed = (await this.database.query(`WITH picked AS (
         SELECT i.id, i.lease_until AS waiting_until, t.picture_attempts FROM evimed_frontier.items i JOIN evimed_frontier.item_texts t ON t.item_id = i.id
         WHERE i.platform = ANY($2::text[]) AND t.picture_tried_at IS NULL AND (t.picture_retry_at IS NULL OR t.picture_retry_at <= $1)
@@ -2948,6 +2956,7 @@ export class FrontierPipeline {
         return written;
       }, waiting);
     }
+    return claimed.length;
   }
 
   /**
@@ -3168,11 +3177,16 @@ export class FrontierPipeline {
    */
   async #primaryTexts(context) {
     if (this.config.frontierPrimaryReportsEnabled === false) return;
-    try { await this.#reviveDroppedPrimaries(context); } catch (error) { this.lastError = codeOf(error); }
-    try { await this.#primaryReports(context); } catch (error) { this.lastError = codeOf(error); }
+    // Each part polls the database for rows that are rarely there: one that found none rests (`#stage`); a failure does not rest it.
+    await this.#stage("primary-revive", context, async () => {
+      try { return await this.#reviveDroppedPrimaries(context); } catch (error) { this.lastError = codeOf(error); return undefined; }
+    });
+    await this.#stage("primary-reports", context, async () => {
+      try { return await this.#primaryReports(context); } catch (error) { this.lastError = codeOf(error); return undefined; }
+    });
   }
 
-  /** @param {any} context */
+  /** @param {any} context @returns {Promise<number>} the entries looked at: 0 when none was due */
   async #reviveDroppedPrimaries(context) {
     const { now } = context;
     const limits = FRONTIER_PRIMARY_LIMITS;
@@ -3194,13 +3208,14 @@ export class FrontierPipeline {
           [entry.id, new Date(now.getTime() + limits.checkEveryMs)]);
       }
     }
+    return rows.length;
   }
 
-  /** @param {any} context */
+  /** @param {any} context @returns {Promise<number | undefined>} the papers claimed: 0 when none was due, undefined when the step could not run */
   async #primaryReports(context) {
     const { now, budget } = context;
     const limits = FRONTIER_PRIMARY_LIMITS;
-    if (!this.editor.available || typeof this.editor.writeJson !== "function" || budget.state === "exhausted" || this.#providerPause(now)) return;
+    if (!this.editor.available || typeof this.editor.writeJson !== "function" || budget.state === "exhausted" || this.#providerPause(now)) return undefined;
     const claimed = await this.#claimItems(now, `i.state IN ('screened', 'scored', 'failed') AND i.doi IS NOT NULL
       AND s.source_type = 'journal' AND s.authority >= $5 AND i.first_seen_at > $6 AND (i.primary_checked_at IS NULL OR i.primary_checked_at <= $7)
       AND (i.state <> 'failed' OR i.editor_diagnostics->>'giveUp' = 'no-text')
@@ -3233,6 +3248,7 @@ export class FrontierPipeline {
           lease_owner = NULL, lease_until = NULL WHERE id = $1 AND lease_owner = $4`, [item.id, checked, now, this.workerId]).catch(() => {});
       }
     }
+    return claimed.length;
   }
 
   /**
@@ -3259,9 +3275,12 @@ export class FrontierPipeline {
     if (capabilities?.vector && this.embedder?.configured) {
       try {
         const [vector] = await this.embedder.embedDocuments([item.title_raw]);
-        take((await this.database.query(`SELECT ${columns}, 1 - (v.embedding <=> $2::vector) AS score FROM evimed_frontier.item_vectors v
-          JOIN evimed_frontier.items i ON i.id = v.item_id JOIN evimed_frontier.sources s ON s.id = i.primary_source_id AND s.enabled
-          WHERE v.model_key = $3 AND ${usable} AND i.visible_at >= $4 AND 1 - (v.embedding <=> $2::vector) >= $5
+        // The window's items first (`frontier_items_visible_idx`), then each one's vector by its key: `OFFSET 0` keeps the lateral subquery
+        // from being flattened into a join the planner may run the other way, over every vector there is (1.2 s a call, 2026-12-11).
+        take((await this.database.query(`SELECT ${columns}, 1 - (v.embedding <=> $2::vector) AS score FROM evimed_frontier.items i
+          JOIN evimed_frontier.sources s ON s.id = i.primary_source_id AND s.enabled
+          CROSS JOIN LATERAL (SELECT vv.embedding FROM evimed_frontier.item_vectors vv WHERE vv.item_id = i.id AND vv.model_key = $3 OFFSET 0) v
+          WHERE ${usable} AND i.visible_at >= $4 AND 1 - (v.embedding <=> $2::vector) >= $5
           ORDER BY score DESC LIMIT $6`, [item.id, `[${vector.join(",")}]`, String(this.embedder.modelKey), since, limits.minCosine, limits.candidates])).rows ?? []);
         byVector = true;
       } catch (error) {
@@ -3778,7 +3797,9 @@ export class FrontierPipeline {
     try {
       // The extraction's claim scans the month's approvals and guidelines for a missing record: when it found none it rests like the other stages.
       await this.#stage("track-facts", context, () => this.track.extractRound(round));
-      await this.track.recapRound(round);
+      // The recaps' look is a scan of a congress's window; it rests like the other stages when no recap was asked for. The days it left for
+      // the next round (`perRound`) and a recap it wrote count as work, so a round that found work is not delayed.
+      await this.#stage("track-recaps", context, async () => (await this.track.recapRound(round)) + this.track.recapWork);
     } catch (error) {
       this.lastError = codeOf(error);
       this.track.lastError = codeOf(error);

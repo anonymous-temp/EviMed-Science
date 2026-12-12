@@ -47,15 +47,14 @@ test('no identifier of this capability is the bare name of the pharma module', a
 
 test('the skill ships byte-identically in the injected tree and says what it must about the method', async () => {
   for (const name of ['SKILL.md', 'scripts/verify_result.py']) {
-    const canonical = await read(`capabilities/gene-expression-analysis/${name}`);
-    assert.equal(await read(`capability-skills/gene-expression-analysis/${name}`), canonical, name);
+    const canonical = await read(`capability-skills/gene-expression-analysis/${name}`);
     const packed = await read(`packages/socket/capability-skills/gene-expression-analysis/${name}`).catch((error) => {
       if (error.code === 'ENOENT') return null;
       throw error;
     });
     if (packed !== null) assert.equal(packed, canonical);
   }
-  const skill = await read('capabilities/gene-expression-analysis/SKILL.md');
+  const skill = await read('capability-skills/gene-expression-analysis/SKILL.md');
   for (const needed of ['not limma', 'empirical-Bayes', 'never compute a statistic', 'research_calculate', 'action=render', 'unknown', 'probe']) {
     assert.ok(skill.includes(needed), `the skill must say: ${needed}`);
   }

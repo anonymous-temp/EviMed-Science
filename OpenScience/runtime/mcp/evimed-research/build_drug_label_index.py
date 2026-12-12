@@ -461,6 +461,7 @@ CREATE TABLE sections(
   flags TEXT,
   PRIMARY KEY(label, section)
 ) WITHOUT ROWID;
+CREATE TABLE alternate_differences(approval TEXT PRIMARY KEY, differences_json TEXT NOT NULL) WITHOUT ROWID;
 CREATE VIRTUAL TABLE labels_fts USING fts5(names, body, content='', tokenize='unicode61 remove_diacritics 2');
 """
 
@@ -601,6 +602,35 @@ def _snapshots(datasets, manifest: list[dict], source_root: Path) -> dict:
     return snapshots
 
 
+MAX_ALTERNATES_DESCRIBED = 5
+
+
+def _alternate_differences(scratch, approval, kept_rowid, kept_version, served):
+    """For an approval published in more than one version: which sections of each other version differ from the kept one.
+
+    The index keeps one text per approval (the most complete); a reader who is told only that "another version exists" cannot
+    tell whether the two disagree on contraindications or on the packaging. Each alternate (the best candidate of its
+    version) is listed with the section names whose text differs, is missing from it, or exists only there.
+    """
+    described, seen = [], {kept_version}
+    for origin, group_version, record_json in scratch.execute(
+        "SELECT origin, group_version, record_json FROM candidates WHERE approval = ? AND rowid != ? "
+        "ORDER BY completeness DESC, origin_rank, total_chars DESC, group_version, rowid", (approval, kept_rowid),
+    ):
+        if group_version in seen or len(described) >= MAX_ALTERNATES_DESCRIBED:
+            continue
+        seen.add(group_version)
+        other = json.loads(record_json)["sections"]
+        described.append({
+            "origin": origin,
+            "version": group_version[:16],
+            "differingSections": sorted(name for name in served if name in other and served[name] != other[name]),
+            "missingFromAlternate": sorted(name for name in served if name not in other),
+            "onlyInAlternate": sorted(name for name in other if name not in served),
+        })
+    return described
+
+
 def _publish_labels(scratch: sqlite3.Connection, output: sqlite3.Connection, report: dict) -> str:
     """Write the kept version of every approval, returning the content hash."""
     scratch.execute(
@@ -628,12 +658,12 @@ def _publish_labels(scratch: sqlite3.Connection, output: sqlite3.Connection, rep
     section_counts = collections.Counter()
     cursor = scratch.execute(
         """
-        SELECT c.approval, c.source_id, c.source_row, c.origin, c.record_json, v.alternates
+        SELECT c.approval, c.source_id, c.source_row, c.origin, c.record_json, v.alternates, c.rowid, c.group_version
         FROM kept k JOIN candidates c ON c.rowid = k.candidate JOIN versions v ON v.approval = k.approval
         ORDER BY k.approval
         """
     )
-    for approval, source_id, source_row, origin, record_json, alternates in cursor:
+    for approval, source_id, source_row, origin, record_json, alternates, kept_rowid, kept_version in cursor:
         record = json.loads(record_json)
         aliases = collections.defaultdict(list)
         for field, kind in _ALIAS_KINDS:
@@ -645,6 +675,11 @@ def _publish_labels(scratch: sqlite3.Connection, output: sqlite3.Connection, rep
         served = {key: record["sections"][key] for key in sorted(record["sections"], key=lambda key: index.SECTION_ORDER.get(key, 99))}
         version = _digest(served)
         labels += 1
+        if alternates:
+            differences = _alternate_differences(scratch, approval, kept_rowid, kept_version, served)
+            if differences:
+                output.execute("INSERT INTO alternate_differences(approval, differences_json) VALUES (?, ?)",
+                               (approval, json.dumps(differences, ensure_ascii=False, sort_keys=True)))
         revised += bool(record["revisedAt"])
         output.execute(
             """

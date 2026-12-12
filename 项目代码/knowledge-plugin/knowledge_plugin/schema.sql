@@ -140,6 +140,7 @@ ALTER TABLE evimed_knowledge.sources ADD COLUMN IF NOT EXISTS registry_enabled b
 ALTER TABLE evimed_knowledge.sources ADD COLUMN IF NOT EXISTS operator_enabled boolean;
 ALTER TABLE evimed_knowledge.sources ADD COLUMN IF NOT EXISTS disabled_reason text;
 ALTER TABLE evimed_knowledge.sources ADD COLUMN IF NOT EXISTS category text;
+ALTER TABLE evimed_knowledge.sources ADD COLUMN IF NOT EXISTS province text;
 -- Contract 1.3.0 (flywheel F09, 2026-10-05): the source's content is produced by the platform that consumes the plugin.
 -- Only a label for the platform; polling, parsing and de-duplication treat it like any other source.
 ALTER TABLE evimed_knowledge.sources ADD COLUMN IF NOT EXISTS platform_produced boolean NOT NULL DEFAULT false;
@@ -368,6 +369,26 @@ CREATE TABLE IF NOT EXISTS evimed_knowledge.media_failures (
   failed_at     timestamptz(3) NOT NULL,
   reason        text NOT NULL CHECK (char_length(reason) <= 200)
 );
+
+-- Only entries explicitly requested by the platform or a bounded operator list enter this queue. Text availability
+-- is independent: cached abstracts/full texts can still acquire their original images without being rewritten.
+CREATE TABLE IF NOT EXISTS evimed_knowledge.entry_media_jobs (
+  entry_id         text PRIMARY KEY REFERENCES evimed_knowledge.entries(entry_id) ON DELETE CASCADE,
+  state            text NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'working', 'complete', 'no-image', 'blocked', 'failed')),
+  priority         smallint NOT NULL DEFAULT 0,
+  attempts         smallint NOT NULL DEFAULT 0,
+  requested_at     timestamptz(3) NOT NULL,
+  checked_at       timestamptz(3),
+  next_attempt_at  timestamptz(3),
+  lease_owner      text,
+  lease_until      timestamptz(3),
+  last_error       text CHECK (char_length(last_error) <= 200)
+);
+CREATE INDEX IF NOT EXISTS knowledge_entry_media_due_idx
+  ON evimed_knowledge.entry_media_jobs (priority DESC, requested_at DESC)
+  WHERE state IN ('queued', 'working', 'failed');
+-- NULL keeps the original-page job; an array binds recovery to images supplied by this exact feed/API record.
+ALTER TABLE evimed_knowledge.entry_media_jobs ADD COLUMN IF NOT EXISTS record_media jsonb;
 
 -- Every call to a paid provider (SocialData, Dajiala) and to the GEO social crawler, with what it cost: the daily caps are
 -- sums over this table (Asia/Shanghai calendar day), /v1/health's `providers` reads its last 24 h. Kept 30 days.

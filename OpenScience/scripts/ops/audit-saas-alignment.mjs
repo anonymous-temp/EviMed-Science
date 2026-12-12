@@ -126,9 +126,9 @@ const [
   read("runtime/skills/office/inventory.json"),
   read("runtime/mcp/evimed-research/drug_assessment.py"),
   read("runtime/mcp/evimed-research/test/test_drug_assessment.py"),
-  read("runtime/skills/evimed/drug-selection/SKILL.md"),
-  read("runtime/skills/evimed/off-label-analysis/SKILL.md"),
-  read("runtime/skills/evimed/comprehensive-drug-evaluation/SKILL.md"),
+  read("capability-skills/drug-selection/SKILL.md"),
+  read("capability-skills/off-label-analysis/SKILL.md"),
+  read("capability-skills/comprehensive-drug-evaluation/SKILL.md"),
 ]);
 const curated = JSON.parse(curatedText);
 const office = JSON.parse(officeText);

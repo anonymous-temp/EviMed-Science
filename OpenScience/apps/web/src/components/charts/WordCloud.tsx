@@ -1,51 +1,86 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useColorScheme } from "@/lib/colorScheme";
-import { canPaintChart, useEChart } from "./echartsBase";
-import "./map/register";
-import { mapPalette } from "./map/palette";
-import { wordCloudOption, type CloudTopic } from "./wordCloudOption";
+import { canPaintChart } from "./echartsBase";
+import { TopicNebulaScene } from "./map/TopicNebulaScene";
+import type { CloudTopic } from "./wordCloudOption";
 
 /**
- * The one place the word-cloud series is registered. It is a small plugin (about 6 KB gzipped) whose peer range still says
- * ECharts 5 (`pnpm.peerDependencyRules` allows 6 for it), pinned exactly in package.json, and kept behind this file so it can be
- * swapped for another layout without a page noticing. It is loaded when a cloud is first wanted and only where a canvas can be
- * painted — the plugin refuses to load without one, which a test and a printed page do not have — so the topics view is the only
- * part of the map that ever downloads it.
+ * Interactive cosmic orbital constellation for memory topics (`[data-chart="topic-cloud"]`).
+ *
+ * Replaces the legacy flat tilted word cloud with a Retina Canvas2D celestial orbital system matching
+ * the Star Ring and Relation Constellation. Keeps the exact `<figure data-chart="topic-cloud">` and
+ * `role="img"` accessibility contract; non-canvas environments render the fallback caption while the
+ * ranked list beside it carries every topic action natively.
  */
-function useWordCloudPlugin(): boolean {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    if (!canPaintChart()) return undefined;
-    let cancelled = false;
-    void import("echarts-wordcloud").then(() => { if (!cancelled) setReady(true); }, () => undefined);
-    return () => { cancelled = true; };
-  }, []);
-  return ready;
-}
-
-/**
- * The topic cloud. A word opens its topic (`onChoose`); the ranking beside it carries every number the sizes stand for and is
- * what a screen reader is given, so the canvas is a picture of it and not the only way in.
- */
-export function WordCloud({ topics, selected, onChoose, label, height = 340 }: {
+export function WordCloud({
+  topics,
+  selected,
+  onChoose,
+  label,
+  height,
+  hoveredId = null,
+  onHover,
+  onDismiss,
+  moving = true,
+  hasOverlay = false,
+}: {
   topics: readonly CloudTopic[];
   selected: string | null;
   onChoose: (id: string) => void;
   label: string;
   height?: number;
+  hoveredId?: string | null;
+  onHover?: (id: string | null) => void;
+  onDismiss?: () => void;
+  moving?: boolean;
+  hasOverlay?: boolean;
 }) {
+  const host = useRef<HTMLDivElement>(null);
+  const scene = useRef<TopicNebulaScene | null>(null);
+  const callbacks = useRef({ onChoose, onHover, onDismiss });
+  useEffect(() => { callbacks.current = { onChoose, onHover, onDismiss }; }, [onChoose, onHover, onDismiss]);
+  const held = useRef({ topics, selected, hoveredId, moving, hasOverlay });
+  useEffect(() => { held.current = { topics, selected, hoveredId, moving, hasOverlay }; }, [topics, selected, hoveredId, moving, hasOverlay]);
   const scheme = useColorScheme();
-  const ready = useWordCloudPlugin();
-  // The palette is read from the live document, so a theme flip is a reason to build the option again.
-  const option = useMemo(() => (!ready || topics.length === 0 ? null : wordCloudOption(topics, {
-    selected, palette: mapPalette(), fontFamily: typeof document === "undefined" ? "sans-serif" : getComputedStyle(document.body).fontFamily || "sans-serif",
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  })), [topics, selected, scheme, ready]);
-  const host = useEChart(option, { on: { click: (params: { data?: { id?: string } }) => { if (params?.data?.id) onChoose(params.data.id); } } });
+  const paintable = canPaintChart();
+
+  useEffect(() => {
+    if (!paintable || !host.current) return undefined;
+    let made: TopicNebulaScene;
+    try {
+      made = new TopicNebulaScene(host.current, {
+        onHover: (id) => callbacks.current.onHover?.(id),
+        onChoose: (id) => callbacks.current.onChoose(id),
+        onDismiss: () => callbacks.current.onDismiss?.(),
+      });
+    } catch {
+      return undefined;
+    }
+    scene.current = made;
+    const now = held.current;
+    made.setMoving(now.moving);
+    made.setTopics(now.topics, now.selected, now.hoveredId, now.hasOverlay);
+    return () => { scene.current = null; made.dispose(); };
+  }, [scheme, paintable]);
+
+  useEffect(() => {
+    scene.current?.setTopics(topics, selected, hoveredId, hasOverlay);
+  }, [topics, selected, hoveredId, hasOverlay]);
+
+  useEffect(() => {
+    scene.current?.setMoving(moving);
+  }, [moving]);
+
   return (
-    <figure data-chart="topic-cloud" data-chart-words={topics.length} className="m-0 min-w-0">
-      <div ref={host} role="img" aria-label={label} style={{ height }} className="w-full" />
-      {!canPaintChart() && <figcaption className="text-caption text-text-3">{topics.length} 个主题。</figcaption>}
+    <figure data-chart="topic-cloud" data-chart-words={topics.length} className="relative m-0 h-full w-full min-w-0">
+      <div
+        ref={host}
+        role="img"
+        aria-label={label}
+        style={height ? { height } : undefined}
+        className={height ? "relative w-full" : "absolute inset-0"}
+      />
+      {!paintable && <figcaption className="text-caption text-text-3">{topics.length} 个主题。</figcaption>}
     </figure>
   );
 }

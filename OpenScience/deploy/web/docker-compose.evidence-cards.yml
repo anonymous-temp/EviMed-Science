@@ -1,0 +1,12 @@
+# Optional control-plane reader for an existing evidence-card MySQL database.
+# The host connection file must be owner-readable only (0600). No runtime service mounts it.
+services:
+  open-science-web:
+    environment:
+      OPEN_SCIENCE_EVIDENCE_CARD_PROVIDER: external
+      OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_CREDENTIALS_FILE: /run/secrets/evidence-cards-mysql.json
+    volumes:
+      - type: bind
+        source: ./secrets/evidence-cards-mysql.json
+        target: /run/secrets/evidence-cards-mysql.json
+        read_only: true

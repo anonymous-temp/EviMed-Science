@@ -14,6 +14,7 @@ import { Menu } from "@/components/ui/Menu";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { PageShell } from "@/components/layout/PageShell";
 import { FrontierBack } from "@/components/frontier/FrontierBack";
+import { FrontierDetailCover } from "@/components/frontier/FrontierDetailCover";
 import { FrontierSkeleton } from "@/components/frontier/FrontierSkeleton";
 import { EvidenceReading } from "@/components/frontier/EvidenceReading";
 import { EvidenceInspector } from "@/components/frontier/EvidenceInspector";
@@ -45,6 +46,17 @@ import {
 import { evidenceErrorMessage } from "@/lib/evidenceZoneClient";
 import { prepareRuntimeUiIntent, newRuntimeUiIntent } from "@/lib/runtimeUiNavigation";
 
+/**
+ * Anatomy: Zone breadcrumb, thematic cover, document title, evidence canvas and discussion panel.
+ * Variants: Reading and authorized editing, with the existing clinical/public views.
+ * States: Loading, retained content with local failures, editable draft and published evidence.
+ * Hit area: Shared research/edit/disclosure controls and source/claim links.
+ * Keyboard: Existing forms and inspector retain focus, validation and navigation behavior.
+ * Long content: Evidence owns its outlines, citations, reading measure and source tables.
+ * Theme: Labelled photo header and rounded white document/discussion surfaces.
+ * Responsive: The shared document and inspector keep narrow-screen behavior.
+ * Verification: EvidenceReadingPage tests and local route screenshots.
+ */
 export function EvidenceReadingPage() {
   const { zoneId = "", cardId = "" } = useParams();
   return (
@@ -242,6 +254,8 @@ function EvidenceReadingContent({
       title={question ?? "证据卡"}
       titleVariant="document"
       width="page"
+      className="[&_h1]:text-balance [&_h1]:text-heading"
+      eyebrow={evidence && !editing ? <FrontierDetailCover identity={evidence.id} lane="guideline" /> : undefined}
       back={<FrontierBack trail={[{ label: zone?.title || "专区", to: zonePath }]} />}
       actions={
         (askable || evidence?.canEdit) && (
@@ -307,11 +321,11 @@ function EvidenceReadingContent({
         evidence && (
           // The page's one drawer: a conclusion's quotation or a source's excerpt, from either list or from any `[n]` — the discussion's too.
           <EvidenceInspector evidence={evidence} challenges={challengeable ? (challenges ?? []) : undefined}>
-            <EvidenceReading
+            <div className="rounded-panel bg-surface p-5 sm:p-7"><EvidenceReading
               evidence={evidence}
               afterAnswer={<EvidenceContinueAction evidence={evidence} />}
-            />
-            <div className="mt-6 max-w-read space-y-4">
+            /></div>
+            <div className="mt-6 max-w-read space-y-4 rounded-panel bg-surface p-5 sm:p-6">
               {sourceItemLive && (
                 <Link
                   className="inline-block text-caption text-accent"

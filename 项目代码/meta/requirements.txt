@@ -41,3 +41,6 @@ pymongo>=4.9,<5
 pytest>=8,<10
 pytest-asyncio>=0.23,<1
 tqdm>=4.66,<5
+
+# Unified service access (项目代码/service-kit): Ed25519 token verification.
+cryptography>=42

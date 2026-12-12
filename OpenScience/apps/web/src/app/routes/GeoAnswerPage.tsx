@@ -315,7 +315,7 @@ function Engines({ geoId, data, wrongCount }: { geoId: string; data: GeoAnswer; 
               {word.text && <span className={cn("shrink-0 text-caption font-normal", word.wrong ? "text-danger" : "text-text-3")}>{word.text}</span>}
             </>
           );
-          const rowClass = navItemClasses({ current: selected, className: "justify-between whitespace-nowrap" });
+          const rowClass = navItemClasses({ current: selected, variant: "page", className: "justify-between whitespace-nowrap" });
           return (
             <li key={sibling.engine} data-geo-sibling={sibling.engine}>
               {sibling.snapshotId && !selected ? (

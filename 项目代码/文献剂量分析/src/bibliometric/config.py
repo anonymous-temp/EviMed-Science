@@ -37,8 +37,13 @@ class Config:
     deepseek_pro_timeout_seconds: float = 300.0
     llm_max_tokens: int = 12000
 
-    # Retrieval
-    max_records: int = 1000     # 默认最多检索1000篇（从2000降低，大幅缩短检索时间）
+    # Retrieval: the resource bound of one job (MAX_RECORDS). The whole PubMed
+    # result set is analysed when it fits; above the bound the set is cut by a
+    # stated year-stratified rule and every output says so. 5000 records is 10
+    # EFetch batches of 500 (about 7 minutes with 3 workers), which keeps the
+    # job inside the specialist run's time budget; the adapter's own range for
+    # a request is 20-5000.
+    max_records: int = 5000
 
     # Network analysis node limits
     network_max_nodes_keyword: int = 50
@@ -90,7 +95,7 @@ def load_config(
             os.getenv("DEEPSEEK_PRO_TIMEOUT_SECONDS", "300")
         ),
         llm_max_tokens=int(os.getenv("LLM_MAX_TOKENS", "12000")),
-        max_records=int(os.getenv("MAX_RECORDS", "1000")),
+        max_records=int(os.getenv("MAX_RECORDS", "5000")),
         network_max_nodes_keyword=int(os.getenv("NETWORK_MAX_NODES_KEYWORD", "50")),
         network_max_nodes_author=int(os.getenv("NETWORK_MAX_NODES_AUTHOR", "30")),
         network_max_nodes_institution=int(os.getenv("NETWORK_MAX_NODES_INSTITUTION", "20")),

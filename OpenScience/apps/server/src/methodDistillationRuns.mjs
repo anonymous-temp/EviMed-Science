@@ -60,6 +60,7 @@ import { recordSkippedBeforeReset } from "./memoryMetrics.mjs";
 import { endedBeforeReset } from "./memorySettings.mjs";
 import { HttpError } from "./security.mjs";
 import { isResearchGoalRun, withoutResearchGoalGesture } from "./researchGoal.mjs";
+import { noteIsolatedFailure } from "./isolatedFailure.mjs";
 
 /** The file the run reads its frozen input from. */
 export const DISTILLATION_INPUT_FILE = "distillation-input.json";
@@ -1446,8 +1447,8 @@ export class MethodDistillationRuns {
         idempotencyKey: `consolidate:integrate:${methodId}:${revision}`,
         projectId: LEARNING_PROJECT_ID,
       });
-    } catch {
-      // isolated: evimed_learning_integrate_enqueue_failed_total
+    } catch (error) {
+      noteIsolatedFailure("evimed_learning_integrate_enqueue_failed_total", error);
     }
     try {
       await this.jobs.enqueue(job.userId, "consolidate", { action: "sleep", date: new Date().toISOString(), after: methodId, ...origin }, {

@@ -50,6 +50,16 @@ export function hasLongitudinal(data: VcrLongitudinalData | null | undefined): b
  * how to bring a history in, what the benchmark is for, the providers list — is the conversation's and the log's, not a sentence
  * here. Templates and imports are the toolbar's 「⋯」: a button that cannot act (a prediction file with no history to attach it to)
  * is not in it.
+ *
+ * Anatomy: longitudinal history, prediction selection and comparison results.
+ * Variants: supplied history, prediction and benchmark records.
+ * States: local selection, busy imports and actionable mutation/read feedback.
+ * Hit area: shared toolbar controls and record selection actions.
+ * Keyboard: native shared controls and file inputs.
+ * Long content: records paginate and result labels wrap with their values.
+ * Theme: semantic chart/text roles; caption-sized units explicitly retain regular weight.
+ * Responsive: the workspace follows its host width and wrapping result groups.
+ * Verification: VcrLongitudinalPanel.test.tsx covers supplied records and actions.
  */
 export function VcrLongitudinalPanel({ studyId, canRun, canManage = false, data, onReload, switcher, extraFilters = [], selectedPrediction, onSelectPrediction }: {
   studyId: string;
@@ -180,7 +190,7 @@ export function VcrLongitudinalPanel({ studyId, canRun, canManage = false, data,
         <VcrTrajectoryChart xLabel="距预测起点（天）" yLabel={selected.summary.endpoint?.unit} series={chartSeries} />
       </ChartCard> : chartSeries[0]?.points.length === 1 && <dl className="flex flex-wrap gap-6">
         {chartSeries.map(series => <div key={series.key}><dt className="text-caption text-text-3">{series.points[0]?.x} 天 · {series.label}</dt>
-          <dd className="text-section font-semibold tabular-nums text-text">{number(series.points[0]?.y)} <span className="text-caption text-text-3">{selected.summary.endpoint?.unit}</span></dd></div>)}
+          <dd className="text-section font-semibold tabular-nums text-text">{number(series.points[0]?.y)} <span className="text-caption font-normal text-text-3">{selected.summary.endpoint?.unit}</span></dd></div>)}
       </dl>}
 
       {failures.length > 0 && <Section title="没有算完" level="sub" count={failures.length}>

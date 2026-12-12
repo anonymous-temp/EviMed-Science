@@ -140,7 +140,8 @@ def polish_manuscript_text(
         return original, report
 
     def default_rewrite(section_text: str, meta: dict[str, Any]) -> str:
-        return _deterministic_style_cleanup(section_text)
+        # Without a model to rewrite a passage the text is left as written; no word is replaced by code.
+        return section_text
 
     rewriter = rewrite_fn or default_rewrite
     rewrite_budget = None if max_rewrite_chunks is None else max(0, int(max_rewrite_chunks))
@@ -201,23 +202,11 @@ def polish_manuscript_text(
             candidate = leading + rewritten_core.strip() + trailing
             issues = _preservation_issues(body, candidate, section["heading"])
             if issues:
-                safe_body = _safe_deterministic_style_cleanup(body, section["heading"])
-                chunks.append(safe_body)
+                chunks.append(body)
                 report["issues"].extend(chunk_report.get("issues", []))
                 report["issues"].extend(_reviewable_preservation_issues(issues, body, candidate))
                 report["rejected_chunks"] += _rejected_section_chunk_count(chunk_report)
-                if safe_body != body:
-                    report["accepted_sections"] += 1
-                    report["accepted_edits"].append(
-                        _accepted_polish_edit(
-                            section["heading"],
-                            body,
-                            safe_body,
-                            edit_source="deterministic_cleanup",
-                        )
-                    )
-                else:
-                    report["rejected_sections"] += 1
+                report["rejected_sections"] += 1
             elif chunk_report.get("rejected_chunks") and not chunk_report.get("accepted_chunks"):
                 chunks.append(candidate if candidate != body and chunk_report.get("accepted_edits") else body)
                 report["issues"].extend(chunk_report.get("issues", []))
@@ -504,7 +493,6 @@ def _rewrite_core_chunks(
         if not _is_rewriteable_polish_unit(unit):
             prepared_units.append({"original": original_unit, "unit": unit, "rewriteable": False, "targeted": False})
             continue
-        unit = _safe_deterministic_style_cleanup(unit, str(meta.get("heading") or ""))
         targeted = True
         unit_style_targets = dict(meta.get("style_targets") or {})
         if normalized_rewrite_scope == "targeted":
@@ -518,7 +506,6 @@ def _rewrite_core_chunks(
             "rewriteable": True,
             "targeted": targeted,
             "style_targets": unit_style_targets,
-            "deterministic_changed": unit != original_unit,
         })
         if targeted:
             target_indexes.append(prepared_index)
@@ -545,31 +532,11 @@ def _rewrite_core_chunks(
             continue
         if not prepared.get("targeted"):
             rewritten.append(unit)
-            if prepared.get("deterministic_changed"):
-                report["accepted_edits"].append(
-                    _accepted_polish_edit(
-                        str(meta.get("heading") or ""),
-                        original_unit,
-                        unit,
-                        edit_source="deterministic_cleanup",
-                    )
-                )
             continue
         index = rewrite_index
         rewrite_index += 1
         if budget_remaining is not None and budget_remaining <= 0:
             rewritten.append(unit)
-            if prepared.get("deterministic_changed"):
-                report["accepted_edits"].append(
-                    _accepted_polish_edit(
-                        str(meta.get("heading") or ""),
-                        original_unit,
-                        unit,
-                        edit_source="deterministic_cleanup",
-                        chunk_index=index,
-                        chunk_count=total_rewrite_chunks,
-                    )
-                )
             report["skipped_chunks"] += 1
             report["skipped_chunk_details"].append(
                 _skipped_polish_chunk_detail(
@@ -578,7 +545,6 @@ def _rewrite_core_chunks(
                     unit,
                     chunk_index=index,
                     chunk_count=total_rewrite_chunks,
-                    deterministic_cleanup_applied=bool(prepared.get("deterministic_changed")),
                 )
             )
             report["polish_budget_exhausted"] = True
@@ -589,7 +555,6 @@ def _rewrite_core_chunks(
                 chunk_index=index,
                 chunk_count=total_rewrite_chunks,
                 reason="polish_budget_exhausted",
-                deterministic_cleanup_applied=bool(prepared.get("deterministic_changed")),
                 **_polish_progress_counts(report),
             )
             continue
@@ -736,17 +701,6 @@ def _rewrite_core_chunks(
                     "review_action": "manual_review_required",
                 })
             report["issues"].extend(reviewable)
-            if prepared.get("deterministic_changed"):
-                report["accepted_edits"].append(
-                    _accepted_polish_edit(
-                        heading,
-                        original_unit,
-                        unit,
-                        edit_source="deterministic_cleanup",
-                        chunk_index=index,
-                        chunk_count=unit_meta.get("chunk_count"),
-                    )
-                )
             report["rejected_chunks"] += 1
             issue_codes = _polish_issue_codes(review_issues)
             if retry_error:
@@ -858,17 +812,6 @@ def _polish_issue_codes(issues: list[dict[str, Any]] | tuple[dict[str, Any], ...
     return codes
 
 
-def _safe_deterministic_style_cleanup(unit: str, heading: str) -> str:
-    leading, core, trailing = _split_outer_whitespace(unit)
-    cleaned_core = _deterministic_style_cleanup(core)
-    candidate = leading + cleaned_core.strip() + trailing
-    if candidate == unit:
-        return unit
-    if _preservation_issues(unit, candidate, heading):
-        return unit
-    return candidate
-
-
 def _accepted_polish_edit(
     heading: str,
     original: str,
@@ -893,7 +836,6 @@ def _skipped_polish_chunk_detail(
     *,
     chunk_index: int,
     chunk_count: int,
-    deterministic_cleanup_applied: bool,
 ) -> dict[str, Any]:
     return {
         "heading": str(heading or "Manuscript"),
@@ -902,7 +844,6 @@ def _skipped_polish_chunk_detail(
         "reason": "polish_budget_exhausted",
         "original_text": _review_excerpt(original),
         "kept_text": _review_excerpt(kept),
-        "deterministic_cleanup_applied": bool(deterministic_cleanup_applied),
         "review_action": "rerun_with_higher_polish_budget",
     }
 
@@ -1420,13 +1361,6 @@ def _citation_tokens(text: str) -> list[str]:
     return tokens
 
 
-def _citation_markers(text: str) -> list[str]:
-    return [
-        re.sub(r"\s+", "", match.group(0))
-        for match in re.finditer(r"[\[［][0-9\s,，、;；\-–—至]+[\]］]", str(text or ""))
-    ]
-
-
 def _citation_sentence_bindings(text: str) -> list[str]:
     raw = str(text or "")
     bindings: list[str] = []
@@ -1568,49 +1502,39 @@ def _clinical_claim_term_signature(text: str) -> list[str]:
 def _clinical_entity_signature(text: str) -> list[str]:
     raw = str(text or "")
     patterns = [
-        ("heart_failure_hospitalization", r"\b(?:heart\s+failure|HF)\s+hospitali[sz]ation\b", "en"),
         ("cardiovascular_death", r"\b(?:cardiovascular|CV)\s+(?:death|mortality)\b", "en"),
         ("all_cause_mortality", r"\ball[-\s]+cause\s+mortality\b", "en"),
         ("myocardial_infarction", r"\b(?:myocardial\s+infarction|MI)\b", "en"),
         ("serious_adverse_event", r"\bserious\s+adverse\s+events?\b", "en"),
         ("adverse_event", r"\badverse\s+events?\b", "en"),
-        ("heart_failure", r"\b(?:heart\s+failure|HFpEF|HFrEF|HFmrEF)\b", "en"),
         ("hospitalization", r"\bhospitali[sz]ation\b", "en"),
         ("mortality", r"\bmortality\b", "en"),
         ("death", r"\bdeaths?\b", "en"),
         ("stroke", r"\bstroke\b", "en"),
         ("kidney_outcome", r"\b(?:kidney|renal|eGFR|dialysis)\b", "en"),
         ("diabetes", r"\bdiabetes\b", "en"),
-        ("covid19", r"\b(?:COVID-19|SARS-CoV-2)\b", "en"),
         ("intervention_group", r"\b(?:intervention|treatment)\s+(?:arm|group)\b|\bthe\s+intervention\b", "en"),
         ("control_group", r"\b(?:control|comparator)\s+(?:arm|group)\b|\b(?:control|comparator)\b", "en"),
         ("placebo", r"\bplacebo\b", "en"),
         ("standard_care", r"\b(?:standard|usual|routine)\s+care\b|\b(?:standard|usual|routine)\s+(?:therapy|treatment)\b", "en"),
         ("active_control", r"\bactive\s+(?:control|comparator)\b", "en"),
         ("no_treatment", r"\bno\s+(?:treatment|therapy|intervention)\b", "en"),
-        ("sglt2_inhibitor", r"\bSGLT-?2\s+inhibitors?\b|\bsodium[- ]glucose\s+(?:co-?transporter|cotransporter)[- ]?2\s+inhibitors?\b", "en"),
-        ("corticosteroid", r"\b(?:corticosteroids?|glucocorticoids?|systemic\s+steroids?)\b", "en"),
-        ("heart_failure_hospitalization", r"(?:心力衰竭|心衰)住院", "zh"),
         ("cardiovascular_death", r"心血管死亡", "zh"),
         ("all_cause_mortality", r"全因死亡", "zh"),
         ("myocardial_infarction", r"心肌梗死", "zh"),
         ("serious_adverse_event", r"严重不良事件", "zh"),
         ("adverse_event", r"不良事件", "zh"),
-        ("heart_failure", r"(?:心力衰竭|心衰)", "zh"),
         ("hospitalization", r"住院", "zh"),
         ("mortality", r"死亡(?:率|风险)?", "zh"),
         ("stroke", r"(?:卒中|中风)", "zh"),
         ("kidney_outcome", r"(?:肾脏|肾功能|eGFR|透析)", "zh"),
         ("diabetes", r"糖尿病", "zh"),
-        ("covid19", r"(?:COVID-19|新冠|新型冠状病毒)", "zh"),
         ("intervention_group", r"(?:干预组|治疗组|试验组|干预措施)", "zh"),
         ("control_group", r"(?:对照组|比较组|控制组)", "zh"),
         ("placebo", r"安慰剂", "zh"),
         ("standard_care", r"(?:标准治疗|常规治疗|常规护理|标准护理)", "zh"),
         ("active_control", r"(?:主动对照|活性对照)", "zh"),
         ("no_treatment", r"(?:无治疗|未治疗|不治疗)", "zh"),
-        ("sglt2_inhibitor", r"SGLT-?2\s*抑制剂", "zh"),
-        ("corticosteroid", r"(?:糖皮质激素|皮质类固醇|系统性激素)", "zh"),
     ]
     matches: list[tuple[int, int, str]] = []
     occupied: list[tuple[int, int]] = []
@@ -2183,97 +2107,3 @@ def _template_phrase_hits(text: str) -> dict[str, int]:
     return hits
 
 
-def _deterministic_style_cleanup(section_text: str) -> str:
-    def sentence_start_replacement(match: re.Match[str]) -> str:
-        return match.group(1) + match.group(2).upper()
-
-    updated = re.sub(
-        (
-            r"(^|[.!?]\s+|\n+)"
-            r"(?:[Ii]t is important to note that|[Ii]t should be noted that)\s+"
-            r"([a-z])"
-        ),
-        sentence_start_replacement,
-        str(section_text or ""),
-    )
-    updated = re.sub(
-        r"(^|[.!?]\s+|\n+)[Ii]n conclusion,\s+([a-z])",
-        sentence_start_replacement,
-        updated,
-    )
-    updated = re.sub(
-        r"\bWhen the selected endpoint was time-to-event, the reported hazard ratio",
-        "For time-to-event endpoints, the reported hazard ratio",
-        updated,
-    )
-    updated = re.sub(
-        r"\bWhen the selected endpoint was binary, the arm-level counts",
-        "For binary endpoints, the arm-level counts",
-        updated,
-    )
-    updated = updated.replace(
-        "The manuscript therefore reports the effect measure exactly as selected for the primary analysis",
-        "Accordingly, the manuscript reports the effect measure exactly as selected for the primary analysis",
-    )
-    updated = updated.replace(
-        "The manuscript therefore reports the certainty profile as a companion to the statistical result",
-        "The certainty profile is reported as a companion to the statistical result",
-    )
-    replacements = {
-        "It is important to note that ": "",
-        "It should be noted that ": "",
-        "it is important to note that ": "",
-        "it should be noted that ": "",
-        "值得注意的是，": "",
-        "值得注意的是": "",
-        "综上所述，": "",
-        "综上所述": "",
-        "总体而言，": "",
-        "总体而言": "",
-        "需要指出的是，": "",
-        "需要指出的是": "",
-        "总的来看，": "",
-        "总的来看": "",
-        "需要说明的是，": "",
-        "需要说明的是": "",
-        "从整体来看，": "",
-        "从整体来看": "",
-    }
-    for old, new in replacements.items():
-        updated = updated.replace(old, new)
-    updated = re.sub(
-        r"\b([A-Za-z0-9][A-Za-z0-9+/-]*(?:\s+[A-Za-z0-9][A-Za-z0-9+/-]*)?\s+inhibitors)\s+has\b",
-        lambda match: f"{match.group(1)} have",
-        updated,
-        flags=re.I,
-    )
-    updated = re.sub(r"([?!])\s+\.", r"\1", updated)
-    updated = re.sub(r"\.\s+\.", ".", updated)
-    updated = _vary_known_chinese_repeated_openings(updated)
-    return updated
-
-
-def _vary_known_chinese_repeated_openings(text: str) -> str:
-    updated = str(text or "")
-    replacements = [
-        (
-            "对于心血管死亡或心力衰竭住院这类临床复合终点，",
-            "针对心血管死亡或心力衰竭住院这类临床复合终点，",
-        ),
-        (
-            "本研究在各章节统一报告这些字段，以减少跨章节不一致",
-            "为减少跨章节不一致，本研究统一报告这些字段",
-        ),
-        (
-            "即使SGLT2抑制剂在主要复合结局上显示出有利方向，",
-            "尽管SGLT2抑制剂在主要复合结局上显示出有利方向，",
-        ),
-    ]
-    for opening, replacement in replacements:
-        updated = _replace_known_chinese_sentence_opening(updated, opening, replacement)
-    return updated
-
-
-def _replace_known_chinese_sentence_opening(text: str, opening: str, replacement: str) -> str:
-    pattern = rf"(^|[。！？]\s*){re.escape(opening)}"
-    return re.sub(pattern, lambda match: match.group(1) + replacement, str(text or ""))

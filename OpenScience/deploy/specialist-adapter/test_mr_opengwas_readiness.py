@@ -248,9 +248,6 @@ def test_two_gwas_catalog_studies_are_admitted_without_any_token(tmp_path, monke
      "forward", "mr_input_invalid"),
     ({"type": "gwas_catalog", "accession": "GCST002783", "pubmedId": "25673413"},
      {"type": "gwas_catalog", "accession": "GCST90132314"}, "forward", "mr_input_invalid"),
-    # One direction per job: each direction selects its own instruments.
-    ({"type": "gwas_catalog", "accession": "GCST002783"}, {"type": "gwas_catalog", "accession": "GCST90132314"},
-     "bidirectional", "mr_input_direction_unsupported"),
 ])
 def test_gwas_catalog_sources_are_refused_by_name_when_malformed(tmp_path, monkeypatch, exposure, outcome, direction, code):
     service, client, secret, _ = setup_mr(tmp_path, monkeypatch)
@@ -262,6 +259,29 @@ def test_gwas_catalog_sources_are_refused_by_name_when_malformed(tmp_path, monke
     assert body["status"] == "error", body
     assert body["error"]["code"] == code
     assert spawned == []
+
+
+def test_a_bidirectional_gwas_catalog_pair_is_one_job(tmp_path, monkeypatch):
+    """The engine reads each direction's instruments itself (F-MR), so a bidirectional pair is no longer refused or split into two jobs."""
+    service, client, secret, _ = setup_mr(tmp_path, monkeypatch)
+    monkeypatch.delenv("OPENGWAS_JWT", raising=False)
+    monkeypatch.delenv("EVIMED_CONNECTOR_CREDENTIAL_URL", raising=False)
+
+    class Worker:
+        def wait(self, timeout=None):
+            return 0
+
+    spawned = []
+    monkeypatch.setattr(service.subprocess, "Popen", lambda command, **_k: spawned.append(command) or Worker())
+    body = _start(
+        client, secret,
+        exposureSource={"type": "gwas_catalog", "accession": "GCST002783"},
+        outcomeSource={"type": "gwas_catalog", "accession": "GCST90132314"},
+        analysisDirection="bidirectional",
+    ).json()
+    assert body["status"] == "warning", body
+    assert body["data"]["jobStatus"] == "queued"
+    assert len(spawned) == 1
 
 
 def test_a_text_only_request_without_a_token_names_the_open_route(tmp_path, monkeypatch):

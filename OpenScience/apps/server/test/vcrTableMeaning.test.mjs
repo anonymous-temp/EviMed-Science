@@ -151,7 +151,7 @@ test("a researcher's word outranks the model's and a later proposal never overwr
   await semantics.write("u1", "p1", {
     datasetId, basis: "researcher_confirmed", statement: "DIABETES 列：1 和 2 都是有，0 是没有",
     variables: [{ table: TABLE_MEANING_TABLE, name: "DIABETES", concept: "diabetes", valueMap: { values: { 0: "absent", 1: "present", 2: "present" }, measurement: false } }],
-  }, { via: "conversation" });
+  }, { via: "conversation", humanSaid: () => true });
   const double = model();
   const found = await ensure({ semantics, callModel: double.callModel, variables: ["age", "diabetes", "egfr_mutation"] });
   const briefed = double.calls[0].body.messages[0].content;
@@ -353,7 +353,7 @@ test("on PostgreSQL: the proposal survives the process that made it, a correctio
   await restarted.write(owner, "project-vcr", {
     datasetId, basis: "researcher_confirmed", statement: "是 / Yes 也算有",
     variables: [{ table: TABLE_MEANING_TABLE, name: "DIABETES", valueMap: { values: { 0: "absent", 1: "present", 是: "present" }, measurement: false } }],
-  }, { via: "conversation" });
+  }, { via: "conversation", humanSaid: () => true });
   const stale = await restarted.write(owner, "project-vcr", {
     datasetId, basis: "model_inferred", inferredFrom: ["a stale proposal"],
     variables: [{ table: TABLE_MEANING_TABLE, name: "DIABETES", valueMap: { values: { 0: "present" }, measurement: false } }],

@@ -22,7 +22,7 @@ from safety_agent.core.exceptions import (
     OpenFDAUnavailable,
 )
 from safety_agent.openfda.client import EVENT_ENDPOINT, LABEL_ENDPOINT, OpenFDAClient
-from safety_agent.openfda.queries import EventQuery, drug_clause, reaction_clause
+from safety_agent.openfda.queries import drug_clause, reaction_clause
 from safety_agent.signals.tables import fetch_contingency_table
 
 DATA = Path(__file__).parent / "data"
@@ -70,23 +70,6 @@ async def test_count_terms_parses_and_skips_malformed():
             "patient.reaction.reactionmeddrapt.exact", drug_clause("atorvastatin")
         )
     assert [(t.term, t.count) for t in terms] == [("MYALGIA", 100), ("RHABDOMYOLYSIS", 50)]
-
-
-@respx.mock
-async def test_search_events_parses_reports_defensively():
-    respx.get(f"{BASE}/{EVENT_ENDPOINT}").mock(
-        return_value=httpx.Response(200, json=_load("event_search.json"))
-    )
-    async with _client() as client:
-        result = await client.search_events(EventQuery(drug="atorvastatin", reaction="myalgia"))
-    assert result.total == 2
-    assert len(result.reports) == 2  # the id-less record is skipped, not fatal
-    first = result.reports[0]
-    assert first["safetyreportid"] == "20000001"
-    assert first["reactions"] == ["Myalgia", "Blood creatine phosphokinase increased"]
-    assert first["drugs"] == ["ATORVASTATIN CALCIUM", "ASPIRIN"]
-    assert first["patientsex"] == "1"
-    assert result.reports[1]["patientonsetage"] is None  # missing field -> None, no KeyError
 
 
 @respx.mock

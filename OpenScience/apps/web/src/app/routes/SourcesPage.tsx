@@ -1,13 +1,14 @@
 import { WebApiError } from "@/lib/apiClient";
-import { sessionGeneration, sessionOwner, StaleSessionError } from "@/lib/sessionLifecycle";
+import { sessionGeneration, sessionOwner, StaleSessionError, subscribeSessionBoundary } from "@/lib/sessionLifecycle";
 import { Combobox } from "@/components/ui/Combobox";
 import { FileDrop, type FileDropItem } from "@/components/ui/FileDrop";
 import { FormDialog } from "@/components/ui/FormDialog";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Navigate, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from "react-router";
-import { Cloud, FileUp, Folder, Globe, Plus, Search, StickyNote, Upload } from "lucide-react";
+import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from "react-router";
+import { ChevronLeft, Cloud, FileUp, Folder, Globe, Plus, Search, Star, StickyNote, Upload } from "lucide-react";
+import { MEMORY_OVERVIEW_ADDRESS } from "@/components/memory/memoryTabs";
 import { SOURCE_KINDS } from "@evimed/domain";
-import { getWebProjectId, hasWebApi, webErrorMessage } from "@/lib/apiClient";
+import { fetchWebMe, getWebProjectId, hasWebApi, webErrorMessage } from "@/lib/apiClient";
 import { cn } from "@/lib/cn";
 import { useProjectStore } from "@/lib/projects";
 import { prepareRuntimeUiIntent, newRuntimeUiIntent } from "@/lib/runtimeUiNavigation";
@@ -18,7 +19,7 @@ import { KNOWLEDGE_BASE_ACCEPT, KNOWLEDGE_BASE_UPLOAD_HINT, partitionKnowledgeBa
 import { legacySourceParam, listParams, listPath, readListState, readerPath, recallListPosition, rememberListPosition, stateForView, viewOf, type KnowledgeListState } from "@/lib/knowledgeNav";
 import { useFileDrop } from "@/lib/useFileDrop";
 import { toast } from "@/lib/toast";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { Drawer } from "@/components/ui/Drawer";
 import type { FilterOption } from "@/components/ui/FilterChips";
 import { List } from "@/components/ui/ListRow";
@@ -30,11 +31,13 @@ import { EmptyState } from "@/components/cards/EmptyState";
 import { LoadError } from "@/components/cards/LoadError";
 import { FilesSkeleton } from "@/components/cards/Skeletons";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { PageShell } from "@/components/layout/PageShell";
+import { StateScreen } from "@/components/ui/StateScreen";
 import { AddLinkDialog, NewNoteDialog } from "@/components/sources/AddEntryDialogs";
 import { AppliesToDialog, conversationProjects } from "@/components/sources/AppliesTo";
 import { ConversationProjectDialog } from "@/components/sources/ConversationProjectDialog";
 import { DeleteDocumentDialog } from "@/components/sources/DeleteDocumentDialog";
-import { ProjectList } from "@/components/sources/KnowledgeColumn";
+import { ProjectList, KnowledgeViews } from "@/components/sources/KnowledgeColumn";
 import { LibraryDriveImport } from "@/components/sources/LibraryDriveImport";
 import { ProjectKnowledge, usePagesOffered } from "@/components/sources/ProjectKnowledge";
 import { SourceReader } from "@/components/sources/SourceReader";
@@ -43,6 +46,12 @@ import { PERSONAL_DESTINATION, destinationHint, isUsable } from "@/components/so
 import { PAGE_SIZE, useDocumentList } from "@/components/sources/useDocumentList";
 import { useDriveEntry } from "@/components/sources/useDriveEntry";
 import { useProjectGroups } from "@/components/sources/useProjectGroups";
+import { CollectionColumn, CollectionFailure, CollectionToolbar } from "@/components/sources/CollectionColumn";
+import { CollectionLibraryAction } from "@/components/sources/CollectionLibraryAction";
+import { FrontierCollections } from "@/components/sources/FrontierCollections";
+import { EvimedSearchReader, EvimedSearchReaderSkeleton } from "@/components/search/EvimedSearchReader";
+import { EvimedReaderBack } from "@/components/search/EvimedReaderBack";
+import { useEvimedCollectionsState } from "@/lib/useEvimedCollectionsState";
 
 /** The folder an upload lands in, under a project's base folder. */
 const KNOWLEDGE_ROOT = "knowledge-base";
@@ -54,17 +63,18 @@ const PANE_MIN = 560;
 /** The save-place option that is the account's own storage. */
 const PERSONAL = "@personal";
 
-/** A value that follows `value` once it has held still for `delay` ms. */
-function useDebounced<T>(value: T, delay: number): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
-  return settled;
-}
-
 /**
+ * Component: SourcesPage; owner: H; rules: DS21, DS22.
+ * Anatomy: Shared heading/navigation above the split list and reader for documents, collections and project views.
+ * Variants: Account documents/collections and project pages/graph/outputs.
+ * States: Each content view owns loading, empty, failure and populated states; unavailable collections never fetch records.
+ * Hit area: Shared links, buttons, row selection and actions remain independent.
+ * Keyboard: Native navigation and shared dialog focus; browser history restores addressed views.
+ * Long content: Complete document titles and bounded readers; list text follows shared components.
+ * Theme: Existing page, text, action and surface tokens.
+ * Responsive: Documents and collections share split/swap reading; each list keeps its own scroll and controls.
+ * Verification: SourcesPage, collection and address tests; live viewport and reader-return checks.
+ *
  * 知识库: the documents a researcher hands EviMed to read — papers and guidelines, protocols, tables, a hospital's rules, a web page, a
  * note — which a conversation reads and cites. A master-detail page (T2): the list on the left, the chosen document read on the right.
  *
@@ -74,7 +84,8 @@ function useDebounced<T>(value: T, delay: number): T {
  * staying checked. What the person adds from here (upload, a web link, a note, a drive document) is the account's own, which every project
  * reads, unless they pick a project in the dialog.
  *
- * **Four views**, as links at the head of the column and in the address: 资料 is the list above; 知识页, 图谱 and 对话产出 are a project's —
+ * **Five views**, as destinations in the address: 资料 is the list above; 收藏 is the account's saved search and Frontier records, kept separate from
+ * imported readable documents. 知识页, 图谱 and 对话产出 are a project's —
  * what the platform compiled from its documents, the picture of it, and the files its conversations delivered — and in them the column
  * lists the projects and the pane shows the chosen one (`ProjectKnowledge`). The type, the search and the project are in the address, so a
  * reload, the back button and a link land on the page as it was, and a document is `/app/files/:sourceId` — the same page with that
@@ -101,11 +112,33 @@ export function SourcesPage() {
   useProjectStore((state) => state.currentId);
   const { sourceId = "" } = useParams();
   const [params] = useSearchParams();
+  const pagesOffered = usePagesOffered();
+  const [collectionsOffer, setCollectionsOffer] = useState<"loading" | "on" | "off" | "error">("loading");
+  const [frontierCollectionsOffer, setFrontierCollectionsOffer] = useState(false);
+  const [offerRevision, retryOffer] = useState(0);
+  useEffect(() => subscribeSessionBoundary(() => {
+    setCollectionsOffer("loading");
+    setFrontierCollectionsOffer(false);
+    retryOffer(value => value + 1);
+  }), []);
+  useEffect(() => {
+    let active = true;
+    const generation = sessionGeneration();
+    setCollectionsOffer("loading");
+    setFrontierCollectionsOffer(false);
+    Promise.resolve().then(() => fetchWebMe()).then(
+      me => { if (active && generation === sessionGeneration()) { setCollectionsOffer(me?.features?.evimedSearch === true ? "on" : "off"); setFrontierCollectionsOffer(me?.features?.frontier === true); } },
+      () => { if (active && generation === sessionGeneration()) setCollectionsOffer("error"); },
+    );
+    return () => { active = false; };
+  }, [offerRevision]);
+  // An imported source id never becomes a saved-record reference through unrelated query parameters.
+  if (sourceId && params.get("view") === "collections") return <Navigate to={readerPath(sourceId, { scope: null, kind: null, q: "" })} replace />;
   // A document is opened at its own address. `?source=<id>` is not one of the list's parameters, but it names a document, so it lands on
   // that document's page (the drawer it used to open had no address at all).
   const legacy = legacySourceParam(params);
   if (legacy) return <Navigate to={readerPath(legacy, readListState(params))} replace />;
-  return <KnowledgeBase sourceId={sourceId || null} />;
+  return <KnowledgeBase sourceId={sourceId || null} collectionsOffer={collectionsOffer} frontierCollectionsOffer={frontierCollectionsOffer} onRetryOffer={() => retryOffer(value => value + 1)} pagesOffered={pagesOffered} />;
 }
 
 /** What a document count is: the platform's own compiled files are not among them. */
@@ -116,11 +149,14 @@ function documentTotal(tally: SourceCounts | null): number | null {
 /** What a selection of documents asks: which project's conversation reads them. */
 interface Choosing { sources: SourceRecord[] }
 
-function KnowledgeBase({ sourceId }: { sourceId: string | null }) {
+function KnowledgeBase({ sourceId, collectionsOffer, frontierCollectionsOffer, onRetryOffer, pagesOffered }: {
+  sourceId: string | null; collectionsOffer: "loading" | "on" | "off" | "error"; frontierCollectionsOffer: boolean; onRetryOffer(): void; pagesOffered: boolean;
+}) {
   const navigate = useNavigate();
   const selectProject = useProjectStore((state) => state.select);
   const projectsLoading = useProjectStore((state) => state.loading);
   const location = useLocation();
+  const [cameFromMemory] = useState(() => (location.state as { fromMemory?: boolean } | null)?.fromMemory === true);
   const navigationType = useNavigationType();
   const currentProjectId = getWebProjectId();
   // The view, the type, the project and the search live in the address (E-8): a reload, the back button and a link all land on the
@@ -135,13 +171,14 @@ function KnowledgeBase({ sourceId }: { sourceId: string | null }) {
   // What is typed is the box's own until the researcher stops; the address follows, and an address changed from outside
   // (the back button between two lists) moves the box.
   const [query, setQuery] = useState(listState.q);
-  const settled = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS);
   const written = useRef(listState.q);
   useEffect(() => {
-    if (settled === written.current) return;
-    written.current = settled;
-    update({ q: settled });
-  }, [settled, update]);
+    // Address/view changes cancel the pending write, including a quick return to the same view.
+    const next = query.trim();
+    if (view === "collections" || next === listState.q) return undefined;
+    const timer = setTimeout(() => { written.current = next; update({ q: next }); }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query, listState.q, update, view]);
   useEffect(() => {
     if (listState.q === written.current) return;
     written.current = listState.q;
@@ -154,11 +191,10 @@ function KnowledgeBase({ sourceId }: { sourceId: string | null }) {
   // The project the project views are of: the one the address names, else the sidebar's, else the first there is. A project that is gone
   // (deleted elsewhere) is not taken, and until the account's projects are read the address's is trusted.
   const known = everyProject.map((project) => project.id);
-  const scopeProjectId = view === "documents" ? null
+  const scopeProjectId = view === "documents" || view === "collections" ? null
     : known.length === 0 ? listState.scope ?? currentProjectId
       : listState.scope && known.includes(listState.scope) ? listState.scope
         : known.includes(currentProjectId) ? currentProjectId : known[0];
-  const pagesOffered = usePagesOffered();
   // 从网盘导入 is in the menu only when the drive status for this account says there is something to open (or that it is unreachable for
   // the moment, which its panel says and retries): an entry that always ended in 「请联系管理员」 was a dead end (audit I3-4).
   const driveOffered = useDriveEntry();
@@ -173,6 +209,10 @@ function KnowledgeBase({ sourceId }: { sourceId: string | null }) {
   );
   const place = useRef<number | null>(null);
   const listScroller = useRef<HTMLDivElement | null>(null);
+  const frontierCollection = params.get("category") === "frontier" || (!params.has("category") && collectionsOffer === "off" && frontierCollectionsOffer);
+  const [frontierRefresh, setFrontierRefresh] = useState(0);
+  const collection = useEvimedCollectionsState(view === "collections" && !frontierCollection && collectionsOffer === "on", { masterDetail: true, listScroller });
+  const [dismissedCollectionFailure, setDismissedCollectionFailure] = useState<string | null>(null);
   /** The list's scroll box, as it is drawn: a place the list has to be brought back to is set the moment the box is there. */
   const setListScroller = useCallback((node: HTMLDivElement | null) => {
     listScroller.current = node;
@@ -245,12 +285,11 @@ function KnowledgeBase({ sourceId }: { sourceId: string | null }) {
   });
 
   /**
-   * A new document is read where it is: the list is read again, and the pane shows it — in the list as it is, with no filter or search
-   * hiding it. Where there is no pane (a narrow window) the person stays on the list, in which the new document is the newest row; a note,
-   * whose editor is the document's own page, is opened there in any case.
+   * A newly added document opens in the reader without a list filter or search hiding it. The documents gallery has its own reader page
+   * at every width, so it cannot rely on the split-pane measurement used by the other knowledge views.
    */
   const openAdded = (source: SourceRecord, { page = false }: { page?: boolean } = {}) => {
-    if (page || beside.current) navigate(readerPath(source.id, { ...stateForView(listState, "documents"), q: "" }));
+    if (view === "documents" || page || beside.current) navigate(readerPath(source.id, { ...stateForView(listState, "documents"), q: "" }));
     if (view === "documents") void load(true);
   };
 
@@ -301,7 +340,7 @@ function KnowledgeBase({ sourceId }: { sourceId: string | null }) {
   };
   const { dragging, dropProps } = useFileDrop({ disabled: !hasWebApi || uploading, onDrop: (files) => void uploadFiles(files) });
 
-  const onLinkAdded = (source: SourceRecord) => { setDialog(null); toast.success("已添加，正在读取"); openAdded(source); };
+  const onLinkAdded = (source: SourceRecord) => { setDialog(null); toast.success("已添加，正在读取"); openAdded(source, { page: true }); };
   // A new note opens on its own page, where its editor is.
   const onNoteAdded = (source: SourceRecord) => { setDialog(null); openAdded(source, { page: true }); };
 
@@ -407,8 +446,8 @@ function KnowledgeBase({ sourceId }: { sourceId: string | null }) {
     ...(driveOffered ? [{ label: "从网盘导入", icon: Cloud, onSelect: () => setConnecting(true) }] : []),
   ];
   const addMenu = () => (
-    <Menu label="添加" items={addItems}>
-      <Button disabled={!hasWebApi || uploading} loading={uploading}>{!uploading && <Plus size={16} aria-hidden="true" />}添加</Button>
+    <Menu label="添加资料" items={addItems}>
+      <Button disabled={!hasWebApi || uploading} loading={uploading}>{!uploading && <Plus size={16} aria-hidden="true" />}添加资料</Button>
     </Menu>
   );
 
@@ -420,6 +459,42 @@ function KnowledgeBase({ sourceId }: { sourceId: string | null }) {
     </div>
   );
   const recipe = <EmptyState icon={Folder} title="把文献、指南、方案、数据表、网页或笔记放进来，对话里会读它们并标出处。" action={addMenu()} className="min-h-0 flex-1" />;
+
+  const documentCards = () => {
+    if (items === null) return <FilesSkeleton />;
+    if (error && items.length === 0) return null;
+    if (items.length === 0) {
+      if (nextCursor) return more;
+      if (filtered) return <div data-kb-empty-card=""><EmptyState icon={Search} title="没有找到相关资料" reason="换个关键词试试，或清空搜索框看全部。" /></div>;
+      return <div data-kb-empty-card="">{recipe}</div>;
+    }
+    return (
+      <div>
+        <List label="资料" data-kb-card-grid="" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {items.map((source) => (
+            <SourceRow
+              key={source.id}
+              variant="card"
+              source={source}
+              busy={busy}
+              labels={groups.labels}
+              onRetry={() => readAgain(source)}
+              onApplies={() => setApplying(source)}
+              onDelete={() => setDeleting(source)}
+              to={readerLink(source)}
+              onOpen={keepPlace}
+              selected={selected.has(source.id)}
+              onSelect={() => toggleSelected(source)}
+              passages={passages[source.id]}
+              query={search}
+              passageTo={(passage) => readerPath(source.id, listState, passage.page ? { tab: "original", page: passage.page } : { tab: null, page: null })}
+            />
+          ))}
+        </List>
+        {more}
+      </div>
+    );
+  };
 
   const documentRows = (split: boolean, current: string | null) => {
     if (items === null) return <FilesSkeleton />;
@@ -447,9 +522,53 @@ function KnowledgeBase({ sourceId }: { sourceId: string | null }) {
     );
   };
 
+  const wikiCount = counts?.wiki ?? 0;
+  const viewLinks = <KnowledgeViews view={view} state={listState} pagesOffered={pagesOffered || wikiCount > 0} collectionsOffered={collectionsOffer === "on" || frontierCollectionsOffer || view === "collections"} />;
+  const collectionOfferFailure = collectionsOffer === "error" || (collectionsOffer === "off" && !frontierCollection) || (frontierCollection && !frontierCollectionsOffer && collectionsOffer !== "loading") ? <StateScreen icon={Star}
+    title={collectionsOffer === "error" ? "暂时无法读取收藏入口" : "当前账号暂未开放收藏"}
+    role={collectionsOffer === "error" ? "alert" : undefined}
+    action={collectionsOffer === "error" ? <Button onClick={onRetryOffer}>重试</Button>
+      : <Link to="/app/files" className={buttonClasses({ variant: "secondary" })}>查看资料</Link>} /> : null;
+  const currentCollectionId = collection.readerState.data?.id
+    ?? collection.result?.items.find(item => item.detailRef === collection.detailRef)?.id;
+  const resetCollectionReader = () => {
+    // An expired signed reference cannot be repaired by retrying its bytes; obtain fresh list references.
+    if (collection.detailRef) navigate(collection.listPath, { replace: true });
+    collection.refresh();
+  };
   const readerBack = view === "graph" ? "图谱" : view === "pages" ? "知识页" : "知识库";
   const projectHref = (projectId: string) => listPath({ ...listState, scope: projectId, focus: null, depth: null });
   const projectLabel = scopeProjectId ? groups.labels.get(scopeProjectId) ?? (scopeProjectId === "default" ? "我的项目" : "当前项目") : "";
+  const memoryBackLink = cameFromMemory ? (
+    <Link
+      to={MEMORY_OVERVIEW_ADDRESS}
+      data-knowledge-back=""
+      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-ui text-text-2 transition-colors duration-fast hover:text-text"
+    >
+      <ChevronLeft size={16} aria-hidden="true" />
+      记忆胶囊
+    </Link>
+  ) : null;
+  const kbTopBar = (
+    <div data-kb-top-bar="" className="shrink-0">
+      <div className="kb-measure mx-auto w-full max-w-wide px-4 pb-4 pt-4 md:px-6 md:pt-6">
+        <PageHeader
+          title="知识库"
+          scope={<div className="ml-0 flex flex-wrap items-center gap-3 md:ml-3 md:border-l md:border-border md:pl-5">{memoryBackLink}{viewLinks}</div>}
+          actionPlan={view === "collections" ? {} : firstRun ? undefined : { primary: { id: "add", label: "添加资料", icon: Plus, items: addItems, disabled: !hasWebApi || uploading, loading: uploading } }}
+          className="min-h-control px-0"
+        />
+      </div>
+    </div>
+  );
+  const knowledgeHeader = (split: boolean) => split ? kbTopBar : (
+    <PageHeader
+      title="知识库"
+      scope={memoryBackLink}
+      actionPlan={view === "collections" ? {} : firstRun ? undefined : { primary: { id: "add", label: "添加资料", icon: Plus, items: addItems, disabled: !hasWebApi || uploading, loading: uploading } }}
+      className="shrink-0 pb-2 pt-4 md:pt-6"
+    />
+  );
 
   const list = ({ split }: MasterDetailState) => {
     beside.current = split;
@@ -460,15 +579,15 @@ function KnowledgeBase({ sourceId }: { sourceId: string | null }) {
     />;
     return (
       // Where the list is the page it keeps the page's column and gutter (`PageShell`'s); beside the pane it is a column of its own.
-      <div className={cn("flex min-h-0 flex-1 flex-col", !split && "mx-auto w-full max-w-page px-4 md:px-6")}>
-        <PageHeader title="知识库" actionPlan={firstRun ? undefined : { primary: { id: "add", label: "添加", items: addItems, disabled: !hasWebApi || uploading, loading: uploading } }} className={cn("shrink-0 pb-2 pt-5", split && "px-4")} />
-        {view === "documents" && toolbar && <div className={cn("shrink-0 pb-2", split && "px-4")}><Toolbar {...toolbar} /></div>}
-        <div ref={setListScroller} className={cn("min-h-0 flex-1 overflow-y-auto pb-6", split && (view === "documents" ? "px-2" : "px-4"))}>
+      <div data-kb-list-sheet={split ? "" : undefined} className={cn("flex min-h-0 flex-1 flex-col", !split && "mx-auto w-full max-w-page px-4 md:px-6")}>
+        {!split && knowledgeHeader(false)}
+        {!split && <div className="shrink-0 pb-2">{viewLinks}</div>}
+        {view === "documents" && toolbar && <div data-kb-list-toolbar="" className={cn("shrink-0 pb-2", split && "px-4 pt-3.5")}><Toolbar {...toolbar} /></div>}
+        {view === "collections" && (!collectionOfferFailure || frontierCollectionsOffer) && <div data-kb-list-toolbar="" className={cn("shrink-0 pb-2", split && "px-4 pt-3.5")}><CollectionToolbar collection={collection} medical={collectionsOffer !== "off"} frontier={frontierCollectionsOffer} activeFrontier={frontierCollection} onFrontier={() => navigate("/app/files?view=collections&category=frontier")} onMedical={category => navigate(`/app/files?view=collections&category=${category}`)} onRefreshFrontier={() => setFrontierRefresh(value => value + 1)} /></div>}
+        <div ref={setListScroller} className={cn("min-h-0 flex-1 overflow-y-auto pb-6", split && (view === "documents" || view === "collections" ? "px-2.5 pt-2" : "px-3 pt-3"))}>
           {view === "documents" && error && <LoadError message={error} onRetry={() => void load()} className="mb-4" />}
-          {view === "documents" ? documentRows(split, current) : split ? (
-            // Keep the content block at the title's edge; row highlights bleed into the gutter.
-            <div><div className="-mx-2">{projects}</div></div>
-          ) : projects}
+          {view === "collections" ? collectionOfferFailure || (frontierCollection ? <FrontierCollections enabled={frontierCollectionsOffer} refreshKey={frontierRefresh} /> : <CollectionColumn collection={collection} currentId={currentCollectionId} />)
+            : view === "documents" ? documentRows(split, current) : projects}
         </div>
       </div>
     );
@@ -476,6 +595,23 @@ function KnowledgeBase({ sourceId }: { sourceId: string | null }) {
 
   const detail = ({ split }: MasterDetailState) => {
     const mode = split ? "pane" as const : "page" as const;
+    if (view === "collections") {
+      if (collectionOfferFailure) return split ? null : collectionOfferFailure;
+      if (frontierCollection) return <EmptyState icon={Star} title="选择一条前沿动态，在阅读页查看完整内容。" className="min-h-0 flex-1" />;
+      const { category, detailRef, readerState, listPath: backTo } = collection;
+      if (!detailRef) return <EmptyState icon={Star} title="选择一条收藏，阅读内容或加入资料。" className="min-h-0 flex-1" />;
+      const libraryAction = readerState.status === "success" ? <CollectionLibraryAction key={`${category}:${readerState.data.id ?? detailRef}`}
+        category={category} detailRef={detailRef} onRefresh={resetCollectionReader} onAdded={source => {
+          setItems(current => current ? [source, ...current.filter(item => item.id !== source.id)] : current);
+        }} /> : <Button size="sm" className="w-28" disabled>加入资料</Button>;
+      if (readerState.status === "success") return <EvimedSearchReader key={`${category}:${readerState.data.id ?? detailRef}`}
+        mode={mode} category={category} detail={readerState.data} backTo={backTo} onSearch={collection.refresh}
+        libraryAction={libraryAction} onCollectedChange={collection.updateCollected}
+        onCollectionPendingChange={collection.collectionPending} refreshLabel="刷新收藏" />;
+      if (readerState.status === "loading") return <EvimedSearchReaderSkeleton mode={mode} category={category} backTo={backTo} libraryAction={libraryAction} />;
+      const failure = <CollectionFailure error={readerState.error} currentPath={collection.currentPath} onRetry={collection.retryDetail} onRefresh={resetCollectionReader} />;
+      return split ? failure : <PageShell title="收藏详情" width="page" actionPlan={{}} backPlacement="edge" back={<EvimedReaderBack fallback={backTo} />}>{failure}</PageShell>;
+    }
     if (view === "documents") {
       const id = sourceId ?? (split ? items?.[0]?.id ?? null : null);
       if (id) return <SourceReader key={id} sourceId={id} listState={listState} mode={mode} backLabel={readerBack} refresh={appliedCount} onApplied={patchApplied} onRemoved={dropped} />;
@@ -491,21 +627,91 @@ function KnowledgeBase({ sourceId }: { sourceId: string | null }) {
 
   // The pane is chosen — and so the page is the pane where there is no room for both — by a document in the address, or in the project
   // views by a project in the address.
-  const chosen = sourceId !== null || (view !== "documents" && listState.scope !== null);
+  const chosen = view === "collections" ? !frontierCollection && Boolean(collection.detailRef) : sourceId !== null || (view !== "documents" && listState.scope !== null);
+  if (view === "collections" && !frontierCollection && !collection.validCategory) return <Navigate to="/app/files?view=collections&category=literature" replace />;
+  const totalDocs = documentTotal(counts);
+  const documentsGallery = (
+    <div data-kb-gallery-shell="" className="flex h-full min-h-0 flex-col">
+      {kbTopBar}
+      <div ref={setListScroller} className="min-h-0 flex-1 overflow-y-auto">
+        <div className="kb-measure mx-auto w-full max-w-wide px-4 pb-10 pt-3 md:px-6">
+        {!firstRun && (
+          <section data-kb-hero="" data-theme="dark" aria-label="资料库概览与检索" className="mb-6 text-text">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-6 py-4">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span className="text-section font-semibold text-text">
+                  {totalDocs !== null ? `共 ${totalDocs} 份资料` : "我的资料"}
+                </span>
+                <button type="button" className="text-caption text-text-2 hover:text-accent" disabled={!hasWebApi || uploading} onClick={() => openUpload()}>拖拽文件到此处，或点击上传</button>
+              </div>
+              <div data-kb-quick-actions="" className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="secondary" disabled={!hasWebApi || uploading} onClick={() => openUpload()}>
+                  <FileUp size={16} aria-hidden="true" />上传文件
+                </Button>
+                <Button size="sm" variant="secondary" disabled={!hasWebApi || uploading} onClick={() => setDialog("link")}>
+                  <Globe size={16} aria-hidden="true" />添加链接
+                </Button>
+                <Button size="sm" variant="secondary" disabled={!hasWebApi || uploading} onClick={() => setDialog("note")}>
+                  <StickyNote size={16} aria-hidden="true" />新建笔记
+                </Button>
+                {driveOffered && (
+                  <Button size="sm" variant="secondary" disabled={!hasWebApi || uploading} onClick={() => setConnecting(true)}>
+                    <Cloud size={16} aria-hidden="true" />网盘导入
+                  </Button>
+                )}
+              </div>
+            </div>
+            {toolbar && (
+              <div data-kb-hero-toolbar="" className="px-6 py-3">
+                <Toolbar {...toolbar} />
+              </div>
+            )}
+          </section>
+        )}
+        {error && <LoadError message={error} onRetry={() => void load()} className="mb-5" />}
+        {documentCards()}
+        </div>
+      </div>
+    </div>
+  );
+  const documentsView = (
+    <section aria-label={sourceId ? "资料阅读" : "资料列表"} className="h-full min-h-0">
+      {sourceId ? (
+        <SourceReader
+          key={sourceId}
+          sourceId={sourceId}
+          listState={listState}
+          mode="page"
+          backLabel={readerBack}
+          refresh={appliedCount}
+          onApplied={patchApplied}
+          onRemoved={dropped}
+        />
+      ) : documentsGallery}
+    </section>
+  );
   return (
-    <div {...dropProps} className="relative h-full">
+    <div {...dropProps} data-knowledge-canvas="" className="relative h-full">
       {dragging && (
-        <div className="pointer-events-none absolute inset-0 z-drawer flex items-center justify-center bg-bg">
-          <div className="flex items-center gap-2 rounded-card border-2 border-dashed border-accent bg-surface px-6 py-4 text-ui text-accent">
+        <div data-kb-drop-overlay="" className="pointer-events-none absolute inset-0 z-drawer flex items-center justify-center">
+          <div className="flex items-center gap-2 rounded-panel border-2 border-dashed border-accent bg-surface px-8 py-5 text-ui font-semibold text-accent shadow-e2">
             <Upload size={16} aria-hidden="true" />
             松开即可上传
           </div>
         </div>
       )}
-      <MasterDetail
-        list={list} detail={detail} selected={chosen} narrow="swap" listWidth={LIST_WIDTH} detailMin={PANE_MIN}
-        listLabel="资料列表" detailLabel="资料阅读" modeAttribute="data-knowledge-layout"
-      />
+      {view === "documents" ? documentsView : (
+        <MasterDetail
+          header={({ split }) => split ? knowledgeHeader(true) : null}
+          list={list} detail={detail} selected={chosen} narrow="swap" listWidth={LIST_WIDTH} detailMin={PANE_MIN}
+          listLabel={view === "collections" ? "收藏资料列表" : "资料列表"} detailLabel={view === "collections" ? "收藏阅读" : "资料阅读"} modeAttribute="data-knowledge-layout"
+        />
+      )}
+      {view === "collections" && !frontierCollection && collection.state.status === "error" && collection.result && dismissedCollectionFailure !== collection.state.key &&
+        <FormDialog title="刷新收藏失败" onClose={() => setDismissedCollectionFailure(collection.state.key)}
+          footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setDismissedCollectionFailure(collection.state.key)}>关闭</Button><Button onClick={collection.refresh}>重试</Button></div>}>
+          <p role="alert" className="text-ui text-text">{collection.state.error.message}</p>
+        </FormDialog>}
       {connecting && (
         <Drawer title="从网盘导入" onClose={() => setConnecting(false)} widthClassName="max-w-2xl">
           <LibraryDriveImport projectId={destinationProject} destinations={destinationOptions} refreshToken={folderRefresh}

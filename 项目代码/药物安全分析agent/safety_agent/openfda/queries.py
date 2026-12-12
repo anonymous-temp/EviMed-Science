@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace
 from datetime import date
 
 from safety_agent.core.exceptions import SafetyAgentError
@@ -26,18 +26,14 @@ from safety_agent.normalize.routes import resolve_routes
 FIELD_DRUG = "patient.drug.medicinalproduct"
 FIELD_REACTION = "patient.reaction.reactionmeddrapt"
 FIELD_RECEIVE_DATE = "receivedate"
-FIELD_SERIOUS = "serious"
 FIELD_SERIOUSNESS_DEATH = "seriousnessdeath"
 FIELD_SERIOUSNESS_LIFE_THREATENING = "seriousnesslifethreatening"
 FIELD_SERIOUSNESS_HOSPITALIZATION = "seriousnesshospitalization"
 FIELD_SERIOUSNESS_DISABLING = "seriousnessdisabling"
 FIELD_SERIOUSNESS_CONGENITAL_ANOMALY = "seriousnesscongenitalanomali"
 FIELD_SERIOUSNESS_OTHER = "seriousnessother"
-FIELD_PATIENT_SEX = "patient.patientsex"
 FIELD_PATIENT_AGE = "patient.patientonsetage"
 FIELD_PATIENT_AGE_UNIT = "patient.patientonsetageunit"
-FIELD_OCCUR_COUNTRY = "occurcountry"
-FIELD_PRIMARY_SOURCE_COUNTRY = "primarysourcecountry"
 
 #: Standardized drug-name field (openFDA enrichment). NOTE: values are
 #: stored as uppercase salt forms ("ATORVASTATIN CALCIUM") and the field is
@@ -61,8 +57,6 @@ FIELD_REACTION_EXACT = FIELD_REACTION + ".exact"
 #: Drug-name query modes.
 DRUG_FIELD_MEDICINALPRODUCT = "medicinalproduct"
 DRUG_FIELD_OPENFDA_GENERIC = "openfda_generic"
-
-_SEX_CODES = {"male": "1", "female": "2"}
 
 _OUTCOME_FIELDS = {
     "death": FIELD_SERIOUSNESS_DEATH,
@@ -102,16 +96,6 @@ def drug_clause(drug: str, *, field: str = DRUG_FIELD_MEDICINALPRODUCT) -> str:
             f"{DRUG_FIELD_MEDICINALPRODUCT!r} or {DRUG_FIELD_OPENFDA_GENERIC!r}"
         )
     return quoted_term(FIELD_DRUG, drug)
-
-
-def suspect_only_clause() -> str:
-    """Approximate primary-suspect-only filter.
-
-    openFDA has no ``role_cod`` field (verified 404); the documented
-    equivalent ``drugcharacterization:1`` selects suspect-drug reports but
-    lumps primary and secondary suspect — see FIELD_DRUG_CHARACTERIZATION.
-    """
-    return f"{FIELD_DRUG_CHARACTERIZATION}:1"
 
 
 #: FAERS ROLE_COD -> openFDA drugcharacterization. PS and SS share code 1.
@@ -202,7 +186,11 @@ class LiveDrugScope:
             raise SafetyAgentError(str(exc)) from exc
 
     def names(self, field: str) -> tuple[str, ...]:
-        """Searchable names for ``field``; aliases ride medicinalproduct only."""
+        """Searchable names for ``field``; aliases ride medicinalproduct only.
+
+        With the generic-name field the aliases still reach the query: see
+        ``name_clause``, which ORs the generic clause with a medicinalproduct
+        clause over the name and its aliases."""
         requested = (
             (self.drug_name, *self.aliases)
             if field == DRUG_FIELD_MEDICINALPRODUCT
@@ -222,6 +210,15 @@ class LiveDrugScope:
                 f"drug name {self.drug_name!r} has no Latin-script form openFDA can search"
             )
         clauses = [drug_clause(name, field=field) for name in names]
+        if field == DRUG_FIELD_OPENFDA_GENERIC and self.aliases:
+            # The generic-name field holds the standardized name only. A brand
+            # or code name the caller gave is a raw reporter-supplied name, so it
+            # is searched on medicinalproduct: an alias is never dropped silently.
+            clauses += [
+                drug_clause(name, field=DRUG_FIELD_MEDICINALPRODUCT)
+                for name in self.names(DRUG_FIELD_MEDICINALPRODUCT)
+            ]
+        clauses = list(dict.fromkeys(clauses))
         return clauses[0] if len(clauses) == 1 else "(" + " OR ".join(clauses) + ")"
 
     def filters(self) -> list[tuple[str, str]]:
@@ -237,11 +234,18 @@ class LiveDrugScope:
             steps.append(("date", date_range_clause(self.date_from, self.date_to)))
         return steps
 
-    def search(self, field: str) -> str:
+    def search(self, field: str, *, skip: tuple[str, ...] = ()) -> str:
+        """The drug predicate; ``skip`` leaves out filters by id (role, route, date)."""
         base = self.name_clause(field)
-        for _, clause in self.filters():
+        for filter_id, clause in self.filters():
+            if filter_id in skip:
+                continue
             base = f"({base}) AND ({clause})"
         return base
+
+    def with_window(self, date_from: date | str | None, date_to: date | str | None) -> "LiveDrugScope":
+        """The same predicate over another receive-date window."""
+        return replace(self, date_from=date_from, date_to=date_to)
 
 
 def reaction_clause(reaction_pt: str, *, exact: bool = False) -> str:
@@ -267,29 +271,6 @@ def date_range_clause(date_from: date | str | None, date_to: date | str | None) 
     if start > end:
         raise SafetyAgentError(f"invalid date range: {date_from} > {date_to}")
     return f"{FIELD_RECEIVE_DATE}:[{start} TO {end}]"
-
-
-def sex_clause(sex: str) -> str:
-    code = _SEX_CODES.get(sex.strip().lower())
-    if code is None:
-        raise SafetyAgentError(f"unsupported sex filter {sex!r}; expected 'male' or 'female'")
-    return f"{FIELD_PATIENT_SEX}:{code}"
-
-
-def age_range_clause(age_min: int | None, age_max: int | None) -> str:
-    """Numeric range on patientonsetage.
-
-    FAERS ages carry heterogeneous units (``patientonsetageunit``); the
-    numeric range matches the raw stored number, so treat the result as an
-    approximation and document it downstream.
-    """
-    if age_min is None and age_max is None:
-        raise SafetyAgentError("age range needs at least one bound")
-    lo = 0 if age_min is None else age_min
-    hi = 150 if age_max is None else age_max
-    if lo < 0 or hi < 0 or lo > hi:
-        raise SafetyAgentError(f"invalid age range [{age_min}, {age_max}]")
-    return f"{FIELD_PATIENT_AGE}:[{lo} TO {hi}]"
 
 
 def age_years_range_clause(age_min: int | None, age_max: int | None) -> str:
@@ -329,10 +310,6 @@ def age_years_range_clause(age_min: int | None, age_max: int | None) -> str:
     return "(" + " OR ".join(branches) + ")"
 
 
-def serious_clause() -> str:
-    return f"{FIELD_SERIOUS}:1"
-
-
 def outcome_clause(outcome: str) -> str:
     field_path = _OUTCOME_FIELDS.get(outcome.strip().lower())
     if field_path is None:
@@ -342,15 +319,6 @@ def outcome_clause(outcome: str) -> str:
     return f"{field_path}:1"
 
 
-def country_clause(country_code: str, *, primary_source: bool = False) -> str:
-    """Two-letter lower-case country code on occurcountry (or primarysourcecountry)."""
-    code = country_code.strip().lower()
-    if len(code) != 2 or not code.isalpha():
-        raise SafetyAgentError(f"invalid country code {country_code!r}; expected ISO-3166 alpha-2")
-    field_path = FIELD_PRIMARY_SOURCE_COUNTRY if primary_source else FIELD_OCCUR_COUNTRY
-    return f"{field_path}:{code}"
-
-
 def _yyyymmdd(value: date | str) -> str:
     if isinstance(value, date):
         return value.strftime("%Y%m%d")
@@ -358,47 +326,3 @@ def _yyyymmdd(value: date | str) -> str:
     if len(digits) != 8 or not digits.isdigit():
         raise SafetyAgentError(f"invalid date {value!r}; expected YYYY-MM-DD or YYYYMMDD")
     return digits
-
-
-@dataclass(frozen=True)
-class EventQuery:
-    """Structured drug/event.json filter set; None fields are omitted."""
-
-    drug: str | None = None
-    reaction: str | None = None
-    date_from: date | str | None = None
-    date_to: date | str | None = None
-    sex: str | None = None
-    age_min: int | None = None
-    age_max: int | None = None
-    serious_only: bool = False
-    outcome: str | None = None
-    country: str | None = None
-    drug_field: str = DRUG_FIELD_MEDICINALPRODUCT
-    ps_only: bool = False
-    extra_clauses: tuple[str, ...] = field(default_factory=tuple)
-
-    def build_search(self) -> str:
-        clauses: list[str] = []
-        if self.drug:
-            clauses.append(drug_clause(self.drug, field=self.drug_field))
-        if self.ps_only:
-            clauses.append(suspect_only_clause())
-        if self.reaction:
-            clauses.append(reaction_clause(self.reaction))
-        if self.date_from or self.date_to:
-            clauses.append(date_range_clause(self.date_from, self.date_to))
-        if self.sex:
-            clauses.append(sex_clause(self.sex))
-        if self.age_min is not None or self.age_max is not None:
-            clauses.append(age_range_clause(self.age_min, self.age_max))
-        if self.serious_only:
-            clauses.append(serious_clause())
-        if self.outcome:
-            clauses.append(outcome_clause(self.outcome))
-        if self.country:
-            clauses.append(country_clause(self.country))
-        clauses.extend(self.extra_clauses)
-        if not clauses:
-            raise SafetyAgentError("EventQuery has no filters; refusing an unscoped search")
-        return " AND ".join(clauses)

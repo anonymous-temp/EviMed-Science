@@ -90,7 +90,7 @@ export function MembersDialog({ geoId, onClose }: { geoId: string; onClose: () =
             </>
           )}
           <p className="text-caption text-text-3">{ROLE_NOTE[role]}</p>
-          <div className="flex justify-end"><Button type="submit" actionKind="set" loading={saving}>添加</Button></div>
+          <div className="flex justify-end"><Button type="submit" actionKind="set" loading={saving}>添加成员</Button></div>
         </fieldset></form>
       )}
       {error && <p role="alert" className="mt-3 text-ui text-danger">{error}</p>}

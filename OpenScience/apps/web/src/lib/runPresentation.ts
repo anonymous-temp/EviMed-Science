@@ -1,4 +1,4 @@
-import { errorCodeMessage, runOutcomeKind, workStateLabel } from "@evimed/domain";
+import { errorCodeMessage, runOutcomeKind, runStatusWord, workStateLabel } from "@evimed/domain";
 import type { WebAgentRun } from "@/lib/apiClient";
 import { formatDate, formatDay, formatRelativeTime } from "@/lib/format";
 import { capabilityTitle } from "@/lib/researchAgentUi";
@@ -26,11 +26,8 @@ export interface RunStatePresentation {
 export const RUN_STATE_LABEL: Record<RunStateKey, string> = {
   running: workStateLabel("running"),
   done: workStateLabel("done"),
-  // One word per state, the same words every module page uses (`@evimed/domain` `workState.mjs`, 2026-11-01): 「已交付」 beside
-  // 「已完成」 was a distinction no reader could make, and 「有结论未逐字核对」 was the system describing its own check. 「待核对」
-  // is the one word of the four that was not a work state, and it keeps one meaning only: a run that delivered with a verdict still
-  // open. The inbox's own wait is 「待你核对」, a report's open claims are 「未核对」, and a payment under confirmation is the GEO
-  // agent's word.
+  // 「待核对」 keeps one meaning only: a run that delivered with a verdict still open. The inbox's own wait is
+  // 「待你核对」, a report's open claims are 「未核对」, and a payment under confirmation is the GEO agent's word.
   review: "待核对",
   // Not 「失败」: a run the stall detector stopped, one refused for a missing credential and one whose package the gate could not
   // read all land here, and none of those says the science failed.
@@ -39,16 +36,11 @@ export const RUN_STATE_LABEL: Record<RunStateKey, string> = {
 };
 
 export function runState(run: WebAgentRun): RunStatePresentation {
-  const key: RunStateKey = run.status === "running"
-    ? "running"
-    : run.status === "canceled"
-      ? "canceled"
-      : run.status === "failed" || runDidNotDeliver(run)
-        ? "failed"
-        : run.phase === "degraded" || run.verification != null
-          ? "review"
-          : "done";
-  return { key, label: RUN_STATE_LABEL[key] };
+  // One function for every surface that names a run's state (UX-5): the sidebar here and the inbox's
+  // notice on the server read the same words from the domain. 「待核对」 is a delivered run with something
+  // still open — a verification mark, a degraded phase or claims not yet checked; 「未完成」 is a run that
+  // did not deliver, including one whose analysis never ran.
+  return runStatusWord(run);
 }
 
 /**
@@ -141,7 +133,8 @@ export function columnTime(ms: number, now = Date.now()): string {
  */
 export function runMetaLine(run: WebAgentRun, now = Date.now()): string {
   const when = relativeTime(runMoment(run), now);
-  const { label } = runState(run);
+  // A run the control plane has not yet handed to a runtime says what it is waiting for (R-PERF A2).
+  const { label } = run.status === "running" && run.dispatchStatus === "dispatching" ? { label: "正在启动环境" } : runState(run);
   return when ? `${when} · ${label}` : label;
 }
 
@@ -226,7 +219,8 @@ export function webRunOutcome(run: WebAgentRun): RunOutcome {
   return {
     kind: runOutcomeKind({ status: run.status, errorCode: code, verification: run.verification ?? null }) as RunOutcomeKind,
     code: run.errorCode,
-    headline: errorCodeMessage(code ?? ""),
+    // The finer code is what says why an analysis did not run (UX-4); no other code reads it.
+    headline: errorCodeMessage(code ?? "", run.errorDetail ?? run.errorSubCode ?? null),
     detail: livenessDetail(run),
   };
 }

@@ -4,10 +4,10 @@
  "methods": {
   "compare_groups": {
    "id": "compare_groups",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "engine": "analysis_methods",
    "title": "Comparison of a continuous outcome between two groups: Welch or Student t test, paired t test, Mann-Whitney test",
-   "estimand": "The difference between the two groups' mean outcomes (first minus second, named in the result), with a 95% interval for the t tests; the Mann-Whitney test reports its statistic and p value only.",
+   "estimand": "The difference between the two groups' mean outcomes (first minus second, named in the result), with a 95% interval for the t tests. The Mann-Whitney test reports the Hodges-Lehmann location shift (the median of all pairwise differences, first minus second) with a distribution-free interval at the level the discrete U distribution reaches, the rank-biserial correlation and its p value; the mean difference is kept in the result values and is not what that test tests.",
    "assumptions": [
     {
      "id": "independent_units",
@@ -28,6 +28,11 @@
      "id": "no_confounding",
      "text": "The groups are comparable apart from the exposure; randomization, or adjustment, is not provided here. A covariate that differs between the groups by more than a tenth of a standard deviation is named.",
      "checkedBy": "diagnostic:covariate_imbalance"
+    },
+    {
+     "id": "shift_model",
+     "text": "The Hodges-Lehmann shift is the shift between the two distributions only when they have the same shape; otherwise it is the median of the pairwise differences, and the rank-biserial correlation says how often a value of the first group exceeds one of the second.",
+     "checkedBy": "none"
     },
     {
      "id": "direction",
@@ -158,6 +163,16 @@
      "when": "the Mann-Whitney test does not test the difference in means that is reported alongside it"
     },
     {
+     "code": "hodges_lehmann_ties",
+     "severity": "notice",
+     "when": "the Mann-Whitney groups share tied values, so the interval's level is approximate: it comes from the null distribution of U without ties"
+    },
+    {
+     "code": "hodges_lehmann_not_computed",
+     "severity": "warning",
+     "when": "the two groups form more than four million pairs, so the pairwise differences are not held in memory: the p value and the rank-biserial correlation are reported, the shift and its interval are not"
+    },
+    {
      "code": "multiplicity_unadjusted",
      "severity": "notice",
      "when": "the caller said this is one of several tests (family_size above 1) and no adjustment was applied; adjust_pvalues does it"
@@ -177,6 +192,13 @@
      "source": "Student (1908) / Cushny & Peebles (1905) sleep data as printed in R's ?t.test: Welch t -1.8608 on 17.776 df, p 0.07939, interval -3.3655 to 0.2055; paired t -4.0621 on 9 df, p 0.002833, interval -2.4599 to -0.7001; Wilcoxon W 25.5, p 0.06933",
      "tolerance": "four printed decimals",
      "test": "OpenScience/evals/statistical-analysis/test_methods_reference.py"
+    },
+    {
+     "id": "hodges_lehmann_r_wilcox",
+     "kind": "published",
+     "source": "R 4.3.3 wilcox.test(conf.int = TRUE): sleep data difference in location -1.346 (normal-approximation root; this module returns the median of the pairwise differences, -1.35), interval -3.5999 to 0.0999; the exact interval of two untied samples (Bauer 1972; Hollander & Wolfe 1999, section 4.3) is reproduced to five decimals",
+     "tolerance": "two decimals for the sleep interval; five decimals for untied samples",
+     "test": "OpenScience/evals/statistical-analysis/test_hodges_lehmann_properties.py"
     }
    ]
   },

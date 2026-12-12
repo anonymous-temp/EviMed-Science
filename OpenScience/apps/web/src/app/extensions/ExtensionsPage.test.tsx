@@ -65,8 +65,9 @@ it.each(["/app/extensions/discover", "/app/extensions/installed"])("添加技能
   // DESIGN.md 「页面结构」 rule 3: the release walk of evimed-b559d4b7ebd0-1 found it in the toolbar, 73 px down, under the header's row.
   expect(add.closest("[data-page-header]")).not.toBeNull();
   expect(add.closest("[data-toolbar]")).toBeNull();
-  expect(add).toHaveClass("bg-accent", "h-control");
-  expect(document.querySelectorAll("[data-page-header] .bg-accent")).toHaveLength(1);
+  expect(add).toHaveAttribute("data-variant", "primary");
+  expect(add).toHaveClass("h-control");
+  expect(document.querySelectorAll('[data-page-header] [data-variant="primary"], [data-page-header] .bg-accent')).toHaveLength(1);
   await userEvent.click(add);
   expect(screen.getByRole("menuitem", { name: "导入技能" })).toBeInTheDocument();
   expect(screen.getByRole("menuitem", { name: "创建技能" })).toBeInTheDocument();
@@ -231,24 +232,58 @@ it("the 循证 GEO method pack's index is its own group with the module's radar,
   expect(screen.queryByText(/循证传播/)).not.toBeInTheDocument();
 });
 
-it("memory is a link to its own page, not a drawer; the long task and the basics are listed with no control", async () => {
+it("describes page-opening plugins before an explicit launch and leaves system entries without switches", async () => {
   extensions.inventory.mockResolvedValue({ projectId: "owned-project", researchTools: { count: 0, groups: [] }, groups: [{ id: "conversation", title: "对话里的能力", items: [
     inventoryItem("loopx", "长任务", "给一个要做很多步的目标，它会自己一步步做下去。", { icon: "Repeat" }),
     inventoryItem("memory", "记忆", "记住你说过的偏好和项目背景。", { icon: "Brain", opens: { kind: "page", to: "/app/memory" } }),
     inventoryItem("basics", "基础能力", "待办清单、并行子任务、交付文件。", { icon: "Layers" }),
   ] }] });
   open("/app/extensions/installed?type=plugins");
-  const link = await screen.findByRole("link", { name: "记忆" });
-  expect(link).toHaveAttribute("href", "/app/memory");
-  expect(screen.queryByRole("button", { name: "记忆" })).not.toBeInTheDocument();
+  const memory = await screen.findByRole("button", { name: "记忆" });
+  expect(screen.queryByRole("link", { name: "记忆" })).not.toBeInTheDocument();
   for (const title of ["长任务", "基础能力"]) {
     const item = screen.getByRole("button", { name: title }).closest("li")!;
     expect(within(item).queryByRole("switch")).not.toBeInTheDocument();
     expect(within(item).queryByRole("button", { name: /应用/ })).not.toBeInTheDocument();
   }
+  await userEvent.click(memory);
+  const details = await screen.findByRole("dialog", { name: "记忆" });
+  expect(within(details).getByRole("link", { name: "开始使用" })).toHaveAttribute("href", "/app/memory");
+  expect(screen.getByTestId("where")).toHaveTextContent("/app/extensions/installed");
+  await userEvent.click(within(details).getByRole("button", { name: "关闭" }));
   expect(screen.queryByText(/系统提供|始终开启/)).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "基础能力" }));
   expect(await screen.findByRole("dialog", { name: "基础能力" })).toBeInTheDocument();
+});
+
+it("opens the installed topic plugin description in place", async () => {
+  const view = "installed";
+  const purpose = "根据近期医学进展推荐检索主题，可查看相关来源。";
+  const does = "从近30天的文献、指南、药品与试验进展中选取主题，并提供原始资料依据。";
+  const how = "打开医学检索首页，选择检索类别，点击主题填入搜索框。";
+  extensions.inventory.mockResolvedValue({ projectId: "owned-project", researchTools: { count: 0, groups: [] }, groups: [{
+    id: "conversation", title: "对话里的能力", items: [inventoryItem("search-topics", "检索主题推荐", purpose,
+      { does, how, publisher: "EviMed Science", opens: { kind: "page", to: "/app/search" } })],
+  }] });
+  open(`/app/extensions/${view}?type=plugins`);
+  const title = await screen.findByRole("button", { name: "检索主题推荐" });
+  expect(screen.queryByRole("link", { name: "检索主题推荐" })).toBeNull();
+  const entry = title.closest("li")!;
+  expect(within(entry).getByText(purpose)).toBeInTheDocument();
+  await userEvent.click(within(entry).getByRole("button", { name: "查看详情" }));
+  const details = await screen.findByRole("dialog", { name: "检索主题推荐" });
+  expect(within(details).getByText(does)).toBeInTheDocument();
+  expect(within(details).getByText(how)).toBeInTheDocument();
+  expect(within(details).getByRole("link", { name: "开始使用" })).toHaveAttribute("href", "/app/search");
+  expect(screen.getByTestId("where")).toHaveTextContent(`/app/extensions/${view}`);
+  await userEvent.click(within(details).getByRole("button", { name: "关闭" }));
+  title.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(await screen.findByRole("dialog", { name: "检索主题推荐" })).toBeInTheDocument();
+  expect(screen.getByTestId("where")).toHaveTextContent(`/app/extensions/${view}`);
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog", { name: "检索主题推荐" })).toBeNull();
+  expect(title).toHaveFocus();
 });
 
 it("an address with no such tab, and the retired discovery address, go to what is added", async () => {

@@ -20,6 +20,7 @@ import { settingLabel } from "./extensionCopy";
 import { extensionAvailability, skillRepositoryUrl } from "./catalogueModel";
 import { RepositoryLink } from "./CatalogueView";
 import { Tag } from "@/components/ui/Tag";
+import { SectionBoundary } from "@/components/ui/SectionBoundary";
 
 /** The three words a package's state comes down to for a reader: it works, it is getting ready, or it needs something from them. */
 export const extensionState = extensionAvailability;
@@ -111,6 +112,7 @@ export function ExtensionDrawer({ extensionId, projectId, onClose, onChanged }: 
   return (
     <Drawer title={entry?.title ?? "插件"} description={state ? `我的插件 · ${state}` : "可以添加"} onClose={onClose} busy={busy} dirty={loaded && JSON.stringify({ settings, connectionRefs }) !== baseline.current}>
       {error && <p role="alert" className="mb-4 text-ui text-error">{error}<Button variant="text" disabled={busy} onClick={() => void load()}>刷新</Button></p>}
+      <SectionBoundary what="插件详情">
       {!loaded ? !error && <FilesSkeleton /> : coordinate && <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center gap-3"><Tag>第三方插件</Tag>
           {coordinate.kind === "github" ? <RepositoryLink href={skillRepositoryUrl(coordinate.repository)} title={entry?.title ?? "插件"} />
@@ -144,6 +146,7 @@ export function ExtensionDrawer({ extensionId, projectId, onClose, onChanged }: 
           <div><Button variant="text" destructive disabled={busy} onClick={() => setRemoving(true)}>移除插件</Button></div>
         </>}
       </div>}
+      </SectionBoundary>
       {removing && installation && <ConfirmDialog title="移除插件" body="从我的插件库移除。已经选用它的项目仍保留原版本；如需停用，请先关闭对应项目的开关。" confirmLabel="移除" busy={busy} onCancel={() => setRemoving(false)} onConfirm={() => void act(async () => { await removeExtension(installation.id, installation.revision); if (alive.current) { onChanged(); onClose(); } })} />}
     </Drawer>
   );

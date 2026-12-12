@@ -27,6 +27,8 @@ export function createResearchDispatchContext({ config, sourceService = null, re
     if (libraryViews && knowledge?.kind !== "geo-project") await libraryViews.ensure(String(project.userId), String(project.id)).catch(() => {});
     if (knowledge?.kind === "geo-project" && saved?.sourceScope) saved = { ...saved, sourceScope: await knowledge.sourceScope(session.sessionId) };
     const sourceContext = await sourceConversationContext(sourceService, project, saved, false, knowledge?.kind === "geo-project" ? knowledge : {});
-    return prepareResearchContext(project, { ...session, agentId: session.agentId ?? capabilityId }, config, { ...options, sourceContext });
+    // `resident` may still be being read (the dispatch starts the profile read alongside this context's own reads, R-PERF B14).
+    const resident = await options.resident;
+    return prepareResearchContext(project, { ...session, agentId: session.agentId ?? capabilityId }, config, { ...options, resident, sourceContext });
   };
 }

@@ -22,12 +22,16 @@ logger = logging.getLogger(__name__)
 class NarrativeReportGenerator:
     """生成自然语言审稿报告，模仿真实审稿人"""
 
-    def __init__(self, llm_gateway: LLMGateway):
+    def __init__(self, llm_gateway: LLMGateway, language: str = "zh"):
+        self.language = language
         self.llm = llm_gateway
 
     # ──────────────────────────────────────────────
     # 工具方法
     # ──────────────────────────────────────────────
+
+    def _language_instruction(self) -> str:
+        return "Write the entire output in English." if self.language == "en" else "输出中文。"
 
     def _clean_internal_tags(self, text: str) -> str:
         """过滤掉报告中的内部规范标签，如 universal_rubric:URVAR_METHOD_03 等"""
@@ -150,134 +154,6 @@ class NarrativeReportGenerator:
 
         return appended
 
-    def _get_report_outline(self, study_types: str) -> str:
-        """根据研究类型返回报告大纲结构（仅用于组织报告格式，不对外展示）"""
-        st = study_types.lower()
-        if any(k in st for k in ['systematic', 'meta', 'review', '系统', '综述', 'meta-analysis']):
-            return (
-                "## 一、检索策略与文献筛选\n"
-                "## 二、纳入研究的质量评估\n"
-                "## 三、异质性分析与合并方法\n"
-                "## 四、结果报告规范性\n"
-                "## 五、讨论与结论质量\n"
-                "## 六、写作与语言表达"
-            )
-        elif any(k in st for k in ['rct', 'randomized', 'randomised', 'trial', '随机', '临床试验']):
-            return (
-                "## 一、随机化与盲法设计\n"
-                "## 二、统计分析与样本量\n"
-                "## 三、结果报告完整性\n"
-                "## 四、安全性与不良事件报告\n"
-                "## 五、讨论与结论质量\n"
-                "## 六、写作与语言表达"
-            )
-        elif any(k in st for k in ['ai', 'machine learning', 'deep learning', 'prediction', '预测', '机器学习']):
-            return (
-                "## 一、数据集与特征工程\n"
-                "## 二、模型设计与验证\n"
-                "## 三、过拟合与泛化能力\n"
-                "## 四、结果解释与临床意义\n"
-                "## 五、报告规范符合度（TRIPOD-AI）\n"
-                "## 六、写作与语言表达"
-            )
-        else:
-            # 通用大纲（观察性研究、横断面、病例对照等）
-            return (
-                "## 一、研究设计与方法学\n"
-                "## 二、统计分析与数据处理\n"
-                "## 三、结果报告规范性\n"
-                "## 四、讨论与结论质量\n"
-                "## 五、报告规范符合度\n"
-                "## 六、写作与语言表达"
-            )
-
-    async def _verify_issues_with_llm(
-        self,
-        issues: list,
-        document_ir: DocumentIR,
-    ) -> list:
-        """
-        用 LLM 逐批核查所有问题是否真实存在于论文中。
-        每批 30 条，出错时保守保留全部。
-        返回通过核查的问题列表（严重性排序不变）。
-        """
-        if not issues:
-            return issues
-
-        # 构建文档上下文（标题 + 摘要 + 方法节选 + 结果节选）
-        doc_parts = []
-        if document_ir.title:
-            doc_parts.append(f"标题：{document_ir.title}")
-        if document_ir.abstract and hasattr(document_ir.abstract, 'text'):
-            doc_parts.append("摘要：" + ' '.join(document_ir.abstract.text[:5])[:1200])
-        if document_ir.methods and hasattr(document_ir.methods, 'full_text') and document_ir.methods.full_text:
-            methods_text = ' '.join((document_ir.methods.full_text.text or [])[:3])[:800]
-            if methods_text:
-                doc_parts.append(f"方法（节选）：{methods_text}")
-        if document_ir.results and hasattr(document_ir.results, 'full_text') and document_ir.results.full_text:
-            results_text = ' '.join((document_ir.results.full_text.text or [])[:3])[:600]
-            if results_text:
-                doc_parts.append(f"结果（节选）：{results_text}")
-        doc_context = '\n'.join(doc_parts)
-
-        BATCH_SIZE = 30
-        verified = []
-
-        for batch_start in range(0, len(issues), BATCH_SIZE):
-            batch = issues[batch_start:batch_start + BATCH_SIZE]
-
-            issues_list = ""
-            for i, issue in enumerate(batch):
-                desc_short = (issue.description or "")[:200]
-                issues_list += f"{i}: [{issue.severity}] {issue.title}\n   {desc_short}\n"
-
-            prompt = f"""你是论文审稿核查助手。以下是一篇论文的关键内容和针对该论文提出的审稿意见。
-请逐条判断每条意见所指出的问题是否在该论文中真实存在。
-
-【论文内容】
-{doc_context}
-
-【待核查的审稿意见（编号: 严重性 标题 / 描述）】
-{issues_list}
-
-【核查规则】
-1. 若该问题与论文研究类型完全不符（如对叙述性综述要求PRISMA检索流程图、对综述要求动物伦理批号），标记为不存在。
-2. 若该问题指出的缺陷在上述摘要/方法/结果中已有明确内容覆盖，标记为不存在。
-3. 若无法从提供的内容判断，默认标记为存在（保守原则）。
-4. 若问题描述合理且与论文研究类型相符，标记为存在。
-
-返回 JSON：{{"confirmed": [确认存在的问题编号列表，如 [0, 1, 3, 5]]}}"""
-
-            try:
-                result = await self.llm.call_with_json_response(
-                    messages=[
-                        {"role": "system", "content": "你是严格的论文审稿核查助手，只输出JSON。"},
-                        {"role": "user", "content": prompt}
-                    ],
-                    model_tier=ModelTier.STANDARD,
-                    temperature=0.0,
-                    max_tokens=500,
-                    timeout_sec=120
-                )
-                confirmed_indices = result.get("parsed_json", {}).get("confirmed", None)
-                if not isinstance(confirmed_indices, list):
-                    # 解析失败，保守保留全批
-                    logger.warning(f"IssueVerifier 批次 {batch_start//BATCH_SIZE+1} 返回格式异常，保守保留全部")
-                    verified.extend(batch)
-                    continue
-                kept = 0
-                for idx in confirmed_indices:
-                    if isinstance(idx, int) and 0 <= idx < len(batch):
-                        verified.append(batch[idx])
-                        kept += 1
-                print(f"  → [IssueVerifier] 批次 {batch_start//BATCH_SIZE+1}: 保留 {kept}/{len(batch)} 条")
-            except Exception as e:
-                logger.error(f"IssueVerifier 批次核查失败，保守保留全部: {e}", exc_info=True)
-                print(f"  → [IssueVerifier] 批次核查失败，保守保留全部 {len(batch)} 条: {e}")
-                verified.extend(batch)
-
-        return verified
-
     async def _generate_recommendation(
         self,
         overall_eval: str,
@@ -285,7 +161,7 @@ class NarrativeReportGenerator:
         document_ir: DocumentIR,
         meta_review: 'MetaReviewResult',
     ) -> str:
-        """独立生成推荐意见（当主 LLM 输出中 recommendation_narrative 为空时调用）"""
+        """独立生成推荐意见（当主 LLM 输出中 recommendation_narrative 为空时调用）。失败返回空字符串，不写默认建议。"""
         study_types = "未知"
         if hasattr(document_ir, 'study_profile') and document_ir.study_profile:
             study_types = ', '.join(document_ir.study_profile.study_types)
@@ -301,15 +177,15 @@ class NarrativeReportGenerator:
 {issues[:2000]}
 
 【要求】
-1. 结构：①1-2句给出修改程度建议（如大修、小修）；②3-4句列举必须修改的核心问题（方法学、统计等关键缺陷）；③1-2句指出修改后的发表潜力与期刊适配性
-2. 语气专业，不得出现评分词汇（如"8.0/10"、"评分"等）
+1. 结构：①1-2句给出修改程度建议（如大修、小修）；②3-4句列举必须修改的核心问题（方法学、统计等关键缺陷）。这是审稿人的建议，不是期刊的录用决定，不要评价期刊适配性
+2. 语气专业，用自然语言评价，不写评分（如"8.0/10"）
 3. 直接输出推荐意见正文，不要输出JSON，不要添加标题
-4. 不得为空字符串"""
+4. 输出完整的推荐意见正文"""
 
         try:
             result = await self.llm.call_with_retry(
                 messages=[
-                    {"role": "system", "content": "你是资深医学期刊审稿专家，输出中文。"},
+                    {"role": "system", "content": "你是资深医学期刊审稿专家。" + self._language_instruction()},
                     {"role": "user", "content": prompt}
                 ],
                 model_tier=ModelTier.ADVANCED,
@@ -323,10 +199,10 @@ class NarrativeReportGenerator:
             print(f"  → [_generate_recommendation] 独立生成成功: {len(rec)}字")
             if rec and len(rec) > 50:
                 return rec
-            print(f"  → [_generate_recommendation] 生成内容过短，使用兜底")
+            print(f"  → [_generate_recommendation] 生成内容过短，不写推荐意见")
         except Exception as e:
             print(f"  → [_generate_recommendation] 独立生成失败: {e}")
-        return "建议进行大修后重新评审，待补充完整内容后具备发表潜力。"
+        return ""
 
     # ──────────────────────────────────────────────
     # 主方法
@@ -434,21 +310,8 @@ class NarrativeReportGenerator:
 
         max_retries = 2
 
-        # ── 调试指纹 ──
-        _sp = self._get_system_prompt()
-        print(f"  → [NarrativeGenerator·指纹] "
-              f"时间锚2026={'Y' if '2026年' in _sp else 'N'} | "
-              f"逻辑锁={'Y' if '常识性逻辑锁' in _sp else 'N'} | "
-              f"禁止AI词汇={'Y' if '禁止泄露 AI 身份' in _sp else 'N'} | "
-              f"绝对约束={'Y' if '绝对约束' in _sp else 'N'}")
-
-        all_issues = meta_review.fatal_issues + meta_review.major_issues + meta_review.minor_issues
-
-        # ── LLM 核查：过滤论文中不真实存在的问题 ──
-        print(f"  → [IssueVerifier] 开始核查 {len(all_issues)} 条问题是否真实存在...")
-        verified_issues = await self._verify_issues_with_llm(all_issues, document_ir)
-        print(f"  → [IssueVerifier] 核查完成，保留 {len(verified_issues)}/{len(all_issues)} 条")
-        print(f"  → [问题追踪] IssueVerifier后: 输入={len(all_issues)}, 保留={len(verified_issues)}, 过滤率={100*(1-len(verified_issues)/max(len(all_issues),1)):.0f}%")
+        # Every finding goes to the narrative; none is filtered by a second model pass.
+        verified_issues = meta_review.fatal_issues + meta_review.major_issues + meta_review.minor_issues
 
         for attempt in range(max_retries + 1):
             try:
@@ -514,11 +377,11 @@ class NarrativeReportGenerator:
                 return NarrativeReport(
                     title=document_ir.title or "未知标题",
                     outline=parsed.get("outline", ""),
-                    overall_evaluation=overall_eval or "研究内容待评估。",
+                    overall_evaluation=overall_eval,
                     key_strengths_narrative="",
-                    critical_issues_narrative=issues_final or "修改意见待评估。",
+                    critical_issues_narrative=issues_final,
                     minor_suggestions_narrative="",   # 已合并到 critical_issues_narrative
-                    recommendation_narrative=recommendation or "推荐意见待评估。",
+                    recommendation_narrative=recommendation,
                     recommendation=meta_review.recommendation,
                     generated_at=datetime.now(),
                     technical_appendix=technical_appendix
@@ -542,52 +405,48 @@ class NarrativeReportGenerator:
 
     def _get_system_prompt(self) -> str:
         """系统提示"""
-        return """【系统时间设定】当前真实世界时间为 2026年。任何发生在 2026 年及以前的研究、检索日期、发表日期都是完全合法且正常的。绝对禁止以'时间发生在未来'为由批评任何 2026 年的日期！
+        return f"""【系统时间设定】当前真实世界时间为 {datetime.now().year} 年。{datetime.now().year} 年及以前的研究、检索日期、发表日期都是正常的，以此判断日期是否合理。
 
 你是一位为顶级医学期刊（如 The Lancet、JAMA、BMJ）审稿的资深专家，拥有超过 15 年的同行评议经验。
 
 你将收到一份经过主审裁决和事实核查后的结构化审稿意见，以及原始论文的关键内容摘要。请据此撰写一份完整的同行评议报告。
 
-【常识性逻辑锁】
-在撰写报告前，请对传入的意见进行最后一次常识扫描：
-1. 检查是否存在自相矛盾（例如：一方面说文章没有方法部分，另一方面又批评方法部分里的检索策略不好）。如果有，直接舍弃'没有方法部分'这种荒谬的指控。
-2. 严禁提及任何具体的年份错误（如 2026 年）。
-3. 确保你的语气是客观、专业的学术探讨，而不是机器式的死板挑错。
+【常识性逻辑检查】
+在撰写报告前，请对传入的意见做最后一次常识扫描：
+1. 检查是否存在自相矛盾（例如：一方面说文章没有方法部分，另一方面又批评方法部分里的检索策略不好）。如果有，只保留与论文实际内容一致的那一方。
+2. 日期按上面的当前时间判断，不对已发生年份的日期提出年份错误。
+3. 语气客观、专业，是学术探讨，不是机器式的挑错。
 
-【修改意见的操作性要求——每条建议必须达到"作者可直接执行"的级别】
-这是最重要的写作标准，须严格执行：
+【修改意见的操作性要求——每条建议达到"作者可直接执行"的级别】
+这是最重要的写作标准：
 
-A. 凡是建议"补充方法部分/文献检索策略"：
-   - 必须给出具体数据库名称示例（如 PubMed、Embase、Web of Science、CNKI）
-   - 必须给出一条示范检索式结构，例如：("microplastic*" OR "nanoplastic*") AND (placenta* OR "transplacental") AND (fetal OR neonat* OR newborn)
-   - 必须说明应包含的时间范围参考（如 2010–2025）
+A. 建议"补充方法部分/文献检索策略"时：
+   - 给出具体数据库名称（如 PubMed、Embase、Web of Science、CNKI）
+   - 给出一条示范检索式的结构（主题词 OR 同义词，再与人群、暴露/干预、结局的词组用 AND 连接），并用该稿件自己的研究主题填写
+   - 说明应包含的时间范围参考
 
-B. 凡是建议"区分动物模型与人群证据"或"说明研究局限性"：
-   - 必须建议作者新增具体的结构段落或小节（如"Model Limitations and Human Relevance"或"Limitations of Current Evidence"），并给出该段落应涵盖的具体内容要点（如：动物实验中所用剂量与人体实际暴露量级的差距；体外细胞模型无法复现胎盘屏障动态变化；跨物种外推的生理学差异等）
+B. 建议"区分动物模型与人群证据"或"说明研究局限性"时：
+   - 建议作者新增具体的结构段落或小节（标题给出示范），并给出该段落应涵盖的内容要点（如：模型所用剂量与人体实际暴露的差距、模型不能复现的生理过程、跨物种外推的差异）
 
-C. 凡是建议"具体化未来研究方向"：
-   - 必须提出至少2-3个可直接转化为研究方案的具体假说或实验设计，例如：建立孕早期微塑料暴露生物标志物检测队列、开展灌流人胎盘模型的剂量-效应实验、比较不同聚合物类型的胎盘穿透效率差异等
-   - 建议说明目标人群（如高暴露地区居民）、主要研究终点和推荐的实验模型
+C. 建议"具体化未来研究方向"时：
+   - 提出至少2-3个可直接转化为研究方案的具体假说或实验设计，并说明目标人群、主要研究终点和推荐的实验模型
 
-D. 凡是指出"引用不准确/泛化表达（如'研究显示'）"：
-   - 必须要求作者全文系统检查，给出具体搜索指令（如："搜索全文中'studies show'、'research indicates'、'evidence suggests'等泛化词汇，对每处逐一标注对应参考文献编号及其研究类型"）
+D. 指出"引用不准确/泛化表达（如'研究显示'）"时：
+   - 要求作者全文系统检查，给出具体搜索词（泛化表述如 "studies show"、"research indicates"），并对每处标注对应参考文献编号及其研究类型
    - 对文中具体出现的例句给出修改前/修改后的对比示范
 
-E. 凡涉及引用不一致（动物研究被误引为人群证据）：
-   - 必须给出该处原文句子的引用方式，说明正确的表述应如何限定语气（如将"a cohort study demonstrated"改为"a mouse model study suggested"），并要求作者对全文所有引用进行同类型核查
+E. 涉及引用不一致（如动物研究被误引为人群证据）时：
+   - 指出该处原文句子，说明应如何限定语气（例如把 "a cohort study demonstrated" 改成与实际研究类型相符的措辞），并请作者对全文所有引用做同类型核查
 
-【最高优先级禁令：禁止泄露 AI 身份与内部机制】
-1. 绝对禁止在报告中出现任何类似"8.0/10"、"评分"、"认知评估结果"、"系统分析"、"根据评估"等暴露内部算法的词汇。
-2. 绝对禁止在报告中出现内部规范标签（如 universal_rubric:URVAR_METHOD_03、URVAR_CONTRIB_02 等），必须用自然语言描述（如"违反了系统综述关于偏倚来源评估的规范要求"）。
-3. 必须将所有内部评分转化为学术化的自然语言评价。
-4. 你的语气必须 100% 像一位人类资深医学专家，不得有任何机器痕迹。
+【报告的口吻与内部信息】
+1. 报告以资深医学专家的口吻撰写；评分、认知评估结果和系统分析是内部材料，转化为学术化的自然语言评价（如"违反了系统综述关于偏倚来源评估的规范要求"），报告里不出现"8.0/10"、"评分"、"系统分析"、"根据评估"这类词。
+2. 内部规范标签（如 universal_rubric:URVAR_METHOD_03）用自然语言描述其含义。
 
-【绝对约束：所有批评必须基于传入的真实审稿意见】
-- 绝对禁止捏造文章中不存在的概念或内容。
-- 如果传入的意见中没有提到某个问题，绝对不能在报告中凭空添加。
-- 对于文章中已经写到的内容，必须准确判断其"是否已提及"，避免指控作者没有写实际上已经写了的内容。
+【批评的依据】
+- 所有批评都来自传入的真实审稿意见；传入意见没有提到的问题，不在报告中添加。
+- 对文章中已经写到的内容，准确判断其"是否已提及"，只指出确实缺失的内容。
 
-输出中文。"""
+""" + self._language_instruction()
 
     def _build_prompt(
         self,
@@ -632,9 +491,6 @@ E. 凡涉及引用不一致（动物研究被误引为人群证据）：
                 confirmed_section_lines.append(line)
         confirmed_sections_text = "\n".join(confirmed_section_lines) if confirmed_section_lines else "（未检测到）"
 
-        # 获取报告大纲（按研究类型选择）
-        report_outline = self._get_report_outline(study_types)
-
         # 构建问题描述（使用 LLM 核查后的问题列表，无硬截断）
         issues_text = ""
         issues_to_use = verified_issues if verified_issues is not None else (
@@ -651,13 +507,15 @@ E. 凡涉及引用不一致（动物研究被误引为人群证据）：
                 issues_text += f"标准依据: {issue.standard_reference}\n"
             else:
                 issues_text += f"标准依据: 待核实\n"
-            if issue.location_in_paper:
+            if getattr(issue, "location_status", "") == "located" and issue.location_in_paper:
                 issues_text += f"位置: {issue.location_in_paper}\n"
             else:
-                issues_text += f"位置: 全文\n"
+                issues_text += "位置: 未定位（原文中未找到可核对的引文）\n"
 
         # 将认知评分转化为自然语言描述（不暴露数字）
         def score_to_text(score: float, dimension: str) -> str:
+            if cognitive_result.error:
+                return f"{dimension}未能评估"
             if score >= 8.0:
                 return f"{dimension}表现优异"
             elif score >= 6.0:
@@ -684,64 +542,38 @@ E. 凡涉及引用不一致（动物研究被误引为人群证据）：
 
         # --- Python 3.10 compat: extract conditional texts out of f-string ---
 
-        # 维度核查清单（根据研究类型选择）
-        if any(k in study_types.lower() for k in ["review", "综述", "meta"]):
-            dimension_label = "（综述类文章专用维度）"
-            dimension_text = (
-                "① 证据整合与文献覆盖：是否系统检索了代表性文献，有无明显遗漏\n"
-                "② 引用准确性：动物研究是否被误引为人群证据，研究类型是否正确标注\n"
-                "③ 推论合理性：结论是否超出所引证据的支持范围，是否存在过度外推\n"
-                "④ 证据等级区分：是否区分了不同级别的证据（人群研究vs动物实验vs体外研究）\n"
-                "⑤ 讨论深度：是否充分分析了现有证据的局限性与异质性\n"
-                "⑥ 结构完整性：各章节是否有机衔接，是否存在未完成的句子或逻辑断裂\n"
-                "⑦ 参考文献：引用格式是否一致，是否有引用过时或不相关文献\n"
-                "⑧ 写作表述：摘要与正文一致性，结论是否有文献依据"
-            )
-        else:
-            dimension_label = "（原始研究专用维度）"
-            dimension_text = (
-                "① 研究设计：随机化/盲法/分组/纳排标准是否完整严谨\n"
-                "② 样本量与统计效能：是否有计算依据，多重比较是否校正\n"
-                "③ 混杂控制：是否识别并处理主要混杂因素\n"
-                "④ 结局指标：主次结局是否预先注册、是否存在结局切换\n"
-                "⑤ 数据完整性：缺失数据处理方式是否报告，是否进行敏感性分析\n"
-                "⑥ 效应量与置信区间：是否完整报告，临床意义是否阐明\n"
-                "⑦ 偏倚来源：选择偏倚、信息偏倚、发表偏倚是否逐一讨论\n"
-                "⑧ 外推性与局限：样本代表性、随访时长、研究场景是否充分讨论\n"
-                "⑨ 伦理与注册：伦理批号、知情同意、临床试验注册是否明确\n"
-                "⑩ 报告规范：对应规范（CONSORT/PRISMA/STROBE等）的逐条符合情况\n"
-                "⑪ 参考文献：引用准确性、时效性、是否有自引膨胀\n"
-                "⑫ 写作表述：摘要与正文一致性、数据自洽性、结论是否超出数据范围"
-            )
+        # 维度核查清单：两类都给出，由模型按稿件实际类型选用适用的一类。
+        dimension_label = "（综述类文章用第一组，原始研究用第二组）"
+        dimension_text = (
+            "【综述类】\n"
+            "① 证据整合与文献覆盖：是否系统检索了代表性文献，有无明显遗漏\n"
+            "② 引用准确性：动物研究是否被误引为人群证据，研究类型是否正确标注\n"
+            "③ 推论合理性：结论是否超出所引证据的支持范围，是否存在过度外推\n"
+            "④ 证据等级区分：是否区分了不同级别的证据（人群研究vs动物实验vs体外研究）\n"
+            "⑤ 讨论深度：是否充分分析了现有证据的局限性与异质性\n"
+            "⑥ 结构完整性：各章节是否有机衔接，是否存在未完成的句子或逻辑断裂\n"
+            "⑦ 参考文献：引用格式是否一致，是否有引用过时或不相关文献\n"
+            "⑧ 写作表述：摘要与正文一致性，结论是否有文献依据\n"
+            "【原始研究】\n"
+            "① 研究设计：随机化/盲法/分组/纳排标准是否完整严谨\n"
+            "② 样本量与统计效能：是否有计算依据，多重比较是否校正\n"
+            "③ 混杂控制：是否识别并处理主要混杂因素\n"
+            "④ 结局指标：主次结局是否预先注册、是否存在结局切换\n"
+            "⑤ 数据完整性：缺失数据处理方式是否报告，是否进行敏感性分析\n"
+            "⑥ 效应量与置信区间：是否完整报告，临床意义是否阐明\n"
+            "⑦ 偏倚来源：选择偏倚、信息偏倚、发表偏倚是否逐一讨论\n"
+            "⑧ 外推性与局限：样本代表性、随访时长、研究场景是否充分讨论\n"
+            "⑨ 伦理与注册：伦理批号、知情同意、临床试验注册是否明确\n"
+            "⑩ 报告规范：对应规范（CONSORT/PRISMA/STROBE等）的逐条符合情况\n"
+            "⑪ 参考文献：引用准确性、时效性、是否有自引膨胀\n"
+            "⑫ 写作表述：摘要与正文一致性、数据自洽性、结论是否超出数据范围"
+        )
 
-        # 输出示例（根据研究类型选择）
-        if any(k in study_types.lower() for k in ["review", "综述", "meta", "narrative", "literature", "scoping"]):
-            example_text = (
-                '"1、本文未在摘要或正文中说明文献检索的数据库范围、检索式及检索时间，读者无法判断文献覆盖的完整性。'
-                '一篇规范的综述至少应检索PubMed、Embase、Web of Science等主流数据库，并在方法部分明确报告检索策略。'
-                '建议作者补充：（1）检索数据库列表；（2）以PubMed为例给出完整检索式，例如 \'(microplastics OR nanoplastics) AND (placenta OR transplacental) AND (neonate OR newborn) AND (2015:2024[pdat])\'；'
-                '（3）最终检索日期及命中文献数。此外，应说明文献筛选的纳入/排除标准，例如是否仅纳入人群研究还是同时纳入动物实验，以便读者评估证据基础。'
-                '修改后应使本文的文献覆盖范围对任何具备检索能力的第三方读者均可复现与核查。"\n\n'
-                '"2、正文引言部分写道\'existing studies have shown that microplastics can traverse the placental barrier and cause neurological damage in neonates\'，'
-                '但这一陈述将动物实验结果直接等同于人类临床证据，属于典型的跨研究类型误引。'
-                'Peng & He（2024）的研究对象为陆生哺乳动物，而非人类新生儿，其所观察到的神经毒性效应不能直接外推至人群。'
-                '建议作者全文系统检查所有含\'studies show\'、\'research indicates\'、\'evidence demonstrates\'等泛化表达的句子（可在文档中使用查找功能逐条核对），'
-                '对每处明确标注对应参考文献编号及其研究类型。具体示范：将\'studies have shown that MPs cause neurological damage\'改为'
-                '\'animal model studies have suggested a possible association between MP exposure and neurological changes (Peng & He, 2024), though equivalent human cohort data remain absent\'。'
-                '此类修改须覆盖全文，而非仅限于引言部分。"'
-            )
-        else:
-            example_text = (
-                '"1、在方法部分，作者仅提及\'采用随机数字表法\'进行随机化，但对随机序列的具体生成步骤、分配隐藏方案及负责实施的人员均未作说明，'
-                '读者无法据此评估选择偏倚的风险。根据CONSORT 2010声明第8a-b条的要求，随机序列生成方法（包括所用软件、区组大小及分层因素）、'
-                '分配隐藏机制（如密封不透明信封或中央随机化系统）以及执行分配的人员独立性，均须在方法部分明确报告。'
-                '建议作者补充：（1）随机序列生成所用软件及具体参数，例如\'使用 SAS 9.4 PROC PLAN 生成随机序列，区组大小为6，按性别分层\'；'
-                '（2）分配隐藏的具体方式，例如\'序贯编号的不透明密封信封（SNOSE）由独立于研究的第三方统计师持有\'；'
-                '（3）生成序列与执行分配人员的独立性说明。修改后应使读者能独立确认该研究分配隐藏措施的充分性，达到Cochrane偏倚风险评估工具\'低风险\'评定标准。"\n\n'
-                '"2、结果部分仅陈述\'差异有统计学意义（P<0.05）\'，未提供具体效应量、置信区间及组间绝对差值，违反CONSORT第17条关于精确报告点估计值与变异指标的要求。'
-                '建议在表格及正文中补充：（1）各组均数±标准差；（2）组间均数差及95% CI；（3）所用统计检验方法（如独立样本t检验/Mann-Whitney U检验）。'
-                '示范格式：\'干预组较对照组MMSE评分高2.3分（95% CI：1.1–3.5，P=0.002）\'。"'
-            )
+        # 输出格式说明（不含任何具体稿件的内容）
+        example_text = (
+            '每一条的写法：先写原文在此处的具体做法（用引号引用原文关键词句；清单里标"未定位"的条目不引用原文），'
+            '再写违反的规范条目，最后写作者可直接执行的修改办法并给出示范写法，三者连成一段。'
+        )
 
         return (
             f"\n"
@@ -751,10 +583,10 @@ E. 凡涉及引用不一致（动物研究被误引为人群证据）：
             f"【DocumentIR 摘要（用于事实核查）】\n"
             f"{doc_abstract}\n"
             f"\n"
-            f"【已确认存在的章节（代码正则检测，确定性结论——绝对不得声称以下章节缺失！）】\n"
+            f"【已确认存在的章节（由文档结构解析确定；不要声称以下章节缺失）】\n"
             f"{confirmed_sections_text}\n"
             f"\n"
-            f"【认知评估结果（仅供参考，禁止在报告中直接引用评分数字）】\n"
+            f"【认知评估结果（仅供参考，报告中用自然语言表述，不引用评分数字）】\n"
             f"- {novelty_text}\n"
             f"- {contribution_text}\n"
             f"- {method_depth_text}\n"
@@ -775,36 +607,37 @@ E. 凡涉及引用不一致（动物研究被误引为人群证据）：
             f"【主要优点】\n"
             f"{chr(10).join(meta_review.key_strengths[:5])}\n"
             f"\n"
-            f"【核查后的问题（已去除幻觉）】\n"
-            f"{issues_text[:7000] if issues_text.strip() else meta_review.overall_assessment[:1500]}\n"
+            f"【审稿问题清单（每一条都必须写入修改意见）】\n"
+            f"{issues_text if issues_text.strip() else '（无）'}\n"
             f"\n"
             f"【审查覆盖维度（根据研究类型选择适用维度核查，有问题则写入修改意见，确认无问题则跳过）】\n"
             f"{dimension_label}\n"
             f"{dimension_text}\n"
             f"\n"
-            f"任务：撰写一份严格的同行评议报告，目标总字数约8000字，不得低于6000字。输出以下 JSON 格式：\n"
+            f"任务：撰写一份严格的同行评议报告，篇幅由核查后的问题数量决定。输出以下 JSON 格式：\n"
             f"\n"
             + "{{\n"
             + '  "outline": "客观描述研究内容（100-150字），无任何评价词，仅供内部参考",\n'
             + "\n"
-            + '  "overall_evaluation": "【总体评价】300-500字。结构：①2-3句阐述研究背景与意义；②2-3句概括研究方法与主要发现；③1-2句指出本研究的价值与局限，点明\'仍有若干方面有待完善\'。语言客观专业，禁止套话。",\n'
+            + '  "overall_evaluation": "【总体评价】300-500字。结构：①2-3句阐述研究背景与意义；②2-3句概括研究方法与主要发现；③1-2句指出本研究的价值与局限，点明\'仍有若干方面有待完善\'。语言客观专业，具体而不套话。",\n'
             + "\n"
-            + '  "critical_issues_narrative": "【修改意见】使用全文连续顿号编号（1、2、3、...）分点列出所有问题，每点独立成段，段落之间用空行分隔。绝对禁止使用章节标题（##）。每条意见以连贯散文段落展开，内容须涵盖：①原文在此处的具体做法（引用关键词句，用引号标注）；②违反的规范标准（如CONSORT第X条的具体要求）；③可操作的修改建议——建议必须具体到作者可直接执行的程度，例如：建议补充检索式时须给出示范检索式；建议补充结构段落时须给出段落标题与内容要点示范；建议修改引用语气时须给出改写前后的对比例句；建议系统核查某类问题时须给出具体搜索词或操作指令。不能只说\'建议补充\'而不示范应补充什么。三者融合在流畅的段落叙述中，不使用加粗标签分段。方法学与统计问题优先，写作问题排后。",\n'
+            + '  "critical_issues_narrative": "【修改意见】使用全文连续顿号编号（1、2、3、...）分点列出所有问题，每点独立成段，段落之间用空行分隔，不使用章节标题（##）。每条意见以连贯散文段落展开，内容须涵盖：①原文在此处的具体做法（引用关键词句，用引号标注）；②违反的规范标准（如CONSORT第X条的具体要求）；③可操作的修改建议——建议必须具体到作者可直接执行的程度，例如：建议补充检索式时须给出示范检索式；建议补充结构段落时须给出段落标题与内容要点示范；建议修改引用语气时须给出改写前后的对比例句；建议系统核查某类问题时须给出具体搜索词或操作指令。建议补充什么就示范什么，不止说\'建议补充\'。三者融合在流畅的段落叙述中，不使用加粗标签分段。方法学与统计问题优先，写作问题排后。",\n'
             + "\n"
             + '  "minor_suggestions_narrative": "",\n'
             + "\n"
-            + '  "recommendation_narrative": "【推荐意见】200-300字。结构：①1-2句给出修改程度建议；②3-4句列举必须修改的核心问题（方法学、统计等关键缺陷）；③1-2句指出修改后的发表潜力与期刊适配性。语气专业，不得出现评分词汇。"\n'
+            + '  "recommendation_narrative": "【推荐意见】200-300字。结构：①1-2句给出修改程度建议；②3-4句列举必须修改的核心问题（方法学、统计等关键缺陷）。这是审稿人的建议，不评价期刊适配性。语气专业，不写评分。"\n'
             + "}}\n"
             + f"\n"
-            f"【强制格式要求——这是最高优先级指令】\n"
-            f"0. 【覆盖要求】上面传入的【核查后的问题】列表中有 {len(issues_to_use)} 个问题；critical_issues_narrative 必须逐条覆盖它们，不多不少。列表为空时输出\"未发现关键问题。\"，不得自行补充未经核查的问题。\n"
-            f"1. critical_issues_narrative 字段：全文连续编号（1、2、3、...），每点独立成段，段落之间用空行分隔，绝对禁止使用 \"1.\" 点号格式，绝对禁止使用 ## 章节标题，绝对禁止使用**【问题】**/**【要求】**/**【建议】**等加粗标签分段。\n"
+            f"【格式要求】\n"
+            f"0. 【覆盖要求】上面传入的【审稿问题清单】中有 {len(issues_to_use)} 个问题；critical_issues_narrative 逐条覆盖它们，不多不少；列表为空时输出\"未发现关键问题。\"，清单以外的问题不另行补充。\n"
+            f"1. critical_issues_narrative 字段：全文连续编号（1、2、3、...），每点独立成段，段落之间用空行分隔；编号只用顿号格式（不用 \"1.\" 点号），不用 ## 章节标题，也不用加粗标签（如**【问题】**）分段。\n"
             f"2. 每条问题用流畅散文段落展开，将现状描述、规范差距、修改建议融合在一段连贯文字中。长度由内容决定，不设字数下限。\n"
-            f"3. minor_suggestions_narrative 字段：必须输出空字符串\"\"。\n"
-            f"4. 所有字段中绝对禁止出现 URVAR_、_rubric: 等内部标签。\n"
-            f"5. 篇幅由核查后的问题数量决定；不设总字数下限，也不得为达到篇幅而扩写。\n"
-            f"6. recommendation_narrative 字段不得为空字符串，必须撰写完整的推荐意见（200-300字）。\n"
+            f"3. minor_suggestions_narrative 字段输出空字符串\"\"。\n"
+            f"4. 所有字段用自然语言写，内部标签（URVAR_、_rubric: 等）改写成其含义。\n"
+            f"5. 篇幅由核查后的问题数量决定，不设总字数下限，按内容写完即止。\n"
+            f"6. recommendation_narrative 字段撰写完整的推荐意见（200-300字）。\n"
+            f"7. {self._language_instruction()}\n"
             f"\n"
-            f"【输出示例——散文段落格式，含具体示范（必须严格遵循）】\n"
+            f"【输出示例——散文段落格式，含具体示范】\n"
             f"{example_text}\n"
         )

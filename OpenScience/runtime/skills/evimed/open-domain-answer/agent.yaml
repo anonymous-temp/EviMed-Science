@@ -25,6 +25,7 @@ optionalTools:
   - term_normalize
   - drug_term_normalize
   - evidence_deduplicate
+  - evidence_answer
   - literature_search
   - guideline_search
   - drug_label_search

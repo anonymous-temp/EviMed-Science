@@ -373,6 +373,8 @@ def run(args, log=print):
     with open(args.cases, encoding="utf-8") as handle:
         document = json.load(handle)
     cases = [case for case in document["cases"] if case.get("group", "A") == args.group and (not args.only or case["id"].split("-")[0] in args.only or case["id"] in args.only)]
+    if not cases:
+        raise SystemExit(f"no case selected (group {args.group}{', --only ' + ' '.join(args.only) if args.only else ''})")
     api = Api(args.base_url, args.insecure)
     session = Session(api, args, log)
     password = read_password_file(args.password_file) if args.password_file else secrets.token_urlsafe(18)

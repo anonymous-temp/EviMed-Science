@@ -3,80 +3,13 @@ from types import SimpleNamespace
 from new_meta.main import (
     _dedupe_primary_effect_candidates,
     _filter_benchmark_reference_primary_candidates,
-    _is_overall_outcome,
-    _outcome_matches,
     _outcome_mentions_target_day,
     _primary_candidate_rank,
-    _primary_population_rank,
     _primary_outcome_rank,
 )
-from new_meta.core.evidence_gate import outcome_matches
+from new_meta.core.effect_selection import is_overall_outcome, primary_population_rank
 from new_meta.schemas.protocol import PICO, ResearchProtocol
 from new_meta.schemas.meta_result import StudyEffect
-
-
-def test_main_outcome_matcher_uses_evidence_gate_single_source() -> None:
-    assert _outcome_matches is outcome_matches
-
-
-def test_outcome_matches_rejects_mismatched_day_timepoint() -> None:
-    assert _outcome_matches("28-day all-cause mortality", "28-day all-cause mortality")
-    assert not _outcome_matches("21-day all-cause mortality rates", "28-day all-cause mortality")
-    assert not _outcome_matches("90-day all-cause mortality", "28-day all-cause mortality")
-
-
-def test_outcome_matches_mortality_when_extracted_timepoint_missing() -> None:
-    assert _outcome_matches(
-        "All-cause mortality (overall study period)",
-        "28-day all-cause mortality",
-    )
-    assert _outcome_matches(
-        "mortality rate",
-        "28-day all-cause mortality",
-    )
-    assert not _outcome_matches(
-        "cardiovascular mortality",
-        "28-day all-cause mortality",
-    )
-    assert not _outcome_matches(
-        "Receipt of invasive mechanical ventilation or death",
-        "28-day all-cause mortality",
-    )
-    assert not outcome_matches(
-        "cardiovascular mortality",
-        "28-day all-cause mortality",
-    )
-    assert not _outcome_matches(
-        "Primary composite outcome (death, ICU admission, or NIV)",
-        "28-day all-cause mortality",
-    )
-
-
-def test_is_overall_outcome_rejects_subgroups() -> None:
-    assert _is_overall_outcome(SimpleNamespace(subgroup=None, source_quote="Overall, 482 patients died"))
-    assert _is_overall_outcome(SimpleNamespace(subgroup="overall", source_quote="Overall, 482 patients died"))
-    assert not _is_overall_outcome(SimpleNamespace(subgroup="invasive mechanical ventilation", source_quote=""))
-    assert not _is_overall_outcome(SimpleNamespace(
-        subgroup=None,
-        source_quote="among patients receiving invasive mechanical ventilation (29.3% vs. 41.4%)",
-    ))
-
-
-def test_is_overall_outcome_accepts_pooled_intervention_contrast() -> None:
-    assert _is_overall_outcome(SimpleNamespace(
-        subgroup="Corticosteroid (Pooled) vs No corticosteroids",
-        outcome_name="In-hospital all-cause mortality",
-        source_quote="Corticosteroid (Pooled) | 278 | 78 | 0.28",
-        source_location="Table 2",
-        source_section="Table 2",
-    ))
-    assert not _is_overall_outcome(SimpleNamespace(
-        subgroup="Pooled patients receiving invasive mechanical ventilation vs no ventilation",
-        outcome_name="28-day all-cause mortality",
-        source_quote="",
-        source_location="",
-        source_section="",
-    ))
 
 
 def test_primary_outcome_rank_prefers_exact_primary_row_over_generic_death() -> None:
@@ -114,112 +47,6 @@ def test_outcome_mentions_target_day_checks_name_timepoint_and_quote() -> None:
         SimpleNamespace(outcome_name="Death", timepoint=None, source_quote="Death 360/1780"),
         "90-day all-cause mortality",
     )
-
-
-def test_primary_population_rank_prefers_critical_subgroup_for_broad_trial() -> None:
-    protocol = ResearchProtocol(
-        research_question="Steroids for critically ill COVID-19 patients",
-        pico=PICO(
-            population="Adults with critical illness requiring invasive mechanical ventilation in ICU",
-            intervention="systemic corticosteroids",
-            comparator="usual care",
-            outcome_primary="28-day all-cause mortality",
-        ),
-        effect_measure="RR",
-    )
-    broad_study = SimpleNamespace(characteristics=SimpleNamespace(
-        title="Effect of Dexamethasone in Hospitalized Patients with COVID-19",
-        population_description="",
-        intervention_description="",
-        control_description="",
-    ))
-    overall = SimpleNamespace(
-        subgroup=None,
-        outcome_name="28-day all-cause mortality",
-        source_quote="28-day mortality 454 (21.6%) 1065 (24.6%)",
-        source_section="Table 2",
-        source_location="",
-    )
-    critical_subgroup = SimpleNamespace(
-        subgroup="invasive mechanical ventilation",
-        outcome_name="28-day all-cause mortality",
-        source_quote="Invasive mechanical ventilation 94/324 (29.0%) 278/683 (40.7%)",
-        source_section="Figure 2 table",
-        source_location="",
-    )
-
-    assert _primary_population_rank(critical_subgroup, broad_study, protocol) > _primary_population_rank(overall, broad_study, protocol)
-
-
-def test_primary_population_rank_treats_hospitalized_trial_with_critical_mentions_as_broad() -> None:
-    protocol = ResearchProtocol(
-        research_question="Steroids for critically ill COVID-19 patients",
-        pico=PICO(
-            population="Adults with critical illness requiring invasive mechanical ventilation in ICU",
-            intervention="systemic corticosteroids",
-            comparator="usual care",
-            outcome_primary="28-day all-cause mortality",
-        ),
-        effect_measure="RR",
-    )
-    recovery_like_study = SimpleNamespace(characteristics=SimpleNamespace(
-        title="Effect of Dexamethasone in Hospitalized Patients with COVID-19",
-        population_description=(
-            "Hospitalized patients with COVID-19; subgroup effects were reported for "
-            "patients receiving invasive mechanical ventilation, oxygen, or no respiratory support."
-        ),
-        intervention_description="",
-        control_description="",
-    ))
-    overall = SimpleNamespace(
-        subgroup=None,
-        outcome_name="28-day all-cause mortality",
-        source_quote="Overall, 454/2104 versus 1065/4321 died within 28 days.",
-        source_section="Results",
-        source_location="",
-    )
-    invasive_ventilation = SimpleNamespace(
-        subgroup="Invasive mechanical ventilation",
-        outcome_name="28-day all-cause mortality",
-        source_quote="Invasive mechanical ventilation: 94/324 vs 278/683.",
-        source_section="Results",
-        source_location="",
-    )
-
-    assert _primary_population_rank(invasive_ventilation, recovery_like_study, protocol) == 2
-    assert _primary_population_rank(overall, recovery_like_study, protocol) == 1
-
-
-def test_primary_population_rank_uses_explicit_subgroup_when_quote_lists_multiple_subgroups() -> None:
-    protocol = ResearchProtocol(
-        research_question="Steroids for critically ill COVID-19 patients",
-        pico=PICO(
-            population="Adults with critical illness requiring invasive mechanical ventilation in ICU",
-            intervention="systemic corticosteroids",
-            comparator="usual care",
-            outcome_primary="28-day all-cause mortality",
-        ),
-        effect_measure="RR",
-    )
-    recovery_like_study = SimpleNamespace(characteristics=SimpleNamespace(
-        title="Effect of Dexamethasone in Hospitalized Patients with COVID-19",
-        population_description="Hospitalized patients with subgroup effects by respiratory support.",
-        intervention_description="",
-        control_description="",
-    ))
-    invasive_ventilation = SimpleNamespace(
-        subgroup="Invasive mechanical ventilation",
-        outcome_name="28-day all-cause mortality",
-        source_quote=(
-            "Dexamethasone reduced deaths by one-third in patients receiving invasive mechanical ventilation "
-            "and by one-fifth in patients receiving oxygen without invasive mechanical ventilation; "
-            "no benefit was observed among patients with no respiratory support."
-        ),
-        source_section="Results",
-        source_location="",
-    )
-
-    assert _primary_population_rank(invasive_ventilation, recovery_like_study, protocol) == 2
 
 
 def test_primary_candidate_rank_prefers_manual_counts_over_nonmanual_subgroup() -> None:
@@ -458,3 +285,37 @@ def test_benchmark_reference_filter_excludes_extra_trials_and_prefers_manual_see
     assert reasons["extra"] == "outside_benchmark_reference_trial_set"
     assert reasons["recovery-llm"] == "benchmark_reference_duplicate_lower_ranked"
     assert reasons["covid-llm"] == "benchmark_reference_duplicate_lower_ranked"
+
+
+def test_CL_50_population_rank_follows_the_extractors_scope_not_words_in_the_row() -> None:
+    protocol = ResearchProtocol(
+        research_question="Steroids for critically ill COVID-19 patients",
+        pico=PICO(population="Adults with critical COVID-19", intervention="Steroid", comparator="Usual care",
+                  outcome_primary="28-day mortality"),
+    )
+    study = SimpleNamespace(characteristics=SimpleNamespace(title="Trial in hospitalized patients", population_description=""))
+    stratum = SimpleNamespace(subgroup="Invasive mechanical ventilation", population_scope="review_population",
+                              outcome_name="28-day mortality", source_quote="", source_section="", source_location="")
+    whole = SimpleNamespace(subgroup=None, population_scope="overall", outcome_name="28-day mortality",
+                            source_quote="oxygen only subgroup is described elsewhere", source_section="", source_location="")
+    other = SimpleNamespace(subgroup="Age over 70", population_scope="other_subgroup", outcome_name="28-day mortality",
+                            source_quote="", source_section="", source_location="")
+    assert primary_population_rank(stratum, study, protocol) == 2
+    assert primary_population_rank(whole, study, protocol) == 1
+    assert primary_population_rank(other, study, protocol) == 0
+    assert is_overall_outcome(whole) and is_overall_outcome(stratum) and not is_overall_outcome(other)
+
+
+def test_CL_50_a_row_without_the_judgement_is_ranked_by_its_structural_subgroup_label_only() -> None:
+    protocol = ResearchProtocol(
+        research_question="q", pico=PICO(population="Adults in intensive care", intervention="a", comparator="b",
+                                         outcome_primary="mortality"),
+    )
+    study = SimpleNamespace(characteristics=SimpleNamespace(title="", population_description=""))
+    quote = "reported among patients receiving oxygen only, subgroup analysis in the ICU"
+    overall = SimpleNamespace(subgroup="overall", outcome_name="mortality", source_quote=quote)
+    unlabelled = SimpleNamespace(subgroup=None, outcome_name="mortality", source_quote=quote)
+    labelled = SimpleNamespace(subgroup="Invasive mechanical ventilation", outcome_name="mortality", source_quote="")
+    assert primary_population_rank(overall, study, protocol) == 1
+    assert primary_population_rank(unlabelled, study, protocol) == 1
+    assert primary_population_rank(labelled, study, protocol) == 0

@@ -1,5 +1,5 @@
 /**
- * The frame's warm palette, ink field focus and the shell's font stack, laid
+ * The frame's EviMed blue palette, brand field focus and the shell's font stack, laid
  * over the kernel's own theme through its documented override.
  *
  * Hidden knowledge, read off the pinned 0.1.5-rc.2 client (`dsh-client-ui-theme`
@@ -27,7 +27,7 @@
  *  - The send button's glyph is a hard-coded `#fff` on
  *    `--dsw-alias-button-info-fill`, so that fill must carry white in BOTH
  *    schemes — upstream's blue carried it at 4.23:1 (light) and 2.7:1 (dark).
- *    It is the brand's 600 step in both, 6.27:1.
+ *    It is the brand's 600 step in both; the token build measures its contrast.
  *  - The layer is memory-only: the presenter re-applies the composed snapshot on
  *    every `theme/change`, and a layer lives exactly as long as the theme
  *    runtime that holds it. So the body registers it in an effect (released on
@@ -35,8 +35,8 @@
  *  - The embedding page has no channel into the theme (no listener, no query,
  *    no storage key). The shell's light/dark/system choice therefore arrives as
  *    a bridge message (`evimed.runtime-ui.theme`) and is applied with
- *    `ctx.theme.setTheme`, the runtime's only preference write — process-local
- *    on this non-loopback page, which is right: the shell owns the preference.
+ *    a registered, page-local theme for the shell's resolved color scheme.
+ *    The kernel persists its built-in theme ids through Host settings.
  *
  * Values are appendix D §7 of the 2026-09-18 review (§7.1 ramps, §7.3/§7.4 the
  * semantic layer, §7.5 the status dots, §7.6 the frame mapping, §6.3 the
@@ -96,7 +96,7 @@ export function evimedFontFaces(vocabulary) {
 /**
  * Owned field-only focus decoration in the optional theme body. The native
  * field's border and shadow remain its own, including validation errors. The
- * ink is the identity ink; with the theme body off or a kernel that does not
+ * focus colour is the identity colour; with the theme body off or a kernel that does not
  * define it, the native primary text colour, and `Highlight` last, so the ring
  * is never an invalid (and so invisible) declaration.
  * Buttons and non-text input controls retain their native action focus.
@@ -170,15 +170,24 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
       restored++;
       layer();
     }), 'evimed-theme: layer watch');
-    // The shell's own light/dark/system choice, applied when it arrives and
-    // whenever it changes.
-    const follow = (/** @type {any} */ value) => {
-      const preference = value && ['light', 'dark', 'system'].includes(value.preference) ? value.preference : null;
-      if (!preference) return;
-      try { theme.setTheme(preference); } catch (error) { target.console?.warn?.('[evimed-theme] preference not applied:', error); }
-    };
-    follow(kit.hub.getState().theme);
-    scope.effect(() => kit.hub.on('theme', follow), 'evimed-theme: shell preference');
+    scope.effect(() => {
+      /** @type {Map<string, () => void>} */
+      const definitions = new Map();
+      const follow = (/** @type {any} */ value) => {
+        if (!['light', 'dark', 'system'].includes(value?.preference) || !['light', 'dark'].includes(value?.resolved)) return;
+        const id = `evimed-shell-${value.resolved}`;
+        try {
+          if (!definitions.has(id)) definitions.set(id, theme.register({ id, colorScheme: value.resolved, tokens: {} }));
+          theme.setTheme(id);
+        } catch (error) { target.console?.warn?.('[evimed-theme] preference not applied:', error); }
+      };
+      const unsubscribe = kit.hub.on('theme', follow);
+      follow(kit.hub.getState().theme);
+      return () => {
+        unsubscribe();
+        for (const unregister of definitions.values()) unregister();
+      };
+    }, 'evimed-theme: shell preference');
   });
 }
 

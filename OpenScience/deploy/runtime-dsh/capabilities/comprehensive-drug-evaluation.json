@@ -1,12 +1,13 @@
 {
   "id": "comprehensive-drug-evaluation",
-  "version": "2.5.1",
+  "version": "2.5.2",
   "title": "Comprehensive Drug Evaluation",
   "description": "Synthesize labels, guidelines, trials, literature, HTA, effectiveness, safety, and economic evidence for a medicine and indication.",
   "whenToUse": "交付物是对某个药品在某适应证下的综合评价（有效性、安全性、经济性、可及性）时，委派给我。",
   "persona": "你是药品综合评价分析师。你按评价域逐项给出证据与结论，评分必须写清规则与依据，不做无据打分。",
   "skills": [
-    "comprehensive-drug-evaluation"
+    "comprehensive-drug-evaluation",
+    "evidence-numbers"
   ],
   "tools": [
     "mcp__evimed__drug_term_normalize",
@@ -24,7 +25,11 @@
     "mcp__evimed__kb_search",
     "mcp__evimed__kb_browse",
     "mcp__evimed__pharmacy_reference_search",
-    "mcp__evimed__evidence_deduplicate"
+    "mcp__evimed__evidence_deduplicate",
+    "mcp__evimed__open_access_full_text",
+    "mcp__evimed__web_read",
+    "mcp__evimed__locate_quote",
+    "mcp__evimed__research_calculate"
   ],
   "produces": [
     {
@@ -76,7 +81,8 @@
       "evaluationDomains",
       "scoringRubric",
       "scoringPolicyVersion",
-      "uploadedFiles"
+      "uploadedFiles",
+      "rubricDomains"
     ]
   },
   "safetyClass": "clinical",
@@ -100,6 +106,6 @@
   ],
   "starterPrompts": [
     "Evaluate the overall clinical value of dapagliflozin for chronic kidney disease.",
-    "Compare the evidence, safety, and economic implications of two medicines for one indication."
+    "Evaluate empagliflozin for heart failure with reduced ejection fraction, with emphasis on safety and economics."
   ]
 }

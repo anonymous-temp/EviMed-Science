@@ -62,7 +62,7 @@ try {
   record.runtime = readiness?.checks?.runtime;
   record.model = readiness?.checks?.modelGateway?.model;
   record.sourceDigests = {};
-  for (const relative of ['capabilities/statistical-analysis/SKILL.md', 'capabilities/statistical-analysis/scripts/analysis_checks.py', 'apps/server/src/dataAnalysisService.mjs', 'apps/server/src/dataAnalysisArtifacts.mjs']) {
+  for (const relative of ['capability-skills/statistical-analysis/SKILL.md', 'capability-skills/statistical-analysis/scripts/analysis_checks.py', 'apps/server/src/dataAnalysisService.mjs', 'apps/server/src/dataAnalysisArtifacts.mjs']) {
     record.sourceDigests[relative] = digest(await fs.readFile(path.resolve(here, '../../..', relative)));
   }
   key = (await request('/api/agent-keys', { method: 'POST', cookie: true, body: { name: 'Isolated analysis acceptance', scopes: ['analysis.read', 'analysis.write'] } })).key;

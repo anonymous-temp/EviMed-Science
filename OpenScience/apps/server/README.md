@@ -102,7 +102,113 @@ Capsules, plugin settings, the inbox, the usage ledger, the skill library, docum
 and extensions have no switch of their own: they exist whenever the product database does.
 Self-registration is `OPEN_SCIENCE_SELF_REGISTRATION_ENABLED` (on).
 
-## Gateways
+## Shared module integration
+
+The web shell, Flutter App and feature modules share the existing account and
+project boundary. The first integration contract is
+[`platform-foundation.openapi.yaml`](../../docs/platform-foundation.openapi.yaml).
+It describes the implemented surface; it does not invent membership or payment
+contracts that the upstream platform has not supplied.
+
+| Priority | Dependency | Consumers | Integration surface |
+| --- | --- | --- | --- |
+| First | Account session and CSRF | Every module; Wang Meng's web and Li Mingshan's Flutter | Local login or the configured EviMed exchange, then `GET /api/me`; use the issued cookie and `X-Open-Science-CSRF` |
+| First | Project ownership and selection | Every module | `GET /api/projects`, `X-Open-Science-Project`; identity and ownership are resolved by the server |
+| First | Login-session lifecycle | Wang Meng's account UI; cookie-based clients | `GET /api/account/sessions`, `DELETE /api/account/sessions/:id`, `POST /api/account/sessions/revoke-others`; cookie + CSRF, no project selection |
+| First | Shared knowledge retrieval | Mu Shuren's sources, Feng Shuai's research, Guo Linsong's GEO, web and Flutter | `POST /api/kb/search`; same index as runtime `kb_search`, without exposing a gateway token or starting a runtime |
+| In parallel | Financial state and model usage | Web, App and every module that runs a task | Existing `/api/account/allowance*` and model gateway/usage ledger; missing amounts stay unknown and simulated amounts remain labelled |
+| External prerequisite | Unified membership and real commerce | Account screens and paid entitlements | Upstream user/membership/balance/deduction contracts and test identity remain necessary; do not substitute a configured link or a simulated wallet for acceptance |
+
+`/api/me` advertises `features.knowledgeSearch` from the composed index. The
+search needs PostgreSQL, source ingestion and `OPEN_SCIENCE_KB_SEARCH_ENABLED`;
+the existing `KnowledgeBaseIndex` handles keyword retrieval, optional vector
+retrieval and reranking. A missing vector provider leaves keyword retrieval
+available. An absent index answers `503 kb_search_disabled`. An empty or still
+indexing library is a successful response with the corresponding mode.
+
+An app search always requests passages, including for a small knowledge base.
+The runtime continues to receive its file-reading shortcut. Both entrypoints
+share one query validator, saved conversation source scope, per-project rate
+window and timeout. The public response carries `sourceId`, `origin`, page and
+UTF-16 passage offsets; it never carries a runtime path, provider failure detail
+or tool instruction. An empty `sourceIds` array keeps the search empty.
+
+```javascript
+const context = await fetch('/api/me', { credentials: 'include' }).then(r => r.json());
+const result = await fetch('/api/kb/search', {
+  method: 'POST', credentials: 'include',
+  headers: {
+    'Content-Type': 'application/json',
+    'X-Open-Science-CSRF': context.data.csrfToken,
+    'X-Open-Science-Project': context.data.project.id,
+  },
+  body: JSON.stringify({ query: 'evidence synthesis', limit: 8 }),
+}).then(r => r.json());
+```
+
+Flutter uses its cookie jar and these same headers. A client never supplies
+`userId` or `projectId` in the search body. Read a project hit through the
+authenticated source APIs and a library hit through the library API. Chen Ran
+can maintain external-source adapters without changing this client contract.
+
+Login management lists only the account's unexpired cookie sessions (local,
+OIDC or EviMed), newest first, in cursor pages of 25 by default and at most 100.
+`/api/me.features.loginSessions` tells clients whether this caller can use it.
+The opaque `login_...` reference is not a credential and exposes neither the
+cookie nor its stored digest. The list intentionally makes no claim about a
+device name, IP address or last activity: those are not recorded. No database
+migration is required. Use `nextCursor` until it is null; deleting a session
+between pages does not invalidate the cursor.
+
+Changes require the current cookie and CSRF header, with no body or `{}` only.
+Revoking someone else's, expired or already revoked session returns the same
+`404 auth_session_not_found`. Revoking the current session clears its cookie;
+revoke-others retains it and reports the count, including zero on repeat calls.
+PostgreSQL instances recheck the shared session on each request. The native
+runtime proxy rechecks before a mux operation and on its existing timer, so
+revoked sessions cannot keep issuing prompts through an open frame. Already
+admitted work and its results remain. Revocation and password changes do not
+sign out the upstream identity provider or revoke App device tokens: the
+existing `/api/im/app/device-tokens` endpoints own the latter, and a scoped
+device token cannot manage cookie sessions. Password changes retain other
+sessions by design; clients can explicitly offer revoke-others afterward.
+Concurrent PostgreSQL password changes verify and write under one row lock,
+so only one change can accept the previous password.
+An incorrect current password is `401 invalid_credentials`, which the frontend
+keeps on the credential form; `401 unauthorized` still ends an expired login.
+
+The hosted frontend's typed entrypoints in `apps/web/src/lib/apiClient.ts` are
+`listWebLoginSessions`, `revokeWebLoginSession`, `revokeOtherWebLoginSessions`
+and `searchWebKnowledgeBase`. They reuse the cookie/CSRF boundary, propagate
+abort signals and named failures, and a successful self-revocation emits the
+existing deliberate sign-out event. This is the integration layer for the
+account UI and search UI; it adds no new page or menu.
+
+From `OpenScience/`, use a dedicated test account and an operator-private env
+file containing `OPEN_SCIENCE_FOUNDATION_BASE_URL`,
+`OPEN_SCIENCE_FOUNDATION_USERNAME` and
+`OPEN_SCIENCE_FOUNDATION_PASSWORD_FILE` (a private password-file path).
+For an EviMed/OIDC sign-in, provide the current
+`OPEN_SCIENCE_FOUNDATION_SESSION_COOKIE` instead. `PROJECT_ID` and `QUERY` with
+the same prefix are optional. The command never prints identity, credentials,
+amounts or passages:
+
+```bash
+node --env-file=/absolute/private/foundation.env scripts/ops/platform-foundation-smoke.mjs
+# Or, with the environment already loaded:
+pnpm check:platform-foundation
+# File-store development can explicitly omit the PostgreSQL-dependent search:
+pnpm check:platform-foundation --without-search
+```
+
+This check reads account, login-session, project, allowance and search APIs. It starts no
+runtime and makes no payment. Its report distinguishes skipped search, disabled
+billing, simulated amounts and absent membership. A pass is control-plane API
+evidence, not real DSH/DeepSeek, entitlement or payment acceptance. Use trusted
+HTTPS outside loopback; install the test CA with `NODE_EXTRA_CA_CERTS` where
+needed instead of disabling certificate verification.
+
+## Runtime gateways
 
 A runtime holds no provider key. It calls the control plane's gateways with a signed,
 timestamped token that each gateway verifies; an unset gateway refuses that egress by a named

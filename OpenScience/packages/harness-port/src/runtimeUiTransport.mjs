@@ -103,6 +103,9 @@ export function installRuntimeUiTransport(frame, target = globalThis) {
   /** @param {string} value */
   const byteLength = (value) => new TextEncoder().encode(value).byteLength;
   /** @type {any} */ let carrier;
+  /** @type {any} */ let hostCarrier;
+  let awaitingHost = false;
+  /** @type {Set<() => void>} */ const journalWaiters = new Set();
   /** @type {Promise<any> | undefined} */ let connecting;
   /** @type {(() => void) | undefined} */ let cancelConnect;
   let disposed = false;
@@ -234,6 +237,7 @@ export function installRuntimeUiTransport(frame, target = globalThis) {
   /** @param {any} socket @param {any} error */
   function lose(socket, error) {
     if (carrier !== socket) return;
+    if (socket === hostCarrier) { hostCarrier = undefined; awaitingHost = true; }
     carrier = undefined;
     connecting = undefined;
     const cancel = cancelConnect;
@@ -372,8 +376,27 @@ export function installRuntimeUiTransport(frame, target = globalThis) {
       // page) used to report its last stream request as a capacity limit, and
       // the console line read like an exhausted connection.
       if (disposed) throw failure('Runtime frame disposed');
-      if (streams.size >= MAX_STREAMS) throw failure('Runtime stream capacity');
       if (!/^(?:\$events|[A-Za-z][A-Za-z0-9-]*\/[A-Za-z][A-Za-z0-9_-]*)$/.test(endpoint)) throw failure('Invalid runtime endpoint');
+      // DSH retries a journal once while the old Host generation is still published.
+      // The event pump can be draining that generation's callbacks after its socket
+      // closed. Let the replacement event pump reconnect; keep the journal's single
+      // read retry for its new baseline, including the in-progress assistant text.
+      while (endpoint === 'session/follow' && awaitingHost) {
+        if (streams.size + journalWaiters.size >= MAX_STREAMS - 1) throw failure('Runtime stream capacity');
+        await new Promise(resolve => {
+          const wake = () => {
+            journalWaiters.delete(wake);
+            signal.removeEventListener('abort', wake);
+            resolve(undefined);
+          };
+          journalWaiters.add(wake);
+          signal.addEventListener('abort', wake, { once: true });
+        });
+        if (signal.aborted) throw signal.reason;
+        if (disposed) throw failure('Runtime frame disposed');
+      }
+      const limit = awaitingHost && endpoint !== '$events' ? MAX_STREAMS - 1 : MAX_STREAMS;
+      if (streams.size + journalWaiters.size >= limit) throw failure('Runtime stream capacity');
       const id = target.crypto.randomUUID();
       /** @type {any[]} */ const queue = [];
       let queuedBytes = 0;
@@ -432,7 +455,18 @@ export function installRuntimeUiTransport(frame, target = globalThis) {
           if (failed) throw error;
           if (endpoint === 'workspace/follow' && message.type === 'item' && startupState === 'failed') throw failure('Scoped session initialization failed');
           queue.shift(); queuedBytes -= bytes; receiveQueuedBytes -= bytes;
-          if (message.type === 'item') { yield message.value; continue; }
+          if (message.type === 'item') {
+            const hostReady = endpoint === '$events' && message.value?.type === 'ready';
+            if (hostReady) hostCarrier = socket;
+            yield message.value;
+            // The native pump validated the opening envelope, published its Host
+            // generation, and requested its next item. A stale pump cannot release readers.
+            if (hostReady && awaitingHost && !failed && carrier === socket) {
+              awaitingHost = false;
+              for (const wakeJournal of journalWaiters) wakeJournal();
+            }
+            continue;
+          }
           terminal = true;
           if (message.type === 'error') throw failure(message.error.message, message.error);
           return;
@@ -452,6 +486,7 @@ export function installRuntimeUiTransport(frame, target = globalThis) {
         pastedDraft = ''; pasteSpans = []; beforeEdit = null;
       }
       disposed = true; finishStartup('failed'); revisions.clear(); vcrSelections.clear(); cancelConnect?.();
+      for (const wakeJournal of journalWaiters) wakeJournal();
       if (carrier) lose(carrier, failure('Runtime frame disposed'));
     },
   };
@@ -502,6 +537,18 @@ export function installRuntimeUiTransport(frame, target = globalThis) {
  * @param {string} [timeZone] Display zone shared with the hosted pages.
  */
 export function installRuntimeUiPolyfills(target = globalThis, timeZone = 'Asia/Shanghai') {
+  // randomUUID is secure-context-only, but getRandomValues also works on HTTP
+  // LAN. The frame and upstream client both need cryptographically random IDs.
+  const crypto = target.crypto;
+  if (crypto && typeof crypto.randomUUID !== 'function' && typeof crypto.getRandomValues === 'function') {
+    Object.defineProperty(crypto, 'randomUUID', { configurable: true, writable: true, value: () => {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+      const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    } });
+  }
   const polyfill = 'if(typeof Math.sumPrecise!=="function"){Object.defineProperty(Math,"sumPrecise",{configurable:true,writable:true,value:function(values){let sum=0,c=0;for(const x of values){const y=Number(x)-c,t=sum+y;c=(t-sum)-y;sum=t}return sum}})}';
   if (typeof target.Math?.sumPrecise !== 'function') {
     Object.defineProperty(target.Math, 'sumPrecise', { configurable: true, writable: true, value: function sumPrecise(/** @type {Iterable<any>} */ values) {

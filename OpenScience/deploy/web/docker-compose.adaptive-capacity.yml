@@ -1,0 +1,29 @@
+# Use with OPEN_SCIENCE_RUNTIME_CAPACITY_MODE=adaptive. The two host storage probes are
+# existing empty directories on the filesystems that hold Docker and containerd data.
+services:
+  open-science-runtime-controller:
+    volumes:
+      - type: bind
+        source: /proc/meminfo
+        target: /run/open-science-host/meminfo
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /sys/fs/cgroup/evimed.slice/evimed-runtimes.slice
+        target: /run/open-science-host/runtime-cgroup
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OPEN_SCIENCE_RUNTIME_DOCKER_STORAGE_PROBE:?set an existing directory on the Docker data filesystem}
+        target: /run/open-science-host/docker-storage
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OPEN_SCIENCE_RUNTIME_CONTAINER_STORAGE_PROBE:?set an existing directory on the containerd data filesystem}
+        target: /run/open-science-host/container-storage
+        read_only: true
+        bind:
+          create_host_path: false

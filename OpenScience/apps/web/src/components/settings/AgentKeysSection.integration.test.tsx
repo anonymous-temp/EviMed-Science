@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
@@ -51,6 +51,10 @@ it("creates and revokes through the actual browser client with session cookies a
   });
   const { AccountSection } = await import("./AccountSection");
   const user = userEvent.setup(); render(<MemoryRouter><AccountSection /></MemoryRouter>);
+  // The keys are a developer's setting folded at the page's end (UX-account-advanced): opened first, as a person does.
+  const details = (await screen.findByText("高级：外部 Agent 接入")).closest("details")!;
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
   expect(await screen.findByRole("link", { name: "接入指南" })).toHaveAttribute("href", "/static/agent-memory.html");
   expect(screen.getByRole("link", { name: "OpenAPI 规范" })).toHaveAttribute("href", "/static/agent-memory.openapi.json");
   await user.click(await screen.findByRole("button", { name: "创建密钥" }));

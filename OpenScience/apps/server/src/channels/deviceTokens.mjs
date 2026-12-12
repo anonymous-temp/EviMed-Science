@@ -41,6 +41,8 @@ export const DEVICE_TOKEN_MAX_DAYS = 365;
  */
 export const DEVICE_TOKEN_ROUTES = Object.freeze([
   ["GET", /^\/api\/me$/],
+  ["GET", /^\/api\/frontier\/items\/?$/],
+  ["GET", /^\/api\/frontier\/items\/[^/]+\/?$/],
   ["GET", /^\/api\/projects$/],
   ["GET", /^\/api\/research-sessions$/],
   ["PUT", /^\/api\/research-sessions\/[^/]+$/],

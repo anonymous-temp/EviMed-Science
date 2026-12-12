@@ -7,14 +7,13 @@ import { knownErrorCodeMessage } from "@evimed/domain";
 import { WebApiError } from "@/lib/apiClient";
 import { useProjectStore } from "@/lib/projects";
 import type { SourceCounts, SourceDisplay, SourceKind, SourceRecord } from "@/lib/sourceClient";
+import type { EvimedCollectionCategory, EvimedSearchDetail, EvimedSearchItem } from "@/lib/evimedSearchClient";
 import statusCompiled from "@/components/sources/knowledgeFixtures/status-compiled.json";
 import knowledgePage from "@/components/sources/knowledgeFixtures/page-analysis-mine.json";
 import treeMixed from "@/components/sources/knowledgeFixtures/tree-mixed.json";
 import graphKgMedical from "@/components/sources/knowledgeFixtures/graph-kg-medical.json";
 import graphWikiMedical from "@/components/sources/knowledgeFixtures/graph-wiki-medical.json";
 import { compositionFacts, precedes } from "@/test/compositionFixtures";
-import { KnowledgeWorkspaceNav } from "@/components/sources/KnowledgeWorkspaceNav";
-import { knowledgePagesOffered } from "@/lib/sourceClient";
 import { SourcesPage } from "./SourcesPage";
 
 const mocks = vi.hoisted(() => ({
@@ -26,6 +25,8 @@ const mocks = vi.hoisted(() => ({
   getSource: vi.fn(), getSourceMaterials: vi.fn(), getSourceFamily: vi.fn(), getSourceUses: vi.fn(), getSourceDependents: vi.fn(), getKnowledgePage: vi.fn(),
   pickFiles: vi.fn(), uploadFilesToWorkspace: vi.fn(), downloadArtifact: vi.fn(), downloadKnowledgeVault: vi.fn(), listProjectOutputs: vi.fn(), getSourceComposition: vi.fn(),
   listGeoProjects: vi.fn(), getVcrHome: vi.fn(), requestKnowledgeCompile: vi.fn(), getKnowledgeStatus: vi.fn(), getKnowledgeTree: vi.fn(), getKnowledgeGraph: vi.fn(),
+  fetchWebMe: vi.fn(), readEvimedCollections: vi.fn(), readEvimedSearchDetail: vi.fn(), searchEvimed: vi.fn(), addEvimedCollectionToLibrary: vi.fn(),
+  listFrontierItems: vi.fn(), unstarFrontierItem: vi.fn(),
   toastSuccess: vi.fn(), toastError: vi.fn(),
 }));
 const context = vi.hoisted(() => ({ projectId: "default", features: { openList: true, geo: true, vcr: true } as Record<string, unknown> | undefined }));
@@ -44,11 +45,15 @@ vi.mock("@/lib/artifactFile", async (importOriginal) => ({ ...(await importOrigi
 vi.mock("@/lib/toast", () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }));
 vi.mock("@/lib/geoClient", async (importOriginal) => ({ ...(await importOriginal<object>()), listGeoProjects: mocks.listGeoProjects }));
 vi.mock("@/lib/vcrClient", async (importOriginal) => ({ ...(await importOriginal<object>()), getVcrHome: mocks.getVcrHome }));
+vi.mock("@/lib/evimedSearchClient", async (importOriginal) => ({ ...(await importOriginal<object>()),
+  readEvimedCollections: mocks.readEvimedCollections, readEvimedSearchDetail: mocks.readEvimedSearchDetail, searchEvimed: mocks.searchEvimed,
+  addEvimedCollectionToLibrary: mocks.addEvimedCollectionToLibrary,
+}));
+vi.mock("@/lib/frontierClient", async (importOriginal) => ({ ...(await importOriginal<object>()), listFrontierItems: mocks.listFrontierItems, unstarFrontierItem: mocks.unstarFrontierItem }));
 vi.mock("@/lib/apiClient", async (importOriginal) => ({ ...(await importOriginal<object>()),
   hasWebApi: true,
   getWebProjectId: () => context.projectId,
-  fetchWebMe: async () => ({ user: { id: "u", name: "u" }, operator: false, project: { id: context.projectId, name: "p" }, projects: [],
-    ...(context.features ? { features: context.features } : {}) }),
+  fetchWebMe: mocks.fetchWebMe,
 }));
 // The preview is the file viewer's own business: the drawer has to give it the right file, in the right project, on the right page.
 vi.mock("@/components/inspector/FilePreviewInspector", () => ({
@@ -95,6 +100,13 @@ const broken = makeSource("src_broken", { title: "8.11 医学测评.pdf", gist: 
 const reading = makeSource("src_reading", { title: "AAP 2026 儿童尿路感染诊断与管理指南.pdf", gist: null, pages: null, origin: "frontier" },
   { status: "parsing", currentUnderstandingId: null, outputs: {} }, { readable: false });
 
+const collectionTitles = { literature: "高血压治疗研究", guidelines: "高血压管理指南", drugs: "阿司匹林说明书" };
+function collectedRecord(category: EvimedCollectionCategory): EvimedSearchItem {
+  return { id: `${category}-one`, title: collectionTitles[category], subtitle: "", summary: "Published source content.", source: "Published source",
+    publishedAt: "2026", authors: [], url: "https://example.org/original", doi: null, detailRef: `${category}-detail`,
+    actionRef: `${category}-action`, collected: true, tags: [] };
+}
+
 const counts = (overrides: Partial<SourceCounts> = {}): SourceCounts => ({ all: 0, literature: 0, table: 0, document: 0, page: 0, note: 0, image: 0, wiki: 0, ...overrides });
 const listing = (items: SourceRecord[], extra: { nextCursor?: string | null; counts?: Partial<SourceCounts> } = {}) => {
   const tally = counts();
@@ -128,7 +140,7 @@ function Probe() {
 /** The router's one route to the page — the list, or a document in the list's pane (`files/:sourceId?`) — so choosing a document is not a reload. */
 function Pages() {
   return useRoutes([
-    { path: "/app/files/:sourceId?", element: <><SourcesPage /><KnowledgeWorkspaceNav pagesOffered={knowledgePagesOffered({ features: context.features } as never)} /><Probe /></> },
+    { path: "/app/files/:sourceId?", element: <><SourcesPage /><Probe /></> },
     { path: "/app/chat", element: <Probe /> },
   ]);
 }
@@ -153,8 +165,6 @@ function unstubLayout() {
 /** The address the page is at: its path and its query. */
 const addressOf = () => { const where = screen.getByTestId("location"); return `${where.textContent}${where.getAttribute("data-search")}`; };
 const rowOf = (name: string) => screen.getByText(name).closest("li") as HTMLElement;
-/** A row of the list column, when the pane beside it names the same document. */
-const listRowOf = (name: string) => within(screen.getByRole("region", { name: "资料列表" })).getByText(name).closest("li") as HTMLElement;
 const menuOf = async (name: string) => { await userEvent.click(await screen.findByRole("button", { name: `“${name}”的操作` })); };
 const selectSpy = vi.fn(async (_projectId: string, land?: () => void) => { land?.(); });
 
@@ -165,6 +175,15 @@ describe("知识库", () => {
     selectSpy.mockClear();
     context.projectId = "default";
     context.features = { openList: true, geo: true, vcr: true };
+    mocks.fetchWebMe.mockImplementation(async () => ({ user: { id: "u", name: "u" }, operator: false,
+      project: { id: context.projectId, name: "p" }, projects: [], ...(context.features ? { features: context.features } : {}) }));
+    mocks.readEvimedCollections.mockImplementation(async (category: EvimedCollectionCategory, request: { page: number; pageSize: number }) => ({
+      category, query: "", page: request.page, pageSize: request.pageSize, total: 31, items: [collectedRecord(category)],
+    }));
+    mocks.readEvimedSearchDetail.mockImplementation(async (category: EvimedCollectionCategory): Promise<EvimedSearchDetail> => ({
+      ...collectedRecord(category), sections: [{ title: "摘要", text: "Original preserved content." }], metadata: [],
+    }));
+    mocks.addEvimedCollectionToLibrary.mockResolvedValue({ source: guideline, reused: false, changed: false });
     useProjectStore.setState({
       currentId: "default", select: selectSpy as never,
       projects: [{ id: "default", name: "我的研究" }, { id: "paper-1", name: "疳证 Meta 文献检索" }, { id: "study-1", name: "二甲双胍外部对照研究" }, { id: "geo-1", name: "波立维" }],
@@ -204,6 +223,210 @@ describe("知识库", () => {
   });
   afterEach(() => { vi.useRealTimers(); unstubLayout(); });
 
+  describe("account collections as a knowledge view", () => {
+    it("opens Frontier favorites alongside medical collections and switches back to literature", async () => {
+      context.features = { evimedSearch: true, frontier: true };
+      mocks.listFrontierItems.mockResolvedValue({ items: [{ id: "f1", title: "收藏的前沿动态", source: { name: "期刊" }, genreLabel: "研究论文", publishedAt: "2026-01-01", summary: "动态摘要" }], nextCursor: null, restarted: false });
+      renderPage("/app/files?view=collections");
+      await screen.findByRole("link", { name: collectionTitles.literature });
+      const categories = screen.getByRole("group", { name: "收藏分类" });
+      await userEvent.click(within(categories).getByRole("button", { name: "前沿动态" }));
+      expect(await screen.findByRole("link", { name: "收藏的前沿动态" })).toHaveAttribute("href", "/app/frontier/items/f1");
+      expect(mocks.listFrontierItems).toHaveBeenCalledWith(expect.objectContaining({ view: "all", starred: true }));
+      await userEvent.click(within(screen.getByRole("group", { name: "收藏分类" })).getByRole("button", { name: "文献" }));
+      await screen.findByRole("link", { name: collectionTitles.literature });
+      expect(addressOf()).toContain("category=literature");
+    });
+
+    it("offers Frontier favorites when medical search is unavailable", async () => {
+      context.features = { frontier: true };
+      mocks.listFrontierItems.mockResolvedValue({ items: [], nextCursor: null, restarted: false });
+      renderPage("/app/files?view=collections");
+      expect(await screen.findByText("还没有收藏前沿动态")).toBeInTheDocument();
+      expect(mocks.readEvimedCollections).not.toHaveBeenCalled();
+      expect(within(screen.getByRole("group", { name: "收藏分类" })).getByRole("button", { name: "前沿动态" })).toBeInTheDocument();
+    });
+
+    it("opens the saved-record categories from the document navigation and returns to documents", async () => {
+      context.features = { evimedSearch: true };
+      renderPage("/app/files?kind=literature&q=uploaded");
+      await screen.findByRole("list", { name: "资料" });
+      const views = screen.getByRole("navigation", { name: "知识库的内容" });
+      const entry = await within(views).findByRole("link", { name: "收藏" });
+      expect(entry).toHaveAttribute("href", "/app/files?view=collections");
+      await userEvent.click(entry);
+      await screen.findByRole("link", { name: collectionTitles.literature });
+      expect(addressOf()).toBe("/app/files?view=collections");
+      expect(within(screen.getByRole("navigation", { name: "知识库的内容" })).getByRole("link", { name: "收藏" })).toHaveAttribute("aria-current", "page");
+      const categoryFilters = screen.getByRole("group", { name: "收藏分类" });
+      expect(within(categoryFilters).getAllByRole("button").map(control => control.textContent)).toEqual(["文献", "指南", "说明书"]);
+      for (const [category, label] of [["guidelines", "指南"], ["drugs", "说明书"]] as const) {
+        await userEvent.click(within(categoryFilters).getByRole("button", { name: label }));
+        await screen.findByRole("link", { name: collectionTitles[category] });
+        expect(mocks.readEvimedCollections).toHaveBeenLastCalledWith(category, { page: 1, pageSize: 10 }, expect.any(AbortSignal));
+      }
+      expect(mocks.readEvimedCollections).toHaveBeenCalledTimes(3);
+      expect(mocks.searchEvimed).not.toHaveBeenCalled();
+      expect(mocks.listSources).toHaveBeenCalledTimes(1);
+      await userEvent.click(within(screen.getByRole("navigation", { name: "知识库的内容" })).getByRole("link", { name: "资料" }));
+      await screen.findByRole("list", { name: "资料" });
+      expect(addressOf()).toBe("/app/files");
+      expect(screen.queryByRole("list", { name: "收藏列表" })).toBeNull();
+      expect(within(screen.getByRole("navigation", { name: "知识库的内容" })).getByRole("link", { name: "资料" })).toHaveAttribute("aria-current", "page");
+      expect(mocks.uploadPersonalFile).not.toHaveBeenCalled();
+    });
+
+    it.each([undefined, false])("does not read a directly addressed collection when the feature is %s", async offered => {
+      context.features = offered === undefined ? undefined : { evimedSearch: offered };
+      renderPage("/app/files?view=collections&category=guidelines&page=2&detail=guidelines-detail");
+      expect(await screen.findByText("当前账号暂未开放收藏")).toBeInTheDocument();
+      expect(mocks.readEvimedCollections).not.toHaveBeenCalled();
+      expect(mocks.readEvimedSearchDetail).not.toHaveBeenCalled();
+      expect(mocks.listSources).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("link", { name: "查看资料" }));
+      await screen.findByRole("list", { name: "资料" });
+      expect(addressOf()).toBe("/app/files");
+      expect(screen.queryByRole("link", { name: "收藏" })).toBeNull();
+    });
+
+    it("waits for the account feature read before requesting a directly addressed collection", async () => {
+      let resolveOffer!: (value: unknown) => void;
+      mocks.fetchWebMe.mockReturnValue(new Promise(resolve => { resolveOffer = resolve; }));
+      renderPage("/app/files?view=collections&category=drugs&page=2");
+      await waitFor(() => expect(mocks.fetchWebMe).toHaveBeenCalled());
+      expect(screen.getByRole("status", { name: "正在读取收藏" })).toBeInTheDocument();
+      expect(mocks.readEvimedCollections).not.toHaveBeenCalled();
+      expect(mocks.readEvimedSearchDetail).not.toHaveBeenCalled();
+      await act(async () => { resolveOffer({ user: { id: "u", name: "u" }, projects: [], features: { evimedSearch: true } }); });
+      await screen.findByRole("link", { name: collectionTitles.drugs });
+      expect(mocks.readEvimedCollections).toHaveBeenCalledOnce();
+      expect(mocks.readEvimedCollections).toHaveBeenCalledWith("drugs", { page: 2, pageSize: 10 }, expect.any(AbortSignal));
+      expect(mocks.listSources).not.toHaveBeenCalled();
+    });
+
+    it("recovers a failed feature read without requesting private collections before retry succeeds", async () => {
+      mocks.fetchWebMe.mockRejectedValue(new Error("Private feature diagnostic"));
+      renderPage("/app/files?view=collections&category=guidelines&page=2");
+      const failure = await screen.findByRole("alert");
+      expect(failure).toHaveTextContent("暂时无法读取收藏入口");
+      expect(screen.queryByText("Private feature diagnostic")).toBeNull();
+      expect(mocks.readEvimedCollections).not.toHaveBeenCalled();
+      expect(mocks.readEvimedSearchDetail).not.toHaveBeenCalled();
+      expect(mocks.listSources).not.toHaveBeenCalled();
+      mocks.fetchWebMe.mockResolvedValue({ user: { id: "u", name: "u" }, projects: [], features: { evimedSearch: true } });
+      await userEvent.click(within(failure).getByRole("button", { name: "重试" }));
+      await screen.findByRole("link", { name: collectionTitles.guidelines });
+      expect(mocks.readEvimedCollections).toHaveBeenCalledOnce();
+      expect(mocks.readEvimedCollections).toHaveBeenCalledWith("guidelines", { page: 2, pageSize: 10 }, expect.any(AbortSignal));
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(addressOf()).toBe("/app/files?view=collections&category=guidelines&page=2");
+      expect(mocks.listSources).not.toHaveBeenCalled();
+    });
+
+    it("resolves a source id with collection parameters to the imported document's canonical reader", async () => {
+      context.features = { evimedSearch: true };
+      renderPage("/app/files/src_guideline?view=collections&category=drugs&page=2&detail=drugs-detail");
+      await screen.findByRole("heading", { level: 1, name: guideline.display.title });
+      expect(addressOf()).toBe("/app/files/src_guideline");
+      expect(screen.getByTestId("location")).toHaveAttribute("data-how", "REPLACE");
+      expect(mocks.getSource).toHaveBeenCalledWith("src_guideline");
+      expect(mocks.readEvimedCollections).not.toHaveBeenCalled();
+      expect(mocks.readEvimedSearchDetail).not.toHaveBeenCalled();
+      expect(screen.queryByText(collectionTitles.drugs)).toBeNull();
+    });
+
+    it("returns from the shared collection reader to the cached category and page with its selection", async () => {
+      context.features = { evimedSearch: true };
+      const listAddress = "/app/files?view=collections&category=literature&page=2";
+      renderPage(listAddress);
+      const record = await screen.findByRole("link", { name: collectionTitles.literature });
+      await userEvent.click(screen.getByRole("checkbox", { name: `选择《${collectionTitles.literature}》` }));
+      await userEvent.click(record);
+      await screen.findByRole("heading", { level: 1, name: collectionTitles.literature });
+      expect(addressOf()).toBe(`${listAddress}&detail=literature-detail`);
+      expect(screen.getByRole("link", { name: "返回" })).toHaveAttribute("href", listAddress);
+      expect(mocks.readEvimedSearchDetail).toHaveBeenCalledWith("literature", "literature-detail", expect.any(AbortSignal));
+      await userEvent.click(screen.getByRole("link", { name: "返回" }));
+      await screen.findByRole("link", { name: collectionTitles.literature });
+      expect(addressOf()).toBe(listAddress);
+      expect(screen.getByRole("checkbox", { name: `选择《${collectionTitles.literature}》` })).toBeChecked();
+      expect(mocks.readEvimedCollections).toHaveBeenCalledOnce();
+      await userEvent.click(screen.getByRole("link", { name: collectionTitles.literature }));
+      await screen.findByRole("heading", { level: 1, name: collectionTitles.literature });
+      expect(mocks.readEvimedSearchDetail).toHaveBeenCalledOnce();
+      expect(mocks.listSources).not.toHaveBeenCalled();
+    });
+
+    it("reads a collection beside its persistent list with one knowledge heading and a subordinate document heading", async () => {
+      context.features = { evimedSearch: true };
+      stubLayout(1200);
+      const { container } = renderPage("/app/files?view=collections&category=literature&page=2");
+      const list = await screen.findByRole("region", { name: "收藏资料列表" });
+      const record = await within(list).findByRole("link", { name: collectionTitles.literature });
+      const reader = screen.getByRole("region", { name: "收藏阅读" });
+      expect(container.querySelector("[data-knowledge-layout]")).toHaveAttribute("data-knowledge-layout", "split");
+      expect(within(reader).getByText("选择一条收藏，阅读内容或加入资料。")).toBeInTheDocument();
+      const heading = screen.getByRole("heading", { name: "知识库", level: 1 });
+      await userEvent.click(record);
+      expect(await within(reader).findByRole("heading", { level: 2, name: collectionTitles.literature })).toBeInTheDocument();
+      expect(screen.getAllByRole("heading", { level: 1 })).toEqual([heading]);
+      expect(screen.getByRole("region", { name: "收藏资料列表" })).toBe(list);
+      expect(within(list).getByRole("link", { name: collectionTitles.literature })).toBe(record);
+      expect(within(reader).getByRole("article", { name: "文献详情" })).toHaveTextContent("Original preserved content.");
+      expect(addressOf()).toBe("/app/files?view=collections&category=literature&page=2&detail=literature-detail");
+      expect(mocks.readEvimedCollections).toHaveBeenCalledTimes(1);
+      expect(mocks.readEvimedSearchDetail).toHaveBeenCalledTimes(1);
+      expect(mocks.listSources).not.toHaveBeenCalled();
+    });
+
+    it("keeps the knowledge wrapper, header and navigation mounted while collection categories change", async () => {
+      context.features = { evimedSearch: true };
+      stubLayout(1200);
+      const { container } = renderPage("/app/files?view=collections");
+      await screen.findByRole("link", { name: collectionTitles.literature });
+      const wrapper = container.querySelector("[data-knowledge-layout]");
+      const header = screen.getByRole("heading", { name: "知识库", level: 1 }).closest("header");
+      const navigation = screen.getByRole("navigation", { name: "知识库的内容" });
+      const list = screen.getByRole("region", { name: "收藏资料列表" });
+      for (const [category, label] of [["guidelines", "指南"], ["drugs", "说明书"], ["literature", "文献"]] as const) {
+        await userEvent.click(within(screen.getByRole("group", { name: "收藏分类" })).getByRole("button", { name: label }));
+        await screen.findByRole("link", { name: collectionTitles[category] });
+        expect(container.querySelector("[data-knowledge-layout]")).toBe(wrapper);
+        expect(screen.getByRole("heading", { name: "知识库", level: 1 }).closest("header")).toBe(header);
+        expect(screen.getByRole("navigation", { name: "知识库的内容" })).toBe(navigation);
+        expect(screen.getByRole("region", { name: "收藏资料列表" })).toBe(list);
+        expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+      }
+      expect(mocks.readEvimedCollections).toHaveBeenCalledTimes(3);
+    });
+
+    it("saves a readable collection and opens the existing document reader to prepare its unsent conversation", async () => {
+      context.features = { evimedSearch: true };
+      const source = { ...guideline, id: `src_${"a".repeat(32)}` };
+      mocks.addEvimedCollectionToLibrary.mockResolvedValue({ source, reused: false, changed: false });
+      mocks.getSource.mockResolvedValue(source);
+      stubLayout(1200);
+      renderPage("/app/files?view=collections&category=literature&detail=literature-detail");
+      const reader = await screen.findByRole("region", { name: "收藏阅读" });
+      await within(reader).findByRole("heading", { level: 2, name: collectionTitles.literature });
+      await userEvent.click(within(reader).getByRole("button", { name: "加入资料" }));
+      const saved = await within(reader).findByRole("link", { name: "查看资料" });
+      expect(mocks.addEvimedCollectionToLibrary).toHaveBeenCalledWith("literature", "literature-detail", expect.any(AbortSignal));
+      expect(saved).toHaveAttribute("href", `/app/files/${source.id}`);
+      await userEvent.click(saved);
+      const sourceReader = await screen.findByRole("region", { name: "资料阅读" });
+      await within(sourceReader).findByRole("heading", { level: 1, name: source.display.title });
+      expect(mocks.getSource).toHaveBeenCalledWith(source.id);
+      await userEvent.click(within(sourceReader).getByRole("button", { name: "在对话中使用" }));
+      await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/app/chat"));
+      const intent = expectOpaqueRuntimeUiIntent(JSON.parse(screen.getByTestId("location").getAttribute("data-state")!), "default");
+      expect(intent.references).toEqual([{ id: source.id, title: source.display.title }]);
+      expect(intent).not.toHaveProperty("send", true);
+      expect(selectSpy).toHaveBeenCalledWith("default", expect.any(Function));
+      expect(mocks.searchEvimed).not.toHaveBeenCalled();
+    });
+  });
+
   it("lists every document of the account once, with no project to choose at the top, and asks no project to compile", async () => {
     renderPage();
     expect(await screen.findByText(guideline.display.title)).toBeInTheDocument();
@@ -221,7 +444,7 @@ describe("知识库", () => {
   it("keeps individual personal upload successes when another file is refused, and the account's own storage is the default place", async () => {
     mocks.uploadPersonalFile.mockResolvedValueOnce({ source: { ...guideline, personal: true } }).mockRejectedValueOnce(new Error("too large"));
     renderPage("/app/files");
-    await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+    await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "上传文件" }));
     expect(screen.getByRole("combobox", { name: "保存位置" })).toHaveValue("我的资料（所有项目可用）");
     expect(screen.getByRole("combobox", { name: "保存位置" })).toHaveAttribute("aria-expanded", "false");
@@ -235,12 +458,12 @@ describe("知识库", () => {
     expect(mocks.toastSuccess).toHaveBeenCalledWith("已上传 1 个文件");
   });
 
-  it("selects the document it has just added in the pane, with no filter or search hiding it from the list", async () => {
+  it("opens the document it has just added, with no filter or search hiding it", async () => {
     stubLayout(1200);
     const added = { ...guideline, id: "src_added", personal: true, projectId: "evimed-library", display: { ...guideline.display, title: "刚上传的指南.pdf" } } as SourceRecord;
     mocks.uploadPersonalFile.mockResolvedValue({ source: added });
     renderPage("/app/files?kind=table&q=%E7%96%B3");
-    await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+    await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "上传文件" }));
     await userEvent.upload(screen.getByLabelText(/选择资料文件/, { selector: "input" }), new File(["x"], "added.pdf"));
     await waitFor(() => expect(addressOf()).toBe("/app/files/src_added"));
@@ -251,7 +474,7 @@ describe("知识库", () => {
   ])("opens the upload form from an unavailable drive with the account's own storage as the place: %s", async (address, destination) => {
     mocks.getOpenListStatus.mockResolvedValue({ state: "unavailable" });
     renderPage(address);
-    await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+    await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "从网盘导入" }));
     const drive = await screen.findByRole("dialog", { name: "从网盘导入" });
     await userEvent.click(await within(drive).findByRole("button", { name: "上传文件" }));
@@ -265,7 +488,7 @@ describe("知识库", () => {
 
   it("keeps the upload picker focused and handles its first click without moving the destination field", async () => {
     renderPage("/app/files");
-    await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+    await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "上传文件" }));
     const picker = screen.getByLabelText(/选择资料文件/, { selector: "input" });
     const destination = screen.getByRole("combobox", { name: "保存位置" });
@@ -276,14 +499,14 @@ describe("知识库", () => {
     expect(mocks.uploadPersonalFile).not.toHaveBeenCalled();
   });
 
-  // 2026-10-28 (owner: 「不要上下布局」): the page is a list and a pane side by side. Below the room for both, the list is the page.
+  // The documents view is a gallery; a document opens in a separate reader.
   describe("the page", () => {
     it("is its title, a search, the four views as links and one 「添加」 — and nothing under the title", async () => {
       renderPage();
       const heading = await screen.findByRole("heading", { level: 1, name: "知识库" });
       expect(heading.closest("header")?.querySelectorAll("p")).toHaveLength(0);
       expect(await screen.findByRole("searchbox", { name: "搜索资料和内容" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "添加" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "添加资料" })).toBeInTheDocument();
       // The views are links, not a tab list: which of them it is, is the address.
       const views = screen.getByRole("navigation", { name: "知识库的内容" });
       expect(within(views).getAllByRole("link").map((link) => link.textContent)).toEqual(["资料", "对话产出"]);
@@ -317,11 +540,11 @@ describe("知识库", () => {
     it("holds the list in the one page column a list page uses, its title and its rows in the same box, where the page has no room for a pane", async () => {
       const { container } = renderPage();
       const heading = await screen.findByRole("heading", { level: 1, name: "知识库" });
-      const column = container.querySelector(".max-w-page");
+      const column = container.querySelector("[data-kb-gallery-shell]");
       expect(column, "the page has no list column").not.toBeNull();
       expect(column).toContainElement(heading);
       expect(column).toContainElement(await screen.findByRole("list", { name: "资料" }));
-      expect(container.querySelector("[data-knowledge-layout]")).toHaveAttribute("data-knowledge-layout", "single");
+      expect(screen.queryByRole("region", { name: "资料阅读" })).toBeNull();
     });
 
     it("is, when empty and alone, one sentence about what to put in and the 「添加」 button — which is then not also in the header", async () => {
@@ -330,10 +553,10 @@ describe("知识库", () => {
       const empty = await screen.findByText("把文献、指南、方案、数据表、网页或笔记放进来，对话里会读它们并标出处。");
       const state = empty.parentElement!;
       expect(within(state).getAllByRole("button")).toHaveLength(1);
-      expect(within(state).getByRole("button", { name: "添加" })).toBeInTheDocument();
+      expect(within(state).getByRole("button", { name: "添加资料" })).toBeInTheDocument();
       // Review L-5: two solid 「添加」, one in the header and one in the empty state, with the same menu behind both.
-      expect(screen.getAllByRole("button", { name: "添加" })).toHaveLength(1);
-      expect(within(screen.getByRole("heading", { level: 1, name: "知识库" }).closest("header")!).queryByRole("button", { name: "添加" })).not.toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "添加资料" })).toHaveLength(1);
+      expect(within(screen.getByRole("heading", { level: 1, name: "知识库" }).closest("header")!).queryByRole("button", { name: "添加资料" })).not.toBeInTheDocument();
       expect(screen.queryByRole("group", { name: "资料类型" })).not.toBeInTheDocument();
       expect(screen.queryByText(/支持 PDF/)).not.toBeInTheDocument();
     });
@@ -341,15 +564,15 @@ describe("知识库", () => {
     it("keeps the header's 「添加」 while the list is read, and where the empty state offers none: a search with no hit", async () => {
       mocks.listSources.mockReturnValue(new Promise(() => undefined));
       renderPage();
-      expect(await screen.findByRole("button", { name: "添加" })).toBeInTheDocument();
-      expect(screen.getAllByRole("button", { name: "添加" })).toHaveLength(1);
+      expect(await screen.findByRole("button", { name: "添加资料" })).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "添加资料" })).toHaveLength(1);
       cleanup();
       mocks.listSources.mockReset();
       mocks.listSources.mockResolvedValue(listing([]));
       renderPage("/app/files?q=没有这个");
       expect(await screen.findByText("没有找到相关资料")).toBeInTheDocument();
-      expect(screen.getAllByRole("button", { name: "添加" })).toHaveLength(1);
-      expect(within(screen.getByRole("heading", { level: 1, name: "知识库" }).closest("header")!).getByRole("button", { name: "添加" })).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "添加资料" })).toHaveLength(1);
+      expect(within(screen.getByRole("heading", { level: 1, name: "知识库" }).closest("header")!).getByRole("button", { name: "添加资料" })).toBeInTheDocument();
     });
 
     it("says it could not load, with a way to try again, and keeps a notice for a failed read or delete off the list", async () => {
@@ -704,128 +927,61 @@ describe("知识库", () => {
       renderPage(entry);
       const list = screen.getByRole("region", { name: "资料列表" });
       const row = await within(list).findByRole("link", { name: "我的项目" });
-      const projects = row.closest("[data-project-list]")!;
-      const bleed = projects.parentElement!;
-      const block = bleed.parentElement!;
-      const scroller = block.parentElement!;
-      const header = within(list).getByRole("heading", { level: 1, name: "知识库" }).closest("header")!;
-      expect(header).toHaveClass("px-4");
-      expect(header.nextElementSibling).toBe(scroller);
-      expect(scroller).toHaveClass("px-4", "overflow-y-auto");
-      expect(scroller).not.toHaveClass("px-2");
-      expect(scroller.children).toHaveLength(1);
-      expect(block.tagName).toBe("DIV");
-      expect(block).not.toHaveClass("-mx-2", "contents");
-      expect(bleed).toHaveClass("-mx-2");
-      expect(bleed.children).toHaveLength(1);
+      const projects = row.closest<HTMLElement>("[data-project-list]")!;
+      const header = screen.getByRole("heading", { level: 1, name: "知识库" }).closest("header")!;
+      expect(header).toHaveClass("px-0");
+      expect(list).toContainElement(projects);
+      expect(row).toHaveAttribute("href", "/app/files?scope=default&kind=wiki" + (entry.includes("view=graph") ? "&view=graph" : ""));
     });
 
-    it("shows the first document in the pane when none is chosen — without writing it into the address — and marks its row", async () => {
+    it("shows the document gallery without automatically opening a reader", async () => {
       renderPage();
-      const heading = await screen.findByRole("heading", { level: 2, name: guideline.display.title });
-      expect(document.querySelector("[data-knowledge-layout]")).toHaveAttribute("data-knowledge-layout", "split");
+      expect(await screen.findByRole("list", { name: "资料" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: guideline.display.title })).toHaveAttribute("href", "/app/files/src_guideline");
+      expect(screen.queryByRole("region", { name: "资料阅读" })).toBeNull();
+      expect(mocks.getSource).not.toHaveBeenCalled();
       expect(addressOf()).toBe("/app/files");
-      expect(mocks.getSource).toHaveBeenCalledWith("src_guideline");
-      expect(within(listRowOf(guideline.display.title)).getByRole("link", { name: guideline.display.title })).toHaveAttribute("aria-current", "true");
-      expect(within(listRowOf(sheet.display.title)).getByRole("link", { name: sheet.display.title })).not.toHaveAttribute("aria-current");
-      // The list is on the left and the document on the right: two regions of one page, which has one title and no tab list.
-      const list = screen.getByRole("region", { name: "资料列表" });
-      expect(within(list).getByRole("list", { name: "资料" }).parentElement!.parentElement).toHaveClass("px-2", "overflow-y-auto");
-      const pane = screen.getByRole("region", { name: "资料阅读" });
-      expect(list.compareDocumentPosition(pane) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(pane).toContainElement(heading);
-      expect(list).toContainElement(screen.getByRole("heading", { level: 1, name: "知识库" }));
-      expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-      expect(screen.queryByRole("tablist")).toBeNull();
-      expect(document.querySelectorAll("[data-toolbar]")).toHaveLength(1);
-      expect(list).toContainElement(document.querySelector("[data-toolbar]") as HTMLElement);
-      // The pane has no room for the original and the key points side by side, so the document's two views are a switch in it.
-      expect(await screen.findByRole("radiogroup", { name: "资料视图" })).toBeInTheDocument();
-      // The list is 400 px wide, a column of its own.
-      expect(list).toHaveStyle({ width: "400px" });
     });
 
-    it("reads another document in the pane when its row is pressed, and does not read the list again", async () => {
+    it("opens a selected document in its own reader and offers a return to the list", async () => {
       renderPage();
-      await screen.findByRole("heading", { level: 2, name: guideline.display.title });
-      expect(mocks.listSources).toHaveBeenCalledTimes(1);
-      await userEvent.click(within(listRowOf(sheet.display.title)).getByRole("link", { name: sheet.display.title }));
-      expect(await screen.findByRole("heading", { level: 2, name: sheet.display.title })).toBeInTheDocument();
-      expect(screen.queryByRole("heading", { level: 2, name: guideline.display.title })).not.toBeInTheDocument();
-      expect(addressOf()).toBe("/app/files/src_sheet");
-      expect(within(listRowOf(sheet.display.title)).getByRole("link", { name: sheet.display.title })).toHaveAttribute("aria-current", "true");
-      // The same page, the same list: nothing was reloaded and nothing flashed.
-      expect(mocks.listSources).toHaveBeenCalledTimes(1);
-    });
-
-    it("selects the document a deep link names, wherever it is in the list, with the list's own type and search kept", async () => {
-      renderPage("/app/files/src_sheet?kind=table&q=%E7%96%B3");
-      expect(await screen.findByRole("heading", { level: 2, name: sheet.display.title })).toBeInTheDocument();
+      await userEvent.click(await screen.findByRole("link", { name: sheet.display.title }));
+      const reader = await screen.findByRole("region", { name: "资料阅读" });
+      expect(await within(reader).findByRole("heading", { level: 1, name: sheet.display.title })).toBeInTheDocument();
       expect(mocks.getSource).toHaveBeenCalledWith("src_sheet");
-      expect(mocks.getSource).not.toHaveBeenCalledWith("src_guideline");
-      expect(screen.getByRole("searchbox", { name: "搜索资料和内容" })).toHaveValue("疳");
-      expect(mocks.listSources).toHaveBeenCalledWith({ kind: "all" }, { kind: "table", q: "疳", limit: 50 });
+      expect(addressOf()).toBe("/app/files/src_sheet");
+      expect(screen.queryByRole("list", { name: "资料" })).toBeNull();
+      await userEvent.click(within(reader).getByRole("link", { name: "知识库" }));
+      expect(await screen.findByRole("list", { name: "资料" })).toBeInTheDocument();
     });
 
-    it("says where the document takes effect in the pane and in its row alike, and a change made in the pane is in the row at once", async () => {
-      mocks.setSourceProjects.mockResolvedValue({ libraryProjects: "all", appliesTo: "all" });
-      renderPage();
-      const heading = await screen.findByRole("heading", { level: 2, name: guideline.display.title });
-      const pane = screen.getByRole("region", { name: "资料阅读" });
-      const press = await within(pane).findByRole("button", { name: /生效项目：我的研究/ });
-      await userEvent.click(press);
-      const dialog = await screen.findByRole("dialog", { name: "生效项目" });
-      await userEvent.click(within(dialog).getByRole("radio", { name: "所有项目" }));
-      await userEvent.click(within(dialog).getByRole("button", { name: "保存" }));
-      await waitFor(() => expect(mocks.setSourceProjects).toHaveBeenCalledWith("src_guideline", "all"));
-      await waitFor(() => expect(within(listRowOf(guideline.display.title)).getByRole("button", { name: /生效项目：所有项目/ })).toBeInTheDocument());
-      expect(heading).toBeInTheDocument();
+    it("keeps the list filters on the reader's return link", async () => {
+      renderPage("/app/files/src_sheet?kind=table&q=%E7%96%B3");
+      const reader = await screen.findByRole("region", { name: "资料阅读" });
+      expect(await within(reader).findByRole("heading", { level: 1, name: sheet.display.title })).toBeInTheDocument();
+      expect(within(reader).getByRole("link", { name: "知识库" })).toHaveAttribute("href", "/app/files?kind=table&q=%E7%96%B3");
+      expect(mocks.getSource).toHaveBeenCalledWith("src_sheet");
     });
 
-    it("changes the pane too when the row's own control changes where the open document takes effect", async () => {
-      mocks.setSourceProjects.mockResolvedValue({ libraryProjects: "all", appliesTo: "all" });
-      mocks.getSource.mockImplementation(async (id: string) => (id === "src_guideline" && mocks.setSourceProjects.mock.calls.length > 0
-        ? { ...guideline, libraryProjects: "all", appliesTo: "all" } : [guideline, sheet].find((source) => source.id === id)!));
-      renderPage();
-      await screen.findByRole("heading", { level: 2, name: guideline.display.title });
-      const pane = screen.getByRole("region", { name: "资料阅读" });
-      await userEvent.click(within(listRowOf(guideline.display.title)).getByRole("button", { name: /生效项目：我的研究/ }));
-      const dialog = await screen.findByRole("dialog", { name: "生效项目" });
-      await userEvent.click(within(dialog).getByRole("radio", { name: "所有项目" }));
-      await userEvent.click(within(dialog).getByRole("button", { name: "保存" }));
-      await waitFor(() => expect(within(pane).getByRole("button", { name: /生效项目：所有项目/ })).toBeInTheDocument());
-    });
-
-    it("is, with no document at all, the recipe in the pane with 「添加」 there and not in the header: the page has one solid button", async () => {
-      mocks.listSources.mockResolvedValue(listing([]));
-      renderPage();
-      const pane = await screen.findByRole("region", { name: "资料阅读" });
-      const empty = await within(pane).findByText("把文献、指南、方案、数据表、网页或笔记放进来，对话里会读它们并标出处。");
-      expect(within(empty.parentElement!).getAllByRole("button")).toHaveLength(1);
-      expect(screen.getAllByRole("button", { name: "添加" })).toHaveLength(1);
-      expect(within(screen.getByRole("heading", { level: 1, name: "知识库" }).closest("header")!).queryByRole("button", { name: "添加" })).not.toBeInTheDocument();
-      expect(mocks.getSource).not.toHaveBeenCalled();
-    });
-
-    it("leaves the pane empty when a search finds nothing, and says so in the list", async () => {
-      mocks.listSources.mockResolvedValue(listing([]));
-      renderPage("/app/files?q=%E6%B2%A1%E6%9C%89");
-      expect(await screen.findByText("没有找到相关资料")).toBeInTheDocument();
-      expect(mocks.getSource).not.toHaveBeenCalled();
-      expect(within(screen.getByRole("region", { name: "资料阅读" })).queryByRole("heading")).toBeNull();
-      expect(within(screen.getByRole("heading", { level: 1, name: "知识库" }).closest("header")!).getByRole("button", { name: "添加" })).toBeInTheDocument();
-    });
-
-    it("goes back to the list as it was, with the next document in the pane, when the open one is deleted from it", async () => {
+    it("returns to the refreshed gallery after deleting an open document", async () => {
       renderPage("/app/files/src_guideline");
-      await screen.findByRole("heading", { level: 2, name: guideline.display.title });
+      const reader = await screen.findByRole("region", { name: "资料阅读" });
+      await within(reader).findByRole("heading", { level: 1, name: guideline.display.title });
       mocks.listSources.mockResolvedValue(listing([sheet]));
-      await userEvent.click(within(screen.getByRole("region", { name: "资料阅读" })).getByRole("button", { name: `“${guideline.display.title}”的操作` }));
+      await userEvent.click(within(reader).getByRole("button", { name: `“${guideline.display.title}”的操作` }));
       await userEvent.click(await screen.findByRole("menuitem", { name: "删除" }));
       await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "删除" }));
       await waitFor(() => expect(mocks.removeDocument).toHaveBeenCalledWith("src_guideline", 3));
       await waitFor(() => expect(addressOf()).toBe("/app/files"));
-      expect(await screen.findByRole("heading", { level: 2, name: sheet.display.title })).toBeInTheDocument();
+      expect(await screen.findByRole("link", { name: sheet.display.title })).toBeInTheDocument();
+    });
+
+    it("shows the empty search in the gallery without opening a reader", async () => {
+      mocks.listSources.mockResolvedValue(listing([]));
+      renderPage("/app/files?q=%E6%B2%A1%E6%9C%89");
+      expect(await screen.findByText("没有找到相关资料")).toBeInTheDocument();
+      expect(mocks.getSource).not.toHaveBeenCalled();
+      expect(screen.queryByRole("region", { name: "资料阅读" })).toBeNull();
     });
 
     it("draws the project views with the projects on the left and the chosen project's pages on the right", async () => {
@@ -833,7 +989,9 @@ describe("知识库", () => {
       renderPage("/app/files?kind=wiki");
       const list = await screen.findByRole("region", { name: "资料列表" });
       await waitFor(() => expect(within(list).getByText("虚拟临床研究")).toBeInTheDocument());
-      expect(within(list).getAllByRole("link").map((link) => link.textContent)).toEqual(expect.arrayContaining(["我的研究", "疳证 Meta 文献检索", "二甲双胍外部对照研究", "波立维"]));
+      expect(within(screen.getByRole("navigation", { name: "知识库的内容" })).getAllByRole("link").map(link => link.textContent))
+        .toEqual(expect.arrayContaining(["资料", "知识页", "图谱", "对话产出"]));
+      expect(within(list).getAllByRole("link").map((link) => link.textContent)).toEqual(["我的研究", "疳证 Meta 文献检索", "二甲双胍外部对照研究", "波立维"]);
       // The sidebar's project is the one shown when the address names none; its row is the chosen one, and the address is not written.
       expect(within(list).getByRole("link", { name: "我的研究" })).toHaveAttribute("aria-current", "true");
       const pane = screen.getByRole("region", { name: "资料阅读" });
@@ -889,7 +1047,7 @@ describe("知识库", () => {
   describe("「添加」", () => {
     it("has four ways in: a file, a web link, a note and — where a drive is mounted — the drive", async () => {
       renderPage();
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       await waitFor(() => expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["上传文件", "添加网页链接", "新建笔记", "从网盘导入"]));
     });
 
@@ -899,7 +1057,7 @@ describe("知识库", () => {
       mocks.getOpenListStatus.mockResolvedValue({ state });
       renderPage();
       await waitFor(() => expect(mocks.getOpenListStatus).toHaveBeenCalled());
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["上传文件", "添加网页链接", "新建笔记"]);
     });
 
@@ -907,18 +1065,18 @@ describe("知识库", () => {
       let answer!: (value: { state: string }) => void;
       mocks.getOpenListStatus.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
       renderPage();
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["上传文件", "添加网页链接", "新建笔记"]);
       await userEvent.keyboard("{Escape}");
       await act(async () => { answer({ state: "unavailable" }); });
-      await userEvent.click(screen.getByRole("button", { name: "添加" }));
+      await userEvent.click(screen.getByRole("button", { name: "添加资料" }));
       expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["上传文件", "添加网页链接", "新建笔记", "从网盘导入"]);
     });
 
     it("does not read the drive from the deployment's feature list: the account's own status decides", async () => {
       context.features = { openList: false };
       renderPage();
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       await waitFor(() => expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toContain("从网盘导入"));
     });
 
@@ -928,7 +1086,7 @@ describe("知识库", () => {
       mocks.pickFiles.mockResolvedValue(files);
       mocks.uploadFilesToWorkspace.mockImplementation(async (files: File[]) => files.map(file => `knowledge-base/${file.name}`));
       renderPage();
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       await userEvent.click(await screen.findByRole("menuitem", { name: "上传文件" }));
       await userEvent.click(screen.getByRole("combobox", { name: "保存位置" }));
       await userEvent.click(screen.getByRole("button", { name: "疳证 Meta 文献检索" }));
@@ -948,7 +1106,7 @@ describe("知识库", () => {
       const file = new File(["x"], "guideline.pdf");
       renderPage();
       const openUpload = async () => {
-        await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+        await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
         await userEvent.click(await screen.findByRole("menuitem", { name: "上传文件" }));
         return screen.findByRole("dialog", { name: "上传资料" });
       };
@@ -960,6 +1118,7 @@ describe("知识库", () => {
       await waitFor(() => expect(dialog).toHaveTextContent("guideline.pdf"));
       await userEvent.keyboard("{Escape}");
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "上传资料" })).not.toBeInTheDocument());
+      await userEvent.click(await screen.findByRole("link", { name: "知识库" }));
       dialog = await openUpload();
       expect(dialog).not.toHaveTextContent("guideline.pdf");
     });
@@ -967,18 +1126,18 @@ describe("知识库", () => {
     it("adds a web page to the account's own materials by its address, says in the dialog, in a sentence, why a page cannot be added, and opens what was added", async () => {
       stubLayout(1200);
       renderPage();
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       await userEvent.click(await screen.findByRole("menuitem", { name: "添加网页链接" }));
       const dialog = await screen.findByRole("dialog", { name: "添加网页链接" });
-      expect(within(dialog).getByRole("button", { name: "添加" })).toBeDisabled();
+      expect(within(dialog).getByRole("button", { name: "添加网址" })).toBeDisabled();
       expect(within(dialog).getByRole("combobox", { name: "保存位置" })).toHaveValue("我的资料（所有项目可用）");
       mocks.addSourceLink.mockRejectedValueOnce(new WebApiError("blocked", { status: 403, code: "source_link_blocked" }));
       await userEvent.type(within(dialog).getByLabelText("网址"), "https://www.nmpa.gov.cn/notice");
-      await userEvent.click(within(dialog).getByRole("button", { name: "添加" }));
+      await userEvent.click(within(dialog).getByRole("button", { name: "添加网址" }));
       expect(await within(dialog).findByText(knownErrorCodeMessage("source_link_blocked")!)).toBeInTheDocument();
       expect(mocks.addSourceLink).toHaveBeenCalledWith(null, "https://www.nmpa.gov.cn/notice");
       mocks.listSources.mockResolvedValue(listing([page, guideline]));
-      await userEvent.click(within(dialog).getByRole("button", { name: "添加" }));
+      await userEvent.click(within(dialog).getByRole("button", { name: "添加网址" }));
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "添加网页链接" })).not.toBeInTheDocument());
       expect(mocks.toastSuccess).toHaveBeenCalledWith("已添加，正在读取");
       await waitFor(() => expect(addressOf()).toBe("/app/files/src_page"));
@@ -986,7 +1145,7 @@ describe("知识库", () => {
 
     it("writes a note into the account's own materials, and opens it on its own page", async () => {
       renderPage();
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       await userEvent.click(await screen.findByRole("menuitem", { name: "新建笔记" }));
       const dialog = await screen.findByRole("dialog", { name: "新建笔记" });
       expect(within(dialog).getByRole("button", { name: "保存" })).toBeDisabled();
@@ -1000,7 +1159,7 @@ describe("知识库", () => {
 
     it("opens the drive from the menu, and browses it for the project the person picks", async () => {
       renderPage();
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       await userEvent.click(await screen.findByRole("menuitem", { name: "从网盘导入" }));
       const drawer = await screen.findByRole("dialog", { name: "从网盘导入" });
       await userEvent.click(within(drawer).getByRole("combobox", { name: "保存位置" }));
@@ -1277,7 +1436,7 @@ describe("知识库", () => {
       await waitFor(() => expect(mocks.uploadPersonalFile).toHaveBeenCalledTimes(1));
       const { WEB_SESSION_ENDED_EVENT, WEB_SESSION_STARTED_EVENT } = await import("@/lib/sessionLifecycle");
       if (outcome === "unmount") unmount();
-      else { window.dispatchEvent(new Event(WEB_SESSION_ENDED_EVENT)); window.dispatchEvent(new Event(WEB_SESSION_STARTED_EVENT)); }
+      else await act(async () => { window.dispatchEvent(new Event(WEB_SESSION_ENDED_EVENT)); window.dispatchEvent(new Event(WEB_SESSION_STARTED_EVENT)); });
       await act(async () => { finish(); });
       expect(mocks.uploadPersonalFile).toHaveBeenCalledTimes(1);
       expect(mocks.toastSuccess).not.toHaveBeenCalled(); expect(mocks.toastError).not.toHaveBeenCalled();
@@ -1601,7 +1760,7 @@ describe("知识库", () => {
       await waitFor(() => expect(addressOf()).toBe("/app/files?kind=wiki&view=graph&q=%E5%85%B1%E8%AF%86"));
       await userEvent.click(within(screen.getByRole("navigation", { name: "知识库的内容" })).getByRole("link", { name: "资料" }));
       await waitFor(() => expect(addressOf()).toBe("/app/files?q=%E5%85%B1%E8%AF%86"));
-      expect(await screen.findByRole("heading", { level: 2, name: guideline.display.title })).toBeInTheDocument();
+      expect(await screen.findByRole("link", { name: guideline.display.title })).toBeInTheDocument();
     });
 
     it("opens a compiled page in the pane with the way back to the project's pages", async () => {

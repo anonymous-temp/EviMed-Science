@@ -1,3 +1,4 @@
+import { queryContentStatus } from "@/test/contentStatus";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -86,11 +87,11 @@ it("imports one revision at a time with a stable key and only reports complete o
 it("pause lets the current call finish, then resumes the same intent without losing adopted rows", async () => {
   const current = deferred<typeof partialTransfer>(); api.confirmPersonalSkillTransfer.mockReturnValueOnce(current.promise).mockResolvedValueOnce({ ...partialTransfer, status: "complete" });
   const user = await previewTransfer(); await user.click(screen.getByRole("button", { name: "确认迁移" })); await waitFor(() => expect(api.confirmPersonalSkillTransfer).toHaveBeenCalledTimes(1)); await user.click(screen.getByRole("button", { name: "暂停迁移" }));
-  expect(screen.getByRole("status")).toHaveTextContent("正在暂停，当前请求仍在核对。");
+  expect(queryContentStatus()).toHaveTextContent("正在暂停，当前请求仍在核对。");
   expect(screen.queryByText("迁移已暂停；继续时会核对同一迁移进度。")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "暂停迁移" })).toBeDisabled();
   await act(async () => current.resolve(partialTransfer)); expect(await screen.findByText("已保存 1 个版本")).toBeInTheDocument(); expect(api.confirmPersonalSkillTransfer).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("status")).toHaveTextContent("迁移已暂停；继续时会核对同一迁移进度。");
+  expect(queryContentStatus()).toHaveTextContent("迁移已暂停；继续时会核对同一迁移进度。");
   await user.click(screen.getByRole("button", { name: "继续迁移" })); await screen.findByText("迁移完成；技能已保存，尚未启用。"); expect(api.confirmPersonalSkillTransfer.mock.calls[0][0]).toEqual(api.confirmPersonalSkillTransfer.mock.calls[1][0]);
 });
 it("transport failure keeps partial progress and the same retry key", async () => {
@@ -273,7 +274,7 @@ it("keeps 暂停迁移 reachable while a project switch is asked about during a 
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "暂停迁移" })).toBeEnabled();
   await user.click(screen.getByRole("button", { name: "暂停迁移" }));
-  expect(screen.getByRole("status")).toHaveTextContent("正在暂停，当前请求仍在核对。");
+  expect(queryContentStatus()).toHaveTextContent("正在暂停，当前请求仍在核对。");
   await act(async () => current.resolve(partialTransfer));
   expect(useProjectStore.getState().currentId).toBe("project-one");
 });

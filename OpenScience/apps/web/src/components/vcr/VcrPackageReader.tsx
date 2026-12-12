@@ -32,6 +32,16 @@ export function runFilePath(runId: string, path: string): string {
  *
  * Without sections it is the cover and the file, and nothing else: a reader
  * with no rendered body has no numbers to click, so it promises none (CW-16).
+ *
+ * Anatomy: package cover, document sections, contents and file/export actions.
+ * Variants: rendered document or cover/file-only delivery.
+ * States: initial skeleton, retryable error and supplied package content.
+ * Hit area: shared back/export controls and document navigation.
+ * Keyboard: native controls and contents navigation.
+ * Long content: section prose uses the 640px body measure and its token line height.
+ * Theme: shared paper, text and verification roles.
+ * Responsive: existing document/contents layout follows the available width.
+ * Verification: token and build checks cover typography; full reader acceptance remains manual.
  */
 export function VcrPackageReader({ studyId, exportId, onBack }: { studyId: string; exportId: string; onBack: () => void }) {
   const { state, reload } = useVcrLoad(`${studyId}:export:${exportId}`, () => getVcrExport(studyId, exportId));
@@ -92,7 +102,7 @@ export function VcrPackageReader({ studyId, exportId, onBack }: { studyId: strin
                 {section.number && <span className="mr-2 tabular-nums text-text-3">{section.number}</span>}
                 {section.title}
               </h3>
-              {section.body && <p className="mt-2 max-w-measure-body text-body leading-relaxed text-text">{section.body}</p>}
+              {section.body && <p className="mt-2 max-w-measure-body text-body text-text">{section.body}</p>}
               {section.facts && section.facts.length > 0 && (
                 <dl className="mt-3 divide-y divide-faint rounded-card border border-border">
                   {section.facts.map((fact) => (

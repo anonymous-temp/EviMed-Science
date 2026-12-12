@@ -10,7 +10,7 @@ const sources = [
 const sourceArtifacts = Object.fromEntries(sources.map((source) => [source.artifactPath, source.supportQuote]));
 const claim = {
   claimId: "CLM-053", claimType: "synthesized", claim: "Two reviews describe the evidence.",
-  confidence: "moderate", applicability: "The reviews address the research question.", uncertainty: "Review eligibility differed.",
+  confidence: "moderate", confidenceBasis: "Both reviews were appraised with AMSTAR 2 and the body is judged moderate on that appraisal.", applicability: "The reviews address the research question.", uncertainty: "Review eligibility differed.",
   referenceNumber: 1, referenceNumbers: [1, 2], supportingSources: sources,
   ...sources[0], supportQuote: "The review searched studies published through June 2019.",
 };
@@ -59,7 +59,8 @@ test("source enumeration keeps nested indexes and dedupes only an identical expl
 test("an explicit bond never substitutes for independent supporting sources, confidence or numeric anchors", () => {
   const oneNested = { ...claim, ...sources[1], supportingSources: [sources[0]] };
   assert.ok(clinical.validateEvidenceClaim({ claim: oneNested, sourceArtifacts }).issues.some((issue) => /at least two distinct sources/.test(issue.message)));
-  assert.ok(clinical.validateEvidenceClaim({ claim: { ...claim, confidence: undefined }, sourceArtifacts }).issues.some((issue) => /confidence must be/.test(issue.message)));
+  // D3-4: a synthesized claim with no confidence is `not_rated`, not an error; an unknown word still is one.
+  assert.ok(clinical.validateEvidenceClaim({ claim: { ...claim, confidence: "certain" }, sourceArtifacts }).issues.some((issue) => /confidence must be/.test(issue.message)));
   const numeric = { ...claim, claim: "The response was 25%.", supportQuote: "The response was 25%." };
   const artifacts = { ...sourceArtifacts, [numeric.artifactPath]: `${sourceArtifacts[numeric.artifactPath]}\n${numeric.supportQuote}` };
   assert.ok(clinical.validateEvidenceClaim({ claim: numeric, sourceArtifacts: artifacts }).issues.some((issue) => /numeric fact 25 is not present in any supporting source/.test(issue.message)));

@@ -38,6 +38,7 @@ import {
   PROTECTED_WRITE_PREFIXES,
   REPORTING_CHECKLIST_FILE,
   STUDY_TYPES,
+  isClinicalCapability,
   isClinicalContractKind,
   isProtectedWritePath,
   layeredIssues,
@@ -644,6 +645,45 @@ export const AWAIT_TIMEOUT_SECONDS = Object.freeze({ min: 1, max: 3600 })
 export const CHILDREN_REMINDER_LIMIT = 3
 
 /**
+ * The wall-clock limit of one native sub-agent child (`subagent`), in ms, when the deployment sets none: the kernel bounds a child by
+ * nothing (no time-out, no step cap), so a child that loops held its root's turn until the run's own deadline. The control plane
+ * sends `OPEN_SCIENCE_RUNTIME_CHILD_MAX_MS` as `EVIMED_CHILD_MAX_MS`.
+ */
+export const NATIVE_CHILD_MAX_MS_DEFAULT = 45 * 60_000
+
+/**
+ * The configured child limit, read safely: a value that is not a number of at least a minute is the default, and none is above a day.
+ * @param {unknown} value @returns {number}
+ */
+export function nativeChildMaxMs(value) {
+  const ms = Number(value)
+  return Number.isFinite(ms) && ms >= 60_000 ? Math.min(Math.trunc(ms), 24 * 3_600_000) : NATIVE_CHILD_MAX_MS_DEFAULT
+}
+
+/**
+ * Arms the limit of one child: `expire` is called once if `settle` has not been called within `limitMs`, and never after it.
+ * @param {{ limitMs: number, expire: () => void, setTimer?: (fn: () => void, ms: number) => any, clearTimer?: (timer: any) => void }} options
+ * @returns {{ settle: () => void, readonly ended: boolean }}
+ */
+export function armChildLimit({ limitMs, expire, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  let ended = false
+  const timer = setTimer(() => {
+    if (ended) return
+    ended = true
+    expire()
+  }, limitMs)
+  timer?.unref?.()
+  return {
+    settle() {
+      if (ended) return
+      ended = true
+      clearTimer(timer)
+    },
+    get ended() { return ended },
+  }
+}
+
+/**
  * How much of a child's own report rides back to the parent. The parent reads
  * it to synthesize, and it lands in a context every later request re-sends; the
  * complete report is the child's own session, which is not going anywhere.
@@ -1057,7 +1097,7 @@ export function buildInlineMethod(input) {
       : ['- 计划里写下交付物之后，文件写在 `deliverables/<交付物 id>/` 下。']),
     '',
     ...withBlankLine(reportingChecklistLines({ item: input.item, outputs, skillsDir: input.skillsDir })),
-    `写完调用 \`evimed_submit_deliverable\`：它会先整理编号与参考文献表，再跑门禁${input.reviewEnabled ? '，再请独立审查，一次返回三者的结果；标了「需回应」的审查发现，下次提交时在 responses 里回 fixed 或 declined（附理由）' : '，一次返回裁定'}。未通过就按 issues 修好再提交；本轮对话结束前文件都还能改。`,
+    `写完调用 \`evimed_submit_deliverable\`：它会先整理编号与参考文献表，再跑门禁${input.reviewEnabled ? '，当场返回裁定，并请独立审查在后台读（发现读完后会送到这一轮里，不用为它等）；标了「需回应」的审查发现，下次提交时在 responses 里回 fixed 或 declined（附理由）' : '，一次返回裁定'}。未通过就按 issues 修好再提交；本轮对话结束前文件都还能改。`,
     '',
     '</evimed-method>',
   ].join('\n')
@@ -1322,4 +1362,19 @@ export function retrievalRecord(records, runId) {
     bySource.set(sourceId, merged)
   }
   return [...bySource.values()].sort((left, right) => String(left.recordedAt ?? '').localeCompare(String(right.recordedAt ?? '')) || left.sourceId.localeCompare(right.sourceId))
+}
+
+/**
+ * Whether a delegated child's parent is doing evidence work (N12, 2026-12-11): it planned a deliverable under a clinical
+ * contract, or the capability it was routed to, took on in its own session or bound is clinical by its manifest. Only
+ * then does the child read the rules of an evidence deliverable; a structural fact of the parent's run, never a reading
+ * of the words it handed the child.
+ * @param {Record<string, any> | undefined | null} entry the parent's session state
+ * @returns {boolean}
+ */
+export function parentDoesEvidenceWork(entry) {
+  if (!entry) return false
+  if ((Array.isArray(entry.items) ? entry.items : []).some((item) => isClinicalContractKind(String(item?.contractKind ?? '')))) return true
+  const capabilities = [entry.routedCapability, entry.nativeCapability, ...(entry.inlineCapabilities instanceof Set ? entry.inlineCapabilities : [])]
+  return capabilities.some((id) => typeof id === 'string' && id !== '' && isClinicalCapability(id))
 }

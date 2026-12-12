@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WebApiError } from "@/lib/apiClient";
 import { parseFrontierTopic, type FrontierTopicPage as TopicPageData, type FrontierTopicSummary } from "@/lib/frontierClient";
 import { frontierItem } from "@/components/frontier/__fixtures__/frontierItems";
-import { HotBoard, HotCard, HotTopics } from "@/components/frontier/FrontierHot";
+import { HotBoard, HotPreview, HotTopics } from "@/components/frontier/FrontierHot";
 import { FrontierTopicPage, overviewParts } from "./FrontierTopicPage";
 
 const client = vi.hoisted(() => ({ useFrontierFeature: vi.fn(), fetchFrontierTopic: vi.fn(), fetchFrontierTopics: vi.fn() }));
@@ -135,7 +135,7 @@ describe("热点话题 in 热榜 and 当前热点", () => {
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByRole("link", { name: "运动会诱发心源性猝死吗？风险有多大" })).toHaveAttribute("href", "/app/frontier/topics/a1b2c3d4e5f6a7b8");
     expect(rows[0]).toHaveTextContent("公众人物3 篇");
-    expect(within(rows[0]).getByText(/^据其公司讣告/)).toHaveClass("truncate");
+    expect(within(rows[0]).getByText(/^据其公司讣告/)).toHaveClass("line-clamp-2");
     expect(rows[0]).toHaveTextContent("3 篇");
     expect(rows[1]).not.toHaveTextContent("篇");
   });
@@ -152,11 +152,12 @@ describe("热点话题 in 热榜 and 当前热点", () => {
     const topics = await screen.findByRole("list", { name: "热搜里的健康问题" });
     const ranking = screen.getByRole("list", { name: "热榜" });
     expect(ranking.compareDocumentPosition(topics) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Two headed sections, the ranking's first: the same Section component, the heading with its count.
+    // The ranking's card comes first and carries its count next to the heading.
     const headings = screen.getAllByRole("heading", { level: 2 });
     expect(headings.map((heading) => heading.textContent)).toEqual(["医学热点", "热搜里的健康问题"]);
-    expect(screen.getByRole("region", { name: "医学热点" })).toContainElement(ranking);
-    expect(screen.getByRole("region", { name: "医学热点" })).toHaveTextContent("医学热点1");
+    const rankingCard = headings[0].closest("section");
+    expect(rankingCard).toContainElement(ranking);
+    expect(rankingCard).toHaveTextContent("医学热点1");
     expect(screen.queryByRole("heading", { name: /^热点话题/ })).toBeNull();
     unmount();
     render(<MemoryRouter><HotBoard state={{ board: { window: "week", takenAt: ago(0.2), since: ago(168), events }, error: null }} onRetry={vi.fn()} /></MemoryRouter>);
@@ -170,7 +171,8 @@ describe("热点话题 in 热榜 and 当前热点", () => {
   it("lets one active surge topic lead 当前热点, two events after it", async () => {
     const events = [1, 2, 3].map((rank) => ({ rank, id: `ev${rank}`, title: `事件 ${rank}`, latest: null, sourceCount72h: 4, reportCount: 5, primary: null, hasPrimary: false,
       firstAt: ago(30), lastAt: ago(3), status: "developing" as const, heat: 30, rankChange: null, badge: null, trend: null, period: null }));
-    render(<MemoryRouter><HotCard events={events} onOpenAll={vi.fn()} /></MemoryRouter>);
+    render(<MemoryRouter><HotPreview events={events} onOpenAll={vi.fn()} /></MemoryRouter>);
+    await userEvent.click(screen.getByRole("button", { name: "当前热点" }));
     expect(await screen.findByRole("link", { name: /运动会诱发心源性猝死吗/ })).toHaveAttribute("href", "/app/frontier/topics/a1b2c3d4e5f6a7b8");
     const rows = within(screen.getByRole("list", { name: "当前热点" })).getAllByRole("listitem");
     expect(rows).toHaveLength(3);

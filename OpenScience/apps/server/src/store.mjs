@@ -7,7 +7,9 @@ import { ControlPlaneDatabase, CONTROL_PLANE_SCHEMA, CONTROL_PLANE_SCHEMA_VERSIO
 import { DEVICE_REQUEST } from "./channels/deviceTokens.mjs";
 import { isEvimedAccountPath } from "./evimedAccountService.mjs";
 import { evimedSessionEncryptionAvailable, openEvimedSessionCredential, sealEvimedSessionCredential } from "./evimedSessionCredentials.mjs";
+import { authSessionPage, authSessionReference } from "./authSessionRecords.mjs";
 import { assertClientProject } from "./internalProjects.mjs";
+import { keyedMutex } from "./keyedMutex.mjs";
 import { accountNameReserved, externalDisplayName, isEvimedDerivedAccountId, isPlatformAccount, isReservedAccountIdentity, platformAccountProtected, platformAccountReserved } from "./platformAccount.mjs";
 import {
   assertNoSymlinkPath,
@@ -23,6 +25,7 @@ import {
   writeJsonFileAtomicNoFollow,
 } from "./security.mjs";
 
+/** The state-file write mutex, by its bound. @type {Map<number, ReturnType<typeof keyedMutex>>} */
 const stateWriteQueues = new Map();
 
 /**
@@ -131,14 +134,19 @@ export function projectDisplayName(value) {
   return name;
 }
 
-function serializeStateWrite(file, operation) {
-  const key = path.resolve(file);
-  const previous = stateWriteQueues.get(key) ?? Promise.resolve();
-  const current = previous.catch(() => {}).then(operation);
-  stateWriteQueues.set(key, current);
-  return current.finally(() => {
-    if (stateWriteQueues.get(key) === current) stateWriteQueues.delete(key);
-  });
+/**
+ * One write of a state file at a time, per file: the shared keyed mutex with the configured bound (`keyedMutexWaitMs`), so a write that
+ * never ends refuses the writes behind it instead of holding them for the life of the process (E2 no-deadlock 3).
+ * @param {any} config @param {string} file @param {() => Promise<any>} operation
+ */
+function serializeStateWrite(config, file, operation) {
+  const timeoutMs = Number.isSafeInteger(config?.keyedMutexWaitMs) && config.keyedMutexWaitMs > 0 ? config.keyedMutexWaitMs : 10 * 60_000;
+  let mutex = stateWriteQueues.get(timeoutMs);
+  if (!mutex) {
+    mutex = keyedMutex({ name: "state-write", timeoutMs });
+    stateWriteQueues.set(timeoutMs, mutex);
+  }
+  return mutex.run(path.resolve(file), operation);
 }
 
 /**
@@ -155,6 +163,23 @@ function deviceSessionOf(req) {
 
 function sessionKey(sessionId) {
   return createHash("sha256").update(String(sessionId)).digest("hex");
+}
+
+/**
+ * The stored reference of the login session a request carries (the SHA-256 of
+ * its session cookie), or null when it carries none. What service access tokens
+ * are bound to (serviceAccess.mjs), so a sign-out ends them.
+ * @param {Record<string, any>} config @param {any} req
+ */
+export function requestSessionReference(config, req) {
+  const cookie = parseCookies(req.headers.cookie ?? "").get(config.sessionCookieName);
+  return cookie ? sessionKey(cookie) : null;
+}
+
+function requestSessionKey(config, req) {
+  const cookie = parseCookies(req.headers.cookie ?? "").get(config.sessionCookieName);
+  if (!cookie) throw new HttpError(401, "unauthorized", "Authentication required.");
+  return sessionKey(cookie);
 }
 
 /**
@@ -288,7 +313,7 @@ async function readJsonState(config, file, fallback) {
 }
 
 async function writeJsonState(config, file, value) {
-  return serializeStateWrite(file, async () => {
+  return serializeStateWrite(config, file, async () => {
     const root = await ensureStateParent(config, file);
     await assertStateFile(config, file, { allowMissingTail: true });
     await writeJsonFileAtomicNoFollow(root, file, value);
@@ -302,6 +327,8 @@ export class InMemoryStore {
     this.onSignedIn = null;
     this.config = config;
     this.sessions = new Map();
+    /** One verified identity for the HTTP handler that follows rate admission. Never shared between requests. */
+    this.admittedHttpSessions = new WeakMap();
     this.users = new Map();
     this.projects = new Map();
     this.deletedUsers = new Set();
@@ -319,21 +346,41 @@ export class InMemoryStore {
     return user;
   }
 
-  async ensureSessionUser(req, res, { allowDevAuth = true } = {}) {
-    const device = deviceSessionOf(req);
-    if (device) return device;
+  async readCookieSession(key, purgeInvalid = true) {
     await this.loadSessions();
-    const cookies = parseCookies(req.headers.cookie ?? "");
-    const sessionId = cookies.get(this.config.sessionCookieName);
-    const key = sessionId ? sessionKey(sessionId) : null;
-    if (key && this.sessions.has(key)) {
+    if (this.sessions.has(key)) {
       const session = this.sessions.get(key);
       if (session.expiresAt > Date.now()) {
         const user = await this.userById(session.userId);
         if (user && !isPlatformAccount(user)) return { user, session };
       }
-      this.sessions.delete(key);
-      await this.saveSessions();
+      if (purgeInvalid) {
+        this.sessions.delete(key);
+        await this.saveSessions();
+      }
+    }
+    return null;
+  }
+
+  async hasAuthenticatedHttpSession(req) {
+    if (deviceSessionOf(req)) return true;
+    const key = requestSessionReference(this.config, req);
+    if (!key) return false;
+    const verified = await this.readCookieSession(key, false);
+    if (verified) this.admittedHttpSessions.set(req, { key, identity: verified });
+    return Boolean(verified);
+  }
+
+  async ensureSessionUser(req, res, { allowDevAuth = true } = {}) {
+    const device = deviceSessionOf(req);
+    if (device) return device;
+    const key = requestSessionReference(this.config, req);
+    if (key) {
+      // Consume the precheck once. Any later session revalidation reads the store again.
+      const admission = this.admittedHttpSessions.get(req);
+      this.admittedHttpSessions.delete(req);
+      const identity = admission?.key === key ? admission.identity : await this.readCookieSession(key);
+      if (identity && identity.session.expiresAt > Date.now()) return identity;
     }
     if (!allowDevAuth || !this.config.devAuth) {
       throw new HttpError(401, "unauthorized", "Authentication required.");
@@ -356,6 +403,17 @@ export class InMemoryStore {
     }
     const session = await this.createSession(user, req, res);
     return { user: this.publicUser(user), csrfToken: session.csrfToken };
+  }
+
+  /**
+   * The user a live login session belongs to, by its stored reference, or null.
+   * @param {string} reference
+   */
+  async sessionUserId(reference) {
+    if (typeof reference !== "string" || !/^[0-9a-f]{64}$/.test(reference)) return null;
+    await this.loadSessions();
+    const session = this.sessions.get(reference);
+    return session && session.expiresAt > Date.now() ? session.userId : null;
   }
 
   async logout(req) {
@@ -411,6 +469,46 @@ export class InMemoryStore {
     const binding = sessionKey(parseCookies(req.headers.cookie ?? "").get(this.config.sessionCookieName) ?? "");
     const session = this.sessions.get(binding);
     if (session) { session.evimedCredential = undefined; await this.saveSessions(); }
+  }
+
+  /** @param {string} userId @param {any} req @param {import('./authSessionRecords.mjs').AuthSessionPageOptions} options */
+  async listAuthSessions(userId, req, { limit, before }) {
+    await this.loadSessions();
+    const current = requestSessionKey(this.config, req);
+    const now = Date.now();
+    const records = [...this.sessions].filter(([, session]) => session.userId === userId && session.expiresAt > now)
+      .map(([key, session]) => ({ id: authSessionReference(key), createdAt: session.createdAt,
+        expiresAt: session.expiresAt, current: key === current }))
+      .filter(record => !before || record.createdAt < before.createdAt || record.createdAt === before.createdAt && record.id < before.id)
+      .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+    return authSessionPage(records, limit);
+  }
+
+  async revokeAuthSession(userId, req, id) {
+    await this.loadSessions();
+    const current = requestSessionKey(this.config, req);
+    const now = Date.now();
+    const found = [...this.sessions].find(([key, session]) => session.userId === userId
+      && session.expiresAt > now && authSessionReference(key) === id);
+    if (!found) throw new HttpError(404, "auth_session_not_found", "No such login session.");
+    this.sessions.delete(found[0]);
+    await this.saveSessions();
+    return { revoked: 1, current: found[0] === current };
+  }
+
+  async revokeOtherAuthSessions(userId, req) {
+    await this.loadSessions();
+    const current = requestSessionKey(this.config, req);
+    const now = Date.now();
+    let revoked = 0;
+    for (const [key, session] of this.sessions) {
+      if (key !== current && session.userId === userId && session.expiresAt > now) {
+        this.sessions.delete(key);
+        revoked++;
+      }
+    }
+    await this.saveSessions();
+    return { revoked, current: false };
   }
 
   async assertCsrf(req, pathname) {
@@ -1044,6 +1142,32 @@ function databaseSession(row) {
   };
 }
 
+function prepareDatabaseSession(config, user, evimedCredential) {
+  const newSession = randomId("sess_");
+  const ttlMs = sessionTtlMs(config);
+  const session = { userId: user.id, csrfToken: randomId("csrf_"), createdAt: Date.now(), expiresAt: Date.now() + ttlMs };
+  const binding = sessionKey(newSession);
+  const encrypted = sealEvimedSessionCredential(config, binding, user.id, session.expiresAt, evimedCredential);
+  return { newSession, ttlMs, session, binding, encrypted };
+}
+
+async function insertDatabaseSession(client, prepared) {
+  const { session, binding, encrypted } = prepared;
+  await client.query(
+    `INSERT INTO ${CONTROL_PLANE_SCHEMA}.auth_sessions
+       (id_hash, user_id, csrf_token, created_at, expires_at, evimed_search_credential)
+     VALUES ($1, $2, $3, to_timestamp($4 / 1000.0), to_timestamp($5 / 1000.0), $6)`,
+    [binding, session.userId, session.csrfToken, session.createdAt, session.expiresAt, encrypted],
+  );
+}
+
+function publishDatabaseSession(store, user, req, res, prepared) {
+  setSessionCookie(res, store.config.sessionCookieName, prepared.newSession,
+    shouldUseSecureCookies(req, store.config), Math.max(1, Math.floor(prepared.ttlMs / 1000)));
+  signedIn(store, user);
+  return prepared.session;
+}
+
 function databaseResearchSession(row) {
   if (!row) return null;
   return Object.freeze({
@@ -1187,36 +1311,22 @@ export class PostgresStore extends InMemoryStore {
     return deleted;
   }
 
-  async ensureSessionUser(req, res, { allowDevAuth = true } = {}) {
-    const device = deviceSessionOf(req);
-    if (device) return device;
-    const cookies = parseCookies(req.headers.cookie ?? "");
-    const sessionId = cookies.get(this.config.sessionCookieName);
-    const key = sessionId ? sessionKey(sessionId) : null;
-    if (key) {
-      const result = await this.database.query(
-        `SELECT s.user_id, s.csrf_token, s.created_at, s.expires_at,
-                u.id, u.name, u.password_hash, u.auth_type, u.created_at::text AS account_created_at
-           FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions s
-           JOIN ${CONTROL_PLANE_SCHEMA}.users u ON u.id = s.user_id
-          WHERE s.id_hash = $1 AND s.expires_at > now()`,
-        [key],
-      );
-      // A session row naming the platform account is no session: nothing signs in as it, and a row that says
-      // otherwise is deleted like an expired one (`isPlatformAccount`).
-      if (result.rowCount === 1 && !isPlatformAccount({ id: result.rows[0].id, authType: result.rows[0].auth_type })) {
-        const row = result.rows[0];
-        return { user: databaseUser(this.config, row), session: databaseSession(row) };
-      }
-      await this.database.query(`DELETE FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions WHERE id_hash = $1`, [key]);
+  async readCookieSession(key, purgeInvalid = true) {
+    const result = await this.database.query(
+      `SELECT s.user_id, s.csrf_token, s.created_at, s.expires_at,
+              u.id, u.name, u.password_hash, u.auth_type, u.created_at::text AS account_created_at
+         FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions s
+         JOIN ${CONTROL_PLANE_SCHEMA}.users u ON u.id = s.user_id
+        WHERE s.id_hash = $1 AND s.expires_at > now()`,
+      [key],
+    );
+    // Nothing signs in as the platform account. A session naming it is treated like an expired one.
+    if (result.rowCount === 1 && !isPlatformAccount({ id: result.rows[0].id, authType: result.rows[0].auth_type })) {
+      const row = result.rows[0];
+      return { user: databaseUser(this.config, row), session: databaseSession(row) };
     }
-    if (!allowDevAuth || !this.config.devAuth) throw new HttpError(401, "unauthorized", "Authentication required.");
-    if (this.config.production) {
-      throw new HttpError(503, "dev_auth_enabled", "Development authentication is disabled in production mode.");
-    }
-    const user = await this.devUser();
-    const session = await this.createSession(user, req, res);
-    return { user, session };
+    if (purgeInvalid) await this.database.query(`DELETE FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions WHERE id_hash = $1`, [key]);
+    return null;
   }
 
   async login(username, password, req, res) {
@@ -1229,6 +1339,19 @@ export class PostgresStore extends InMemoryStore {
     }
     const session = await this.createSession(user, req, res);
     return { user: this.publicUser(user), csrfToken: session.csrfToken };
+  }
+
+  /**
+   * The user a live login session belongs to, by its stored reference, or null.
+   * @param {string} reference
+   */
+  async sessionUserId(reference) {
+    if (typeof reference !== "string" || !/^[0-9a-f]{64}$/.test(reference)) return null;
+    const result = await this.database.query(
+      `SELECT user_id FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions WHERE id_hash = $1 AND expires_at > now()`,
+      [reference],
+    );
+    return result.rows[0]?.user_id ?? null;
   }
 
   async logout(req) {
@@ -1244,31 +1367,41 @@ export class PostgresStore extends InMemoryStore {
 
   async createSession(user, req, res, { evimedCredential = /** @type {any} */ (undefined) } = {}) {
     if (isPlatformAccount(user)) throw platformAccountProtected();
-    const newSession = randomId("sess_");
-    const ttlMs = sessionTtlMs(this.config);
-    const session = {
-      userId: user.id,
-      csrfToken: randomId("csrf_"),
-      createdAt: Date.now(),
-      expiresAt: Date.now() + ttlMs,
-    };
-    const binding = sessionKey(newSession);
-    const encrypted = sealEvimedSessionCredential(this.config, binding, user.id, session.expiresAt, evimedCredential);
-    await this.database.query(
-      `INSERT INTO ${CONTROL_PLANE_SCHEMA}.auth_sessions
-         (id_hash, user_id, csrf_token, created_at, expires_at, evimed_search_credential)
-       VALUES ($1, $2, $3, to_timestamp($4 / 1000.0), to_timestamp($5 / 1000.0), $6)`,
-      [binding, user.id, session.csrfToken, session.createdAt, session.expiresAt, encrypted],
-    );
-    setSessionCookie(
-      res,
-      this.config.sessionCookieName,
-      newSession,
-      shouldUseSecureCookies(req, this.config),
-      Math.max(1, Math.floor(ttlMs / 1000)),
-    );
-    signedIn(this, user);
-    return session;
+    const prepared = prepareDatabaseSession(this.config, user, evimedCredential);
+    await insertDatabaseSession(this.database, prepared);
+    return publishDatabaseSession(this, user, req, res, prepared);
+  }
+
+  /** Existing, unchanged EviMed accounts need no user-row write on sign-in.
+   * A read-only generation check and a SHARE lock keep deletion and profile changes out until session insertion commits.
+   * @param {string} userId @param {string} name @param {string} evimedUserId @param {any} req @param {any} res
+   * @param {unknown} evimedCredential @param {(() => void) | undefined} onCreate */
+  async createExistingEvimedSession(userId, name, evimedUserId, req, res, evimedCredential, onCreate) {
+    const id = safeId(userId, "evimed user id");
+    if (isReservedAccountIdentity(id, null)) throw platformAccountReserved();
+    const subject = evimedSubject(evimedUserId);
+    if (!subject) return null;
+    const displayName = externalDisplayName(name);
+    const values = [id, displayName, subject];
+    const matched = await this.database.query(`SELECT created_at::text AS generation FROM ${CONTROL_PLANE_SCHEMA}.users u
+      WHERE u.id=$1 AND u.name=$2 AND u.auth_type='evimed' AND u.evimed_user_id=$3
+        AND NOT EXISTS (SELECT 1 FROM ${CONTROL_PLANE_SCHEMA}.deleted_users d WHERE d.id=u.id)`, values);
+    if (!matched.rows[0]) return null;
+    const outcome = await this.database.transaction(async client => {
+      const { rows } = await client.query(`SELECT u.id,u.name,u.password_hash,u.auth_type,u.created_at::text AS account_created_at
+        FROM ${CONTROL_PLANE_SCHEMA}.users u WHERE u.id=$1 AND u.name=$2 AND u.auth_type='evimed' AND u.evimed_user_id=$3
+          AND u.created_at=$4::timestamptz AND NOT EXISTS (SELECT 1 FROM ${CONTROL_PLANE_SCHEMA}.deleted_users d WHERE d.id=u.id)
+        FOR SHARE OF u`, [...values, matched.rows[0].generation]);
+      if (!rows[0]) throw new HttpError(409, "evimed_identity_changed", "The account changed during sign-in. Please retry.");
+      const user = databaseUser(this.config, rows[0]);
+      if (!user || isPlatformAccount(user)) throw platformAccountProtected();
+      await ensureUserRoot(this.config, user.rootDir);
+      onCreate?.();
+      const prepared = prepareDatabaseSession(this.config, user, evimedCredential);
+      await insertDatabaseSession(client, prepared);
+      return { user, prepared };
+    });
+    return { user: outcome.user, session: publishDatabaseSession(this, outcome.user, req, res, outcome.prepared) };
   }
 
   async evimedSearchSession(req, res) {
@@ -1354,12 +1487,50 @@ export class PostgresStore extends InMemoryStore {
   }
 
   async changePassword(userId, currentPassword, nextPassword) {
-    const user = await this.userById(userId);
-    assertPasswordChange(user, currentPassword, nextPassword);
-    await this.database.query(
-      `UPDATE ${CONTROL_PLANE_SCHEMA}.users SET password_hash = $2, updated_at = now() WHERE id = $1 AND auth_type = 'local'`,
-      [user.id, hashPassword(nextPassword)],
-    );
+    // Verify under the same row lock as the write: two changes proved with the
+    // old password must not both succeed and silently overwrite one another.
+    await this.database.transaction(async client => {
+      const { rows } = await client.query(`SELECT id, name, password_hash, auth_type
+        FROM ${CONTROL_PLANE_SCHEMA}.users WHERE id = $1 FOR UPDATE`, [userId]);
+      const user = databaseUser(this.config, rows[0]);
+      assertPasswordChange(user, currentPassword, nextPassword);
+      await client.query(
+        `UPDATE ${CONTROL_PLANE_SCHEMA}.users SET password_hash = $2, updated_at = now() WHERE id = $1 AND auth_type = 'local'`,
+        [user.id, hashPassword(nextPassword)],
+      );
+    });
+  }
+
+  /** @param {string} userId @param {any} req @param {import('./authSessionRecords.mjs').AuthSessionPageOptions} options */
+  async listAuthSessions(userId, req, { limit, before }) {
+    const current = requestSessionKey(this.config, req);
+    const { rows } = await this.database.query(`WITH owned AS (
+      SELECT id_hash, created_at, expires_at,
+        'login_' || encode(sha256(convert_to(id_hash, 'UTF8')), 'hex') AS id
+      FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions WHERE user_id = $1 AND expires_at > now()
+    ) SELECT id, created_at, expires_at, id_hash = $2 AS current FROM owned
+      WHERE ($3::timestamptz IS NULL OR (date_trunc('milliseconds', created_at), id COLLATE "C") < ($3::timestamptz, $4::text COLLATE "C"))
+      ORDER BY date_trunc('milliseconds', created_at) DESC, id COLLATE "C" DESC LIMIT $5`,
+    [userId, current, before ? new Date(before.createdAt).toISOString() : null, before?.id ?? null, limit + 1]);
+    return authSessionPage(rows.map(row => ({ id: row.id, createdAt: new Date(row.created_at).getTime(),
+      expiresAt: new Date(row.expires_at).getTime(), current: row.current })), limit);
+  }
+
+  async revokeAuthSession(userId, req, id) {
+    const current = requestSessionKey(this.config, req);
+    const { rows } = await this.database.query(`DELETE FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions
+      WHERE user_id = $1 AND expires_at > now()
+        AND 'login_' || encode(sha256(convert_to(id_hash, 'UTF8')), 'hex') = $2
+      RETURNING id_hash = $3 AS current`, [userId, id, current]);
+    if (!rows[0]) throw new HttpError(404, "auth_session_not_found", "No such login session.");
+    return { revoked: 1, current: rows[0].current };
+  }
+
+  async revokeOtherAuthSessions(userId, req) {
+    const current = requestSessionKey(this.config, req);
+    const result = await this.database.query(`DELETE FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions
+      WHERE user_id = $1 AND id_hash <> $2 AND expires_at > now()`, [userId, current]);
+    return { revoked: Number(result.rowCount ?? 0), current: false };
   }
 
   /** @param {string} userId @param {string} name @param {"oidc" | "evimed"} authType

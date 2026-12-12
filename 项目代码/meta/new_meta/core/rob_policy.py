@@ -1,6 +1,7 @@
 """Review-family-specific risk-of-bias policy selection."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from new_meta.prompts import rob_prompts
@@ -90,3 +91,34 @@ def resolve_rob_policy(*, family: ReviewFamily | str, study_design: str = "") ->
         else ReviewFamily.INTERVENTION_NRSI
     )
     return resolve_rob_policy(family=fallback_family, study_design=study_design)
+
+
+# Closed vocabulary of the instruments' own overall categories (RoB 2, ROBINS-I,
+# QUADAS-2, PROBAST, QUIPS, NOS-style) mapped to one common scale.
+_ROB_CATEGORY_WORDS = {
+    "low": "low",
+    "some": "some_concerns",
+    "moderate": "some_concerns",
+    "unclear": "some_concerns",
+    "high": "high",
+    "serious": "high",
+    "critical": "high",
+}
+_ROB_SEVERITY = {"low": 0, "some_concerns": 1, "high": 2}
+
+
+def normalize_rob_judgment(judgment: str | None) -> str:
+    """Map an overall risk-of-bias judgment to low / some_concerns / high / unknown.
+
+    Several distinct categories in one string take the worst; none matched (free text,
+    "No information", "Not assessed") is unknown, never low.
+    """
+    text = str(judgment or "").casefold()
+    found = {
+        _ROB_CATEGORY_WORDS[w]
+        for w in re.findall(r"[a-z]+", text)
+        if w in _ROB_CATEGORY_WORDS
+    }
+    if not found:
+        return "unknown"
+    return max(found, key=_ROB_SEVERITY.__getitem__)

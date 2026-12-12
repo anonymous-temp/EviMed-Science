@@ -27,7 +27,7 @@ async function fixture(t, wire, { scoped = false } = {}) {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'evimed-native-identity-'));
   const app = createWebApiApp({ dataDir, port: 0, runtimeMode: 'mock', devAuth: false, authMode: 'local', bootstrapUser: '', bootstrapPassword: '',
     stateStore: 'postgres', requireSharedStateStore: true, databaseUrl: isolated.url, geoEnabled: true, geoAudience: 'all', learningEnabled: false,
-    llmRoutingEnabled: false, runTitlesEnabled: false, runtimeUiProxyEnabled: true, runtimeUiPublicOrigin: UI_ORIGIN, publicUrl: 'https://science.example' });
+    llmRoutingEnabled: false, runtimeUiProxyEnabled: true, runtimeUiPublicOrigin: UI_ORIGIN, publicUrl: 'https://science.example' });
   const clients = new Set(), peers = new Set(), forwarded = [], kernelSessions = [];
   const upstream = createServer((req, res) => {
     const chunks = [];

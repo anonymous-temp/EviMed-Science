@@ -1,6 +1,6 @@
 {
   "id": "meta-analysis",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "title": "Automated Meta-Analysis",
   "description": "Run a traceable systematic review and deterministic meta-analysis pipeline, with risk-of-bias, GRADE, manuscript, figures, and release gates.",
   "whenToUse": "交付物是一份 Meta 分析或系统综述稿件、需要合并效应量与异质性分析时，委派给我。",
@@ -37,11 +37,6 @@
       "topic"
     ],
     "optional": [
-      "population",
-      "intervention",
-      "comparator",
-      "outcomes",
-      "studyDesign",
       "analysisType",
       "uploadedFiles",
       "ipdData"
@@ -65,7 +60,7 @@
     "uploaded-files"
   ],
   "starterPrompts": [
-    "Conduct a systematic review and meta-analysis for a clearly defined PICO question.",
-    "Resume an automated meta-analysis job and explain its release-gate status."
+    "Conduct a systematic review and meta-analysis of randomized trials of SGLT2 inhibitors versus placebo for all-cause mortality in heart failure with reduced ejection fraction.",
+    "Conduct a systematic review and meta-analysis of tranexamic acid for blood loss in primary total knee arthroplasty."
   ]
 }

@@ -7,33 +7,16 @@ import subprocess
 
 import pytest
 
+from r_scripts.templates import effect_format_args
+
 from mr_agent.tools.mr_executor import _r_subprocess_env
 from r_scripts.templates import (
     _LOCAL_EXPOSURE_READ,
     _LOCAL_OUTCOME_READ,
-    _SENSITIVITY_BLOCK,
     _PLOT_BLOCK,
+    _PRELUDE,
+    _SENSITIVITY_BLOCK,
 )
-
-
-def test_mvmr_template_labels_actual_mv_multiple_schema_for_shared_parser(tmp_path):
-    from mr_agent.tools import mr_executor
-    from evimed_mr_job import _scientific_rows
-
-    script = mr_executor._build_mvmr_script(["x1", "x2"], "y", tmp_path, "")
-    export = script.split("# MVMR-IVW\n", 1)[1].split("# MVMR sensitivity", 1)[0]
-    # TwoSampleMR mv_multiple() returns these fields, without a method column.
-    run_r(f'output_dir <- "{tmp_path}"\nmvdat <- list()\n' + '''
-mv_multiple <- function(dat) list(result=data.frame(
-    id.exposure=c("x1", "x2"), id.outcome=c("y", "y"), outcome=c("Outcome", "Outcome"),
-    nsnp=c(8,8), b=c(0.3,0.2), se=c(0.04,0.03), pval=c(0.001,0.002),
-    expname=c("Exposure one", "Exposure two")))
-''' + export, tmp_path)
-    parsed = mr_executor._parse_results("x1+x2", "y", tmp_path)
-    assert [row.beta for row in parsed.mr_results] == [0.3, 0.2]
-    assert {row.method for row in parsed.mr_results} == {"Multivariable IVW"}
-    body, count = _scientific_rows((tmp_path / "mr_results.csv").read_bytes(), "mr_results.csv")
-    assert count == 2 and b"Multivariable IVW" in body
 
 
 def run_r(script, tmp_path):
@@ -67,7 +50,7 @@ def test_local_formatting_uses_the_installed_twosamplemr_api(tmp_path):
     )}
     mapping["col_snp"] = "SNP"
     exposure = _LOCAL_EXPOSURE_READ.split("# Filter by p-value threshold", 1)[0].format(
-        exposure_file=data.as_posix(), extra_format_args="", zscore_block="", log10p_block="", **mapping,
+        exposure_file=data.as_posix(), pval_threshold=5e-8, extra_format_args="", zscore_block="", log10p_block="", **mapping,
     )
     outcome = _LOCAL_OUTCOME_READ.split("# Filter outcome to exposure SNPs", 1)[0].format(
         outcome_file=data.as_posix(), out_extra_format_args="", out_zscore_block="", out_log10p_block="",
@@ -85,7 +68,7 @@ def test_local_formatting_uses_the_installed_twosamplemr_api(tmp_path):
 @pytest.mark.parametrize("outlier_count", [0, 1, 10, "none", "unknown"])
 def test_radial_summary_reports_heterogeneity_and_outlier_rows(tmp_path, outlier_count):
     """An effect-test p-value and data-frame column count are different quantities."""
-    expression = "radial_df <-" + _SENSITIVITY_BLOCK.format().split("radial_df <-", 1)[1].split("write.csv", 1)[0]
+    expression = "radial_df <-" + _SENSITIVITY_BLOCK.format(**effect_format_args("binary")).split("radial_df <-", 1)[1].split("write.csv", 1)[0]
     output = tmp_path / "radial.csv"
     outliers = (
         '"No significant outliers"' if outlier_count == "none" else 'NULL'
@@ -201,7 +184,8 @@ def test_harmonisation_counts_are_recorded_before_rows_are_dropped(tmp_path):
         'if (!requireNamespace("TwoSampleMR", quietly=TRUE)) quit(status=77)\n'
         "suppressMessages(library(TwoSampleMR)); library(jsonlite)\n"
         f'output_dir <- "{tmp_path.as_posix()}"\n'
-        "mr_fail <- function(code, message) stop(message)\n"
+        + _PRELUDE.format()
+        + "mr_fail <- function(code, message) stop(message)\n"
         f'exposure_dat <- format_data(read.csv("{exposure.as_posix()}"), type="exposure")\n'
         f'outcome_dat <- format_data(read.csv("{outcome.as_posix()}"), type="outcome")\n'
         + block

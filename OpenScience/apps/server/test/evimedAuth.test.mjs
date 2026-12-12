@@ -19,10 +19,12 @@ import { createServer } from "node:http";
 import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 import test from "node:test";
 
 import { createWebApiApp } from "../src/server.mjs";
-import { evimedIdentityOf, evimedUserId, validateEvimedAuthSettings } from "../src/evimedAuthService.mjs";
+import { EvimedAuthService, evimedIdentityOf, evimedUserId, validateEvimedAuthSettings } from "../src/evimedAuthService.mjs";
+import { createEvimedAuthRoutes } from "../src/evimedAuthRoutes.mjs";
 
 /** Obviously not a key: the platform credential only has to be present and
  *  observable on the wire for these tests. */
@@ -30,6 +32,74 @@ const platformKey = "evimed-platform-key-for-tests";
 /** The shell's own credential. Every stored byte is searched for this string. */
 const shellCredential = "evimed-shell-credential-0e1f2a3b4c5d6e7f";
 const introspectPath = "/system/v2/profile/info";
+
+test("existing-account optimization only follows an accepted EviMed identity; changed accounts use the original path", async () => {
+  const settings = { evimedAuthEnabled: true, evimedUserIntrospectUrl: "https://issuer.example/profile",
+    evimedIntrospectCacheTtlMs: 0, evimedIntrospectTimeoutMs: 3000 };
+  let admitted = 0, upserts = 0, outcome = "valid";
+  const store = {
+    async createExistingEvimedSession(_id, _name, _subject, _req, _res, _credential, onCreate) {
+      admitted++;
+      if (outcome === "changed") return null;
+      onCreate();
+      return { user: { id: "verified" }, session: { csrfToken: "csrf" } };
+    },
+    async upsertEvimedUser() { upserts++; return { id: "changed" }; },
+    async createSession() { return { csrfToken: "legacy" }; },
+    publicUser: user => user,
+  };
+  const service = new EvimedAuthService(settings, store, { fetchImpl: async () => outcome === "rejected"
+    ? Response.json({ code: 401 }, { status: 401 })
+    : Response.json({ code: 200, data: { userId: "12345", nickName: "Doctor" } }) });
+  const signin = () => service.createSession({ headers: {} }, {}, { token: shellCredential });
+  assert.equal((await signin()).user.id, "verified");
+  assert.equal(admitted, 1);
+  outcome = "changed";
+  assert.equal((await signin()).user.id, "changed");
+  assert.equal(upserts, 1);
+  outcome = "rejected";
+  await assert.rejects(signin, { code: "evimed_credential_rejected" });
+  assert.equal(admitted, 2, "a rejected upstream credential reaches neither session path");
+});
+
+test("the session audit adds only monotonic phase durations to slow successes and failures", async () => {
+  const settings = { evimedAuthEnabled: true, evimedUserIntrospectUrl: "https://issuer.example/profile",
+    evimedIntrospectCacheTtlMs: 0, evimedIntrospectTimeoutMs: 3000 };
+  for (const { upstreamMs, rejected, createFails, detail } of [
+    { upstreamMs: 15 },
+    { upstreamMs: 15, rejected: true },
+    { upstreamMs: 4900, detail: "preAuditMs=5000 entryMs=20 introspectMs=4900 upsertMs=65 createMs=15" },
+    { upstreamMs: 98000, rejected: true, detail: "preAuditMs=98020 entryMs=20 introspectMs=98000 upsertMs=0 createMs=0" },
+    { upstreamMs: 4900, createFails: true, detail: "preAuditMs=5000 entryMs=20 introspectMs=4900 upsertMs=65 createMs=15" },
+  ]) {
+    let ms = 20;
+    const logs = [];
+    const store = {
+      upsertEvimedUser: async () => { ms += 65; return { id: "existing-audit-user" }; },
+      createSession: async () => {
+        ms += 15;
+        if (createFails) throw new Error("private upstream error text");
+        return { csrfToken: "private-csrf" };
+      },
+      publicUser: user => user,
+    };
+    const service = new EvimedAuthService(settings, store, { fetchImpl: async () => {
+      ms += upstreamMs;
+      return Response.json({ code: 200, data: { userId: "private-id", nickName: "private-name" } }, { status: rejected ? 401 : 200 });
+    } });
+    const route = createEvimedAuthRoutes({ store, service, maxJsonBytes: 1024, now: () => BigInt(ms) * 1_000_000n,
+      audit: async (action, status, fields) => { logs.push({ action, status, fields }); } });
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ token: shellCredential }))]),
+      { method: "POST", url: "/api/auth/evimed/session", headers: { "content-type": "application/json" } });
+    const res = { writeHead() {}, end() {} };
+    const handled = route(req, res, 0n);
+    if (rejected || createFails) await assert.rejects(handled);
+    else assert.equal(await handled, true);
+    const fields = rejected || createFails ? { code: rejected ? "evimed_credential_rejected" : "internal_error" } : { userId: "existing-audit-user" };
+    assert.deepEqual(logs, [{ action: "auth.evimed.session", status: rejected || createFails ? "failed" : "completed",
+      fields: { ...fields, ...(detail ? { detail } : {}) } }]);
+  }
+});
 
 /** A stand-in for EviMed's user endpoint that records what it was asked. */
 async function startEvimedUserEndpoint(answer) {
@@ -54,7 +124,7 @@ async function startEvimedUserEndpoint(answer) {
     });
     const { status = 200, body = {} } = reply;
     res.writeHead(status, { "Content-Type": "application/json" });
-    res.end(JSON.stringify(body));
+    res.end(reply.raw ?? JSON.stringify(body));
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -64,7 +134,7 @@ async function startEvimedUserEndpoint(answer) {
   return {
     url: `http://127.0.0.1:${address.port}${introspectPath}`,
     requests,
-    /** @param {{ status?: number, body?: any }} next */
+    /** @param {{ status?: number, body?: any, raw?: string }} next */
     answerWith: (next) => { reply = next; },
     close: () => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve(undefined))),
   };
@@ -420,7 +490,7 @@ test("the identity reader accepts the envelope EviMed sends and refuses the rest
   assert.deepEqual(evimedIdentityOf({ code: "0", data: { id: "9" } }), { userId: "9", name: "EviMed User" });
   // EviMed registers by phone, so its login fields are commonly the number
   // itself. An account name is written into a user row, every ledger line and
-  // every export, so neither is ever taken as one.
+  // every export, so a phone-shaped nickname is not taken as one.
   assert.deepEqual(
     evimedIdentityOf({ code: 200, data: { userId: "9", userName: "13800000000", phone: "13800000000" } }),
     { userId: "9", name: "EviMed User" },
@@ -435,6 +505,60 @@ test("the identity reader accepts the envelope EviMed sends and refuses the rest
     { code: 200 },
   ]) {
     assert.equal(evimedIdentityOf(refused), null, `${JSON.stringify(refused)} is not an identity`);
+  }
+});
+
+test("BIGINT identity tokens stay exact and adjacent original users never share an account", async () => {
+  const first = "5773064745007712072";
+  const second = "5773064745007712073";
+  assert.equal(Number(first), Number(second), "the ordinary JSON Number conversion would collide");
+  const endpoint = await startEvimedUserEndpoint({ raw: `{"code":200,"data":{"userId":${first}}}` });
+  try {
+    await withApp(evimedOverrides(endpoint.url, { evimedIntrospectCacheTtlMs: 0 }), async ({ base, store }) => {
+      const one = await exchange(base, { token: `${shellCredential}-bigint-a` });
+      assert.equal(one.status, 200);
+      const user = (await one.json()).data.user;
+      assert.equal(await store.evimedUserIdOf(user.id), first);
+      endpoint.answerWith({ body: { code: 200, data: { userId: first } } });
+      const quoted = await exchange(base, { token: `${shellCredential}-quoted` });
+      assert.equal(quoted.status, 200);
+      assert.equal((await quoted.json()).data.user.id, user.id);
+      endpoint.answerWith({ raw: `{"code":200,"data":{"user_id":${second},"status":"0","del_flag":"0"}}` });
+      const two = await exchange(base, { token: `${shellCredential}-bigint-b` });
+      assert.equal(two.status, 200);
+      const other = (await two.json()).data.user;
+      assert.notEqual(other.id, user.id);
+      assert.equal(await store.evimedUserIdOf(other.id), second);
+      for (const flags of ['"status":"1"', '"del_flag":"2"', '"delFlag":2']) {
+        endpoint.answerWith({ raw: `{"code":200,"data":{"userId":${first},${flags}}}` });
+        const refused = await exchange(base, { token: `${shellCredential}-flags-${flags}` });
+        assert.equal(refused.status, 401);
+        assert.equal(cookieValue(refused, "os_session"), "");
+      }
+    });
+  } finally { await endpoint.close(); }
+});
+
+test("an already rounded or malformed identity is refused rather than repaired from another field", () => {
+  for (const userId of [Number("5773064745007712072"), 1.5, Infinity, "x".repeat(129), "user\0id"]) {
+    assert.equal(evimedIdentityOf({ code: 200, data: { userId, id: "fallback-user" } }), null);
+  }
+  assert.deepEqual(evimedIdentityOf({ code: 200, data: { user_id: "5773064745007712072", status: "0", del_flag: "0" } }), {
+    userId: "5773064745007712072", name: "EviMed User",
+  });
+});
+
+test("UserProfileInfoVO uses its string id and nickname without importing contact, login or wallet fields", () => {
+  const profile = {
+    userId: "5773064745007712072", userName: "研究用户", loginName: "legacy-login",
+    phonenumber: "13800000000", accountName: "Private account name", email: "private@example.test",
+    balance: "123.45", isPay: 1, profileProgress: 80, isProfileCompleted: false,
+  };
+  assert.deepEqual(evimedIdentityOf({ code: 200, data: profile }), { userId: profile.userId, name: "研究用户" });
+  for (const userName of ["", "13800000000", "+86 138-0000-0000", "(86)13800000000"]) {
+    assert.deepEqual(evimedIdentityOf({ code: 200, data: { ...profile, userName } }), {
+      userId: profile.userId, name: "EviMed User",
+    });
   }
 });
 

@@ -15,6 +15,15 @@ Use `dataset-research-scoping` instead when the user already has a file. That
 entry point starts from the data and decides what it can carry; this one starts
 from a direction and never touches data.
 
+## Show results as they come
+
+This work takes many minutes; the person sees its shape and its first findings early, not only at the end.
+
+1. Open with a short step list (`todo_write`, five to eight steps in the person's language) and tick each step off as it finishes.
+2. As soon as there is something worth reading — what is already known about the question, the first sources read — say it in a few plain sentences, and say that it is a first look and the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
+3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply.
+4. The full result replaces the first look; where they differ, say what changed.
+
 ## The specialist job is an input, not the report
 
 `mcp__evimed__research_topic_selection` runs the topic agent. Its retrieval starts
@@ -35,7 +44,7 @@ Depth follows the request: 「找几个」 is three to five candidates per direc
 
 ## The duplicate check
 
-A candidate is called open only after this, and it is the check that decides what the report says about it. In one real test (2026-11-02) ten of sixteen claimed gaps did not survive it: the runs had searched PubMed alone, with long queries, four to six records a query, and no registry of reviews.
+A candidate is called open only after this, and it is the check that decides what the report says about it. Record each query you ran and its hit count in `evidence-map.md` (a short "Queries" table: source, query as sent, hits, how many were read), so the novelty statement can be re-run by someone else. In one real test (2026-11-02) ten of sixteen claimed gaps did not survive it: the runs had searched PubMed alone, with long queries, four to six records a query, and no registry of reviews.
 
 1. **Short queries.** Two or three core terms, in each language. PubMed needs every word to match and the index ranks by meaning, so a long query finds nothing in one and noise in the other.
 2. **Existing reviews.** `mcp__evimed__literature_search` with the core terms and `meta-analysis` (or `articleTypes: ["系统综述/Meta分析"]`). When `data.outcome` says more exist, read on until no new same-topic review appears. "Retrieved 4 of 86" is not a search. Then the same in Chinese with `databases: ["internal"]`, `language: "zh"`.
@@ -47,27 +56,22 @@ The report states which sources were actually searched. Before writing that a so
 
 ## Execute
 
-For managed jobs, send `action=start` with only the declared analysis inputs;
-omit `waitSeconds` on `start` and `capabilities`. Save the returned `jobId`,
-then use `action=status` with that exact id and `waitSeconds=45` for polling.
-
-Record only actual managed worker ids, terminal states and returned artifacts.
-If no managed worker ran, distinguish supported in-session interpretation from
-managed execution that was not performed. Do not invent a job id, substitute
-a platform run/session id, or claim uncomputed managed results. Advisory
-bookkeeping notices never justify discarding supported work.
-
+Send `action=start` with only the declared analysis inputs; omit `waitSeconds`
+on `start` and `capabilities`. Keep the returned `jobId`: it is the only job id
+you may write down. Do not substitute a platform run or session id, and do not
+claim results the managed job did not compute.
 
 1. Preserve the user's disease, population, intervention or exposure, outcomes,
    available data, methods, and feasibility constraints. State only assumptions
    that do not materially change the direction.
 2. Unless the topics asked for are reviews or Meta-analyses (above), call
    `mcp__evimed__research_topic_selection` with `action=capabilities`, start the
-   job, record the job id, and poll with `waitSeconds=45` until terminal.
-   The job alone can take most of this capability's 20–90 minutes. Keep polling
-   while `updatedAt` advances (every 30 s); treat the job as failed only on a
-   terminal failure or when `updatedAt` has not moved for 10 minutes, and record
-   the state you observed either way.
+   job and record the job id. Read it with `action=status`, that id and
+   `waitSeconds=45`: the call returns as soon as the job's state changes, so
+   there is nothing to poll on a timer; call again only when one has returned
+   with the job still running (at most ⌈90 × 60 / 45⌉ calls are ever useful).
+   Stop at a terminal state, or when `updatedAt` has not moved for 10 minutes,
+   and record the state you observed either way.
    Keep `researchDirection` as the original retrieval direction. Pass supplied
    context separately as `availableData` (string, at most 4000 characters),
    `population` and `studySetting` (strings, at most 1000 characters each), and
@@ -76,7 +80,10 @@ bookkeeping notices never justify discarding supported work.
    shorten a brief, or place infrastructure settings into these fields. A data
    description is not permission or confirmation of data access.
 3. Run the evidence expansion below **while the job runs** — it is long, and the
-   two do not depend on each other.
+   two do not depend on each other. If the job fails or returns nothing usable,
+   say so in the reply and in the report's scope section, and write the report
+   from the evidence expansion alone, as the fallback below describes; a report
+   never stands in for a job that did not run.
 4. Keep the evidence landscape, contradictions, candidate gaps, proposed study
    designs, feasibility, risks, and prioritization rationale distinct. A topic
    is not high priority merely because it sounds novel.
@@ -88,6 +95,24 @@ bookkeeping notices never justify discarding supported work.
    institution-specific discovery context, not proof of novelty, prevalence,
    clinical validity, or current guidance; verify material assumptions against
    current authoritative sources.
+
+## What the specialist job returns
+
+Read these from its result and carry them into the report instead of
+re-deriving them: the search window and the per-query cap (`evidence-stats.json`
+states them: the retrieval is not limited to recent years unless a window is
+named); `unsupportedValues`, `malformedPmids`, `placeholders` and
+`uncalibratedScores`, which name numbers and identifiers the job could not stand
+behind; and its `notices`. Each value the job lists as unsupported is checked
+against its source or written as 「待核对」 in the report, with the reason. A job
+that ended with `no_traceable_opportunity`, `empty_report` or
+`insufficient_grounded_opportunities` found nothing it could trace: say that, and
+what was searched. The result also lists `excludedRecords` (what the relevance
+judge took out of the evidence, by title) and `relevanceUnjudged` (records it
+could not judge): state both in the summary to the person, so a record the
+judge removed can be put back by them. A job that ended `llm_analysis_failed`
+failed at the model, not at the topic: start it once more with the same request
+and report the failure if it repeats.
 
 ## Evidence expansion
 
@@ -194,7 +219,10 @@ Write `evidence-map.md`, one row per work:
 ```
 
 `Used for` is the column that keeps this honest: a row that cannot say which
-sentence depends on it should not be in the table.
+sentence depends on it should not be in the table. Every work a number in the
+report comes from has a row here, and a record in `evidence-records.json` with
+the id the lookup returned, so a cited figure can be traced from the package
+alone.
 
 Every number the report states has one of three origins, and the sentence it is
 in says which. A published figure carries the `[n]` of the work it comes from in
@@ -203,7 +231,10 @@ string beside it in the job's own output files (`display` in
 `evidence-stats.json`, and beside the M2 keyword centralities) — never
 re-derived by hand; rounding is checked, not forbidden. A design choice or
 projection (a window, a sample size, an event-count
-estimate) is stated as the proposal's own, with its inputs. The independent
+estimate) is stated as the proposal's own, with its inputs; a sample size or
+event count comes from `mcp__evimed__research_calculate` (the `design.` methods),
+and where it cannot compute the design the report gives no number and names what
+it would need. The independent
 review traces every uncited result to the job's outputs, and each one it cannot
 find is a finding you answer.
 
@@ -212,9 +243,10 @@ artifacts. `research-portfolio.json` and `evidence-records.json` are required:
 preserve the specialist job's actual files and IDs. If the managed job fails,
 build fallback records only from identifiers returned by evidence tools, record
 the failed job in the run receipt, and never recreate IDs from report prose.
-A fallback uses the job's own shapes, field for field: `evidence-records.json`
-is a top-level JSON array of records, each with a string `id`; each entry of
-`research-portfolio.json` → `candidates` carries `candidateId`, `title`, one
+A fallback uses the job's own shapes, field for field: `research-portfolio.json`
+declares `schemaVersion` `"1.0.0"`, `researchDirection`, `researchContext` and
+`candidates`; `evidence-records.json` is a top-level JSON array of records, each
+with a string `id`; each entry of `candidates` carries `candidateId`, `title`, one
 `sourceOpportunityId` (a string, not a list), `supportLevel` (`direct`,
 `indirect` or `speculative`), `sourceEvidenceIds` (the record ids it rests on,
 at least one), `sourceEvidencePmids` (may be empty) and `gaps` (strings).
@@ -222,9 +254,14 @@ Keep each candidate linked to its source
 opportunity and evidence IDs, with the supplied researcher context, hypothesis,
 study design/estimand, data requirements, falsification, feasibility and novelty
 basis. Null fields and `gaps` mean information was not supplied; they are not
-permission to invent it. Reconcile the companion with any candidate removed or
+permission to invent it: a design field the candidate has no answer for (a short
+Meta candidate has no sample size or data requirement) is listed in its `gaps`. Reconcile the companion with any candidate removed or
 reframed after evidence expansion, keeping the original lineage and documenting
-the reason.
+the reason: a reframed candidate is rewritten in both files, so its title,
+`titleEn`, hypothesis and design in `research-portfolio.json` are the report's
+reframed question, with the original title kept as `reframedFrom` and the reason
+as `reframeReason`; lineage ids stay the original's, and an id the report does
+not rely on is not listed.
 
 When a lookup returned an evidence record's publication status, record it:
 `publicationStatus` is `active`, `corrected`, `retracted`, or `unknown`, with
@@ -268,22 +305,23 @@ The submission answers with the delivery verdict in place. A first submission
 that comes back with issues is the normal case, not a failure: fix everything it
 lists as 必修 and submit again until it answers `ok`.
 
-## Before delivering: two fixed steps
+## Before delivering: two passes, applied as edits
 
-Both run on the finished deliverable, in this order, every time. They are steps
-of this capability, not options the run weighs — a pass that happens only when
-the model remembers it is a pass that happens on the easy runs and not the hard
-ones.
+Both run once on the finished deliverable, in this order. Each returns a list of
+flagged sentences, and each flagged sentence is changed in place with the edit
+tool: the file is not written out again, because re-emitting a whole report
+loses content and costs minutes. The reviewer is a fresh context, never the
+writer.
 
-1. **`traceability-review`** — every citation resolves, no number appears in
-   prose without a source in the artifacts, and every figure or table matches
-   the code that produced it. Findings are repaired before the next step, not
-   after: humanizing prose around a citation that does not resolve only makes
-   the defect read better.
-2. **`manuscript-humanize`** — register cleanup over the prose, with every
-   quotation, number, citation index and claim marker byte-identical. Load the
-   language-matched upstream rules it names. It is the last thing that touches
-   the document.
+1. **`traceability-review`** — flags every sentence whose citation does not
+   resolve, whose number has no source in the artifacts, or whose figure or
+   table does not match the code that produced it. Repair those sentences
+   before the next pass: humanizing prose around a citation that does not
+   resolve only makes the defect read better.
+2. **`manuscript-humanize`** — flags the sentences that read as machine-written
+   and rewrites only those, with every quotation, number, citation index and
+   claim marker byte-identical. Load the language-matched upstream rules it
+   names. It is the last thing that touches the document.
 
 Write what changed and why to `revision-notes.md` in this deliverable's
 directory. That file is the designated home for revision notes, replies to a

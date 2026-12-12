@@ -60,7 +60,6 @@ STALE_MANUSCRIPT_ARTIFACTS = (
     "manuscript_semantic_edit_audit.json",
     "low_k_methodology_review_audit.json",
     "manuscript_final_citation_grounding_audit.json",
-    "manuscript_llm_readiness_review.json",
     "manuscript_polish_audit.json",
 )
 

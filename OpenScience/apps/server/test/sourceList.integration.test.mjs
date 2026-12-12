@@ -213,7 +213,7 @@ test("a link's title and address are kept on its source, and the same bytes read
   const listed = (await sources.list(owner, { projectId: "default", q: "nmpa" })).items;
   assert.deepEqual(listed.map((item) => item.id), [first.source.id], "the address is searchable");
   await assert.rejects(sources.register(owner, input({ sha256: "f".repeat(64), link: { url: "", site: "x", fetchedAt: "now" } })), { code: "source_payload_invalid" });
-  await assert.rejects(sources.register(owner, input({ sha256: "d".repeat(64), title: "x".repeat(301) })), { code: "source_payload_invalid" });
+  await assert.rejects(sources.register(owner, input({ sha256: "d".repeat(64), title: "x".repeat(2001) })), { code: "source_payload_invalid" });
 });
 
 test("all inventory is account owned, paged in SQL, and excludes background projects while keeping personal storage", durable, async t => {

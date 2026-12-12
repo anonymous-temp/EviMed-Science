@@ -222,6 +222,7 @@ async function search(service, user, request, zone = null) {
   if (request.lane) params.set("lane", request.lane);
   if (request.specialty) params.set("specialty", request.specialty);
   if (request.q) params.set("q", request.q);
+  else params.set("sort", "time");
   /** @type {ReturnType<typeof projectedItem>[]} */
   const items = [];
   let unselected = 0;
@@ -405,7 +406,7 @@ export function createFrontierGatewayHandler(config, runtimeManager, { service, 
       const key = `${identity.userId}\u0000${identity.projectId}`;
       const window = windows.get(key) ?? { until: now + 60_000, count: 0 };
       windows.set(key, window);
-      if (++window.count > windowLimit) throw gatewayError(429, "frontier_search_rate_limited", "Too many frontier searches in a minute.");
+      if (config.businessRateLimitsEnabled !== false && ++window.count > windowLimit) throw gatewayError(429, "frontier_search_rate_limited", "Too many frontier searches in a minute.");
       const requestBody = await readJsonBody(req, 16 * 1024);
       const itemId = requestedItemId(requestBody);
       const request = itemId ? null : validatedRequest(requestBody);

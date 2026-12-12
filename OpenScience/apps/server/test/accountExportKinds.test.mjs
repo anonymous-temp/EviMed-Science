@@ -25,6 +25,7 @@ import { ResultProvenanceService } from "../src/resultProvenanceService.mjs";
 import { ResultReplayService } from "../src/resultReplayService.mjs";
 import { ResultRevisionService } from "../src/resultRevision.mjs";
 import { productDocumentsDouble } from "./helpers/productDocumentsDouble.mjs";
+import { createEvidenceZonePackages, EVIDENCE_ZONE_PACKAGE_KIND } from "../src/evidenceZonePackages.mjs";
 
 // Which document kinds the account export carries, which it leaves out and
 // why, and what it does with one nobody decided. Reproduced on a pilot on
@@ -248,6 +249,64 @@ function keysWithin(value, found = new Set()) {
   }
   return found;
 }
+
+test("zone packages export the owner's complete selected snapshots and revisions without persistence authority", async () => {
+  const documents = productDocumentsDouble();
+  const packages = createEvidenceZonePackages({ documents, now: () => new Date("2026-11-18T12:00:00Z") });
+  const material = {
+    zone: { id: "zone_export", title: "Treatment evidence", slug: "treatment" },
+    items: [{ id: "item_one", title: "Trial report", summary: "Preserved summary", source: { id: "journal", name: "Journal" },
+      url: "https://example.org/report", doi: "10.123/one", registryIds: ["NCT123"], body: "Full original is not portable" },
+    { id: "item_two", title: "Excluded report" }],
+    cards: [{ provider: "source", id: "card_one", title: "Evidence card", conclusion: "Preserved conclusion", version: "2",
+      producer: { name: "Publisher", kind: "external" }, certainty: { scheme: "GRADE", level: "moderate", labelZh: "中等" },
+      detail: { kind: "inline", href: "/app/frontier/zones/zone_export/cards/source/card_one" } }],
+    coverage: { window: "all", itemLimit: 100, itemTotal: 2, itemHasMore: false, cardLimit: 50, cardHasMore: null },
+  };
+  const selection = { purpose: "Compare treatments", scope: "The selected zone materials", itemIds: ["item_one"], cardIds: ["source:card_one"] };
+  const own = await packages.create({ id: OWNER }, material, selection);
+  const other = await packages.create({ id: COLLABORATOR }, material, { ...selection, purpose: "Other account's private purpose" });
+  const { state, reported } = await exportOf(documents);
+  const row = state.documents.find(entry => entry.kind === EVIDENCE_ZONE_PACKAGE_KIND);
+  assert.equal(row.id, own.package.id);
+  assert.deepEqual(row.payload, own.package);
+  assert.deepEqual(state.revisions.filter(entry => entry.kind === EVIDENCE_ZONE_PACKAGE_KIND).map(entry => entry.payload), [own.package]);
+  assert.deepEqual(row.payload.selection.excludedItemIds, ["item_two"]);
+  assert.equal(row.payload.coverage.truncated, true);
+  assert.equal(row.payload.cards[0].readerHref, material.cards[0].detail.href);
+  assert.equal(JSON.stringify(state).includes(other.package.id), false);
+  for (const key of ["ownerId", "digest", "header", "body"]) assert.equal(keysWithin(row.payload).has(key), false, key);
+  assert.deepEqual(state.omissions, []);
+  assert.deepEqual(reported, []);
+
+  // A later internal field at any nested level must not silently join the portable contract.
+  const internal = { ...own.package, ownerId: COLLABORATOR, credentials: "secret" };
+  for (const nested of [internal.zone, internal.coverage, internal.coverage.items, internal.coverage.cards, internal.selection,
+    internal.items[0], internal.items[0].source, internal.cards[0], internal.cards[0].producer, internal.cards[0].certainty]) {
+    nested.ownerId = COLLABORATOR;
+  }
+  internal.items[0].registryIds.push({ ownerId: COLLABORATOR });
+  internal.selection.itemIds.push({ ownerId: COLLABORATOR });
+  internal.cards[0].status = { ownerId: COLLABORATOR };
+  const projected = exportDocumentRow({ id: own.package.id, kind: EVIDENCE_ZONE_PACKAGE_KIND,
+    payload: { ownerId: OWNER, zoneId: material.zone.id, snapshot: internal, digest: "internal-digest", header: { ownerId: OWNER } } });
+  assert.equal(JSON.stringify(projected).includes(COLLABORATOR), false);
+  assert.equal(JSON.stringify(projected).includes("secret"), false);
+  assert.equal(projected.payload.items[0].summary, "Preserved summary");
+  assert.deepEqual(projected.payload.items[0].registryIds, ["NCT123"]);
+});
+
+test("an unreadable zone package is reported as an omission without withholding usable account records", async () => {
+  const documents = productDocumentsDouble();
+  await documents.put(OWNER, EVIDENCE_ZONE_PACKAGE_KIND, "broken", { ownerId: OWNER, snapshot: { body: "unreadable-private-body" } }, { expectedRevision: 0 });
+  await documents.put(OWNER, "fact", "usable", { content: "Keep this usable record" }, { expectedRevision: 0 });
+  const { state, reported } = await exportOf(documents);
+  assert.equal(state.documents.length, 1);
+  assert.equal(state.documents[0].payload.content, "Keep this usable record");
+  assert.deepEqual(state.omissions, [{ kind: EVIDENCE_ZONE_PACKAGE_KIND, reason: "unreadable_record", documents: 1, revisions: 1 }]);
+  assert.equal(JSON.stringify(state).includes("unreadable-private-body"), false);
+  assert.deepEqual(reported, ["account export left out evidence-zone-package: unreadable_record, 1 documents, 1 revisions\n"]);
+});
 
 const QUOTE = "The observed reduction was 20 percent in the selected study.";
 const REPORT = "# Research result\n\nObserved reduction [1].\n";
@@ -710,6 +769,9 @@ const SEEDS = {
 
 test("an account holding a document of every declared kind exports, each kind carried or left out as declared", async (t) => {
   const f = await resultFixture(t);
+  await createEvidenceZonePackages({ documents: f.documents }).create({ id: OWNER }, {
+    zone: { id: "zone_one", title: "Evidence zone" }, items: [{ id: "item_one", title: "Selected report" }], cards: [],
+  }, { purpose: "Review evidence", scope: "One readable report", itemIds: ["item_one"], cardIds: [] });
   for (const kind of PRODUCT_KINDS) {
     if ([...f.documents.rows.values()].some((row) => row.kind === kind)) continue;
     const seed = SEEDS[kind] ?? { id: `${kind}-one`, payload: { label: `${kind} record`, canary: `canary-of-${kind}` } };

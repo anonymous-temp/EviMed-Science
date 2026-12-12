@@ -1,18 +1,19 @@
 import { forwardRef, type ButtonHTMLAttributes } from "react";
+import { Button as AstryxButton, type ButtonProps as AstryxButtonProps } from "@astryxdesign/core/Button";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 /**
  * Component: Button; owner: H; rules: DS21, DESIGN.md component adoption.
- * Anatomy: intrinsic content footprint with a centered spinner overlay while loading.
+ * Anatomy: upstream Astryx button with the existing content footprint and busy overlay.
  * Variants: primary, secondary, text, danger; ghost aliases secondary; sm/md/lg.
  * States: loading keeps focus and guards activation even with legacy disabled=busy; idle prerequisites use native disabled.
  * Hit area: token control heights; caller chooses size.
  * Keyboard: native Enter/Space with busy duplicate guards.
  * Long content: the mounted label preserves intrinsic width and its accessible name while loading.
- * Theme: semantic action and foreground tokens.
+ * Theme: Astryx variants; legacy class helpers remain for native links and controls.
  * Responsive: intrinsic or caller full width.
- * Verification: Button.test.tsx; browser geometry and AT remain separate.
+ * Verification: Button.test.tsx; menu triggers retain native props/ref; browser geometry and AT remain separate.
  */
 
 export type ButtonVariant = "primary" | "secondary" | "text" | "danger" | "ghost";
@@ -36,6 +37,14 @@ const sizeClasses: Record<ButtonSize, string> = {
   sm: "h-sm gap-1 px-2.5 text-ui",
   md: "h-control gap-1.5 px-3.5 text-ui", // 36 — a page's controls, a form, a dialog
   lg: "h-form-primary gap-2 px-[18px] text-ui", // 44 — a form's primary action, the login
+};
+
+const upstreamVariants: Record<ButtonVariant, AstryxButtonProps["variant"]> = {
+  primary: "primary",
+  secondary: "secondary",
+  ghost: "secondary",
+  text: "ghost",
+  danger: "destructive",
 };
 
 export function buttonClasses({
@@ -81,26 +90,42 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   { variant = "primary", size = "md", destructive = false, loading, actionKind, type = "button", disabled, className, children, onClick, onKeyDown, ...rest },
   ref,
 ) {
+  // Native callers may supply rich labels (including components), so their
+  // mounted content remains the accessible-name source. Astryx's string label
+  // is used only for an explicit aria-label; an empty aria-label leaves native
+  // content/title naming intact. Its loading API hides that rich content; the
+  // existing busy overlay instead keeps its footprint and name.
+  const ariaLabel = rest["aria-label"];
+  // Preserve native disabled/form/name semantics. Astryx's isDisabled is
+  // aria-disabled and suppresses name, which changes existing form callers.
   return (
-    <button
+    <AstryxButton
       ref={ref}
+      label={ariaLabel ?? ""}
+      variant={upstreamVariants[variant]}
+      size={size}
       type={type}
-      disabled={disabled && !loading}
-      aria-disabled={loading || undefined}
-      aria-busy={loading || undefined}
+      className={cn(
+        "relative inline-flex shrink-0 items-center justify-center whitespace-nowrap font-normal disabled:cursor-not-allowed disabled:opacity-disabled",
+        sizeClasses[size],
+        destructive && variant !== "primary" && variant !== "danger" && "text-danger hover:text-danger",
+        className,
+      )}
       data-action-kind={actionKind}
-      className={buttonClasses({ variant, size, destructive, className: cn("relative", className) })}
       {...rest}
+      {...{ disabled: disabled && !loading }}
+      aria-disabled={rest["aria-disabled"] ?? (loading || undefined)}
+      aria-busy={rest["aria-busy"] ?? (loading || undefined)}
       onClick={(event) => { if (loading) { event.preventDefault(); event.stopPropagation(); return; } onClick?.(event); }}
       onKeyDown={(event) => { if (loading && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.stopPropagation(); return; } onKeyDown?.(event); }}
     >
-      {/* Keep the same content in flow in both states; the spinner adds no width or gap. Opacity retains the accessible name. */}
-      <span data-button-content="" className={cn("inline-flex min-w-0 flex-1 [align-items:inherit] [flex-direction:inherit] [flex-wrap:inherit] [gap:inherit] [justify-content:inherit]", loading && "opacity-0")}>
+      {/* A block flex row avoids the extra baseline space inside the upstream label. Opacity retains the busy label's footprint and name. */}
+      <span data-button-content="" className={cn("flex min-w-0 flex-1 [align-items:inherit] [flex-direction:inherit] [flex-wrap:inherit] [gap:inherit] [justify-content:inherit]", loading && "opacity-0")}>
         {children}
       </span>
       {loading && <span data-button-spinner="" aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <Loader2 size={16} className="animate-spin motion-reduce:animate-none" />
       </span>}
-    </button>
+    </AstryxButton>
   );
 });

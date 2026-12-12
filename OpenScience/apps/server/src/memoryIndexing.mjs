@@ -253,83 +253,131 @@ export class MemoryIndexing {
     }
   }
 
-  /** Rebuild one capsule as a unit. A later writer changes the fingerprint and prevents publication.
-   * @param {any} job */
+  /**
+   * Rebuild one capsule as a unit. A later writer changes the fingerprint and prevents publication.
+   *
+   * No database lock is held across an engine call (2026-12-11, E2 no-deadlock 2). This used to take two session advisory locks
+   * (account, then capsule) on a pooled connection and keep them, and the connection, through the readback and every write: a slow
+   * engine held every other rebuild and every deletion of the account behind it with no bound, and a few of them starved the pool.
+   * What the locks bought is kept another way:
+   *
+   * - two rebuilds of one capsule: the job ledger's own leases decide — a rebuild that finds an older running claim of the same
+   *   capsule defers (a deferral of the ledger, bounded, spending no attempt) and the older one goes on;
+   * - a deletion of the account during the engine writes: after the writes, a short transaction under the account's deletion lock
+   *   reads the account; if it is gone or re-created, the capsule's subtree is owed a withdrawal in that transaction (the ledger
+   *   outlives the account) and nothing is published. A deletion that commits after that check enqueues its own withdrawals after
+   *   these writes, so its drain removes them; one that committed before it is what the check sees.
+   * @param {any} job
+   */
   async rebuild(job) {
     const capsuleId = job.payload?.capsuleId;
     const accountCreatedAt = job.payload?.accountCreatedAt;
     if (typeof capsuleId !== "string" || typeof accountCreatedAt !== "string") {
       throw new HttpError(400, "memory_index_job_invalid", "Memory index job payload is invalid.");
     }
-    const lock = await this.database.pool.connect();
-    const accountLock = accountLockName(job.userId);
-    const lockName = `memory-index:${job.userId}:${capsuleId}`;
-    let accountLocked = false;
-    let capsuleLocked = false;
-    try {
-      await lock.query("SELECT pg_advisory_lock(hashtextextended($1,0))", [accountLock]);
-      accountLocked = true;
-      await lock.query("SELECT pg_advisory_lock(hashtextextended($1,0))", [lockName]);
-      capsuleLocked = true;
-      const snapshot = await this.snapshot(job.userId, capsuleId);
-      if (!snapshot || snapshot.generation !== accountCreatedAt) {
-        return this.jobs.finish(job.userId, job.id, job.leaseToken, { status: "superseded_account_generation" });
+    if (await this.#olderRebuildRunning(job, capsuleId)) {
+      await this.jobs.fail(job.userId, job.id, job.leaseToken,
+        { code: "memory_index_rebuild_busy", message: "Another rebuild of this capsule is running." },
+        { retry: true, refundAttempt: true, delayMs: 5000 });
+      return { status: "deferred", reason: "memory_index_rebuild_busy", capsuleId };
+    }
+    const snapshot = await this.snapshot(job.userId, capsuleId);
+    if (!snapshot || snapshot.generation !== accountCreatedAt) {
+      return this.jobs.finish(job.userId, job.id, job.leaseToken, { status: "superseded_account_generation" });
+    }
+    const verifySnapshot = async (client) => {
+      const current = await this.snapshot(job.userId, capsuleId, { client, lock: true });
+      if (!current || current.fingerprint !== snapshot.fingerprint) {
+        throw new HttpError(409, "memory_index_snapshot_changed", "Canonical memory changed while its index was being verified.");
       }
-      const verifySnapshot = async (client) => {
-        const current = await this.snapshot(job.userId, capsuleId, { client, lock: true });
-        if (!current || current.fingerprint !== snapshot.fingerprint) {
-          throw new HttpError(409, "memory_index_snapshot_changed", "Canonical memory changed while its index was being verified.");
-        }
-      };
-      const published = await this.database.query(`SELECT fingerprint,account_created_at FROM evimed_product.memory_index_state
-        WHERE user_id=$1 AND capsule_id=$2`, [job.userId, capsuleId]);
-      if (published.rows[0]?.fingerprint === snapshot.fingerprint
-        && published.rows[0]?.account_created_at === snapshot.generation) {
-        let verified = false;
-        try {
-          await this.readback(snapshot);
-          verified = true;
-        } catch (error) {
-          // An old SQL receipt cannot prove that the index still has its files.
-          // Only observed drift justifies rewriting a subtree; transport and
-          // malformed-response failures retain ordinary retries.
-          if (!["memory_index_readback_incomplete", "memory_index_readback_mismatch"].includes(error?.code)) throw error;
-        }
-        if (verified) {
-          return this.jobs.finishWithLease(job.userId, job.id, job.leaseToken,
-            { status: "already_current", capsuleId, fingerprint: snapshot.fingerprint }, verifySnapshot);
-        }
-      }
-      await this.openViking.remove(job.userId, capsuleMemoryRoot(job.userId, { accountCreatedAt, capsuleId }), { recursive: true });
-      await this.#writeEntries(job.userId, accountCreatedAt, capsuleId, snapshot.entries);
-      const { foreign } = await this.readback(snapshot);
-      const status = snapshot.live ? "published" : "retired";
-      // What was skipped and what was found that we did not write are reported
-      // on the job, not enforced: both are things this index cannot repair, and
-      // the ledger is where an operator can see them accumulate.
-      return this.jobs.finishWithLease(job.userId, job.id, job.leaseToken,
-        { status, capsuleId, entries: snapshot.entries.length, fingerprint: snapshot.fingerprint,
-          ...(snapshot.unpublishable ? { unpublishable: snapshot.unpublishable } : {}),
-          ...(foreign ? { foreign } : {}) },
-        async (client) => {
-          await verifySnapshot(client);
-          await client.query(`INSERT INTO evimed_product.memory_index_state
-            (user_id,capsule_id,account_created_at,fingerprint,entry_count,status,last_job_id,published_at,verified_at)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,clock_timestamp(),clock_timestamp())
-            ON CONFLICT(user_id,capsule_id) DO UPDATE SET account_created_at=excluded.account_created_at,
-              fingerprint=excluded.fingerprint,entry_count=excluded.entry_count,status=excluded.status,
-              last_job_id=excluded.last_job_id,published_at=clock_timestamp(),verified_at=clock_timestamp()`,
-          [job.userId, capsuleId, accountCreatedAt, snapshot.fingerprint, snapshot.entries.length, status, job.id]);
-        });
-    } finally {
+    };
+    const published = await this.database.query(`SELECT fingerprint,account_created_at FROM evimed_product.memory_index_state
+      WHERE user_id=$1 AND capsule_id=$2`, [job.userId, capsuleId]);
+    if (published.rows[0]?.fingerprint === snapshot.fingerprint
+      && published.rows[0]?.account_created_at === snapshot.generation) {
+      let verified = false;
       try {
-        if (capsuleLocked) await lock.query("SELECT pg_advisory_unlock(hashtextextended($1,0))", [lockName]);
-      } finally {
-        try {
-          if (accountLocked) await lock.query("SELECT pg_advisory_unlock(hashtextextended($1,0))", [accountLock]);
-        } finally { lock.release(); }
+        await this.readback(snapshot);
+        verified = true;
+      } catch (error) {
+        // An old SQL receipt cannot prove that the index still has its files.
+        // Only observed drift justifies rewriting a subtree; transport and
+        // malformed-response failures retain ordinary retries.
+        if (!["memory_index_readback_incomplete", "memory_index_readback_mismatch"].includes(error?.code)) throw error;
+      }
+      if (verified) {
+        return this.jobs.finishWithLease(job.userId, job.id, job.leaseToken,
+          { status: "already_current", capsuleId, fingerprint: snapshot.fingerprint }, verifySnapshot);
       }
     }
+    await this.openViking.remove(job.userId, capsuleMemoryRoot(job.userId, { accountCreatedAt, capsuleId }), { recursive: true });
+    await this.#writeEntries(job.userId, accountCreatedAt, capsuleId, snapshot.entries);
+    const { foreign } = await this.readback(snapshot);
+    if (await this.#withdrawIfAccountGone(job.userId, accountCreatedAt, capsuleId)) {
+      // Closed with its reason, not left running until its lease runs out and claimed again (R6). The account's deletion usually
+      // took the job's row with it (the jobs' user key cascades): then there is nothing left to close, and that is no failure of this
+      // rebuild. Any other refusal is the worker's to retry, and the retry finds the account gone before it writes anything.
+      const outcome = { status: "superseded_account_generation", capsuleId, withdrawn: true };
+      try {
+        await this.jobs.finish(job.userId, job.id, job.leaseToken, outcome);
+      } catch (error) {
+        if (/** @type {any} */ (error)?.code !== "product_job_lease_lost") throw error;
+      }
+      return outcome;
+    }
+    const status = snapshot.live ? "published" : "retired";
+    // What was skipped and what was found that we did not write are reported
+    // on the job, not enforced: both are things this index cannot repair, and
+    // the ledger is where an operator can see them accumulate.
+    return this.jobs.finishWithLease(job.userId, job.id, job.leaseToken,
+      { status, capsuleId, entries: snapshot.entries.length, fingerprint: snapshot.fingerprint,
+        ...(snapshot.unpublishable ? { unpublishable: snapshot.unpublishable } : {}),
+        ...(foreign ? { foreign } : {}) },
+      async (client) => {
+        await verifySnapshot(client);
+        await client.query(`INSERT INTO evimed_product.memory_index_state
+          (user_id,capsule_id,account_created_at,fingerprint,entry_count,status,last_job_id,published_at,verified_at)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,clock_timestamp(),clock_timestamp())
+          ON CONFLICT(user_id,capsule_id) DO UPDATE SET account_created_at=excluded.account_created_at,
+            fingerprint=excluded.fingerprint,entry_count=excluded.entry_count,status=excluded.status,
+            last_job_id=excluded.last_job_id,published_at=clock_timestamp(),verified_at=clock_timestamp()`,
+        [job.userId, capsuleId, accountCreatedAt, snapshot.fingerprint, snapshot.entries.length, status, job.id]);
+      });
+  }
+
+  /**
+   * Whether an older, live claim of a rebuild of the same capsule is running: the job ledger is the lease row. The older claim (by
+   * claim time, then id) goes on and the younger defers, so exactly one of two concurrent rebuilds works.
+   * @param {any} job @param {string} capsuleId
+   */
+  async #olderRebuildRunning(job, capsuleId) {
+    const result = await this.database.query(`SELECT 1 FROM evimed_product.jobs other, evimed_product.jobs mine
+      WHERE mine.user_id=$1 AND mine.id=$2 AND other.user_id=$1 AND other.kind=mine.kind AND other.id<>mine.id
+        AND other.status='running' AND other.lease_expires_at>clock_timestamp() AND other.payload->>'capsuleId'=$3
+        AND (other.updated_at, other.id) < (mine.updated_at, mine.id)
+      LIMIT 1`, [job.userId, job.id, capsuleId]);
+    return (result?.rows?.length ?? 0) > 0;
+  }
+
+  /**
+   * After the engine writes: if the account is gone or is another incarnation, owe the capsule's subtree a withdrawal (or remove it
+   * at once where there is no ledger) and say so. Under the account's deletion lock, in a short transaction of its own.
+   * @param {string} userId @param {string} accountCreatedAt @param {string} capsuleId @returns {Promise<boolean>}
+   */
+  async #withdrawIfAccountGone(userId, accountCreatedAt, capsuleId) {
+    const root = capsuleMemoryRoot(userId, { accountCreatedAt, capsuleId });
+    const check = async (/** @type {any} */ client) => {
+      if (client !== this.database) await this.lockAccountDeletion(userId, client);
+      const account = await client.query("SELECT created_at::text AS generation FROM evimed_control.users WHERE id=$1", [userId]);
+      if (account.rows[0]?.generation === accountCreatedAt) return false;
+      if (this.withdrawals && client !== this.database) await this.withdrawals.enqueue(client, userId, [root]);
+      return true;
+    };
+    const gone = typeof this.database.transaction === "function" ? await this.database.transaction(check) : await check(this.database);
+    if (gone && !(this.withdrawals && typeof this.database.transaction === "function")) {
+      await this.openViking.remove(userId, root, { recursive: true });
+    }
+    return gone;
   }
 
   /** Write every fact of one capsule, a few at a time.

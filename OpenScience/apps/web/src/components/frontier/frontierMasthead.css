@@ -1,0 +1,101 @@
+.frontier-masthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  min-height: 156px;
+  overflow: hidden;
+  padding: 1.5rem 1.75rem;
+  border-radius: var(--radius-panel);
+  border: 1px solid color-mix(in srgb, var(--brand-200) 24%, transparent);
+  background: var(--brand-950) url('/images/frontier/frontier-observation-v2.webp') center 52% / cover no-repeat;
+  color: var(--n-0);
+  box-shadow: var(--shadow-e1);
+}
+
+.frontier-masthead-hot {
+  background-color: var(--brand-950);
+  background-image: none;
+}
+
+.frontier-masthead-copy {
+  max-width: 34rem;
+  min-width: 0;
+  flex: 1 1 20rem;
+}
+
+.frontier-masthead-kicker {
+  display: inline-block;
+  color: var(--brand-200);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.frontier-masthead-title {
+  margin-top: 0.4rem;
+  color: var(--n-0);
+  font-size: var(--text-title);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.frontier-masthead-description {
+  margin-top: 0.4rem;
+  color: var(--n-100);
+  font-size: var(--text-ui);
+  line-height: 1.55;
+}
+
+.frontier-masthead-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(5.75rem, 1fr));
+  gap: 0.75rem;
+  flex: 0 0 auto;
+}
+
+.frontier-masthead-kpi {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 6.25rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-card);
+  border: 1px solid color-mix(in srgb, var(--n-0) 14%, transparent);
+  background: color-mix(in srgb, var(--n-0) 8%, transparent);
+}
+
+.frontier-masthead-kpi-value {
+  color: var(--n-0);
+  font-size: var(--text-title);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.frontier-masthead-kpi-label {
+  margin-top: 0.25rem;
+  color: var(--n-200);
+  font-size: var(--text-meta);
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .frontier-masthead {
+    min-height: 132px;
+    padding: 1.125rem 1.25rem;
+  }
+  .frontier-masthead-title { font-size: var(--text-heading); }
+  .frontier-masthead-metrics {
+    width: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  }
+  .frontier-masthead-kpi { min-width: 0; padding: 0.625rem 0.75rem; }
+}
+
+@media (forced-colors: active) {
+  .frontier-masthead { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
+  .frontier-masthead-kpi { border: 1px solid CanvasText; background: Canvas; }
+  .frontier-masthead-kicker, .frontier-masthead-description, .frontier-masthead-kpi-value, .frontier-masthead-kpi-label { color: CanvasText; }
+}

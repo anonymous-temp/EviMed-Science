@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, Link, RouterProvider } from "react-router";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -108,6 +108,6 @@ describe("the conversation surface on the scheduled-task page", () => {
     await user.tab();
     expect(screen.getByRole("button", { name: "立即运行" })).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole("button", { name: "对话" })).toHaveFocus();
+    expect(within(screen.getByTestId("frame")).getByRole("button", { name: "对话" })).toHaveFocus();
   });
 });

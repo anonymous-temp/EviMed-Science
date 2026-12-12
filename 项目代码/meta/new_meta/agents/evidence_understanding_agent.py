@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pydantic import BaseModel, Field
 from tqdm import tqdm
 
-from new_meta.config import LLM_MAX_TOKENS_EXTRACTION, MAX_WORKERS
+from new_meta.config import EXTRACTION_WORKERS, LLM_MAX_TOKENS_EXTRACTION
 from new_meta.core.agent_base import BaseAgent
 from new_meta.core.llm_retry import (
     StageOutputUnusable, bounded_output_call, clear_stage_failure, record_stage_failure, strict_suffix,
@@ -72,7 +72,7 @@ class EvidenceUnderstandingAgent(BaseAgent):
             return self._understand_single(study, paper, parsed, rob, protocol)
 
         drafts: list[StudyUnderstandingDraft] = []
-        with ThreadPoolExecutor(max_workers=max(1, min(MAX_WORKERS, len(extracted_studies) or 1))) as executor:
+        with ThreadPoolExecutor(max_workers=max(1, min(EXTRACTION_WORKERS, len(extracted_studies) or 1))) as executor:
             futures = {executor.submit(build_one, study): study for study in extracted_studies}
             for future in tqdm(as_completed(futures), total=len(futures), desc="Evidence Understanding", leave=False):
                 study = futures[future]

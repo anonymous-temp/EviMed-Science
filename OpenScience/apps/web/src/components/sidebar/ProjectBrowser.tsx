@@ -2,6 +2,7 @@ import { formatDateTime } from "@/lib/format";
 import { isComposingKey } from "@/lib/compositionKeys";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { createPortal } from "react-dom";
 import { ChevronRight, Folder, FolderOpen, Loader2, Pencil, Plus, Radar, Search, UsersRound, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { webErrorMessage, type WebAgentRun, type WebProject } from "@/lib/apiClient";
@@ -109,6 +110,16 @@ function taskKey(projectId: string, run: WebAgentRun): string {
 type Destination = () => { to: string; state?: { runtimeUiIntent: RuntimeUiIntentMarker } };
 
 /**
+ * Anatomy: Project header, search/create controls and project rows with nested conversations.
+ * Variants: Full management, scoped study and heading-free logo list.
+ * States: Loading, empty, failure/retry, current, expanding, switching and renaming.
+ * Hit area: Shared control-height navigation rows and small icon actions.
+ * Keyboard: Native buttons/links, search and rename focus restoration.
+ * Long content: Truncated project names retain tooltip labels; nested lists expand on demand.
+ * Theme: UI/400 project rows use semantic selection surfaces, never heading weight for the current row.
+ * Responsive: Flows in the sidebar's single scroll area; phone actions stay visible.
+ * Verification: ProjectBrowser.test.tsx and focused live sidebar geometry/type checks; real AT remains separate.
+ *
  * The sidebar's 「项目」 section: every project as a group, its conversations inside.
  *
  * Modelled on the kernel's own workspace list (`WorkspaceBrowser` in
@@ -130,8 +141,20 @@ type Destination = () => { to: string; state?: { runtimeUiIntent: RuntimeUiInten
  * Conversations are read per project and only once a group is open
  * (`useProjectRuns`); which groups are open survives a reload.
  */
-export function ProjectBrowser({ geo = false, vcr = false, excludeGeo = false, studyScope = null, onCurrentModule }: {
+export function ProjectBrowser({ geo = false, vcr = false, excludeGeo = false, studyScope = null, hideHeading = false, initiallyCollapsed = false, excludeDefault = false, hideSearch = false, limitProjects = false, headerActionsTarget = null, onCurrentModule }: {
   excludeGeo?: boolean;
+  /** The logo hub offers one account-wide search dialog. */
+  hideSearch?: boolean;
+  /** Bound the logo hub's project list while keeping all projects available. */
+  limitProjects?: boolean;
+  /** Mount the existing controls beside an enclosing group heading; search expands in the body. */
+  headerActionsTarget?: HTMLElement | null;
+  /** Embedded management already has a heading; retain its accessible section name without repeating the label. */
+  hideHeading?: boolean;
+  /** The logo menu reveals project conversations only after an explicit project expansion. */
+  initiallyCollapsed?: boolean;
+  /** The global assistant's canonical default project belongs in recent history, not the logo project groups. */
+  excludeDefault?: boolean;
   studyScope?: string | null;
   /** Whether GEO projects receive their module identity and native workflow destination. */
   geo?: boolean;
@@ -158,13 +181,15 @@ export function ProjectBrowser({ geo = false, vcr = false, excludeGeo = false, s
   const location = useLocation();
   const headingId = useId();
   const newNameId = useId();
+  const projectListId = useId();
   const rootRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
   const newNameRef = useRef<HTMLInputElement>(null);
 
-  const [expanded, setExpanded] = useState<ExpandedMap>(() => readExpanded());
+  const [expanded, setExpanded] = useState<ExpandedMap>(() => initiallyCollapsed ? {} : readExpanded());
   const [showAll, setShowAll] = useState<ReadonlySet<string>>(() => new Set());
+  const [allProjects, setAllProjects] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
@@ -183,13 +208,13 @@ export function ProjectBrowser({ geo = false, vcr = false, excludeGeo = false, s
   // Until the list answers there is one project the shell knows it is in; if
   // the list cannot be read, that one stays reachable under a plain name.
   const listed: WebProject[] = useMemo(
-    () => (projects.length > 0 ? projects : [{ id: currentId, name: "当前项目" }]),
-    [projects, currentId],
+    () => (projects.length > 0 ? projects : [{ id: currentId, name: "当前项目" }]).filter(project => !excludeDefault || project.id !== "default"),
+    [projects, currentId, excludeDefault],
   );
   const known = useMemo(() => (projects.length > 0 ? new Set(projects.map((project) => project.id)) : null), [projects]);
   // Module projects share the ordinary project level; only untouched study drafts remain hidden.
   const shown = useMemo(() => listed.filter((project) => (!studyScope || studyOf.get(project.id) === studyScope) && (!excludeGeo || !geoProjectIds.has(project.id)) && (!vcrDraftIds.has(project.id) || project.id === currentId || Boolean(studyScope))), [listed, vcrDraftIds, currentId, excludeGeo, geoProjectIds, studyScope, studyOf]);
-  const isExpanded = useCallback((projectId: string) => expanded[projectId] ?? projectId === currentId, [expanded, currentId]);
+  const isExpanded = useCallback((projectId: string) => expanded[projectId] ?? (!initiallyCollapsed && projectId === currentId), [expanded, currentId, initiallyCollapsed]);
   // The current project is always read, open or not, as the one list before
   // this was: a task started in it must light its header even when folded.
   const wanted = useMemo(
@@ -227,8 +252,9 @@ export function ProjectBrowser({ geo = false, vcr = false, excludeGeo = false, s
   // so switching away does not fold it behind the reader's back — the
   // kernel's list does the same.
   useEffect(() => {
+    if (initiallyCollapsed) return;
     setExpanded((map) => (Object.hasOwn(map, currentId) ? map : { ...map, [currentId]: true }));
-  }, [currentId]);
+  }, [currentId, initiallyCollapsed]);
   // Only the account's projects are remembered; a deleted one is forgotten.
   useEffect(() => {
     if (!known) return;
@@ -238,8 +264,8 @@ export function ProjectBrowser({ geo = false, vcr = false, excludeGeo = false, s
     });
   }, [known]);
   useEffect(() => {
-    writeExpanded(expanded);
-  }, [expanded]);
+    if (!initiallyCollapsed) writeExpanded(expanded);
+  }, [expanded, initiallyCollapsed]);
 
   // Said once, politely, for a screen reader: a switch moves every page, and
   // nothing on the page itself says which project it is now.
@@ -478,19 +504,12 @@ export function ProjectBrowser({ geo = false, vcr = false, excludeGeo = false, s
     );
   };
 
-  return (
-    <section
-      ref={rootRef}
-      aria-labelledby={studyScope ? undefined : headingId}
-      aria-label={studyScope ? "研究对话" : undefined}
-      className="mt-4 flex min-h-0 flex-1 flex-col"
-    >
-      {!studyScope && <div className="flex h-control shrink-0 items-center gap-0.5 px-3">
+  const header = <div className={cn("flex h-control shrink-0 items-center gap-0.5", headerActionsTarget && !searchOpen ? "px-0" : "px-3", hideHeading && !searchOpen && "justify-end")}>
         {/* The heading stays in the tree while the search box has the row:
           * it is the section's name either way. */}
         <h2
           id={headingId}
-          className={cn("min-w-0 flex-1 px-2 text-caption text-text-3", searchOpen && "sr-only")}
+          className={cn("min-w-0 flex-1 px-2 text-caption text-text-3", (searchOpen || hideHeading) && "sr-only")}
         >
           项目
         </h2>
@@ -522,23 +541,34 @@ export function ProjectBrowser({ geo = false, vcr = false, excludeGeo = false, s
           </div>
         ) : (
           <>
-            <IconButton
+            {!hideSearch && <IconButton
+              size={headerActionsTarget ? "sm" : undefined}
               ref={searchButtonRef}
               icon={Search}
               label="搜索对话"
               onClick={() => { setCreating(false); setSearchOpen(true); }}
-            />
+            />}
             {/* The everyday two. Export, rename and delete of a project live
               * in 设置 → 项目 (2026-09-23 plan §5.2). */}
             <IconButton
               icon={Plus}
+              size={headerActionsTarget ? "sm" : undefined}
               label="新建项目"
               aria-expanded={creating}
               onClick={() => { setCreating((open) => !open); setCreateError(null); }}
             />
           </>
         )}
-      </div>}
+      </div>;
+
+  return (
+    <section
+      ref={rootRef}
+      aria-labelledby={studyScope ? undefined : headingId}
+      aria-label={studyScope ? "研究对话" : undefined}
+      className={cn("flex shrink-0 flex-col", !hideHeading && "mt-4")}
+    >
+      {!studyScope && (headerActionsTarget && !searchOpen ? createPortal(header, headerActionsTarget) : header)}
 
       {creating && !searchOpen && (
         <form
@@ -567,7 +597,7 @@ export function ProjectBrowser({ geo = false, vcr = false, excludeGeo = false, s
         </form>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
+      <div className="px-3 pb-2">
         {geoClassificationError && <div role="alert" className="px-2 py-1 text-caption text-error">项目归属暂时无法确认，项目级新建对话暂不可用。 <button type="button" className="text-link hover:underline" onClick={retryGeoClassification}>重试确认</button></div>}
         {savedProjectNotice && <p role="status" className="px-2 py-1 text-caption text-text-3">{savedProjectNotice}</p>}
         {error && (
@@ -613,22 +643,28 @@ export function ProjectBrowser({ geo = false, vcr = false, excludeGeo = false, s
                 在其余 {unsearched.length} 个项目中查找
               </button>
             )}
-            <ConversationMatches
+            {!(excludeDefault && currentId === "default") && <ConversationMatches
               query={query}
               shownSessionIds={new Set(results.filter(({ project }) => project.id === currentId).map(({ conversation }) => conversation.sessionId))}
               hiddenSessionIds={backOfficeSessionIds}
-            />
+            />}
           </>
         ) : (
           <>
             {loading && projects.length === 0 && !error && (
               <p className="px-2 py-1 text-caption text-muted">正在读取项目</p>
             )}
+            {excludeDefault && !loading && !error && ordered.length === 0 && <p className="px-2 py-2 text-caption text-text-3">暂无项目</p>}
             {(projects.length > 0 || error) && (
-              <ul className="flex flex-col gap-1">
-                {ordered.map(renderProject)}
+              <ul id={projectListId} aria-label="项目列表" data-project-list="" className={cn("flex flex-col gap-1", limitProjects && allProjects && "overflow-y-auto")}
+                style={limitProjects && allProjects ? { maxHeight: "calc(10 * var(--height-control) + 9 * 0.25rem)" } : undefined}>
+                {(limitProjects && !allProjects ? ordered.slice(0, 5) : ordered).map(renderProject)}
               </ul>
             )}
+            {limitProjects && ordered.length > 5 && <button type="button" aria-controls={projectListId} aria-expanded={allProjects}
+              onClick={() => setAllProjects(value => !value)} className="mx-2 my-1 rounded px-2 py-1 text-left text-caption text-link hover:underline">
+              {allProjects ? "收起项目" : "全部展开"}
+            </button>}
           </>
         )}
       </div>
@@ -811,7 +847,8 @@ function ProjectGroup({
               aria-busy={switching || undefined}
               onClick={onToggle}
               className={navItemClasses({
-                className: "gap-1.5 pl-1 group-hover/project:pr-16 group-focus-within/project:pr-16 max-lg:pr-16",
+                current,
+                className: cn("gap-1.5 pl-1 group-hover/project:pr-16 group-focus-within/project:pr-16 max-lg:pr-16", !current && "text-text-2"),
               })}
             >
               <ChevronRight
@@ -820,7 +857,7 @@ function ProjectGroup({
                 aria-hidden="true"
               />
               <Icon size={16} className={cn("shrink-0", current ? "text-accent" : "text-muted")} aria-hidden="true" />
-              <span className={cn("flex min-w-0 flex-1", current && "font-semibold")}><span className="truncate">{labelParts.prefix}</span>{labelParts.tail && <span className="shrink-0">{labelParts.tail}</span>}</span>
+              <span className="flex min-w-0 flex-1"><span className="truncate">{labelParts.prefix}</span>{labelParts.tail && <span className="shrink-0">{labelParts.tail}</span>}</span>
               {switching ? (
                 <Loader2 size={16} className="shrink-0 animate-spin text-muted motion-reduce:animate-none" aria-hidden="true" />
               ) : running && (
@@ -858,6 +895,12 @@ function ProjectGroup({
           {runs?.status === "failed" && (
             <li className="flex items-center gap-2 py-1 pl-11 pr-2 text-caption text-muted">
               <span className="min-w-0 flex-1">这个项目的对话暂时读不到</span>
+              <button type="button" onClick={onRetry} className="shrink-0 rounded px-1 text-link hover:underline">重试</button>
+            </li>
+          )}
+          {runs?.status === "ready" && runs.refreshFailed && (
+            <li className="flex items-center gap-2 py-1 pl-11 pr-2 text-caption text-muted">
+              <span className="min-w-0 flex-1">未能刷新</span>
               <button type="button" onClick={onRetry} className="shrink-0 rounded px-1 text-link hover:underline">重试</button>
             </li>
           )}
@@ -1014,7 +1057,7 @@ function TaskRow({
     <div className="group/task relative">
       {row}
       <span className="absolute inset-y-0 right-1 flex items-center opacity-0 group-hover/task:opacity-100 group-focus-within/task:opacity-100 max-lg:opacity-100">
-        <ConversationMenu conversation={conversation} />
+        <ConversationMenu conversation={conversation} overlayOwner="sidebar" />
       </span>
     </div>
   );

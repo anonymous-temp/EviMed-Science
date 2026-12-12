@@ -1,0 +1,486 @@
+.frontier-observatory {
+  container-type: inline-size;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--brand-400) 28%, var(--border));
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--brand-950) 76%, var(--dark-bg));
+  color: var(--n-100);
+  box-shadow: var(--shadow-e2);
+}
+
+.frontier-observatory-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(18rem, 0.92fr);
+  min-height: 27rem;
+}
+
+/* Deep-Sky Astronomical Dome Viewport */
+.fo-dome {
+  position: relative;
+  min-height: 25rem;
+  overflow: hidden;
+  user-select: none;
+  background:
+    radial-gradient(115% 88% at 50% 42%,
+      color-mix(in srgb, var(--brand-800) 58%, var(--dark-bg)) 0%,
+      color-mix(in srgb, var(--brand-950) 72%, var(--dark-bg)) 56%,
+      var(--dark-bg) 100%);
+  box-shadow:
+    inset 0 0 42px color-mix(in srgb, var(--dark-bg) 88%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--brand-200) 18%, transparent);
+}
+
+.fo-dome-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.fo-dome-top,
+.fo-dome-bottom {
+  position: absolute;
+  inset-inline: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.fo-dome-top { top: 0.75rem; }
+.fo-dome-bottom { bottom: 0.75rem; }
+
+.fo-wavebands,
+.fo-explore-bar,
+.fo-zoom-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  pointer-events: auto;
+}
+
+.fo-pill,
+.fo-action-btn,
+.fo-zoom-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 1.75rem;
+  padding: 0.2rem 0.625rem;
+  border: 1px solid color-mix(in srgb, var(--brand-300) 24%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dark-bg) 74%, transparent);
+  color: var(--n-200);
+  font-size: var(--text-meta);
+  backdrop-filter: blur(10px);
+  transition: background-color var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+
+.fo-pill:is(:hover, :focus-visible),
+.fo-action-btn:is(:hover, :focus-visible),
+.fo-zoom-btn:is(:hover, :focus-visible) {
+  border-color: color-mix(in srgb, var(--brand-200) 56%, transparent);
+  color: var(--n-0);
+}
+
+.fo-pill[aria-pressed="true"],
+.fo-action-btn[aria-pressed="true"],
+.fo-zoom-btn[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--brand-300) 70%, transparent);
+  background: color-mix(in srgb, var(--brand-500) 32%, var(--dark-bg));
+  color: var(--n-0);
+}
+
+.fo-pill[data-band="paper"] { color: color-mix(in srgb, var(--star-document) 68%, var(--n-0)); }
+.fo-pill[data-band="official"] { color: var(--brand-200); }
+.fo-pill[data-band="guideline"] { color: color-mix(in srgb, var(--star-decision) 55%, var(--n-0)); }
+.fo-pill[data-band="label"] { color: color-mix(in srgb, var(--star-about) 55%, var(--n-0)); }
+
+.fo-action-btn {
+  border-radius: var(--radius-control);
+}
+
+.fo-action-btn--sweep {
+  border-color: color-mix(in srgb, var(--brand-300) 44%, transparent);
+  background: color-mix(in srgb, var(--brand-600) 36%, var(--dark-bg));
+  color: var(--brand-100);
+}
+
+.fo-zoom-group {
+  gap: 0.15rem;
+  padding: 0.15rem;
+  border: 1px solid color-mix(in srgb, var(--brand-300) 22%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--dark-bg) 78%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.fo-zoom-btn {
+  min-height: 1.5rem;
+  padding: 0.1rem 0.5rem;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: transparent;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.fo-coord-badge {
+  padding: 0.2rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--brand-300) 24%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--dark-bg) 72%, transparent);
+  color: var(--brand-200);
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(10px);
+}
+
+.fo-dome-hint {
+  position: absolute;
+  left: 0.85rem;
+  bottom: 2.85rem;
+  pointer-events: none;
+  color: color-mix(in srgb, var(--brand-200) 68%, transparent);
+  font-size: var(--text-meta);
+}
+
+/* Right Telemetry & Hotspot Dossier HUD */
+.frontier-observatory-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1rem 1.125rem;
+  border-left: 1px solid color-mix(in srgb, var(--brand-300) 18%, transparent);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--brand-950) 84%, var(--dark-bg)) 0%,
+    color-mix(in srgb, var(--dark-surface) 92%, var(--dark-bg)) 100%);
+}
+
+.fo-header {
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--brand-300) 16%, transparent);
+}
+
+.fo-header-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fo-beacon {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--brand-300);
+  box-shadow: 0 0 10px var(--brand-300);
+}
+
+.frontier-observatory-content h2 {
+  color: var(--n-0);
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.fo-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.25rem;
+  color: var(--n-300);
+  font-size: var(--text-meta);
+}
+.fo-meta:empty { display: none; }
+
+/* Locked Target Dossier Card */
+.fo-dossier {
+  margin-top: 0.75rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--brand-300) 24%, transparent);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--dark-surface) 82%, var(--brand-950));
+}
+
+.fo-dossier-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.fo-dossier-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.fo-dossier-rank {
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand-500) 34%, transparent);
+  color: var(--brand-100);
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  font-weight: 600;
+}
+
+.fo-dossier-band {
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand-400) 22%, transparent);
+  color: var(--brand-200);
+  font-size: var(--text-meta);
+}
+.fo-dossier-band[data-group="paper"] {
+  background: color-mix(in srgb, var(--star-document) 26%, transparent);
+  color: color-mix(in srgb, var(--star-document) 55%, var(--n-0));
+}
+.fo-dossier-band[data-group="guideline"] {
+  background: color-mix(in srgb, var(--star-decision) 26%, transparent);
+  color: color-mix(in srgb, var(--star-decision) 55%, var(--n-0));
+}
+.fo-dossier-band[data-group="label"] {
+  background: color-mix(in srgb, var(--star-about) 26%, transparent);
+  color: color-mix(in srgb, var(--star-about) 55%, var(--n-0));
+}
+
+.fo-dossier-badge {
+  padding: 0.08rem 0.4rem;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--star-correction) 28%, transparent);
+  color: color-mix(in srgb, var(--star-correction) 42%, var(--n-0));
+  font-size: var(--text-meta);
+  font-weight: 600;
+}
+
+.fo-dossier-heat {
+  color: color-mix(in srgb, var(--star-about) 46%, var(--n-0));
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fo-dossier-title {
+  margin-top: 0.5rem;
+  color: var(--n-0);
+  font-size: var(--text-ui);
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.fo-dossier-latest {
+  margin-top: 0.3rem;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--n-300);
+  font-size: var(--text-caption);
+  line-height: 1.5;
+}
+
+.fo-dossier-telemetry {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.6rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid color-mix(in srgb, var(--brand-300) 14%, transparent);
+}
+
+.fo-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  margin: 0;
+  font-size: var(--text-meta);
+}
+
+.fo-metrics dt { color: var(--n-400); }
+.fo-metrics dd {
+  margin: 0.08rem 0 0;
+  color: var(--n-100);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.fo-spark-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.fo-spark-label {
+  color: var(--n-400);
+  font-size: var(--text-meta);
+}
+
+.fo-spark {
+  width: 5.75rem;
+  height: 2rem;
+  margin-top: 0.15rem;
+  overflow: visible;
+  color: var(--brand-300);
+}
+.fo-spark[data-group="paper"] { color: color-mix(in srgb, var(--star-document) 68%, var(--n-0)); }
+.fo-spark[data-group="guideline"] { color: color-mix(in srgb, var(--star-decision) 62%, var(--n-0)); }
+.fo-spark[data-group="label"] { color: color-mix(in srgb, var(--star-about) 60%, var(--n-0)); }
+
+.fo-spark-area { fill: color-mix(in srgb, currentColor 22%, transparent); }
+.fo-spark-line { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.fo-spark-dot { fill: var(--n-0); stroke: currentColor; stroke-width: 1.5; }
+
+.fo-dossier-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid color-mix(in srgb, var(--brand-300) 14%, transparent);
+}
+
+.fo-dossier-az {
+  color: var(--n-400);
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.fo-dossier-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--radius-control);
+  background: var(--brand-400);
+  color: var(--dark-bg);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease-standard);
+}
+.fo-dossier-link:is(:hover, :focus-visible) {
+  background: var(--brand-300);
+}
+
+/* Top 3 Hotspots Quick-Slew List */
+.fo-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+  color: var(--n-300);
+  font-size: var(--text-caption);
+}
+.fo-list-heading h3 { font-weight: 600; }
+.fo-list-heading button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-height: var(--height-sm);
+  padding-inline: 0.45rem;
+  color: var(--brand-300);
+  border-radius: var(--radius-control);
+  transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+.fo-list-heading button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--brand-400) 18%, transparent);
+  color: var(--n-0);
+}
+
+.frontier-observatory-content ol {
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.frontier-observatory-content li {
+  border-top: 1px solid color-mix(in srgb, var(--brand-300) 14%, transparent);
+}
+.frontier-observatory-content li a {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 0.55rem;
+  padding: 0.5rem 0.45rem;
+  border-radius: var(--radius-control);
+  color: var(--n-200);
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+.frontier-observatory-content li a:is(:hover, :focus-visible),
+.frontier-observatory-content li a[data-active="true"] {
+  background: color-mix(in srgb, var(--brand-400) 18%, transparent);
+  color: var(--n-0);
+}
+
+.fo-event-rank,
+.fo-event-heat {
+  color: var(--n-300);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+}
+.fo-event-rank {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.4rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand-400) 20%, transparent);
+  color: var(--brand-200);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+.frontier-observatory-content li a[data-active="true"] .fo-event-rank {
+  background: var(--brand-400);
+  color: var(--dark-bg);
+}
+
+.fo-event-title {
+  font-size: var(--text-caption);
+  overflow-wrap: anywhere;
+}
+
+.fo-waiting {
+  margin-top: 0.75rem;
+  color: var(--n-300);
+  font-size: var(--text-caption);
+}
+
+@container (max-width: 720px) {
+  .frontier-observatory-body {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: auto;
+  }
+  .fo-dome {
+    min-height: 20rem;
+  }
+  .frontier-observatory-content {
+    border-left: 0;
+    border-top: 1px solid color-mix(in srgb, var(--brand-300) 18%, transparent);
+  }
+}
+
+@media (forced-colors: active) {
+  .frontier-observatory {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+  .frontier-observatory-content {
+    background: Canvas;
+    color: CanvasText;
+  }
+}

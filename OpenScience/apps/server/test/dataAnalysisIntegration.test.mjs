@@ -23,7 +23,7 @@ test('generic project mutation refuses an API-owned project before deletion, arc
 
 async function withApp(fn, overrides = {}) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'analysis-project-list-'));
-  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: 'mock', devAuth: true, runTitlesEnabled: false, ...overrides });
+  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: 'mock', devAuth: true, ...overrides });
   try {
     const address = await app.listen(0, '127.0.0.1'), base = `http://127.0.0.1:${address.port}`;
     const headers = { 'X-Open-Science-Project': 'default', 'Content-Type': 'application/json' };

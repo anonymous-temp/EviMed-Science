@@ -210,9 +210,10 @@ function voiceGuidanceLines() {
  *
  * These were the shared lines of every agent until 2026-10-12. They are the
  * rules of one kind of work, so the root reads them in the evidence method it
- * loads or in the capability method its plan brings, and a delegated child —
- * which is handed one deliverable and may be handed an evidence one — reads
- * them here, conditioned on what it was given.
+ * loads or in the capability method its plan brings, and a delegated child
+ * reads them as a section of its own only when its parent's work is evidence
+ * work (`EVIDENCE_DELIVERABLE_SECTION_NAME`, installed by the run policy, N12):
+ * a child drafting an e-mail no longer carries them.
  * @returns {string[]}
  */
 function evidenceDeliverableLines() {
@@ -230,15 +231,23 @@ function evidenceDeliverableLines() {
   ]
 }
 
+/** The section a delegated child of evidence work reads beside its guidance (N12). */
+export const EVIDENCE_DELIVERABLE_SECTION_NAME = 'evimed-evidence-deliverable'
+
+/** The rules of an evidence deliverable, as that section's text. @returns {string} */
+export function buildEvidenceDeliverableText() {
+  return ['<evimed-evidence-deliverable>', '', ...evidenceDeliverableLines(), '</evimed-evidence-deliverable>'].join('\n')
+}
+
 /**
  * The guidance a delegated child reads instead of the orchestration guidance.
  *
  * A child joins the preset's composition, so it used to be handed the root's
  * section whole — how to plan, delegate and complete a run with tools it does
  * not have, and the workflow index. It keeps what holds for any agent doing the
- * work (what injected context is worth, how to speak), the rules of an evidence
- * deliverable in case it was handed one, and the skill roots its method's
- * relative paths resolve against. Registered in the child's own scope under
+ * work (what injected context is worth, how to speak) and the skill roots its
+ * method's relative paths resolve against; the rules of an evidence deliverable
+ * are a section of their own, for the child of evidence work alone. Registered in the child's own scope under
  * the same section name, so it replaces the root's for that child alone.
  * @param {{ capsuleActive: boolean, skillRoots?: readonly any[], capsuleToolEnabled?: boolean }} options
  * @returns {string}
@@ -250,7 +259,6 @@ export function buildChildGuidanceText(options) {
     '你是被分出来完成一件事的子代理：任务、方法与要写的文件都在交给你的消息里。计划与分工是父代理的事；遇到决定不了的问题，写进你的结果里交回去。',
     '',
     ...contextGuidanceLines(options.capsuleActive, options.capsuleToolEnabled !== false),
-    ...evidenceDeliverableLines(),
     ...voiceGuidanceLines(),
     skillRootGuidance(options.skillRoots),
     '</evimed-delegated>',

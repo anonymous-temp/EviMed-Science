@@ -63,10 +63,10 @@ def search_seed_records(
             "nct_id": seed.get("nct_id") or "",
             "title": seed.get("title") or "",
             "score": score,
-            "matched": score >= 7,
+            "matched": score >= MIN_SHARED_TERMS,
             "reasons": reasons,
         })
-        if score < 7:
+        if score < MIN_SHARED_TERMS:
             continue
         record = seed_to_record(seed)
         if not _record_in_year_range(record, year_range):
@@ -130,50 +130,29 @@ def seed_to_record(seed: dict[str, Any]) -> dict:
     }
 
 
+# A seed matches a query when they share at least this many distinct content terms.
+MIN_SHARED_TERMS = 4
+_STOP_TERMS = frozenset({
+    "with", "from", "that", "this", "study", "trial", "trials", "patients", "effect", "effects",
+    "versus", "randomized", "randomised", "controlled", "clinical", "treatment", "therapy", "group",
+})
+
+
+def _content_terms(text: Any) -> set[str]:
+    return {term for term in _normalise(text).split() if len(term) >= 4 and term not in _STOP_TERMS}
+
+
 def _score_seed(query: str, seed: dict[str, Any]) -> tuple[int, list[str]]:
-    query_text = _normalise(query)
-    seed_text = _normalise(" ".join([
+    """Distinct content terms shared by the query and the seed's title, summary, aliases, conditions and interventions."""
+    seed_terms = _content_terms(" ".join([
         str(seed.get("title") or ""),
         str(seed.get("brief_summary") or ""),
         " ".join(str(alias) for alias in seed.get("aliases", []) or []),
         " ".join(str(item) for item in seed.get("conditions", []) or []),
         " ".join(str(item) for item in seed.get("interventions", []) or []),
     ]))
-    score = 0
-    reasons: list[str] = []
-
-    concept_groups = [
-        ("disease", ["covid", "sars cov", "coronavirus"], 3),
-        ("design", ["randomized", "randomised", "trial", "rct"], 2),
-        ("critical_illness", ["critically ill", "critical illness", "icu", "intensive care", "ards", "respiratory failure", "hypoxia", "severe"], 2),
-        ("comparator", ["standard care", "usual care", "placebo", "control"], 1),
-    ]
-    for name, terms, weight in concept_groups:
-        if _any_term(query_text, terms) and _any_term(seed_text, terms):
-            score += weight
-            reasons.append(name)
-
-    intervention_terms = [
-        "methylprednisolone",
-        "hydrocortisone",
-        "dexamethasone",
-        "prednisone",
-        "prednisolone",
-        "corticosteroid",
-        "glucocorticoid",
-        "steroid",
-    ]
-    q_interventions = [term for term in intervention_terms if term in query_text]
-    s_interventions = [term for term in intervention_terms if term in seed_text]
-    overlap = set(q_interventions) & set(s_interventions)
-    if overlap:
-        score += 3
-        reasons.append("intervention:" + ",".join(sorted(overlap)))
-    elif q_interventions and s_interventions and _same_steroid_class(q_interventions, s_interventions):
-        score += 2
-        reasons.append("intervention_class")
-
-    return score, reasons
+    shared = sorted(_content_terms(query) & seed_terms)
+    return len(shared), [f"term:{term}" for term in shared[:12]]
 
 
 def _record_in_year_range(record: dict, year_range: tuple[int | None, int | None] | None) -> bool:
@@ -191,11 +170,3 @@ def _record_in_year_range(record: dict, year_range: tuple[int | None, int | None
 def _normalise(text: Any) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", str(text or "").lower())).strip()
 
-
-def _any_term(text: str, terms: list[str]) -> bool:
-    return any(term in text for term in terms)
-
-
-def _same_steroid_class(left: list[str], right: list[str]) -> bool:
-    steroid_markers = {"corticosteroid", "glucocorticoid", "steroid"}
-    return bool(set(left) & steroid_markers or set(right) & steroid_markers)

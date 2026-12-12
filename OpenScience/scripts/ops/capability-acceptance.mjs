@@ -63,6 +63,7 @@
 //       relative path before dispatching — a brief that starts from a dataset
 //       (`data/<export>/…`) or a manuscript (`manuscripts/…`) names files the
 //       run has to find there.
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -109,6 +110,10 @@ const timeoutMs = Number(args["timeout-ms"] ?? 7_200_000);
 const pollMs = Number(args["poll-ms"] ?? 15_000);
 // Downloading partial results is best effort, with one budget for the whole capture.
 const artifactTimeoutMs = Number(args["artifact-timeout-ms"] ?? 30_000);
+// A binary deliverable (a Word file, a PDF, a figure) is kept as its bytes up to this bound; above it the capture keeps its
+// size and SHA-256 only and says so (`artifactCapture.hashedOnly`). Before 2026-12-11 only UTF-8 files were kept, so every
+// DOCX, PDF and PNG a run delivered was recorded as `unsupported_encoding` and never checked (D2-5, D3-11).
+const binaryBytesLimit = Number(args["binary-bytes-limit"] ?? 25 * 1024 * 1024);
 
 /** @type {Record<string, string>} */
 let auth = {};
@@ -207,8 +212,8 @@ async function main() {
   if (!capabilityId) throw new Error("--capability is required");
   if (!briefId) throw new Error("--brief is required");
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || !Number.isSafeInteger(pollMs) || pollMs < 1
-    || !Number.isSafeInteger(artifactTimeoutMs) || artifactTimeoutMs < 0) {
-    throw new Error("Timeout budgets must be nonnegative and --poll-ms must be a positive integer");
+    || !Number.isSafeInteger(artifactTimeoutMs) || artifactTimeoutMs < 0 || !Number.isSafeInteger(binaryBytesLimit) || binaryBytesLimit < 0) {
+    throw new Error("Timeout budgets must be nonnegative, --poll-ms must be a positive integer and --binary-bytes-limit a nonnegative integer");
   }
 
   const ledger = JSON.parse(await readFile(path.join(repoRoot, "evals", "acceptance-ledger.json"), "utf8"));
@@ -493,7 +498,7 @@ async function observe(account, { harness, text, followUps }) {
     // sentence about it. A gate-accepted artifact and an unverified one are both
     // worth keeping; which is which is already recorded above.
     const wanted = [...new Set([...(run.artifacts ?? []), ...(run.unverifiedArtifacts ?? [])])];
-    const capture = { complete: true, saved: [], failed: [] };
+    const capture = { complete: true, saved: [], failed: [], files: [], hashedOnly: [] };
     const captureDeadline = Date.now() + artifactTimeoutMs;
     for (const [index, relative] of wanted.entries()) {
       const remaining = captureDeadline - Date.now();
@@ -508,14 +513,38 @@ async function observe(account, { harness, text, followUps }) {
       }
       const read = await pollApi("/api/commands/read_artifact", { method: "POST", body: JSON.stringify({ path: relative }),
         signal: AbortSignal.timeout(Math.max(1, Math.min(10_000, remaining))) });
-      if (read.status !== 200 || read.body?.data?.encoding !== "utf8") {
-        capture.failed.push({ path: relative, reason: read.status !== 200 ? "read_failed" : "unsupported_encoding", status: read.status });
-        say(`could not read ${relative} (${read.status})`);
+      const payload = read.body?.data;
+      // What the server sent, as bytes: UTF-8 text as its text, anything else (a Word file, a PDF, a figure) as base64.
+      /** @type {Buffer | null} */
+      let bytes = null;
+      /** @type {string} */
+      let failure = "";
+      if (read.status !== 200) failure = "read_failed";
+      else if (payload?.encoding === "utf8" && typeof payload.data === "string") bytes = Buffer.from(payload.data, "utf8");
+      else if (payload?.encoding === "base64" && typeof payload.data === "string") {
+        const text = payload.data.replace(/\s+/g, "");
+        bytes = Buffer.from(text, "base64");
+        // Buffer.from is lenient: a string that is not base64 would decode to garbage and pass as a file.
+        if (bytes.toString("base64") !== text) failure = "invalid_base64";
+        else if (Number.isSafeInteger(payload.size) && payload.size !== bytes.length) failure = "size_mismatch";
+      } else failure = "unsupported_encoding";
+      if (failure || !bytes) {
+        capture.failed.push({ path: relative, reason: failure || "unsupported_encoding", status: read.status });
+        say(`could not read ${relative} (${read.status}: ${failure})`);
         continue;
       }
-      const target = path.join(outDir, "deliverable", relative);
-      await mkdir(path.dirname(target), { recursive: true });
-      await writeFile(target, String(read.body.data.data), "utf8");
+      const entry = { path: relative, encoding: payload.encoding, mime: typeof payload.mime === "string" ? payload.mime : null,
+        bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"), stored: true };
+      if (payload.encoding === "base64" && bytes.length > binaryBytesLimit) {
+        entry.stored = false;
+        capture.hashedOnly.push(relative);
+        say(`${relative}: ${bytes.length} bytes over --binary-bytes-limit; size and sha256 kept, bytes not`);
+      } else {
+        const target = path.join(outDir, "deliverable", relative);
+        await mkdir(path.dirname(target), { recursive: true });
+        await writeFile(target, bytes);
+      }
+      capture.files.push(entry);
       capture.saved.push(relative);
     }
     capture.complete = capture.failed.length === 0;

@@ -216,6 +216,88 @@ test('carrier closure fails every active stream and the next generation can open
   await assert.rejects(freshNext); hooks.dispose();
 });
 
+test('a recovering conversation follows its own fresh baseline and later deltas without replaying the prompt', async t => {
+  const { target, sockets } = browser();
+  const hooks = installRuntimeUiTransport(frame, target);
+  t.after(() => hooks.dispose());
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  const open = (/** @type {string} */ endpoint, /** @type {any} */ payload = {}, signal = new AbortController().signal) =>
+    hooks.openStream(endpoint, payload, signal)[Symbol.asyncIterator]();
+  const follow = (/** @type {string} */ sessionId, signal = new AbortController().signal) =>
+    open('session/follow', { args: { request: { address: { kind: 'session', sessionId }, activate: true, assistantStream: true } } }, signal);
+  const snapshot = (/** @type {string[]} */ chunks) => ({
+    type: 'snapshot', cursor: -1, records: [], hasMore: false,
+    assistantStream: { revision: chunks.length, activeAttempt: {
+      attemptId: 'a', startedAfterSeq: -1, nextIndex: chunks.length,
+      stream: chunks.map((text, index) => ({ index, chunk: { type: 'text-delta', text } })),
+    } },
+  });
+  const ready = { type: 'ready', clientId: 'client', host: { home: '/workspace' } };
+  const message = (/** @type {any} */ socket, /** @type {string} */ endpoint, /** @type {any} */ value) =>
+    socket.message({ type: 'item', streamId: socket.sent.find((/** @type {any} */ row) => row.endpoint === endpoint).streamId, value });
+
+  const events = open('$events');
+  const conversation = follow('kept');
+  const prompt = open('session/prompt', { args: { request: { sessionId: 'kept', requestId: 'original' } } });
+  const initial = Promise.all([events.next(), conversation.next(), prompt.next()]);
+  const first = sockets[0];
+  first.open(); await tick();
+  message(first, '$events', ready);
+  message(first, 'session/follow', snapshot(['first ']));
+  message(first, 'session/prompt', { accepted: true });
+  await initial;
+  const interrupted = Promise.all([events, conversation, prompt].map(stream => assert.rejects(stream.next(), /carrier closed/)));
+  first.close(); await interrupted;
+
+  // Gateway's read-only retry can start while the old Host generation is still present.
+  const abandoned = new AbortController();
+  const stale = follow('left', abandoned.signal);
+  const staleRead = assert.rejects(stale.next(), /abort/i);
+  const resumed = follow('kept');
+  const baselineRead = resumed.next();
+  await tick();
+  assert.equal(sockets.length, 1, 'the journal must not spend its retry on the broken generation');
+  abandoned.abort(); await staleRead;
+  const failedEvents = open('$events');
+  const refused = assert.rejects(failedEvents.next(), /carrier closed/);
+  sockets[1].close(); await refused;
+  const freshEvents = open('$events');
+  const opening = freshEvents.next();
+  const last = sockets[2]; last.open(); await tick();
+  assert.deepEqual(last.sent.map((/** @type {any} */ row) => row.endpoint), ['$events']);
+  message(last, '$events', ready); await opening;
+  const closedEvents = assert.rejects(freshEvents.next(), /disposed/);
+  await tick();
+  const read = last.sent.find((/** @type {any} */ row) => row.endpoint === 'session/follow');
+  assert.equal(read.payload.args.request.address.sessionId, 'kept');
+  const baseline = snapshot(['first ', 'missed ']);
+  message(last, 'session/follow', baseline);
+  assert.deepEqual((await baselineRead).value, baseline);
+  const delta = { type: 'assistant-stream', frame: { type: 'chunk', attemptId: 'a', revision: 3, index: 2, chunk: { type: 'text-delta', text: 'next' } } };
+  const next = resumed.next(); message(last, 'session/follow', delta);
+  assert.deepEqual((await next).value, delta);
+  assert.deepEqual(last.sent.map((/** @type {any} */ row) => row.endpoint), ['$events', 'session/follow']);
+  await resumed.return(); hooks.dispose(); await closedEvents;
+});
+
+test('waiting journals leave room for the Host generation and are released on frame disposal', async () => {
+  const { target, sockets } = browser();
+  const hooks = installRuntimeUiTransport(frame, target);
+  const open = (/** @type {string} */ name) => hooks.openStream(name, {}, new AbortController().signal);
+  const events = open('$events');
+  const ready = events.next(); sockets[0].open(); await new Promise(resolve => setImmediate(resolve));
+  sockets[0].message({ type: 'item', streamId: sockets[0].sent[0].streamId,
+    value: { type: 'ready', clientId: 'client', host: { home: '/workspace' } } });
+  await ready;
+  const closed = assert.rejects(events.next(), /carrier closed/); sockets[0].close(); await closed;
+  const waiting = Array.from({ length: 127 }, () => assert.rejects(open('session/follow').next(), /disposed/));
+  await assert.rejects(open('workspace/follow').next(), /stream capacity/);
+  const replacement = assert.rejects(open('$events').next(), /disposed|carrier closed/);
+  assert.equal(sockets.length, 2);
+  hooks.dispose();
+  await Promise.all([...waiting, replacement]);
+});
+
 test('a slow reader cannot buffer unbounded stream items', async () => {
   const { target, sockets } = browser(); const hooks = installRuntimeUiTransport(frame, target);
   const stream = hooks.openStream('$events', {}, new AbortController().signal)[Symbol.asyncIterator]();
@@ -550,6 +632,15 @@ test('native Date display uses Shanghai by default, honours an explicit zone and
   assert.equal(sandbox.result.inherited, '09:23');
   assert.match(sandbox.result.midnight, /01\/02.*00:01/);
   assert.equal(sandbox.result.stored, '2026-11-21T01:23:00.000Z');
+});
+
+test('serialized frame bootstrap supplies secure UUIDs on HTTP LAN', () => {
+  /** @type {any} */ const target = { Math: Object.create(Math), crypto: { getRandomValues(/** @type {Uint8Array} */ bytes) { bytes.fill(0xab); return bytes; } } };
+  vm.runInNewContext(`(${installRuntimeUiPolyfills.toString()})(target);`, { target });
+  assert.equal(target.crypto.randomUUID(), 'abababab-abab-4bab-abab-abababababab');
+  /** @type {any} */ const noRandomness = { Math: Object.create(Math), crypto: {} };
+  installRuntimeUiPolyfills(noRandomness);
+  assert.equal(noRandomness.crypto.randomUUID, undefined);
 });
 
 test('Math.sumPrecise is supplied to the PDF viewer, in the page and in its worker source, and to nothing else', async () => {

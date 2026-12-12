@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { FolderKanban, History, Layers, Maximize, Minimize, Pause, Play, Square } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { FolderKanban, History, Layers, Maximize, Minimize, Pause, Play, RotateCcw, Square } from "lucide-react";
 import { IconButton } from "@/components/ui/IconButton";
 import { ExploreHead, type ExploreSwitch } from "@/components/memory/overview/ExploreFrame";
 import type { RingHandle, RingDescribe } from "@/components/charts/ring/RingCanvas";
@@ -48,10 +48,10 @@ const PANEL_FRAME: RingFrame = { left: 308, right: 344, top: 12, bottom: 132 };
  * Keyboard: one listbox supports arrows, Home, End, Enter and Escape; the head row's controls in document order.
  * Long content: segment names are cut round the ring and whole in their tooltip; the log scrolls.
  * Theme: follows the page: night light in the dark scheme, ink on paper in the light one, the star palette per scheme and the page's roles.
- * Responsive: the ring fills the column under its row; full screen uses the viewport height, and its panels from 1100 px.
+ * Responsive: the embedded ring fits beneath the overview controls at typical desktop heights; full screen uses the viewport height, with panels from 1100 px.
  * Verification: StarMapView tests, memoryRing tests and browser checks of WebGL, controls and fallback in both schemes.
  */
-export function StarMapView({ layoutDoc, narrowed, selected, actions, views, onUnavailable, onRefresh }: {
+export function StarMapView({ layoutDoc, narrowed, selected, actions, views, overlay, onDismiss, onUnavailable, onRefresh, footer, fullscreen }: {
   /** The whole document, which is where a cell's place comes from. */
   layoutDoc: Pick<MemoryMap, "nodes" | "edges" | "truncated"> & Partial<Pick<MemoryMap, "events" | "missing" | "facets">>;
   narrowed: NarrowedMap;
@@ -59,15 +59,24 @@ export function StarMapView({ layoutDoc, narrowed, selected, actions, views, onU
   actions: GraphActions;
   /** The views of 总览's picture, as the head row's tabs. */
   views?: ExploreSwitch;
+  /** Cosmic local preview card shown inside the zoomed-in star ring when a cell is focused. */
+  overlay?: ReactNode;
+  /** Return from local zoom to the full rotating ring panorama. */
+  onDismiss?: () => void;
   onUnavailable: () => void;
   /** Read the document again: asked each minute while the ring is full screen. */
   onRefresh?: () => void;
+  /** Optional dark-glass telemetry HUD anchored at the foot of the embedded stage. */
+  footer?: ReactNode;
+  /** Shared fullscreen controller owned by ExplorePanel so view switches preserve fullscreen. */
+  fullscreen?: { active: boolean; onToggle: () => void };
 }) {
   const card = useRef<HTMLElement>(null);
   const ring = useRef<RingHandle>(null);
   const [moving, setMoving] = useState(true);
   const [replaying, setReplaying] = useState<number | null>(null);
-  const [full, setFull] = useState(false);
+  const [localFull, setLocalFull] = useState(false);
+  const full = fullscreen ? fullscreen.active : localFull;
   const [by, setBy] = useState<RingBy>("kind");
   const [hidden, setHidden] = useState<ReadonlySet<StarFamily>>(new Set());
   const [active, setActive] = useState<string | null>(null);
@@ -79,10 +88,11 @@ export function StarMapView({ layoutDoc, narrowed, selected, actions, views, onU
   const now = read.at;
 
   useEffect(() => {
-    const change = () => setFull(document.fullscreenElement === card.current);
+    if (fullscreen) return undefined;
+    const change = () => setLocalFull(document.fullscreenElement === card.current);
     document.addEventListener("fullscreenchange", change);
     return () => document.removeEventListener("fullscreenchange", change);
-  }, []);
+  }, [fullscreen]);
   useLayoutEffect(() => {
     if (!card.current || typeof ResizeObserver === "undefined") return undefined;
     const watch = new ResizeObserver(() => setWidth(card.current?.clientWidth ?? 0));
@@ -90,12 +100,23 @@ export function StarMapView({ layoutDoc, narrowed, selected, actions, views, onU
     setWidth(card.current.clientWidth);
     return () => watch.disconnect();
   }, []);
-  const toggleFull = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void card.current?.requestFullscreen(); };
-  // A preview or drawer belongs to the page, so a press leaves full screen first.
+  const toggleFull = () => {
+    if (fullscreen) { fullscreen.onToggle(); return; }
+    if (document.fullscreenElement) void document.exitFullscreen(); else void card.current?.requestFullscreen?.();
+  };
+  // When cosmic local preview is available, keep full screen open while zooming in; otherwise exit full screen for the drawer.
   const open = useCallback((node: MapNode) => {
-    if (document.fullscreenElement) void document.exitFullscreen();
+    if (!onDismiss && document.fullscreenElement) void document.exitFullscreen();
     actions.onOpen(node);
-  }, [actions]);
+  }, [actions, onDismiss]);
+
+  // Escape returns cleanly from zoomed-in cosmic close-up back to the full rotating ring.
+  useEffect(() => {
+    if (!selected || !onDismiss) return undefined;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onDismiss(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected, onDismiss]);
 
   // Full screen reads the document again each minute while the tab is seen: a memory written or recalled in a conversation arrives as a spark.
   useEffect(() => {
@@ -174,9 +195,10 @@ export function StarMapView({ layoutDoc, narrowed, selected, actions, views, onU
     else if (event.key === "Escape") { setActive(null); ring.current?.peek(null); }
   };
 
-  // In the page: pause and full screen only, at the end of the views' row. Full screen is the instrument, with room for the rest.
+  // In the page: pause, return-to-overview when zoomed, and full screen at the end of the views' row. Full screen adds segmentation and replay.
   const controls = (
     <>
+      {selected && onDismiss && <IconButton size="sm" icon={RotateCcw} label="返回全景" onClick={onDismiss} />}
       {full && <IconButton size="sm" icon={by === "kind" ? FolderKanban : Layers} label={by === "kind" ? "按项目分段" : "按类型分段"} active={by === "project"} aria-pressed={by === "project"} onClick={() => setBy((value) => (value === "kind" ? "project" : "kind"))} />}
       {full && canReplay && <IconButton size="sm" icon={replaying !== null ? Square : History} label={replaying !== null ? "停止回放" : "回放成长"} active={replaying !== null} onClick={replay} />}
       <IconButton size="sm" icon={moving ? Pause : Play} label={moving ? "暂停流动" : "继续流动"} aria-pressed={!moving} active={!moving} onClick={() => setMoving((value) => !value)} />
@@ -185,24 +207,34 @@ export function StarMapView({ layoutDoc, narrowed, selected, actions, views, onU
   );
 
   return (
-    // No card: the ring is drawn on the page's own ground, so it is part of the page and not a window in it (owner, 2026-11-30).
     <section
-      ref={card} data-chart="stars" aria-label="记忆星环" className={`flex min-w-0 flex-col bg-bg text-text ${full ? "px-4" : ""}`}
-      style={{ height: full ? "100vh" : undefined, "--star-ground": "var(--bg)", "--star-panel": "color-mix(in srgb, var(--surface) 92%, transparent)" } as CSSProperties}
+      ref={card}
+      data-chart="stars"
+      data-memory-stage=""
+      data-theme="dark"
+      data-fullscreen={full ? "true" : undefined}
+      aria-label="记忆星环"
+      className={`flex min-w-0 flex-1 flex-col text-text ${full ? "px-4" : ""}`}
+      style={full ? { height: fullscreen ? "100%" : "100vh" } : undefined}
     >
       <ExploreHead views={views} controls={controls} />
-      {/* In the page a height of its own (a flex basis would take it away); full screen, the rest of the screen. */}
-      <div className={`relative isolate ${full ? "min-h-0 flex-1" : "shrink-0"}`} style={full ? undefined : { height: "clamp(460px, 60vh, 640px)" }}>
+      <div className={`relative isolate overflow-hidden ${full ? "min-h-0 flex-1" : "h-[clamp(460px,calc(100svh-21.5rem),38rem)] xl:min-h-[30rem] xl:flex-1"}`}>
         <StarBoundary onFailed={onUnavailable}>
           <Suspense fallback={<div role="img" aria-label={title} className="absolute inset-0" />}>
             <RingCanvas
-              handle={ring} spec={spec} view={view} moving={moving} frame={frame} label={`记忆星环：${title}。同样的内容在下面的列表里。`}
-              describe={describe} onOpen={pressed} onLost={onUnavailable}
+              handle={ring} spec={spec} view={view} moving={moving} frame={selected && overlay ? NO_FRAME : frame} label={`记忆星环：${title}。同样的内容在下面的列表里。`}
+              describe={describe} onOpen={pressed} onDismiss={onDismiss} onLost={onUnavailable}
             />
           </Suspense>
         </StarBoundary>
 
-        {panels && (
+        {selected && overlay && (
+          <div className="pointer-events-none absolute inset-y-4 right-4 z-sticky flex w-[min(22rem,46%)] items-center justify-end">
+            <div className="pointer-events-auto max-h-full w-full overflow-y-auto">{overlay}</div>
+          </div>
+        )}
+
+        {panels && !(selected && overlay) && (
           <MemoryRingPanels
             nodes={layoutDoc.nodes} edges={layoutDoc.edges} events={events} missing={layoutDoc.missing} documentTypes={layoutDoc.facets?.documentTypes}
             now={now} counts={counts} hidden={hidden} onToggle={toggleFamily}
@@ -223,6 +255,7 @@ export function StarMapView({ layoutDoc, narrowed, selected, actions, views, onU
         {/* Where the keyboard is: the list above is invisible, so the picture shows it is focused. */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-focus-input" />
       </div>
+      {!full && footer && <div data-memory-stage-hud="" className="shrink-0">{footer}</div>}
     </section>
   );
 }

@@ -725,7 +725,7 @@ describe("a GEO project's page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "更多操作" }));
     expect(screen.getByRole("menuitem", { name: "项目设置" })).toBeInTheDocument();
     // What the AI did in the background is readable by anyone who can read the project.
-    expect(screen.getByRole("menuitem", { name: "AI 运行" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "后台步骤记录" })).toBeInTheDocument();
     for (const hidden of ["重命名", "生成提案资料包", "暂停", "删除"]) expect(screen.queryByRole("menuitem", { name: hidden })).not.toBeInTheDocument();
   });
 
@@ -754,7 +754,7 @@ describe("a GEO project's page", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "生成周报" }));
     await waitFor(() => expect(client.exportGeo).toHaveBeenCalledWith("geo_masi", "weekly"));
-    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith("已开始生成周报。", expect.objectContaining({ action: expect.objectContaining({ label: "查看" }) })));
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith("已开始生成周报。", expect.objectContaining({ action: expect.objectContaining({ label: "查看后台步骤记录" }) })));
     // The run is a step of the programme, not a conversation: nothing opens, the reader stays on the page.
     expect(client.open).not.toHaveBeenCalled();
     expect(screen.getByTestId("landed")).toHaveTextContent("/app/geo/geo_masi/evidence");
@@ -816,28 +816,28 @@ describe("a GEO project's page", () => {
     ], nextCursor: null });
     renderProject("/app/geo/geo_masi/evidence");
     await userEvent.click(await screen.findByRole("button", { name: "更多操作" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "AI 运行" }));
-    const drawer = await screen.findByRole("dialog", { name: "AI 运行" });
+    await userEvent.click(screen.getByRole("menuitem", { name: "后台步骤记录" }));
+    const drawer = await screen.findByRole("dialog", { name: "后台步骤记录" });
     const rows = await within(drawer).findAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual(["写第 1 批稿件已完成 · 昨天 09:12", "整理产品证据、绘制患者旅程、列出测量问题已完成 · 9月14日"]);
     expect(client.getGeoProgrammeRuns).toHaveBeenCalledWith("geo_masi");
     expect(client.open).not.toHaveBeenCalled();
     await userEvent.click(within(drawer).getByRole("button", { name: "关闭" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "AI 运行" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "后台步骤记录" })).toBeNull());
 
     // The toast a start leaves carries its way to the record.
     await userEvent.click(screen.getByRole("button", { name: "生成周报" }));
     await waitFor(() => expect(toasts.success).toHaveBeenCalled());
     const action = (toasts.success.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } }).action;
     act(() => action.onClick());
-    expect(await screen.findByRole("dialog", { name: "AI 运行" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "后台步骤记录" })).toBeInTheDocument();
   });
 
   it("“⋯” exports the pack without leaving the page, pauses and deletes — deleting only after a confirmation", async () => {
     client.exportGeo.mockResolvedValue({ accepted: true, runId: "run_1", step: null });
     renderProject("/app/geo/geo_masi/evidence");
     await userEvent.click(await screen.findByRole("button", { name: "更多操作" }));
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["重命名", "项目设置", "生成提案资料包", "AI 运行", "暂停", "删除"]);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["重命名", "项目设置", "生成提案资料包", "后台步骤记录", "暂停", "删除"]);
     await userEvent.click(screen.getByRole("menuitem", { name: "生成提案资料包" }));
     await waitFor(() => expect(client.exportGeo).toHaveBeenCalledWith("geo_masi", "proposal"));
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith("已开始生成提案资料包。", expect.anything()));

@@ -49,6 +49,7 @@ from .model import (
     FACT_TYPES, FETCHED_FROM, HEALTH_STATES, LANES, LAUNCH_TIERS, PLATFORMS, PLUGIN_NAME, SOURCES_PAGE_MAX, SUMMARY_MAX,
 )
 from .normalize import clean_author, clean_media, clean_metrics, clean_quoted, whitelist_facts
+from .provinces import PROVINCES
 from .settings import Settings, read_secret_file
 from .social.media import MediaStore
 from .social.spend import ProviderLedger, caps_from
@@ -263,7 +264,7 @@ class EntryText(ContractModel):
 
 
 class Source(ContractModel):
-    _omit_if_none = frozenset({"homepage", "language", "region"})
+    _omit_if_none = frozenset({"homepage", "language", "region", "province"})
     id: str = Field(max_length=120)
     name: str
     homepage: str | None = None
@@ -278,6 +279,7 @@ class Source(ContractModel):
     launch_tier: Literal["P0", "P1", "P2"]
     language: str | None = None
     region: str | None = None
+    province: str | None = None
     cadence_s: int
     enabled: bool
     retired_at: datetime | None
@@ -383,6 +385,7 @@ def serialize_source(row: dict) -> dict:
         id=row["id"], name=row["name"], homepage=row["homepage"], lane=row["lane"], source_type=row["source_type"],
         access=row["access"], egress=row["egress"], authority=row["authority"], safety_feed=row["safety_feed"],
         owner_entity=row["owner_entity"], platform_produced=bool(row.get("platform_produced")), launch_tier=row["launch_tier"], language=row["language"], region=row["region"],
+        province=row.get("province") if row["region"] == "CN" else None,
         cadence_s=row["poll_interval_s"], enabled=row["enabled"], retired_at=row["retired_at"],
         health=row["health"] if row["health"] in HEALTH_STATES else "degraded", last_ok_at=row["last_ok_at"],
         last_new_entry_at=row["last_new_entry_at"], consecutive_failures=row["consecutive_failures"],
@@ -624,6 +627,7 @@ def create_app(settings: Settings, *, pool=None, crawler=None, lifespan_hooks: d
         tier = _enum_param(request, "tier", LAUNCH_TIERS)
         health_state = _enum_param(request, "health", HEALTH_STATES)
         egress = _enum_param(request, "egress", EGRESSES)
+        province = _enum_param(request, "province", PROVINCES)
         include_retired = _bool_param(request, "include_retired", False)
         limit = _int_param(request, "limit", default=500, low=1, high=SOURCES_PAGE_MAX)
         cursor = request.query_params.get("cursor")
@@ -632,7 +636,8 @@ def create_app(settings: Settings, *, pool=None, crawler=None, lifespan_hooks: d
         clauses, params = [], {}
         if not include_retired:
             clauses.append("retired_at IS NULL")
-        for key, value in (("lane", lane), ("launch_tier", tier), ("health", health_state), ("egress", egress)):
+        for key, value in (("lane", lane), ("launch_tier", tier), ("health", health_state), ("egress", egress),
+                           ("province", province)):
             if value is not None:
                 clauses.append(f"{key} = %({key})s")
                 params[key] = value
@@ -793,6 +798,10 @@ def create_app(settings: Settings, *, pool=None, crawler=None, lifespan_hooks: d
                 entry = await entry_row(conn, entry_id)
                 if entry is None:
                     raise ApiError(404, "not_found", "no such entry")
+                if settings.media_page_enrichment and settings.media_dir and not entry["media"]:
+                    from .media_backfill import enqueue
+
+                    await enqueue(conn, entry_id, now)
                 text = await text_row(conn, entry_id)
                 status = entry["text_status"]
                 if status == "available" and text is not None:

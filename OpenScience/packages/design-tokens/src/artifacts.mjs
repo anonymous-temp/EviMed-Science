@@ -86,7 +86,8 @@ export function tailwindPreset() {
           strong: 'var(--border-control)',
           // Data colour, reachable as a class on a chart's legend swatch.
           'chart-own': 'var(--chart-own)',
-          heat: Object.fromEntries(CHART_COLORS.heat.map((_, index) => [String(index), `var(--heat-${index})`])),
+          // The popularity foreground and the scientific heatmap share a Tailwind family, without one hiding the other.
+          heat: { DEFAULT: 'var(--heat)', ...Object.fromEntries(CHART_COLORS.heat.map((_, index) => [String(index), `var(--heat-${index})`])) },
           severity: Object.fromEntries(
             Object.keys(CHART_COLORS.severity).map((level) => [level, `var(--severity-${level})`]),
           ),

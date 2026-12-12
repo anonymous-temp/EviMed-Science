@@ -16,6 +16,7 @@ import httpx
 from openai import AsyncOpenAI, AuthenticationError
 from tenacity import retry, stop_after_attempt, wait_exponential
 from config.settings import settings
+from config.language import apply_generation_rules
 from services import llm_usage as provider_usage
 from utils import safe_parse_json
 
@@ -120,55 +121,6 @@ class _JsonFieldExtractor:
 
 class LLMService:
     """LLM服务 V5.0 - 支持LLM驱动的查询理解与生成"""
-
-    # 医学同义词词典 - V5.0新增
-    MEDICAL_SYNONYMS = {
-        # 药物
-        'rituximab': ['rituximab', 'rituxan', 'mabthera', '美罗华', '利妥昔单抗'],
-        'cyclophosphamide': ['cyclophosphamide', 'ctx', '环磷酰胺'],
-        'mycophenolate': ['mycophenolate', 'mmf', 'mycophenolate mofetil', '霉酚酸酯'],
-        'tacrolimus': ['tacrolimus', 'fk506', '他克莫司'],
-        'cyclosporine': ['cyclosporine', '环孢素', '环孢菌素'],
-        'prednisone': ['prednisone', '强的松', '泼尼松'],
-        'methylprednisolone': ['methylprednisolone', '甲强龙', '甲基强的松龙'],
-
-        # 疾病
-        'membranous nephropathy': ['membranous nephropathy', 'mn', '膜性肾病', '膜性肾小球肾炎'],
-        'nephrotic syndrome': ['nephrotic syndrome', 'ns', '肾病综合征'],
-        'minimal change disease': ['minimal change disease', 'mcd', '微小病变肾病'],
-        'fsgs': ['fsgs', 'focal segmental glomerulosclerosis', '局灶节段性肾小球硬化'],
-        'lupus nephritis': ['lupus nephritis', 'ln', '狼疮性肾炎'],
-        'iga nephropathy': ['iga nephropathy', 'igan', 'iga肾病', 'iga肾小球肾炎'],
-        'anca vasculitis': ['anca vasculitis', 'anca associated vasculitis', 'anca相关性血管炎'],
-        'diabetic nephropathy': ['diabetic nephropathy', 'dn', '糖尿病肾病'],
-        'aki': ['aki', 'acute kidney injury', '急性肾损伤'],
-        'ckd': ['ckd', 'chronic kidney disease', '慢性肾脏病'],
-        'esrd': ['esrd', 'end stage renal disease', '终末期肾病'],
-
-        # 研究类型
-        'rct': ['randomized controlled trial', 'rct', '随机对照试验'],
-        'cohort': ['cohort study', 'prospective cohort', 'retrospective cohort', '队列研究'],
-        'meta-analysis': ['meta-analysis', 'systematic review', '荟萃分析', '系统评价'],
-        'case-control': ['case-control study', 'case control', '病例对照研究'],
-
-        # 机制/指标
-        'proteinuria': ['proteinuria', 'albuminuria', '蛋白尿'],
-        'remission': ['remission', 'complete remission', 'partial remission', '缓解'],
-        'relapse': ['relapse', 'recurrence', '复发'],
-        'b cells': ['b cells', 'b lymphocytes', 'b淋巴细胞'],
-        'cd20': ['cd20', 'ms4a1'],
-        'antibodies': ['antibodies', 'autoantibodies', 'igg', 'igm'],
-        'complement': ['complement', 'c3', 'c4', 'c5b-9', '补体'],
-        'plar': ['plar2', 'plar', 'phospholipase a2 receptor', '磷脂酶a2受体'],
-        'thsd7a': ['thsd7a', 'thrombospondin type 1 domain containing 7a'],
-
-        # 治疗相关
-        'treatment': ['treatment', 'therapy', 'management', '治疗'],
-        'efficacy': ['efficacy', 'effectiveness', 'response', '疗效'],
-        'safety': ['safety', 'adverse effects', 'side effects', 'toxicity', '安全性', '不良反应'],
-        'immunosuppression': ['immunosuppression', 'immunosuppressive therapy', '免疫抑制'],
-        'mechanism': ['mechanism', 'pathway', 'pathogenesis', '机制', '通路'],
-    }
 
     def __init__(self):
         # The managed launcher supplies the gateway policy independently of logical tier.
@@ -344,7 +296,7 @@ class LLMService:
         )
         kwargs: Dict[str, Any] = {
             "model": selected_model,
-            "messages": messages,
+            "messages": apply_generation_rules(messages),
             "max_tokens": self._effective_max_tokens(tier, max_tokens),
             "stream": stream,
             "timeout": timeout,
@@ -603,46 +555,6 @@ class LLMService:
             await extractor.feed(delta)
         return extractor.full_text
 
-    async def complete_streaming(
-        self,
-        prompt: str,
-        token_callback,
-        model: Optional[str] = None,
-        model_tier: str = "pro",
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        json_mode: bool = False,
-    ) -> str:
-        """流式调用 LLM，边生成边调用 token_callback(token: str)，最终返回完整文本。
-        json_mode 时仍等 JSON 完整才可解析，但 callback 可用于实时预览非结构化段落。
-        """
-        if not self.client:
-            mock = self._get_mock_response(prompt, json_mode)
-            for i in range(0, len(mock), 4):
-                chunk = mock[i:i+4]
-                await token_callback(chunk)
-            return mock
-
-        messages = [
-            {
-                "role": "system",
-                "content": "你是一个专业的医学信息学专家，擅长深度分析医学文献和研究趋势。请提供详细、专业、有洞察力的分析。",
-            },
-            {"role": "user", "content": prompt},
-        ]
-        full_text = ""
-        async for delta in self.stream_messages(
-            messages,
-            model=model,
-            model_tier=model_tier,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            json_mode=json_mode,
-        ):
-            full_text += delta
-            await token_callback(delta)
-        return full_text
-
     async def complete_stream(
         self,
         prompt: str,
@@ -844,8 +756,7 @@ class LLMService:
         """
         第二步：同义词扩展 (Synonym Expansion)
 
-        优先使用LLM在查询理解阶段返回的同义词，
-        其次使用内部同义词词典，最后返回原词。
+        使用LLM在查询理解阶段返回的同义词，没有则返回原词（没有内置的专科词典）。
         """
         entity_lower = entity.lower().strip()
 
@@ -854,16 +765,6 @@ class LLMService:
             for key, synonyms in llm_synonyms.items():
                 if entity_lower == key.lower() or entity_lower in [s.lower() for s in synonyms]:
                     return list(set([entity] + synonyms))
-
-        # 其次：内部词典直接匹配
-        for canonical, synonyms in self.MEDICAL_SYNONYMS.items():
-            if entity_lower in [s.lower() for s in synonyms] or entity_lower == canonical.lower():
-                return synonyms
-
-        # 部分匹配
-        for canonical, synonyms in self.MEDICAL_SYNONYMS.items():
-            if entity_lower in canonical.lower() or canonical.lower() in entity_lower:
-                return synonyms
 
         # 返回原词
         return [entity]
@@ -979,69 +880,6 @@ class LLMService:
 
     # ==================== 向后兼容的旧方法 ====================
 
-    async def standardize_input(
-        self,
-        preprocessed_input: Any
-    ) -> Dict[str, Any]:
-        """输入标准化 - V5.0集成三步走流程"""
-        # 第一步：查询理解与实体化
-        query_structure = await self.analyze_query_structure(preprocessed_input)
-
-        # 第三步：生成子查询
-        sub_queries = self.build_final_queries(
-            query_structure.get('pico_entities', {}),
-            query_structure.get('logical_structure', '')
-        )
-        query_structure['sub_queries'] = sub_queries
-
-        # 构建标准化输入
-        return self._build_standardized_output(preprocessed_input, query_structure)
-
-    def _build_standardized_output(
-        self,
-        input_obj: Any,
-        query_structure: Dict
-    ) -> Dict:
-        """构建标准化输出"""
-        pico = query_structure.get('pico_entities', {})
-
-        # 构建query_terms
-        all_terms = []
-        for terms in pico.values():
-            all_terms.extend(terms)
-
-        return {
-            "core_entities": {
-                "drugs": pico.get('intervention', []),
-                "diseases": pico.get('population', []),
-                "genes": [],
-                "mechanisms": [],
-                "outcomes": pico.get('outcome', []),
-                "populations": pico.get('population', []),
-                "interventions": pico.get('intervention', []),
-                "comparators": pico.get('comparison', [])
-            },
-            "study_design_hint": query_structure.get('study_design_hint', 'unknown'),
-            "research_stage_intent": query_structure.get('research_stage_intent', 'exploration'),
-            "question_structure": "association_question",
-            "research_axis": "treatment",
-            "query_terms": {
-                "zh": [],
-                "en": all_terms[:8]
-            },
-            "pico_elements": {
-                "population": ", ".join(pico.get('population', [])) if pico.get('population') else None,
-                "intervention": ", ".join(pico.get('intervention', [])) if pico.get('intervention') else None,
-                "comparison": ", ".join(pico.get('comparison', [])) if pico.get('comparison') else None,
-                "outcome": ", ".join(pico.get('outcome', [])) if pico.get('outcome') else None
-            },
-            "pico_entities": pico,
-            "logical_structure": query_structure.get('logical_structure', ''),
-            "sub_queries": query_structure.get('sub_queries', []),
-            "confidence": query_structure.get('confidence', 0.7),
-            "research_context": ""
-        }
-
     def _get_mock_response(self, prompt: str, json_mode: bool = False) -> str:
         """Development-only stand-in; refuses to run unless explicitly enabled."""
         if not _mock_allowed():
@@ -1064,94 +902,6 @@ class LLMService:
                 "confidence": 0.7
             }, ensure_ascii=False)
         return "模拟响应（LLM未配置）"
-
-    async def expand_queries(self, query_terms: Dict[str, List[str]]) -> Dict[str, List[str]]:
-        """
-        查询词扩展 - V5.0使用同义词词典
-        """
-        expanded = {"zh": [], "en": []}
-
-        for lang in ['zh', 'en']:
-            terms = query_terms.get(lang, [])
-            expanded_terms = set()
-            for term in terms:
-                synonyms = self.expand_with_synonyms(term)
-                expanded_terms.update(synonyms)
-            expanded[lang] = list(expanded_terms)
-
-        return expanded
-
-    async def generate_deep_analysis(
-        self,
-        section_name: str,
-        data: Dict[str, Any],
-        query_context: str
-    ) -> str:
-        """生成深度分析内容"""
-        prompts = {
-            "background_summary": f"""你是一位资深的医学文献综述专家。请基于以下数据，撰写一段深入的背景分析（400-600字）。
-
-研究主题: {query_context}
-数据: {json.dumps(data, ensure_ascii=False, indent=2)}
-
-要求:
-1. 分析该领域的研究发展脉络和关键转折点
-2. 指出现有研究的主要局限性和争议点
-3. 说明该研究领域的临床意义和应用价值
-4. 语言专业、逻辑清晰、有学术深度""",
-
-            "evidence_interpretation": f"""你是一位循证医学专家。请深入分析以下证据结构数据（300-500字）。
-
-研究主题: {query_context}
-证据数据: {json.dumps(data, ensure_ascii=False, indent=2)}
-
-要求:
-1. 分析证据金字塔的结构性问题
-2. 指出基础研究向临床转化存在的断层
-3. 评估当前证据的可靠性和局限性
-4. 提出证据质量提升的建议""",
-
-            "gap_analysis": f"""你是一位医学研究战略专家。请深入分析以下研究空白（400-600字）。
-
-研究主题: {query_context}
-研究空白: {json.dumps(data, ensure_ascii=False, indent=2)}
-
-要求:
-1. 分析每个研究空白的临床重要性和紧迫性
-2. 评估填补该空白的可行性和技术难度
-3. 提出具体的研究设计建议
-4. 预测研究成果的潜在影响力""",
-
-            "journal_recommendation": f"""你是一位医学期刊投稿专家。请基于以下信息，撰写期刊推荐理由（150-200字）。
-
-研究主题: {query_context}
-期刊信息: {json.dumps(data, ensure_ascii=False, indent=2)}
-
-要求:
-1. 分析期刊的研究方向和偏好
-2. 说明该研究主题与期刊的匹配度
-3. 提供投稿策略建议""",
-
-            "topic_generation": f"""你是一位资深的临床研究设计师。请基于研究空白，设计2-3个高质量的研究选题。
-
-研究主题: {query_context}
-研究空白: {json.dumps(data, ensure_ascii=False, indent=2)}
-
-要求每个选题包含:
-1. 创新性研究标题
-2. 完整的PICO结构
-3. 建议的研究类型
-4. 创新性评分及理由
-5. 可行性分析"""
-        }
-
-        prompt = prompts.get(section_name, prompts["background_summary"])
-
-        try:
-            return await self.complete(prompt, max_tokens=1500, temperature=0.3)
-        except Exception as e:
-            return f"[{section_name}生成失败: {str(e)}]"
-
 
 # 全局LLM服务实例
 llm_service = LLMService()

@@ -11,7 +11,6 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 from pydantic.json_schema import SkipJsonSchema
 
-from new_meta.core.known_source_recovery import DEFAULT_KNOWN_SOURCE_PATH
 from new_meta.core.project import Project
 from new_meta.schemas.study import ExtractedStudy, OutcomeData, PrimaryAlignmentAssessment
 
@@ -822,68 +821,6 @@ def _find_numeric_context_span(full_text: str, card: dict, *, window: int = 520)
     return start, end, full_text[start:end].strip()
 
 
-def _load_known_source_text(card: dict) -> tuple[str, Any, str, dict[str, Any]] | None:
-    """Return bundled known-source text only when the card's quote is found there."""
-    path = DEFAULT_KNOWN_SOURCE_PATH
-    if not path.exists():
-        return None
-    try:
-        sources = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    if not isinstance(sources, list):
-        return None
-
-    source = card.get("source") or {}
-    anchor = card.get("source_anchor") or {}
-    needles = [
-        str(source.get("quote_match") or ""),
-        str(anchor.get("highlight_text") or ""),
-        str(source.get("quote") or ""),
-    ]
-    needles = [needle for needle in needles if needle.strip()]
-    if not needles:
-        return None
-
-    source_location = str(source.get("location") or anchor.get("location") or "").strip().lower()
-    source_file = str(Path("new_meta") / "data" / "known_source_evidence.json")
-    for item in sources:
-        if not isinstance(item, dict):
-            continue
-        text = str(item.get("text") or "")
-        if not text:
-            continue
-        label = str(item.get("source_label") or "").strip().lower()
-        if source_location and label and source_location != label:
-            continue
-        if any(_find_text_span(text, needle) for needle in needles):
-            source_kind = (
-                "benchmark_meta_comparator"
-                if _known_source_item_is_secondary_benchmark(item)
-                else "known_source_evidence"
-            )
-            return text, None, source_file, {
-                "source_kind": source_kind,
-                "source_url": item.get("url"),
-                "source_label": item.get("source_label"),
-                "source_id": item.get("source_id"),
-            }
-    return None
-
-
-def _known_source_item_is_secondary_benchmark(item: dict[str, Any]) -> bool:
-    text = " ".join(
-        str(item.get(key) or "")
-        for key in ("source_id", "source_label", "metadata_source", "text", "url")
-    ).lower()
-    return bool(
-        "who react" in text
-        or "figure 2" in text
-        or "who_react_figure2" in text
-        or "meta-analysis" in text
-    )
-
-
 def _load_parsed_source_text(project: Project, card: dict) -> tuple[str, Any, str, dict[str, Any]] | None:
     papers = project.load_json("parsed_papers.json", subdir="papers") or {}
     if isinstance(papers, dict):
@@ -913,7 +850,7 @@ def _load_parsed_source_text(project: Project, card: dict) -> tuple[str, Any, st
             path = papers_dir / f"{study_id}{suffix}"
             if path.exists() and path.is_file():
                 return path.read_text(encoding="utf-8", errors="replace"), None, str(Path("papers") / path.name), {}
-    return _load_known_source_text(card)
+    return None
 
 
 def build_source_context(project: Project, card: dict, *, window: int = 360) -> dict:
@@ -943,14 +880,11 @@ def build_source_context(project: Project, card: dict, *, window: int = 360) -> 
         }
 
     candidates = [loaded]
-    known_source = _load_known_source_text(card)
-    if known_source and known_source[2] != loaded[2]:
-        candidates.append(known_source)
 
     unavailable_context: dict | None = None
     for full_text, page_map, source_file, source_meta in candidates:
         span = _find_text_span(full_text, str(needle))
-        match_strategy = "known_source_quote" if source_meta.get("source_kind") == "known_source_evidence" else "quote"
+        match_strategy = "quote"
         if not span:
             span = _find_numeric_context_span(full_text, card)
             match_strategy = "numeric_context" if span else "unavailable"

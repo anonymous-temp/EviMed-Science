@@ -124,7 +124,7 @@ test("a false explicit synthesized bond is the same advisory in both gates and n
   const input = deepResearchPackage();
   const original = input.matrix.claims[0];
   const claim = {
-    ...original, claimType: "synthesized", confidence: "moderate", referenceNumbers: [1, 2],
+    ...original, claimType: "synthesized", confidence: "moderate", confidenceBasis: "Appraised for risk of bias; moderate on that appraisal.", referenceNumbers: [1, 2],
     supportingSources: [original, input.matrix.claims[1]],
     supportQuote: "This explicit top-level quotation was never in the preserved source.",
   };
@@ -1211,7 +1211,7 @@ test("both entries resolve to one implementation, and no second copy survives", 
   // written and not the data it was written from. They are capability tooling,
   // never a second implementation of these rules, so they stay.
   const capabilityOwnedCheckers = new Set(["dataset-research-scoping", "research-topic-selection"]);
-  const skillRoots = ["../../../capabilities", "../../../capability-skills", "../../../runtime/skills/evimed"];
+  const skillRoots = ["../../../capability-skills", "../../../runtime/skills/evimed"];
   for (const root of skillRoots) {
     const base = new URL(`${root}/`, import.meta.url);
     for (const entry of await readdir(base, { withFileTypes: true }).catch(() => [])) {
@@ -1223,7 +1223,7 @@ test("both entries resolve to one implementation, and no second copy survives", 
 });
 
 test("no skill still tells a run to satisfy a checker that no longer exists", async () => {
-  for (const root of ["../../../capabilities", "../../../capability-skills"]) {
+  for (const root of ["../../../capability-skills"]) {
     const base = new URL(`${root}/`, import.meta.url);
     for (const entry of await readdir(base, { withFileTypes: true }).catch(() => [])) {
       if (!entry.isDirectory()) continue;

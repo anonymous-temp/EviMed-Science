@@ -40,6 +40,7 @@ from typing import Any
 import feedparser
 
 from ..model import FetchError, FetchResult, NormalizedEntry, ParseOutput, RequestSpec, SourceConfig, SourceState
+from ..record_media import feed_candidates
 from .base import plan_from_template
 from .common import (
     PMID_IN_URL,
@@ -155,6 +156,7 @@ def feed_entry(item: Any, *, source: SourceConfig, base: str, naive_zone) -> Nor
         registry=registry_ids(title, text),
         facts={"journal": journal},
         feed_summary=True,
+        media_candidates=feed_candidates(item, link),
     )
 
 

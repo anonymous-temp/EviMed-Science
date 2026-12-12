@@ -77,6 +77,7 @@ export const GATE_CHECK_TITLES_ZH = Object.freeze({
   'claim-support-quote': '结论缺少原文引文',
   'claim-emergency-support': '急救建议未见于所引原文',
   'claim-numeric-support': '数值未出现在引文中',
+  'synthesized-confidence-basis': '确定性等级没有写明依据',
   'claim-artifact-path': '引文的来源文件未被保存',
   'claim-quote-verbatim': '引文在所引来源中找不到原句',
   'claim-explicit-quote-verbatim': '引文在所引来源中找不到原句',
@@ -223,6 +224,8 @@ export const GATE_CODE_TITLES_ZH = Object.freeze({
   geo_proposal_notice: '资料包的改进建议',
   grant_requirement_unquoted: '申报要求未引用原文',
   grant_requirement_unaudited: '申报要求未全部覆盖',
+  grant_requirement_quote_not_in_call: '申报要求的引文不在指南原文中',
+  grant_audit_quote_not_shown: '核对表没有并列指南原话',
   topic_portfolio_invalid: '选题组合需要补充',
   topic_portfolio_notice: '选题组合的改进建议',
   manuscript_scratch_file_delivered: '交付了修改前的草稿文件',
@@ -294,6 +297,7 @@ export const GATE_CODE_TITLES_ZH = Object.freeze({
   gate_notice: '另有核验提示',
   // The platform's own notices about a run, named where they are raised.
   run_stall_observed: '一段时间没有可观测的进展',
+  run_waiting_for_answer: '在等你回答问题',
   run_unverified_delivery: '文件按「未核验」交付',
   run_stopped_after_answer: '运行时在回答之后停止，回答未经核验',
   run_brief_lost: '未按原始题面核对药品范围',
@@ -304,6 +308,7 @@ export const GATE_CODE_TITLES_ZH = Object.freeze({
   run_deliverable_dropped: '计划中的交付物没有交付',
   run_planned_none_accepted: '计划的交付物都未通过核验',
   run_adopted_unchecked: '未匹配交付契约，未做核验',
+  runtime_start_degraded: '运行环境缺少一项可选功能',
   run_other_capability_delivered: '本轮交付的不是对话绑定的能力',
   run_legacy_unattributed: '早先的运行无法对应本次输入',
   run_repair_not_dispatched: '修订请求未能送达运行',
@@ -319,6 +324,7 @@ export const GATE_CODE_TITLES_ZH = Object.freeze({
   run_side_notice: '运行过程的技术提示',
   // The run side's own "degraded" lines, by the template each is written
   // with (`runSideDegradedNotice` in the control plane).
+  run_research_tools_absent: '科研工具本次没有加载',
   run_root_tools_unnarrowed: '根任务未能收窄研究工具',
   run_root_claim_tools_unnarrowed: '根任务未能收窄结论工具',
   run_method_sections_unregistered: '方法说明未注册，改读技能文件',

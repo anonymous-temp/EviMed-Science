@@ -23,12 +23,13 @@ from new_meta.core.denominator_recovery import (
 )
 from new_meta.core.extraction_ledger import migrate_extractions_to_ledger
 from new_meta.core.rct_design_reconciliation import reconcile_extracted_rct_designs
+from new_meta.core.pico_judgement import verify_judgements as verify_pico_judgements
 from new_meta.schemas.study import ConflictNote, ExtractedStudy, ExtractionDataIssue, StudyCharacteristics, OutcomeData, PrimaryAlignmentAssessment, PrimaryAlignmentAssessmentV3, ExtractionReferenceEnvelope
 from new_meta.schemas.extracted_outcome import ExtractedOutcomeData
 from new_meta.schemas.outcome_types import CANONICAL_EXTRACTION_OUTCOME_TYPES
 from new_meta.prompts import extraction_prompts
 from new_meta.agents.pdf_parser import get_page_for_position
-from new_meta.config import LLM_MAX_TOKENS_EXTRACTION, MAX_WORKERS, MAX_CHECK_ROUNDS
+from new_meta.config import EXTRACTION_WORKERS, LLM_MAX_TOKENS_EXTRACTION, MAX_CHECK_ROUNDS
 from new_meta.tools.utils import paper_identity, safe_identifier
 
 
@@ -173,7 +174,7 @@ class DataExtractionAgent(BaseAgent):
             failures.extend(prior_failures.get(sid) or extraction_failure(sid, "required_study_extraction_missing")
                             for sid in sorted(missing_ids))
             required_ids.update(missing_ids)
-        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+        with ThreadPoolExecutor(max_workers=EXTRACTION_WORKERS) as executor:
             futures = {executor.submit(extract_one, p): p for p in included_papers}
             results = []
             for future in tqdm(as_completed(futures), total=len(futures), desc="Data Extraction", leave=False):
@@ -251,7 +252,7 @@ class DataExtractionAgent(BaseAgent):
 
         # The existing independent verification pass sees reconciled clinical fields.
         # It is not a second extraction call or an extra model review layer.
-        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+        with ThreadPoolExecutor(max_workers=EXTRACTION_WORKERS) as executor:
             checked = list(executor.map(
                 lambda study: self._verify_alignment(
                     study, *verification_inputs[id(study)], protocol, project,
@@ -411,7 +412,9 @@ class DataExtractionAgent(BaseAgent):
             error.failure.update({"source_chars": len(paper_content), "source_char_limit": VERIFICATION_SOURCE_CHAR_LIMIT})
             raise error
 
-        # Step 1: Extract characteristics (with retry)
+        # Steps 1 and 2: the characteristics and the outcomes are two independent reads of the same paper
+        # (neither prompt contains the other's answer), so they are asked together. A failed
+        # characteristics read is the study's failure, as when it was asked first and alone.
         char_prompt = extraction_prompts.CHARACTERISTICS_EXTRACTION_PROMPT.format(
             population=protocol.pico.population,
             intervention=protocol.pico.intervention,
@@ -419,11 +422,11 @@ class DataExtractionAgent(BaseAgent):
             study_design=protocol.study_design,
             paper_content=paper_content,
         )
-        characteristics = self._extract_with_retry(char_prompt, StudyCharacteristics, paper_id)
-        self._apply_paper_metadata(characteristics, paper, paper_id)
-
-        # Step 2: Extract outcomes (with retry)
-        secondary_str = json.dumps(protocol.pico.outcomes_secondary or [], ensure_ascii=False)
+        secondary_str = json.dumps(
+            {f"secondary_{index}": name for index, name in enumerate(protocol.pico.outcomes_secondary, start=1)}
+            if protocol.pico.outcomes_secondary else [],
+            ensure_ascii=False,
+        )
         outcome_prompt = extraction_prompts.OUTCOME_EXTRACTION_PROMPT.format(
             population=protocol.pico.population,
             intervention=protocol.pico.intervention,
@@ -436,8 +439,14 @@ class DataExtractionAgent(BaseAgent):
             outcome_types=json.dumps(CANONICAL_EXTRACTION_OUTCOME_TYPES),
             paper_content=paper_content,
         )
-
-        outcome_data = self._extract_with_retry(outcome_prompt, OutcomeList, paper_id)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            characteristics_call = executor.submit(self._extract_with_retry, char_prompt, StudyCharacteristics, paper_id)
+            outcome_call = executor.submit(self._extract_with_retry, outcome_prompt, OutcomeList, paper_id)
+            characteristics = characteristics_call.result()
+            outcome_data = outcome_call.result()
+        self._apply_paper_metadata(characteristics, paper, paper_id)
+        # The population / intervention judgement is the model's; only its quoted passage is checked here.
+        verify_pico_judgements(characteristics, paper_content, self._find_quote)
 
         extracted = ExtractedStudy(
             characteristics=characteristics,

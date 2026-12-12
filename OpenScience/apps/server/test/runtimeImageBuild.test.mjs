@@ -34,6 +34,20 @@ async function sources() {
   return { docker, agentbay, script, pins, support, baseline, launcher, serve, buildScript };
 }
 
+test("install-phase audits preserve functions and heredocs under LF and CRLF checkouts", () => {
+  const script = "first() {\ncat <<'PY'\n}\nPY\n}\nsecond() {\necho native\n}\ncase \"${1:-}\" in\n  first) first ;;\n  second) second ;;\nesac\n";
+  const docker = "FROM base\nRUN bash /usr/local/lib/evimed/install-runtime.sh first\nRUN bash /usr/local/lib/evimed/install-runtime.sh second\n";
+  const expected = expandInstallPhases(docker, script);
+  for (const lineEnding of ["\n", "\r\n"]) {
+    const checkedScript = script.replaceAll("\n", lineEnding);
+    const checkedDocker = docker.replaceAll("\n", lineEnding);
+    assert.deepEqual([...definedInstallPhases(checkedScript)], [["first", "cat <<'PY'\n}\nPY"], ["second", "echo native"]]);
+    assert.deepEqual(installPhaseCalls(checkedDocker), ["first", "second"]);
+    assert.equal(expandInstallPhases(checkedDocker, checkedScript), expected);
+    assert.throws(() => expandInstallPhases("RUN bash /usr/local/lib/evimed/install-runtime.sh absent", checkedScript), /does not define/);
+  }
+});
+
 /** @param {string} dockerfile @param {string} name */
 function arg(dockerfile, name) {
   const match = new RegExp(`^ARG ${name}=(?:"([^"]*)"|(\\S*))$`, "m").exec(dockerfile);

@@ -75,14 +75,6 @@ class ReviewLogger:
         self.job_id = job_id
         self.context: Dict[str, Any] = {}
 
-    def set_context(self, **kwargs):
-        """Set context fields that will be added to all log messages"""
-        self.context.update(kwargs)
-
-    def clear_context(self):
-        """Clear all context fields"""
-        self.context.clear()
-
     def _log(self, level: int, msg: str, **kwargs):
         """Internal log method that adds context"""
         # exc_info 不能放入 extra dict（Python 3.12+ 会抛异常），需单独传递
@@ -112,49 +104,6 @@ class ReviewLogger:
     def critical(self, msg: str, **kwargs):
         """Log critical message"""
         self._log(logging.CRITICAL, msg, **kwargs)
-
-    def log_llm_call(
-        self,
-        agent_type: str,
-        model: str,
-        input_tokens: int,
-        output_tokens: int,
-        duration_ms: float,
-        success: bool = True
-    ):
-        """Log an LLM API call with metrics"""
-        self.info(
-            f"LLM call {'succeeded' if success else 'failed'}",
-            agent_type=agent_type,
-            llm_model=model,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            duration_ms=duration_ms,
-            success=success
-        )
-
-    def log_agent_execution(
-        self,
-        agent_type: str,
-        task_id: str,
-        duration_ms: float,
-        success: bool = True,
-        error: str = None
-    ):
-        """Log agent execution"""
-        extra = {
-            "agent_type": agent_type,
-            "task_id": task_id,
-            "duration_ms": duration_ms,
-            "success": success
-        }
-        if error:
-            extra["error"] = error
-
-        level = logging.INFO if success else logging.ERROR
-        msg = f"Agent {agent_type} {'completed' if success else 'failed'} task {task_id}"
-        self._log(level, msg, **extra)
-
 
 def setup_logging(
     log_level: str = "INFO",

@@ -1,3 +1,4 @@
+import { findContentStatus } from "@/test/contentStatus";
 import { expectOpaqueRuntimeUiIntent } from "@/test/runtimeUiIntentAssertions";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -36,7 +37,7 @@ describe("continuing research from a card", () => {
     client.continueResearchFromCard.mockResolvedValue({ ...continuation, library: { ...continuation.library, failed: [{ index: 2, code: "project_storage_full" }] } });
     mount(<EvidenceContinueAction evidence={{ id: "ec_1", canResearch: true }} />);
     await userEvent.click(screen.getByRole("button", { name: "新建项目继续研究" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("已存入 1 个来源，有 1 个没有存成：来源 2");
+    expect(await findContentStatus()).toHaveTextContent("已存入 1 个来源，有 1 个没有存成：来源 2");
     expect(screen.getByTestId("where")).toHaveTextContent("/");
     await userEvent.click(screen.getByRole("button", { name: "继续" }));
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/app/chat"));
@@ -86,7 +87,7 @@ describe("what a card points to", () => {
   it("says once that it could not be read, and tries again", async () => {
     client.fetchEvidenceCardLinks.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(links);
     mount(<EvidenceCardLinks cardId="ec_1" />);
-    expect(await screen.findByRole("status")).toHaveTextContent("暂时读不出来");
+    expect(await findContentStatus()).toHaveTextContent("暂时读不出来");
     await userEvent.click(screen.getByRole("button", { name: "重试" }));
     expect(await screen.findByRole("link", { name: "李研究" })).toBeInTheDocument();
   });

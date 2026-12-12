@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, Plus } from "lucide-react";
 import {
   fetchMemorySettings,
   getWebProjectId,
@@ -99,7 +99,12 @@ export function MemoryControls({ onReset, onShare, onForgotten, onRemember, onIm
   const memoryOn = settings ? !settings.learningPaused && !settings.recallPaused : false;
   const projectPaused = settings?.pausedProjects.includes(projectId) ?? false;
 
-  const remember = onRemember ? <Button size="md" variant="secondary" onClick={onRemember}>记住这一条</Button> : null;
+  const remember = onRemember ? (
+    <Button size="md" variant="secondary" className="memory-remember-btn" onClick={onRemember}>
+      <Plus size={16} aria-hidden="true" />
+      记住这一条
+    </Button>
+  ) : null;
   const memorySwitch = failed
     ? <span className="text-caption text-text-3">记忆开关暂时读取不到</span>
     : settings && (

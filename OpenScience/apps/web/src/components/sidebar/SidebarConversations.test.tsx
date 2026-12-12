@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Link, MemoryRouter, useLocation, useNavigate } from "react-router";
@@ -9,7 +10,7 @@ const mocks = vi.hoisted(() => ({ listProjects: vi.fn(), list: vi.fn(), open: vi
 vi.mock("@/lib/geoClient", () => ({ listGeoProjects: mocks.listProjects }));
 vi.mock("@/lib/geoNativeClient", () => ({ listGeoConversations: mocks.list, openGeoConversation: mocks.open }));
 vi.mock("@/lib/apiClient", async original => ({ ...await original<typeof import("@/lib/apiClient")>(), fetchWebMe: mocks.me, getVerifiedWebActor: mocks.actor, listWebProjects: mocks.projects, listWebAgentRuns: mocks.runs }));
-vi.mock("@/lib/projects", () => ({ useProjectStore: Object.assign((selector: (state: { currentId: string }) => unknown) => selector({ currentId: mocks.currentId }), { getState: () => ({ select: mocks.select, currentId: mocks.currentId }) }) }));
+vi.mock("@/lib/projects", () => ({ useProjectStore: Object.assign((selector: (state: { currentId: string; projects: Array<{ id: string; name: string }> }) => unknown) => selector({ currentId: mocks.currentId, projects: [] }), { getState: () => ({ select: mocks.select, currentId: mocks.currentId }) }) }));
 vi.mock("@/lib/vcrClient", () => ({ getVcrHome: mocks.studies }));
 vi.mock("./ProjectBrowser", () => ({ ProjectBrowser: ({ studyScope }: { studyScope?: string }) => <div>{studyScope ? `研究 ${studyScope}` : "项目管理"}</div> }));
 const project = { id: "g1", projectId: "p1", name: "GEO", access: { owner: true, abilities: ["read", "run", "edit"] } };
@@ -35,6 +36,17 @@ it("changes scope without navigation, merges and sorts all projects, searches, a
   await user.click(screen.getByRole("button", { name: "管理项目与对话" })); expect(screen.getByText("项目管理")).toBeInTheDocument();
   expect(mocks.select).not.toHaveBeenCalled();
 });
+it("opens all recent conversation search from the rail inside a scoped study without leaving its page", async () => {
+  setup("/app/virtual-research/study-one", null, true);
+  await screen.findByRole("button", { name: "对话范围：本项目" });
+  expect(screen.queryByRole("searchbox", { name: "搜索最近对话" })).not.toBeInTheDocument();
+  act(() => window.dispatchEvent(new Event("evimed:sidebar-search-requested")));
+  expect(await screen.findByRole("searchbox", { name: "搜索最近对话" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "对话范围：全部最近" })).toBeInTheDocument();
+  expect(screen.getByText("/app/virtual-research/study-one")).toBeInTheDocument();
+  expect(mocks.select).not.toHaveBeenCalled();
+});
+
 it("keeps an owner's unrelated conversation while deduplicating the associated GEO session", async () => {
   mocks.projects.mockResolvedValue([{ id: "p1", name: "Owner" }]);
   mocks.runs.mockResolvedValue([run("s1", "Duplicate", "2026-01-02"), run("personal", "Personal", "2026-01-03")]);
@@ -255,6 +267,140 @@ it("recomputes module ownership when the selected project changes without refetc
   view.rerender(contents());
   await waitFor(() => expect(onCurrentModule).toHaveBeenLastCalledWith(null));
   expect(mocks.listProjects).toHaveBeenCalledTimes(reads);
+});
+
+
+it("stacks independently collapsible project and recent sections in the logo hub", async () => {
+  mocks.projects.mockResolvedValue([{ id: "p2", name: "Paper" }]);
+  mocks.runs.mockResolvedValue(Array.from({ length: 10 }, (_, index) => run(`recent${index}`, `Recent ${index}`, `2026-02-${String(index + 1).padStart(2, "0")}T00:00:00Z`)));
+  render(<MemoryRouter initialEntries={["/app/geo/g1/visibility"]}><SidebarConversations geoId="g1" geo vcr={false} recentOnly hideTitle onCurrentModule={() => {}} /><Probe /></MemoryRouter>);
+  const recent = within(screen.getByRole("region", { name: "会话与项目" }));
+  await recent.findByRole("button", { name: "Recent 9" });
+  await waitFor(() => expect(recent.queryByText("正在读取对话")).not.toBeInTheDocument());
+  expect(recent.getAllByRole("button", { name: /^Recent / }).map(button => button.textContent)).toEqual(Array.from({ length: 10 }, (_, index) => `Recent ${9 - index}`));
+  const projects = recent.getByRole("button", { name: "我的项目" });
+  const history = recent.getByRole("button", { name: "最近会话" });
+  expect(recent.queryByRole("tablist")).not.toBeInTheDocument();
+  expect(projects).toHaveAttribute("aria-expanded", "true");
+  expect(history).toHaveAttribute("aria-expanded", "true");
+  const reads = mocks.runs.mock.calls.length;
+  expect(recent.getByText("项目管理")).toBeVisible();
+  await userEvent.click(projects);
+  expect(projects).toHaveAttribute("aria-expanded", "false");
+  expect(recent.queryByText("项目管理")).not.toBeInTheDocument();
+  await userEvent.click(projects);
+  expect(projects).toHaveAttribute("aria-expanded", "true");
+  expect(recent.getByRole("button", { name: "Recent 9" })).toBeVisible();
+  await userEvent.click(history);
+  expect(history).toHaveAttribute("aria-expanded", "false");
+  expect(recent.queryByRole("button", { name: "Recent 9" })).not.toBeInTheDocument();
+  expect(recent.getByText("项目管理")).toBeVisible();
+  await userEvent.click(history);
+  expect(mocks.runs).toHaveBeenCalledTimes(reads);
+  expect(recent.queryByRole("searchbox")).not.toBeInTheDocument();
+  expect(recent.getByText("Recent 8")).toBeVisible();
+  expect(recent.queryByRole("button", { name: /对话范围|新建本项目对话|管理项目与对话/ })).not.toBeInTheDocument();
+  await userEvent.click(recent.getByRole("button", { name: "Recent 9" }));
+  expect(mocks.select).toHaveBeenCalledWith("p2", expect.any(Function), expect.any(AbortSignal));
+  expect(screen.getByText("/app/chat/recent9")).toBeInTheDocument();
+});
+
+it("opens the project group when projects arrive, respects a manual collapse on refresh, and resets at an account boundary", async () => {
+  const pending = deferred<Array<{ id: string; name: string }>>();
+  mocks.projects.mockReturnValue(pending.promise);
+  render(<MemoryRouter initialEntries={["/app/files"]}><SidebarConversations geoId={null} geo={false} vcr={false} recentOnly onCurrentModule={() => {}} /></MemoryRouter>);
+  const button = screen.getByRole("button", { name: "我的项目" });
+  expect(button).toHaveAttribute("aria-expanded", "false");
+  await act(async () => pending.resolve([{ id: "default", name: "Default" }, { id: "paper", name: "Paper" }]));
+  await waitFor(() => expect(button).toHaveAttribute("aria-expanded", "true"));
+  await userEvent.click(button);
+  expect(button).toHaveAttribute("aria-expanded", "false");
+  act(() => window.dispatchEvent(new Event("evimed:conversation-settled")));
+  await waitFor(() => expect(mocks.projects).toHaveBeenCalledTimes(2));
+  expect(button).toHaveAttribute("aria-expanded", "false");
+  act(() => window.dispatchEvent(new Event(WEB_SESSION_STARTED_EVENT)));
+  await waitFor(() => expect(button).toHaveAttribute("aria-expanded", "true"));
+});
+
+it("keeps logo history account-wide inside a study and clears it at an account boundary", async () => {
+  mocks.projects.mockResolvedValue([{ id: "p2", name: "Paper" }]);
+  mocks.runs.mockResolvedValue([run("paper", "Recent paper", "2026-02-01T00:00:00Z")]);
+  render(<MemoryRouter initialEntries={["/app/virtual-research/study-one"]}><SidebarConversations geoId={null} geo vcr recentOnly hideTitle onCurrentModule={() => {}} /></MemoryRouter>);
+  await screen.findByRole("button", { name: "Recent paper" });
+  expect(screen.queryByText("研究 study-one")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "对话范围：本项目" })).not.toBeInTheDocument();
+  mocks.listProjects.mockReturnValue(new Promise(() => {}));
+  act(() => window.dispatchEvent(new Event(WEB_SESSION_STARTED_EVENT)));
+  expect(screen.queryByRole("button", { name: "Recent paper" })).not.toBeInTheDocument();
+  expect(screen.getByText("正在读取对话")).toBeInTheDocument();
+});
+
+
+function UnifiedSearchHarness({ recentOnly = true }: { recentOnly?: boolean }) {
+  const [searchOpen, setSearchOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  return <><button ref={trigger} onClick={() => setSearchOpen(true)}>打开统一搜索</button><SidebarConversations geoId={null} geo vcr={false} recentOnly={recentOnly} searchOpen={searchOpen} onSearchClose={() => setSearchOpen(false)} searchReturnFocusRef={trigger} onCurrentModule={() => {}} /><Probe /></>;
+}
+it("unified search browses real and empty projects while preserving default history and the unfiltered recent list", async () => {
+  mocks.listProjects.mockResolvedValue([]);
+  mocks.projects.mockResolvedValue([{ id: "default", name: "我的项目" }, { id: "paper", name: "Paper" }, { id: "empty", name: "Empty paper" }]);
+  mocks.runs.mockImplementation(async ({ projectId }: { projectId: string }) => projectId === "default" ? [run("default-chat", "General chat", "2026-01-01")] : projectId === "paper" ? [run("paper-chat", "Exact paper chat", "2026-01-02")] : []);
+  render(<MemoryRouter initialEntries={["/app/files"]}><UnifiedSearchHarness /></MemoryRouter>);
+  await screen.findByRole("button", { name: "General chat" });
+  const reads = mocks.runs.mock.calls.length;
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "打开统一搜索" }));
+  const dialog = within(screen.getByRole("dialog", { name: "搜索项目与会话" }));
+  const search = dialog.getByRole("searchbox", { name: "搜索项目与会话" });
+  expect(search).toHaveFocus();
+  expect(dialog.getByRole("button", { name: "General chat" })).toBeVisible();
+  await user.type(search, "paper");
+  expect(dialog.getByRole("region", { name: "项目结果" })).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "会话与项目" })).getByRole("button", { name: "General chat" })).toBeVisible();
+  await user.click(within(dialog.getByRole("region", { name: "项目结果" })).getByRole("button", { name: "Empty paper" }));
+  expect(dialog.getByText("此项目暂无会话")).toBeVisible();
+  expect(mocks.select).not.toHaveBeenCalled();
+  await user.click(dialog.getByRole("button", { name: "全部结果" }));
+  await user.type(search, "我的项目");
+  expect(dialog.queryByRole("region", { name: "项目结果" })).not.toBeInTheDocument();
+  expect(dialog.getByRole("button", { name: "General chat" })).toBeVisible();
+  await user.clear(search); await user.type(search, "Paper");
+  await user.click(within(dialog.getByRole("region", { name: "项目结果" })).getByRole("button", { name: "Paper" }));
+  expect(mocks.runs).toHaveBeenCalledTimes(reads);
+  await user.click(dialog.getByRole("button", { name: "Exact paper chat" }));
+  expect(mocks.select).toHaveBeenCalledWith("paper", expect.any(Function), expect.any(AbortSignal));
+  expect(screen.getByText("/app/chat/paper-chat")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(mocks.open).not.toHaveBeenCalled();
+});
+it("unified search owns its overlay and restores the opener after Escape without adding mobile inline search", async () => {
+  render(<MemoryRouter initialEntries={["/app/files"]}><UnifiedSearchHarness recentOnly={false} /></MemoryRouter>);
+  await screen.findByText("First");
+  expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+  const user = userEvent.setup(), trigger = screen.getByRole("button", { name: "打开统一搜索" });
+  await user.click(trigger);
+  const dialog = screen.getByRole("dialog", { name: "搜索项目与会话" });
+  expect(dialog.closest("[data-sidebar-overlay]")?.parentElement).toBe(document.body);
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await waitFor(() => expect(trigger).toHaveFocus());
+});
+it("unified search closes at an account boundary and ignores a late conversation selection", async () => {
+  const gate = deferred<void>();
+  mocks.listProjects.mockResolvedValue([]);
+  mocks.projects.mockResolvedValue([{ id: "paper", name: "Private project" }]);
+  mocks.runs.mockResolvedValue([run("private", "Private chat", "2026-01-02")]);
+  mocks.select.mockImplementation(async (_id, callback, signal: AbortSignal) => { await gate.promise; if (!signal.aborted) callback(); });
+  render(<MemoryRouter initialEntries={["/app/files"]}><UnifiedSearchHarness /></MemoryRouter>);
+  await screen.findByText("Private chat");
+  await userEvent.click(screen.getByRole("button", { name: "打开统一搜索" }));
+  await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Private chat Private project" }));
+  mocks.projects.mockReturnValue(new Promise(() => {}));
+  act(() => window.dispatchEvent(new Event(WEB_SESSION_STARTED_EVENT)));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.queryByText("Private chat")).not.toBeInTheDocument();
+  await act(async () => gate.resolve());
+  expect(screen.getByText("/app/files")).toBeInTheDocument();
 });
 
 it("keeps the module while another conversation's list reloads, and names it in a GEO project's own scope", async () => {

@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
-import { SearchWorkspaceNav } from "@/components/search/SearchWorkspaceNav";
 import { EvimedSearchPage } from "./EvimedSearchPage";
 import * as api from "@/lib/evimedSearchClient";
 import { readEvimedSearchTopics } from "@/lib/evimedSearchTopicsClient";
@@ -38,7 +37,7 @@ function Location() {
 }
 function open(path = "/app/search/literature?q=高血压") {
   return render(<MemoryRouter initialEntries={[path]}><Routes>
-    <Route path="/app/search/:category?" element={<><Location /><SearchWorkspaceNav /><EvimedSearchPage /></>} />
+    <Route path="/app/search/:category?" element={<><Location /><EvimedSearchPage /></>} />
     <Route path="*" element={<Location />} />
   </Routes></MemoryRouter>);
 }
@@ -97,9 +96,29 @@ function pageScroller() {
   return scroller;
 }
 
+async function openFilters() {
+  const current = screen.queryByRole("dialog", { name: "筛选条件" });
+  if (current) return current;
+  await userEvent.click(screen.getByRole("button", { name: "筛选条件" }));
+  return screen.findByRole("dialog", { name: "筛选条件" });
+}
+
+async function closeFilters() {
+  const dialog = screen.queryByRole("dialog", { name: "筛选条件" });
+  if (dialog) await userEvent.click(within(dialog).getByRole("button", { name: "查看结果" }));
+}
+
 async function selectFilter(label: string, option: string) {
+  if (label === "语言") {
+    await closeFilters();
+    await userEvent.click(within(screen.getByRole("radiogroup", { name: "检索语言" })).getByRole("radio", { name: option }));
+    return;
+  }
+  if (label === "排序") await closeFilters();
+  else await openFilters();
   await userEvent.click(screen.getByRole("button", { name: new RegExp(`^${label}(：|$)`) }));
   await userEvent.click(screen.getByRole("menuitemradio", { name: option }));
+  if (label !== "排序") await closeFilters();
 }
 
 async function switchTab(label: string, category: api.EvimedSearchCategory, query = "高血压", page = 1) {
@@ -153,8 +172,8 @@ it("keeps one unsubmitted homepage query across categories and searches only the
   open("/app/search");
   await userEvent.type(screen.getByRole("textbox", { name: "检索关键词" }), " 高血压 ");
   for (const label of ["查指南", "找药品", "搜文献", "临床试验"]) {
-    await userEvent.click(screen.getByRole("link", { name: label }));
-    expect(screen.getByRole("link", { name: label })).toHaveAttribute("aria-current", "page");
+    await userEvent.click(screen.getByRole("button", { name: label }));
+    expect(screen.getByRole("button", { name: label })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("textbox", { name: "检索关键词" })).toHaveValue(" 高血压 ");
   }
   expect(api.searchEvimed).not.toHaveBeenCalled();
@@ -188,6 +207,10 @@ it("returns to a clean homepage and honors the result URL when navigating back",
   serveByRequest();
   open("/app/search/literature?q=高血压&page=2&language=en");
   await screen.findByRole("link", { name: resultTitle("literature", "高血压", 2) });
+  const controls = screen.getByRole("group", { name: "检索条件" });
+  expect(controls).toContainElement(screen.getByRole("link", { name: "检索首页" }));
+  expect(controls).toContainElement(screen.getByRole("searchbox", { name: "检索关键词" }));
+  expect(screen.getByRole("heading", { name: "医学检索", level: 1 }).closest("header")).toHaveClass("sr-only");
   await userEvent.click(screen.getByRole("link", { name: "检索首页" }));
   expect(screen.getByRole("region", { name: "医学检索首页" })).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "检索关键词" })).toHaveValue("");
@@ -195,7 +218,7 @@ it("returns to a clean homepage and honors the result URL when navigating back",
   expect(api.searchEvimed).toHaveBeenCalledTimes(1);
   await act(async () => { await router.navigate(-1); });
   await screen.findByRole("link", { name: resultTitle("literature", "高血压", 2) });
-  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ page: 2, query: "高血压", filters: { language: "en", sort: "comprehensive" } }), expect.any(AbortSignal));
+  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ page: 2, query: "高血压", filters: { language: "en", sort: "newest" } }), expect.any(AbortSignal));
 });
 
 it("does not submit partially composed Chinese text", async () => {
@@ -218,14 +241,14 @@ it("allows a multiline homepage query without submitting on Shift+Enter", async 
   await userEvent.type(input, "高血压{Shift>}{Enter}{/Shift}治疗");
   expect(input).toHaveValue("高血压\n治疗");
   expect(api.searchEvimed).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole("link", { name: "查指南" }));
+  await userEvent.click(screen.getByRole("button", { name: "查指南" }));
   expect(screen.getByRole("textbox", { name: "检索关键词" })).toHaveValue("高血压\n治疗");
   await userEvent.click(screen.getByRole("button", { name: "检索" }));
   await waitFor(() => expect(api.searchEvimed).toHaveBeenCalledTimes(1));
   expect(api.searchEvimed).toHaveBeenCalledWith("guidelines", expect.objectContaining({ query: "高血压\n治疗" }), expect.any(AbortSignal));
 });
 
-it("honors explicit relevance sorting while leaving unqualified searches comprehensive", async () => {
+it("honors explicit relevance and comprehensive sorting and returns to newest by default", async () => {
   open("/app/search/literature?q=高血压&sort=relevance");
   await screen.findByRole("link", { name: item.title });
   expect(api.searchEvimed).toHaveBeenCalledWith("literature", expect.objectContaining({ filters: { language: "", sort: "relevance" } }), expect.any(AbortSignal));
@@ -234,7 +257,13 @@ it("honors explicit relevance sorting while leaving unqualified searches compreh
   expect(screen.getByRole("menuitemradio", { name: "相关性" })).toHaveAttribute("aria-checked", "true");
   await userEvent.click(screen.getByRole("menuitemradio", { name: "综合" }));
   await waitFor(() => expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ filters: { language: "", sort: "comprehensive" } }), expect.any(AbortSignal)));
-  expect(screen.getByRole("button", { name: "排序" })).toHaveTextContent("综合排序");
+  expect(screen.getByRole("button", { name: "排序：综合" })).toHaveTextContent("综合");
+  expect(queryParams().get("sort")).toBe("comprehensive");
+  await userEvent.click(screen.getByRole("button", { name: "下一页" }));
+  await waitFor(() => expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ page: 2, filters: { language: "", sort: "comprehensive" } }), expect.any(AbortSignal)));
+  await selectFilter("排序", "最新发表");
+  await waitFor(() => expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ page: 1, filters: { language: "", sort: "newest" } }), expect.any(AbortSignal)));
+  expect(screen.getByRole("button", { name: "排序" })).toHaveTextContent("最新发表");
   expect(queryParams().get("sort")).toBeNull();
 });
 
@@ -244,7 +273,7 @@ it("shows source context and paginates the same search without dropping its filt
   const row = within(link.closest("li")!);
   expect(row.getByText("Journal of Medicine")).toBeInTheDocument();
   expect(row.getByText("2026")).toBeInTheDocument();
-  expect(row.getByText("张三、Li")).toBeInTheDocument();
+  expect(row.getAllByText("张三、Li").some(name => name.closest('[data-search-result-slot="provenance"]'))).toBe(true);
   await userEvent.click(screen.getByRole("button", { name: "下一页" }));
   await waitFor(() => expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", {
     query: "高血压", page: 2, pageSize: 10, filters: { language: "en", sort: "newest", startYear: new Date().getFullYear() - 4, endYear: new Date().getFullYear() },
@@ -253,7 +282,7 @@ it("shows source context and paginates the same search without dropping its filt
   expect(queryParams().get("years")).toBeNull();
   expect(queryParams().get("startYear")).toBe(String(new Date().getFullYear() - 4));
   expect(queryParams().get("endYear")).toBe(String(new Date().getFullYear()));
-  expect(queryParams().get("sort")).toBe("newest");
+  expect(queryParams().get("sort")).toBeNull();
   expect(queryParams().get("page")).toBe("2");
 });
 
@@ -261,7 +290,7 @@ it("switches categories from the sidebar directory, keeping the query and resett
   open("/app/search/literature?q=高血压&page=3&language=en");
   await screen.findByRole("link", { name: item.title });
   await userEvent.click(screen.getByRole("link", { name: "查指南" }));
-  await waitFor(() => expect(api.searchEvimed).toHaveBeenLastCalledWith("guidelines", expect.objectContaining({ query: "高血压", page: 1, filters: { language: "", sort: "comprehensive" } }), expect.any(AbortSignal)));
+  await waitFor(() => expect(api.searchEvimed).toHaveBeenLastCalledWith("guidelines", expect.objectContaining({ query: "高血压", page: 1, filters: { language: "", sort: "newest" } }), expect.any(AbortSignal)));
   expect(screen.getByRole("link", { name: "查指南" })).toHaveAttribute("aria-current", "page");
   expect(screen.getByTestId("location")).not.toHaveTextContent("page=3");
   expect(screen.getByTestId("location")).not.toHaveTextContent("language=en");
@@ -323,7 +352,7 @@ it("does not expose an unsafe source URL as a clickable result", async () => {
 
 it.each([
   ["literature", "文献"], ["guidelines", "指南"], ["drugs", "药品"], ["trials", "临床试验"],
-] as const)("shows the submitted %s query as a search flow and releases results before facets finish", async (category, noun) => {
+] as const)("shows actual waiting for the submitted %s query and releases results before facets finish", async (category, noun) => {
   let finish!: (value: api.EvimedSearchResult) => void;
   vi.mocked(api.searchEvimed).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   vi.mocked(api.readEvimedSearchFacets).mockImplementationOnce(() => new Promise(() => {}));
@@ -333,10 +362,9 @@ it.each([
   const transition = screen.getByRole("region", { name: `正在检索${noun}` });
   expect(transition).toHaveAttribute("aria-busy", "true");
   expect(transition).toHaveTextContent("“阿司匹林”");
-  const flow = within(transition).getByRole("list", { name: "查找流程" });
-  expect(flow).toHaveTextContent("确认关键词，已完成");
-  expect(flow).toHaveTextContent("执行检索，进行中");
-  expect(flow).toHaveTextContent("展示结果，未开始");
+  expect(within(transition).getByText("等待检索结果").closest('[role="status"]')).toHaveTextContent("等待检索结果");
+  expect(within(transition).getByRole("timer")).toHaveTextContent("已等待 00:00");
+  expect(within(transition).queryByRole("list", { name: "查找流程" })).toBeNull();
   expect(screen.queryByRole("progressbar")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "检索" }));
   expect(api.searchEvimed).toHaveBeenCalledTimes(1);
@@ -354,7 +382,7 @@ it("returns a pending search to its editable keyword and ignores cancelled respo
   await userEvent.click(screen.getByRole("button", { name: "检索" }));
   const searchSignal = vi.mocked(api.searchEvimed).mock.calls[0][2];
   const facetSignal = vi.mocked(api.readEvimedSearchFacets).mock.calls[0][2];
-  await userEvent.click(screen.getByRole("button", { name: "返回修改" }));
+  await userEvent.click(screen.getByRole("button", { name: "取消并修改" }));
   expect(searchSignal?.aborted).toBe(true);
   expect(facetSignal?.aborted).toBe(true);
   expect(queryParams().has("q")).toBe(false);
@@ -494,35 +522,156 @@ it("can recover from a bookmarked page beyond the remaining results", async () =
   open("/app/search/literature?q=高血压&page=9&language=zh");
   await userEvent.click(await screen.findByRole("button", { name: "返回第一页" }));
   await screen.findByRole("link", { name: item.title });
-  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ page: 1, filters: { language: "zh", sort: "comprehensive" } }), expect.any(AbortSignal));
+  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ page: 1, filters: { language: "zh", sort: "newest" } }), expect.any(AbortSignal));
 });
 
-it("collapses the entire filter column without clearing an unfinished refinement or reloading results", async () => {
-  open("/app/search/literature?q=高血压&language=en");
-  await screen.findByRole("link", { name: item.title });
-  await userEvent.type(screen.getByRole("textbox", { name: "结果中搜索" }), "未提交的词语");
-  const requests = vi.mocked(api.searchEvimed).mock.calls.length;
-  const collapse = screen.getByRole("button", { name: "收起筛选栏" });
-  const panel = document.getElementById(collapse.getAttribute("aria-controls")!)!;
-  await userEvent.click(collapse);
-  expect(panel).toHaveAttribute("aria-hidden", "true");
-  expect(panel).toHaveAttribute("inert");
+it("opens filters over full-width results and retains unfinished refinements without a request", async () => {
+  const { container } = open("/app/search/literature?q=高血压&language=en");
+  const record = await screen.findByRole("link", { name: item.title });
+  const workspace = container.querySelector("[data-search-workspace]")!;
+  const trigger = screen.getByRole("button", { name: "筛选条件" });
+  expect(workspace.querySelector(":scope > aside")).toBeNull();
+  expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("dialog", { name: "筛选条件" })).toBeNull();
   expect(screen.queryByRole("textbox", { name: "结果中搜索" })).toBeNull();
-  expect(screen.getByRole("button", { name: "展开筛选栏" })).toHaveAttribute("aria-expanded", "false");
-  expect(screen.getByRole("link", { name: item.title })).toBeVisible();
+  const requests = vi.mocked(api.searchEvimed).mock.calls.length;
+  const facetRequests = vi.mocked(api.readEvimedSearchFacets).mock.calls.length;
+  const dialog = await openFilters();
+  expect(dialog).toHaveAttribute("aria-modal", "true");
+  expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await userEvent.type(within(dialog).getByRole("textbox", { name: "结果中搜索" }), "未提交的词语");
+  fireEvent.change(within(dialog).getByLabelText("开始年份"), { target: { value: "2020" } });
+  fireEvent.change(within(dialog).getByLabelText("结束年份"), { target: { value: "2024" } });
+  fireEvent.change(within(dialog).getByLabelText("最小影响因子"), { target: { value: "2.5" } });
+  fireEvent.change(within(dialog).getByLabelText("最大影响因子"), { target: { value: "10" } });
+  await closeFilters();
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  expect(dialog.parentElement).toHaveAttribute("aria-hidden", "true");
+  expect(dialog.closest("[inert]")).not.toBeNull();
+  expect(screen.queryByRole("textbox", { name: "结果中搜索" })).toBeNull();
+  fireEvent.animationEnd(dialog.parentElement!);
+  expect(dialog).not.toBeVisible();
+  expect(record).toBeVisible();
+  expect(container.querySelector("[data-search-workspace]")).toBe(workspace);
   expect(queryParams().get("language")).toBe("en");
+  for (const name of ["words", "startYear", "endYear", "smallJcr", "bidJcr"]) expect(queryParams().get(name)).toBeNull();
+  const reopened = await openFilters();
+  expect(reopened).toBe(dialog);
+  expect(within(reopened).getByRole("textbox", { name: "结果中搜索" })).toHaveValue("未提交的词语");
+  expect(within(reopened).getByLabelText("开始年份")).toHaveValue("2020");
+  expect(within(reopened).getByLabelText("结束年份")).toHaveValue("2024");
+  expect(within(reopened).getByLabelText("最小影响因子")).toHaveValue(2.5);
+  expect(within(reopened).getByLabelText("最大影响因子")).toHaveValue(10);
+  expect(within(reopened).getByRole("radio", { name: "英文" })).toBeChecked();
   expect(api.searchEvimed).toHaveBeenCalledTimes(requests);
-  await waitFor(() => expect(panel.firstElementChild).not.toBeVisible());
-  await userEvent.click(screen.getByRole("button", { name: "展开筛选栏" }));
-  expect(panel).not.toHaveAttribute("aria-hidden");
-  expect(panel).not.toHaveAttribute("inert");
-  expect(panel).toBeVisible();
-  expect(screen.getByRole("textbox", { name: "结果中搜索" })).toHaveValue("未提交的词语");
-  expect(screen.getByRole("button", { name: "语言：英文" })).toBeVisible();
-  expect(api.searchEvimed).toHaveBeenCalledTimes(requests);
+  expect(api.readEvimedSearchFacets).toHaveBeenCalledTimes(facetRequests);
 });
 
-it("settles filter collapse immediately when reduced motion is requested", async () => {
+it("removes the applied year chip without opening filters and preserves keyword, language and sorting", async () => {
+  serveByRequest();
+  open("/app/search/literature?q=高血压&language=en&sort=newest&page=3&startYear=2020&endYear=2024&years=5");
+  await screen.findByRole("link", { name: resultTitle("literature", "高血压", 3) });
+  const trigger = screen.getByRole("button", { name: "筛选条件" });
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(screen.getByRole("button", { name: "移除筛选：发表年份：2020–2024" }));
+  const record = await screen.findByRole("link", { name: resultTitle("literature") });
+  for (const key of ["startYear", "endYear", "years", "page"]) expect(queryParams().get(key)).toBeNull();
+  expect(queryParams().get("q")).toBe("高血压");
+  expect(queryParams().get("language")).toBe("en");
+  expect(queryParams().get("sort")).toBeNull();
+  expect(api.searchEvimed).toHaveBeenCalledTimes(2);
+  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ query: "高血压", page: 1,
+    filters: { language: "en", sort: "newest" },
+  }), expect.any(AbortSignal));
+  expect(api.readEvimedSearchFacets).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: /^移除筛选：发表年份：/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "移除筛选：语言：英文" })).toBeVisible();
+  expect(screen.queryByRole("dialog", { name: "筛选条件" })).toBeNull();
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  expect(record).toBeVisible();
+  expect(screen.getByRole("button", { name: "下一页" })).toBeEnabled();
+  await userEvent.click(screen.getByRole("button", { name: "移除筛选：语言：英文" }));
+  await waitFor(() => expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({
+    filters: { language: "", sort: "newest" },
+  }), expect.any(AbortSignal)));
+  expect(screen.queryByText("筛选范围")).toBeNull();
+  expect(screen.queryByRole("button", { name: "清空筛选" })).toBeNull();
+  expect(trigger).toHaveFocus();
+});
+
+it("resets unfinished word, year and numeric drafts from the footer without committed filters", async () => {
+  open();
+  await screen.findByRole("link", { name: item.title });
+  expect(screen.queryByText("筛选范围")).toBeNull();
+  expect(screen.queryByText("全部结果")).toBeNull();
+  expect(screen.queryByRole("button", { name: "清空筛选" })).toBeNull();
+  const dialog = await openFilters();
+  await userEvent.type(within(dialog).getByRole("textbox", { name: "结果中搜索" }), "未提交的词语");
+  fireEvent.change(within(dialog).getByLabelText("开始年份"), { target: { value: "2020" } });
+  fireEvent.change(within(dialog).getByLabelText("结束年份"), { target: { value: "2024" } });
+  fireEvent.change(within(dialog).getByLabelText("最小影响因子"), { target: { value: "2.5" } });
+  fireEvent.change(within(dialog).getByLabelText("最大影响因子"), { target: { value: "10" } });
+  expect(screen.queryByRole("group", { name: "已应用筛选" })).toBeNull();
+  const reset = within(dialog).getByRole("button", { name: "重置筛选" });
+  expect(reset).toBeEnabled();
+  await userEvent.click(reset);
+  expect(within(dialog).getByRole("textbox", { name: "结果中搜索" })).toHaveValue("");
+  expect(within(dialog).getByLabelText("开始年份")).toHaveValue("");
+  expect(within(dialog).getByLabelText("结束年份")).toHaveValue("");
+  expect(within(dialog).getByLabelText("最小影响因子")).toHaveValue(null);
+  expect(within(dialog).getByLabelText("最大影响因子")).toHaveValue(null);
+  expect(queryParams().get("q")).toBe("高血压");
+  for (const name of ["words", "startYear", "endYear", "smallJcr", "bidJcr"]) expect(queryParams().get(name)).toBeNull();
+  await closeFilters();
+  const reopened = await openFilters();
+  expect(within(reopened).getByRole("textbox", { name: "结果中搜索" })).toHaveValue("");
+  expect(within(reopened).getByLabelText("开始年份")).toHaveValue("");
+  expect(within(reopened).getByLabelText("结束年份")).toHaveValue("");
+  expect(within(reopened).getByLabelText("最小影响因子")).toHaveValue(null);
+  expect(within(reopened).getByLabelText("最大影响因子")).toHaveValue(null);
+  expect(api.searchEvimed).toHaveBeenCalledTimes(1);
+  expect(api.readEvimedSearchFacets).toHaveBeenCalledTimes(1);
+});
+
+it("retains expanded facet options and their scroll position across closing filters", async () => {
+  vi.mocked(api.readEvimedSearchFacets).mockResolvedValueOnce({ timeline: [], unavailable: [], groups: [{
+    key: "articleType", label: "文献类型", options: Array.from({ length: 20 }, (_, index) => ({ value: String(index), label: `类型 ${index + 1}` })),
+  }] });
+  open();
+  await screen.findByRole("link", { name: item.title });
+  await openFilters();
+  await userEvent.click(await screen.findByRole("button", { name: "显示更多 · 还有 14 项" }));
+  const options = screen.getByRole("group", { name: "文献类型" });
+  expect(options).toHaveAttribute("tabindex", "0");
+  expect(within(options).getAllByRole("checkbox")).toHaveLength(20);
+  fireEvent.scroll(options, { target: { scrollTop: 170 } });
+  await closeFilters();
+  await openFilters();
+  expect(screen.getByRole("group", { name: "文献类型" })).toBe(options);
+  expect(options.scrollTop).toBe(170);
+  expect(screen.getByRole("button", { name: "收起选项" })).toHaveAttribute("aria-expanded", "true");
+  expect(api.searchEvimed).toHaveBeenCalledTimes(1);
+  expect(api.readEvimedSearchFacets).toHaveBeenCalledTimes(1);
+});
+
+it("closes filters on Escape and restores focus to the trigger without losing drafts", async () => {
+  open();
+  await screen.findByRole("link", { name: item.title });
+  const trigger = screen.getByRole("button", { name: "筛选条件" });
+  const dialog = await openFilters();
+  expect(dialog).toHaveFocus();
+  await userEvent.type(within(dialog).getByRole("textbox", { name: "结果中搜索" }), "保留草稿");
+  await act(async () => { await userEvent.keyboard("{Escape}"); });
+  expect(screen.queryByRole("dialog", { name: "筛选条件" })).toBeNull();
+  expect(trigger).toHaveFocus();
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await openFilters();
+  expect(screen.getByRole("textbox", { name: "结果中搜索" })).toHaveValue("保留草稿");
+  expect(api.searchEvimed).toHaveBeenCalledTimes(1);
+});
+
+it("releases filters immediately and retains drafts through the reduced-motion fade", async () => {
   const originalMatchMedia = window.matchMedia.bind(window);
   const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
     ...originalMatchMedia(query), matches: query === "(prefers-reduced-motion: reduce)",
@@ -530,31 +679,68 @@ it("settles filter collapse immediately when reduced motion is requested", async
   try {
     open();
     await screen.findByRole("link", { name: item.title });
-    await userEvent.type(screen.getByRole("textbox", { name: "结果中搜索" }), "保留草稿");
-    const collapse = screen.getByRole("button", { name: "收起筛选栏" });
-    const panel = document.getElementById(collapse.getAttribute("aria-controls")!)!;
-    await userEvent.click(collapse);
-    expect(panel.firstElementChild).not.toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "展开筛选栏" }));
+    const dialog = await openFilters();
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "结果中搜索" }), "保留草稿");
+    await closeFilters();
+    expect(screen.queryByRole("dialog", { name: "筛选条件" })).toBeNull();
+    expect(dialog.parentElement).toHaveAttribute("inert");
+    fireEvent.animationEnd(dialog.parentElement!);
+    expect(dialog).not.toBeVisible();
+    await openFilters();
     expect(screen.getByRole("textbox", { name: "结果中搜索" })).toHaveValue("保留草稿");
   } finally { media.mockRestore(); }
 });
 
-it("retains the horizontal collapse choice across tabs and reader return", async () => {
+it("closes filters when category or keyword changes and keeps them closed after reader return", async () => {
+  serveByRequest();
   open();
-  await screen.findByRole("link", { name: item.title });
-  await userEvent.click(screen.getByRole("button", { name: "收起筛选栏" }));
-  await userEvent.click(screen.getByRole("link", { name: "查指南" }));
-  await waitFor(() => expect(api.searchEvimed).toHaveBeenLastCalledWith("guidelines", expect.anything(), expect.any(AbortSignal)));
-  expect(screen.getByRole("button", { name: "展开筛选栏" })).toHaveAttribute("aria-expanded", "false");
-  await userEvent.click(await screen.findByRole("link", { name: item.title }));
+  await screen.findByRole("link", { name: resultTitle("literature") });
+  await openFilters();
+  await act(async () => { await router.navigate("/app/search/guidelines?q=高血压"); });
+  await screen.findByRole("link", { name: resultTitle("guidelines") });
+  expect(screen.queryByRole("dialog", { name: "筛选条件" })).toBeNull();
+  expect(screen.getByRole("button", { name: "筛选条件" })).toHaveAttribute("aria-expanded", "false");
+  await openFilters();
+  await act(async () => { await router.navigate("/app/search/guidelines?q=糖尿病"); });
+  const record = await screen.findByRole("link", { name: resultTitle("guidelines", "糖尿病") });
+  expect(screen.queryByRole("dialog", { name: "筛选条件" })).toBeNull();
+  await userEvent.click(record);
   await screen.findByRole("heading", { name: item.title });
   await userEvent.click(screen.getByRole("link", { name: "返回" }));
-  await screen.findByRole("link", { name: item.title });
-  expect(screen.getByRole("button", { name: "展开筛选栏" })).toHaveAttribute("aria-expanded", "false");
+  await screen.findByRole("link", { name: resultTitle("guidelines", "糖尿病") });
+  expect(screen.getByRole("button", { name: "筛选条件" })).toHaveAttribute("aria-expanded", "false");
 });
 
-it("keeps filters and submission reachable in the compact collapsible sidebar", async () => {
+it("shows the same filter drafts beside results on wide screens and in the compact drawer", async () => {
+  const originalMatchMedia = window.matchMedia.bind(window);
+  let wide = true;
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  const media = vi.spyOn(window, "matchMedia").mockImplementation(query => query === "(min-width: 1280px)" ? {
+    ...originalMatchMedia(query), get matches() { return wide; },
+    addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => { listeners.add(listener); },
+    removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => { listeners.delete(listener); },
+  } as unknown as MediaQueryList : originalMatchMedia(query));
+  try {
+    open();
+    await screen.findByRole("link", { name: item.title });
+    const filter = screen.getByRole("complementary", { name: "检索筛选" });
+    expect(filter).toBeVisible();
+    expect(screen.queryByRole("button", { name: "筛选条件" })).toBeNull();
+    await userEvent.type(within(filter).getByRole("textbox", { name: "结果中搜索" }), "未提交草稿");
+    await userEvent.click(within(filter).getByRole("checkbox", { name: "随机对照研究" }));
+    await userEvent.click(await screen.findByRole("button", { name: /移除筛选：/ }));
+    expect(screen.getByRole("button", { name: "重置筛选" })).toHaveFocus();
+    await act(async () => { wide = false; listeners.forEach(listener => listener({ matches: false } as MediaQueryListEvent)); });
+    const dialog = await openFilters();
+    expect(within(dialog).getByRole("textbox", { name: "结果中搜索" })).toHaveValue("未提交草稿");
+    await act(async () => { wide = true; listeners.forEach(listener => listener({ matches: true } as MediaQueryListEvent)); });
+    expect(screen.getByRole("complementary", { name: "检索筛选" })).toContainElement(screen.getByRole("textbox", { name: "结果中搜索" }));
+    expect(screen.getByRole("textbox", { name: "结果中搜索" })).toHaveValue("未提交草稿");
+    expect(screen.queryByRole("dialog", { name: "筛选条件" })).toBeNull();
+  } finally { media.mockRestore(); }
+});
+
+it("keeps filters and submission reachable through the same overlay flow on compact screens", async () => {
   const originalMatchMedia = window.matchMedia.bind(window);
   const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
     ...originalMatchMedia(query), matches: query === "(max-width: 1023px)",
@@ -562,16 +748,19 @@ it("keeps filters and submission reachable in the compact collapsible sidebar", 
   try {
     open();
     await screen.findByRole("link", { name: item.title });
-    const disclosure = screen.getByText("筛选条件").closest("details")!;
-    expect(disclosure).not.toHaveAttribute("open");
-    await userEvent.click(screen.getByText("筛选条件"));
-    expect(disclosure).toHaveAttribute("open");
+    expect(screen.queryByRole("dialog", { name: "筛选条件" })).toBeNull();
+    const dialog = await openFilters();
+    expect(dialog).toHaveClass("rounded-t-panel");
     await selectFilter("语言", "英文");
-    await waitFor(() => expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ filters: { language: "en", sort: "comprehensive" } }), expect.any(AbortSignal)));
-    await userEvent.click(screen.getByText("筛选条件"));
-    expect(disclosure).not.toHaveAttribute("open");
+    await waitFor(() => expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ filters: { language: "en", sort: "newest" } }), expect.any(AbortSignal)));
+    expect(screen.queryByRole("dialog", { name: "筛选条件" })).toBeNull();
     expect(screen.getByRole("searchbox", { name: "检索关键词" })).toBeVisible();
     expect(screen.getByRole("button", { name: "检索" })).toBeVisible();
+    await openFilters();
+    await userEvent.type(screen.getByRole("textbox", { name: "结果中搜索" }), "紧凑视图草稿");
+    await closeFilters();
+    await openFilters();
+    expect(screen.getByRole("textbox", { name: "结果中搜索" })).toHaveValue("紧凑视图草稿");
   } finally {
     media.mockRestore();
   }
@@ -598,7 +787,7 @@ it("restores each visited category's page, filters, unsubmitted draft and scroll
   expect(queryParams().get("years")).toBeNull();
   expect(queryParams().get("startYear")).toBe(String(new Date().getFullYear() - 4));
   expect(queryParams().get("endYear")).toBe(String(new Date().getFullYear()));
-  expect(queryParams().get("sort")).toBe("newest");
+  expect(queryParams().get("sort")).toBeNull();
   expect(screen.getByRole("searchbox", { name: "检索关键词" })).toHaveValue("未提交的文献关键词");
   await waitFor(() => expect(pageScroller().scrollTop).toBe(680));
   await switchTab("查指南", "guidelines", "高血压", 2);
@@ -623,7 +812,7 @@ it("starts a new keyword round with default filters and invalidates every previo
   expect(api.searchEvimed).toHaveBeenLastCalledWith("drugs", expect.objectContaining({ query: "阿司匹林", page: 1, filters: { source: "" } }), expect.any(AbortSignal));
   expect(queryParams().get("source")).toBeNull();
   await switchTab("搜文献", "literature", "阿司匹林");
-  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ query: "阿司匹林", page: 1, filters: { language: "", sort: "comprehensive" } }), expect.any(AbortSignal));
+  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ query: "阿司匹林", page: 1, filters: { language: "", sort: "newest" } }), expect.any(AbortSignal));
   expect(queryParams().get("language")).toBeNull();
   expect(queryParams().get("years")).toBeNull();
   expect(queryParams().get("sort")).toBeNull();
@@ -641,7 +830,7 @@ it("explicitly resubmits the same keyword on page one, refreshing only that cate
   fireEvent.change(screen.getByRole("searchbox", { name: "检索关键词" }), { target: { value: " 高血压 " } });
   await userEvent.click(screen.getByRole("button", { name: "检索" }));
   await screen.findByRole("link", { name: resultTitle("literature") });
-  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ query: "高血压", page: 1, filters: { language: "en", sort: "comprehensive" } }), expect.any(AbortSignal));
+  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ query: "高血压", page: 1, filters: { language: "en", sort: "newest" } }), expect.any(AbortSignal));
   const requests = vi.mocked(api.searchEvimed).mock.calls.length;
   await switchTab("查指南", "guidelines", "高血压", 2);
   expect(api.searchEvimed).toHaveBeenCalledTimes(requests);
@@ -667,7 +856,7 @@ it.each(["button", "escape"])("clears the entire search round with %s and cannot
     await userEvent.keyboard("{Escape}");
   }
   expect(screen.getByText("输入关键词，开始检索。")).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("link", { name: "搜文献" }));
+  await userEvent.click(screen.getByRole("button", { name: "搜文献" }));
   expect(screen.getByRole("textbox", { name: "检索关键词" })).toHaveValue("");
   expect(queryParams().get("q")).toBeNull();
   expect(queryParams().get("language")).toBeNull();
@@ -675,7 +864,7 @@ it.each(["button", "escape"])("clears the entire search round with %s and cannot
   await userEvent.type(screen.getByRole("textbox", { name: "检索关键词" }), "高血压{Enter}");
   await screen.findByRole("link", { name: resultTitle("literature") });
   expect(api.searchEvimed).toHaveBeenCalledTimes(requests + 1);
-  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ page: 1, filters: { language: "", sort: "comprehensive" } }), expect.any(AbortSignal));
+  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ page: 1, filters: { language: "", sort: "newest" } }), expect.any(AbortSignal));
 });
 
 it("changes only the active category's filters and resets only its current page", async () => {
@@ -688,7 +877,7 @@ it("changes only the active category's filters and resets only its current page"
   await switchTab("搜文献", "literature", "高血压", 3);
   await selectFilter("语言", "中文");
   await screen.findByRole("link", { name: resultTitle("literature") });
-  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ page: 1, filters: { language: "zh", sort: "comprehensive" } }), expect.any(AbortSignal));
+  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ page: 1, filters: { language: "zh", sort: "newest" } }), expect.any(AbortSignal));
   const requests = vi.mocked(api.searchEvimed).mock.calls.length;
   await switchTab("查指南", "guidelines", "高血压", 2);
   expect(queryParams().get("language")).toBeNull();
@@ -815,7 +1004,9 @@ it("honors browser history URL parameters even when a category has a newer remem
   await act(async () => { await router.navigate(-1); });
   await screen.findByRole("link", { name: resultTitle("literature", "高血压", 2) });
   expect(queryParams().get("language")).toBe("en");
-  expect(screen.getByRole("button", { name: "语言：英文" })).toBeInTheDocument();
+  await openFilters();
+  expect(within(screen.getByRole("radiogroup", { name: "检索语言" })).getByRole("radio", { name: "英文" })).toBeChecked();
+  await closeFilters();
   await act(async () => { await router.navigate(1); });
   await screen.findByRole("link", { name: resultTitle("literature") });
   expect(queryParams().get("language")).toBe("zh");
@@ -840,7 +1031,7 @@ it("aborts a closed detail reader and never caches its late response", async () 
   vi.mocked(api.readEvimedSearchDetail).mockImplementationOnce(() => new Promise((resolve) => { finishDetail = resolve; }));
   open();
   await userEvent.click(await screen.findByRole("link", { name: resultTitle("literature") }));
-  await screen.findByRole("status", { name: "正在检索" });
+  await screen.findByRole("status", { name: "正在读取详情" });
   const detailSignal = vi.mocked(api.readEvimedSearchDetail).mock.calls[0][2];
   await userEvent.click(screen.getByRole("link", { name: "返回" }));
   await screen.findByRole("link", { name: resultTitle("literature") });
@@ -873,7 +1064,7 @@ it("clears private tab state on a cross-tab session signal while ignoring unrela
   expect(screen.getByText("输入关键词，开始检索。")).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "检索关键词" })).toHaveValue("");
   expect(queryParams().get("q")).toBeNull();
-  await userEvent.click(screen.getByRole("link", { name: "搜文献" }));
+  await userEvent.click(screen.getByRole("button", { name: "搜文献" }));
   expect(queryParams().get("page")).toBeNull();
   expect(queryParams().get("language")).toBeNull();
   expect(api.searchEvimed).toHaveBeenCalledTimes(2);
@@ -960,6 +1151,7 @@ it("applies a year draft once, resets pagination and reuses facets when only yea
   serveByRequest();
   open("/app/search/literature?q=高血压&page=3&language=en");
   await screen.findByRole("link", { name: resultTitle("literature", "高血压", 3) });
+  await openFilters();
   await screen.findByRole("button", { name: "选择 2016—2021 年，共 3 条" });
   fireEvent.change(screen.getByLabelText("开始年份"), { target: { value: "2020" } });
   fireEvent.change(screen.getByLabelText("结束年份"), { target: { value: "2024" } });
@@ -968,28 +1160,31 @@ it("applies a year draft once, resets pagination and reuses facets when only yea
   await screen.findByRole("link", { name: resultTitle("literature") });
   expect(api.searchEvimed).toHaveBeenCalledTimes(2);
   expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ page: 1,
-    filters: { language: "en", sort: "comprehensive", startYear: 2020, endYear: 2024 },
+    filters: { language: "en", sort: "newest", startYear: 2020, endYear: 2024 },
   }), expect.any(AbortSignal));
   expect(queryParams().get("startYear")).toBe("2020");
   expect(queryParams().get("endYear")).toBe("2024");
   expect(queryParams().get("page")).toBeNull();
-  await selectFilter("排序", "最新发表");
+  await closeFilters();
+  await selectFilter("排序", "最早发表");
   await userEvent.click(screen.getByRole("button", { name: "下一页" }));
   await screen.findByRole("link", { name: resultTitle("literature", "高血压", 2) });
   expect(api.readEvimedSearchFacets).toHaveBeenCalledTimes(1);
   expect(api.readEvimedSearchFacets).toHaveBeenCalledWith("literature", { query: "高血压", filters: { language: "en" } }, expect.any(AbortSignal));
+  await openFilters();
   await userEvent.click(screen.getByRole("button", { name: "不限年份" }));
   await screen.findByRole("link", { name: resultTitle("literature") });
   expect(queryParams().get("startYear")).toBeNull();
   expect(queryParams().get("endYear")).toBeNull();
-  expect(queryParams().get("sort")).toBe("newest");
+  expect(queryParams().get("sort")).toBe("oldest");
   expect(api.readEvimedSearchFacets).toHaveBeenCalledTimes(1);
 });
 
-it("submits refinements from the sidebar and preserves extended filters in category caches", async () => {
+it("submits refinements from the overlay and preserves extended filters in category caches", async () => {
   serveByRequest();
   open("/app/search/literature?q=高血压&page=3&language=en");
   await screen.findByRole("link", { name: resultTitle("literature", "高血压", 3) });
+  await openFilters();
   await userEvent.click(await screen.findByRole("checkbox", { name: "随机对照研究" }));
   await screen.findByRole("link", { name: resultTitle("literature") });
   expect(queryParams().get("articleType")).toBe('["RCT"]');
@@ -999,26 +1194,29 @@ it("submits refinements from the sidebar and preserves extended filters in categ
   fireEvent.change(screen.getByLabelText("最小影响因子"), { target: { value: "2.5" } });
   fireEvent.change(screen.getByLabelText("最大影响因子"), { target: { value: "10" } });
   await userEvent.click(screen.getByRole("button", { name: "应用影响因子" }));
+  await closeFilters();
   await userEvent.click(screen.getByRole("button", { name: "下一页" }));
   await screen.findByRole("link", { name: resultTitle("literature", "高血压", 2) });
   expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ page: 2, filters: {
-    words: "老年人", language: "en", sort: "comprehensive", articleType: ["RCT"], smallJcr: 2.5, bidJcr: 10,
+    words: "老年人", language: "en", sort: "newest", articleType: ["RCT"], smallJcr: 2.5, bidJcr: 10,
   } }), expect.any(AbortSignal));
   await switchTab("查指南", "guidelines");
   const searches = vi.mocked(api.searchEvimed).mock.calls.length;
   const facets = vi.mocked(api.readEvimedSearchFacets).mock.calls.length;
   await switchTab("搜文献", "literature", "高血压", 2);
+  await openFilters();
   expect(screen.getByRole("checkbox", { name: "随机对照研究" })).toHaveAttribute("aria-checked", "true");
   expect(screen.getByRole("textbox", { name: "结果中搜索" })).toHaveValue("老年人");
   expect(screen.getByLabelText("最小影响因子")).toHaveValue(2.5);
   expect(screen.getByLabelText("最大影响因子")).toHaveValue(10);
   expect(api.searchEvimed).toHaveBeenCalledTimes(searches);
   expect(api.readEvimedSearchFacets).toHaveBeenCalledTimes(facets);
+  await closeFilters();
   fireEvent.change(screen.getByRole("searchbox", { name: "检索关键词" }), { target: { value: "糖尿病" } });
   await userEvent.click(screen.getByRole("button", { name: "检索" }));
   await screen.findByRole("link", { name: resultTitle("literature", "糖尿病") });
   expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ page: 1,
-    filters: { language: "", sort: "comprehensive" },
+    filters: { language: "", sort: "newest" },
   }), expect.any(AbortSignal));
   for (const key of ["articleType", "words", "smallJcr", "bidJcr", "page"]) expect(queryParams().get(key)).toBeNull();
   await switchTab("查指南", "guidelines", "糖尿病");
@@ -1029,29 +1227,106 @@ it("removes language-specific ranking and JCR filters when leaving English liter
   const params = new URLSearchParams({ q: "高血压", language: "en", sort: "impact-high", jcrPartition: JSON.stringify(["Q1"]), articleType: JSON.stringify(["RCT"]) });
   open(`/app/search/literature?${params}`);
   await screen.findByRole("link", { name: item.title });
+  await openFilters();
   expect(await screen.findByRole("checkbox", { name: "Q1" })).toHaveAttribute("aria-checked", "true");
   await selectFilter("语言", "中文");
   await waitFor(() => expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({ filters: {
-    language: "zh", sort: "comprehensive", articleType: ["RCT"],
+    language: "zh", sort: "newest", articleType: ["RCT"],
   } }), expect.any(AbortSignal)));
   expect(queryParams().get("jcrPartition")).toBeNull();
   expect(queryParams().get("sort")).toBeNull();
   expect(queryParams().get("articleType")).toBe('["RCT"]');
 });
 
+it("switches language directly from the results and keeps the full filter panel synchronized", async () => {
+  open();
+  await screen.findByRole("link", { name: item.title });
+  const quick = screen.getByRole("radiogroup", { name: "检索语言" });
+  expect(within(quick).getByRole("radio", { name: "不限" })).toBeChecked();
+  expect(screen.queryByRole("dialog", { name: "筛选条件" })).toBeNull();
+  await userEvent.click(within(quick).getByRole("radio", { name: "英文" }));
+  await waitFor(() => expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", expect.objectContaining({
+    filters: { language: "en", sort: "newest" },
+  }), expect.any(AbortSignal)));
+  const panel = await openFilters();
+  expect(within(panel).getByRole("radio", { name: "英文" })).toBeChecked();
+  await userEvent.click(within(panel).getByRole("radio", { name: "中文" }));
+  await closeFilters();
+  expect(within(quick).getByRole("radio", { name: "中文" })).toBeChecked();
+  expect(queryParams().get("language")).toBe("zh");
+  expect(queryParams().get("q")).toBe("高血压");
+});
+
+it("discards late language results and reuses only the selected language's successful cache", async () => {
+  let finishOld!: (value: api.EvimedSearchResult) => void;
+  const titles = { "": "Current unrestricted result", zh: "中文文献结果", en: "English literature result" };
+  const staleTitle = "Stale unrestricted result";
+  vi.mocked(api.searchEvimed).mockImplementation(async (_category, request) => ({
+    ...result, total: 1,
+    items: [{ ...item, id: `paper-${request.filters.language || "all"}`, title: titles[request.filters.language ?? ""] }],
+  })).mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }));
+  await act(async () => { open(); });
+  expect(api.searchEvimed).toHaveBeenCalledWith("literature", {
+    query: "高血压", page: 1, pageSize: 10, filters: { language: "", sort: "newest" },
+  }, expect.any(AbortSignal));
+  const oldSignal = vi.mocked(api.searchEvimed).mock.calls[0][2];
+
+  await selectFilter("语言", "中文");
+  await screen.findByRole("link", { name: titles.zh });
+  expect(queryParams().get("language")).toBe("zh");
+  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", {
+    query: "高血压", page: 1, pageSize: 10, filters: { language: "zh", sort: "newest" },
+  }, expect.any(AbortSignal));
+  expect(oldSignal?.aborted).toBe(true);
+
+  await act(async () => finishOld({ ...result, total: 1, items: [{ ...item, title: staleTitle }] }));
+  expect(screen.getByRole("link", { name: titles.zh })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: staleTitle })).toBeNull();
+
+  await selectFilter("语言", "英文");
+  await screen.findByRole("link", { name: titles.en });
+  expect(queryParams().get("language")).toBe("en");
+  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", {
+    query: "高血压", page: 1, pageSize: 10, filters: { language: "en", sort: "newest" },
+  }, expect.any(AbortSignal));
+  expect(screen.queryByRole("link", { name: titles.zh })).toBeNull();
+
+  await selectFilter("语言", "不限");
+  await screen.findByRole("link", { name: titles[""] });
+  expect(queryParams().get("language")).toBeNull();
+  expect(api.searchEvimed).toHaveBeenLastCalledWith("literature", {
+    query: "高血压", page: 1, pageSize: 10, filters: { language: "", sort: "newest" },
+  }, expect.any(AbortSignal));
+  expect(vi.mocked(api.searchEvimed).mock.calls.map(([, request]) => request.filters.language)).toEqual(["", "zh", "en", ""]);
+  expect(screen.queryByRole("link", { name: staleTitle })).toBeNull();
+  expect(screen.queryByRole("link", { name: titles.en })).toBeNull();
+
+  for (const [label, language] of [["中文", "zh"], ["英文", "en"], ["不限", ""]] as const) {
+    await selectFilter("语言", label);
+    await screen.findByRole("link", { name: titles[language] });
+    expect(queryParams().get("language")).toBe(language || null);
+    for (const title of Object.values(titles)) {
+      if (title !== titles[language]) expect(screen.queryByRole("link", { name: title })).toBeNull();
+    }
+    expect(screen.queryByRole("link", { name: staleTitle })).toBeNull();
+    expect(api.searchEvimed).toHaveBeenCalledTimes(4);
+  }
+});
+
 it("submits both guideline department levels and clears all refinements without changing the keyword", async () => {
   serveByRequest();
   open("/app/search/guidelines?q=高血压&page=3");
   await screen.findByRole("link", { name: resultTitle("guidelines", "高血压", 3) });
+  await openFilters();
   await userEvent.click(await screen.findByRole("checkbox", { name: "心内科" }));
   await userEvent.click(screen.getByRole("checkbox", { name: "临床指南" }));
   expect(queryParams().get("secondLevelDepartment")).toBe('["心内科"]');
   expect(queryParams().get("firstLevelDepartment")).toBe('["内科"]');
   expect(queryParams().get("sType")).toBe('["1"]');
   await waitFor(() => expect(api.searchEvimed).toHaveBeenLastCalledWith("guidelines", expect.objectContaining({ page: 1, filters: {
-    language: "", sort: "comprehensive", firstLevelDepartment: ["内科"], secondLevelDepartment: ["心内科"], sType: ["1"],
+    language: "", sort: "newest", firstLevelDepartment: ["内科"], secondLevelDepartment: ["心内科"], sType: ["1"],
   } }), expect.any(AbortSignal)));
-  await userEvent.click(screen.getByRole("button", { name: "清空筛选" }));
+  await userEvent.click(screen.getByRole("button", { name: "重置筛选" }));
   await screen.findByRole("link", { name: resultTitle("guidelines") });
   expect(queryParams().get("q")).toBe("高血压");
   for (const key of ["firstLevelDepartment", "secondLevelDepartment", "sType", "page"]) expect(queryParams().get(key)).toBeNull();
@@ -1067,6 +1342,7 @@ it("clears incompatible trial filters on source changes and supports its registr
   await screen.findByRole("link", { name: resultTitle("trials") });
   expect(api.searchEvimed).toHaveBeenLastCalledWith("trials", expect.objectContaining({ page: 1, filters: { source: "1" } }), expect.any(AbortSignal));
   for (const key of ["studyType", "minSampleSize", "maxSampleSize", "testPhase"]) expect(queryParams().get(key)).toBeNull();
+  await openFilters();
   await userEvent.click(await screen.findByRole("checkbox", { name: "招募中" }));
   fireEvent.change(screen.getByLabelText("开始年份"), { target: { value: "2020" } });
   fireEvent.change(screen.getByLabelText("结束年份"), { target: { value: "2025" } });
@@ -1080,6 +1356,7 @@ it("clears incompatible trial filters on source changes and supports its registr
   expect(queryParams().get("recruitmentStatus")).toBeNull();
   expect(queryParams().get("minSampleSize")).toBeNull();
   expect(queryParams().get("startYear")).toBe("2020");
+  await openFilters();
   expect(screen.queryByLabelText("最小样本量")).toBeNull();
   await userEvent.click(await screen.findByRole("checkbox", { name: "WHO ICTRP" }));
   expect(api.searchEvimed).toHaveBeenLastCalledWith("trials", expect.objectContaining({ filters: {
@@ -1091,6 +1368,7 @@ it("keeps successful results readable while facets fail and retries only the fai
   vi.mocked(api.readEvimedSearchFacets).mockRejectedValueOnce(new Error("Private upstream facet error"));
   open();
   await screen.findByRole("link", { name: item.title });
+  await openFilters();
   const retry = await screen.findByRole("button", { name: "重新加载筛选" });
   expect(screen.getByText("部分筛选暂时未能加载。")).toBeInTheDocument();
   expect(screen.queryByText("Private upstream facet error")).toBeNull();
@@ -1107,6 +1385,7 @@ it("retains available facets when a companion aggregation reports partial failur
   vi.mocked(api.readEvimedSearchFacets).mockResolvedValueOnce({ ...facetsFor("literature"), unavailable: ["p"] });
   open();
   await screen.findByRole("link", { name: item.title });
+  await openFilters();
   expect(await screen.findByRole("checkbox", { name: "随机对照研究" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "重新加载筛选" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "重新加载筛选" }));
@@ -1121,9 +1400,12 @@ it.each(["success", "failure"])("aborts stale category facets and ignores their 
   vi.mocked(api.readEvimedSearchFacets).mockImplementationOnce(() => new Promise((resolve, reject) => { resolveOld = resolve; rejectOld = reject; }));
   open();
   await screen.findByRole("link", { name: resultTitle("literature") });
+  await openFilters();
   expect(screen.getByRole("status", { name: "正在加载筛选" })).toBeInTheDocument();
   const oldSignal = vi.mocked(api.readEvimedSearchFacets).mock.calls[0][2];
+  await closeFilters();
   await switchTab("找药品", "drugs");
+  await openFilters();
   await screen.findByRole("button", { name: "药品来源" });
   expect(oldSignal?.aborted).toBe(true);
   await act(async () => {
@@ -1197,7 +1479,7 @@ it("retains selected literature across pages and sorting while category tabs kee
   await userEvent.click(screen.getByRole("button", { name: "下一页" }));
   await userEvent.click(await screen.findByRole("checkbox", { name: "选择《literature 2-0》" }));
   expect(screen.getByRole("button", { name: "导出已选 2 篇" })).toBeInTheDocument();
-  await selectFilter("排序", "最新发表");
+  await selectFilter("排序", "最早发表");
   await screen.findByRole("link", { name: "literature 1-0" });
   expect(screen.getByRole("checkbox", { name: "选择《literature 1-0》" })).toBeChecked();
   expect(screen.getByRole("button", { name: "导出已选 2 篇" })).toBeInTheDocument();
@@ -1210,7 +1492,7 @@ it("retains selected literature across pages and sorting while category tabs kee
   await screen.findByRole("link", { name: "literature 1-0" });
   expect(screen.getByRole("checkbox", { name: "选择《literature 1-0》" })).toBeChecked();
   expect(screen.getByRole("button", { name: "导出已选 2 篇" })).toBeInTheDocument();
-  expect(queryParams().get("sort")).toBe("newest");
+  expect(queryParams().get("sort")).toBe("oldest");
   expect(queryParams().get("language")).toBeNull();
 });
 

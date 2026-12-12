@@ -1,6 +1,7 @@
 import math
 
 import numpy as np
+import pytest
 
 from new_meta.engines.effect_size import odds_ratio
 from new_meta.engines.meta_engine import random_effects_dl, random_effects_hksj, random_effects_reml
@@ -33,13 +34,19 @@ def test_continuity_correction_is_added_to_every_cell_of_a_table_with_a_zero() -
     assert math.isclose(variance, 1 / 4 + 1 / 16 + 1 / 5 + 1 / 15, rel_tol=1e-12)
 
 
-def test_random_effects_low_k_downgrades_to_fixed_without_prediction_interval() -> None:
+def test_random_effects_with_two_studies_keeps_its_own_tau2_and_withholds_only_the_prediction_interval() -> None:
+    # Two studies: DL and REML both give tau^2 = max(0, (d^2 - (v1 + v2)) / 2) with d = y1 - y2.
+    studies = _studies(2)
+    d = studies[0].yi - studies[1].yi
+    tau2 = max(0.0, (d ** 2 - (studies[0].vi + studies[1].vi)) / 2)
     for fn in (random_effects_dl, random_effects_reml, random_effects_hksj):
-        result = fn(_studies(2), "MD", "mortality")
+        result = fn(studies, "MD", "mortality")
 
-        assert result.model == "fixed"
-        assert result.tau_squared == 0
+        assert result.model == "random"
+        assert result.tau_squared == pytest.approx(tau2, abs=1e-9)
+        assert result.fallback_reason is None
         assert result.prediction_interval is None
+        assert result.prediction_interval_withheld == "fewer_than_three_studies"
 
 
 def test_publication_bias_tests_are_not_reported_for_sparse_meta_analyses() -> None:

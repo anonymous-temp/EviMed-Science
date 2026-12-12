@@ -153,6 +153,68 @@ async def test_a_temporary_link_resolves_by_name_and_the_answer_is_the_first_rea
 
 
 @pytest.mark.db
+@pytest.mark.parametrize("post_mid, expected_calls, expected_body", [
+    ("7", 1, "Verified article.\n\nSecond paragraph."),
+    ("8", 2, "A different article."),
+])
+async def test_verified_article_detail_is_reused_only_for_the_same_article(
+        social_settings, pool, post_mid, expected_calls, expected_body):
+    verified = f"https://mp.weixin.qq.com/s?__biz={BIZ}&mid=7&idx=1&sn=original"
+    # HTTP, a fragment, and a changed tracking parameter must not defeat identity matching.
+    post_url = f"http://mp.weixin.qq.com/s?idx=1&mid={post_mid}&__biz={BIZ}&sn=original&chksm=changed#rd"
+    post = {"url": post_url, "title": "Article", "post_time": int(NOW.timestamp()),
+            "cover_url": "https://mmbiz.qpic.cn/cover.png", "original": 1}
+    history = {"code": 0, "nickname": "医药魔方", "ghid": "gh_real", "data": [post], "cost_money": 0.14}
+    await sync(pool, [row(link=verified)])
+
+    def detail(url):
+        text = "<p>Verified article.</p><p>Second paragraph.</p>" if url == verified else "<p>A different article.</p>"
+        return {"code": 0, "nick_name": "医药魔方", "user_name": "gh_real", "biz": BIZ,
+                "author": "Researcher", "content_multi_text": text, "cost_money": 0.03}
+
+    fetcher, asked, details = fakes(history, detail=detail)
+    collector = SocialCollector(social_settings, pool, fetcher, clock=lambda: NOW)
+    assert (await collector.tick())["wechat"] == {"ok": 1}
+    assert len(details) == expected_calls
+    assert details[0] == verified
+    assert asked == [{"ghid": "gh_real", "verifycode": ""}]
+    entries = await stored(pool, "wx-pharmcube")
+    assert len(entries) == 1
+    assert entries[0]["body_text"] == expected_body
+    assert entries[0]["identity_key"] == f"wx:{BIZ}:{post_mid}:1"
+    assert entries[0]["facts"]["wx_author"] == "Researcher"
+    assert entries[0]["media"][0]["kind"] == "image"
+    assert [(r["purpose"], r["calls"]) for r in await spend(pool)] == [
+        ("article_detail", expected_calls), ("post_history", 1)]
+
+    collector._clock = lambda: NOW + timedelta(days=1, minutes=1)
+    assert (await collector.tick())["wechat"] == {"ok": 1}
+    assert len(details) == expected_calls, "a stored article is not bought again on a later read"
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("body_guard", ["quota", "old", "paused"])
+async def test_previously_paid_verified_body_survives_new_purchase_guards(social_settings, pool, body_guard):
+    verified = f"https://mp.weixin.qq.com/s?__biz={BIZ}&mid=7&idx=1&sn=original"
+    posted = NOW - timedelta(days=8) if body_guard == "old" else NOW
+    post = {"url": verified, "title": "Article", "post_time": int(posted.timestamp())}
+    history = {"code": 0, "nickname": "医药魔方", "ghid": "gh_real", "data": [post], "cost_money": 0.14}
+    detail = {"code": 0, "nick_name": "医药魔方", "user_name": "gh_real", "biz": BIZ,
+              "content_multi_text": "<p>Already paid.</p>", "cost_money": 0.03}
+    await sync(pool, [row(link=verified)])
+    fetcher, _, details = fakes(history, detail=detail)
+    collector = SocialCollector(social_settings, pool, fetcher, clock=lambda: NOW)
+    if body_guard == "quota":
+        collector.wechat_bodies_per_read = 0
+    elif body_guard == "paused":
+        collector.bodies_paused_until = NOW + timedelta(hours=1)
+    assert (await collector.tick())["wechat"] == {"ok": 1}
+    assert details == [verified]
+    entries = await stored(pool, "wx-pharmcube")
+    assert len(entries) == 1 and entries[0]["body_text"] == "Already paid."
+
+
+@pytest.mark.db
 async def test_a_verified_link_answering_a_passing_code_falls_back_to_the_name(social_settings, pool):
     link = f"https://mp.weixin.qq.com/s?__biz={BIZ}&mid=1&idx=1&sn=a&chksm=b"
     await sync(pool, [row(link=link)])

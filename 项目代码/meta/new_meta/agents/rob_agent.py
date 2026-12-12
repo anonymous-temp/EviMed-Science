@@ -28,22 +28,55 @@ from new_meta.schemas.risk_of_bias import (
 )
 from new_meta.schemas.study import ExtractedStudy
 from new_meta.prompts import rob_prompts
-from new_meta.config import MAX_WORKERS
+from new_meta.config import ROB_WORKERS
 from new_meta.tools.utils import first_author_lastname as _first_author, paper_identity
 
 
 _RESULT_ROB_AUDIT_MAX_BYTES = 16 * 1024 * 1024
 
+#: Characters of a paper's text one risk-of-bias request reads.
+ROB_TEXT_BUDGET = 30000
+# Article-structure labels (closed vocabulary) that carry no methods or results: they are dropped
+# first, and only then is a section cut.
+_NON_BODY_SECTIONS = frozenset({
+    "references", "reference", "bibliography", "acknowledgements", "acknowledgments", "acknowledgement",
+    "funding", "conflict of interest", "conflicts of interest", "competing interests",
+    "author contributions", "supplementary material", "supplementary materials", "appendix",
+})
 
-class RoBQuoteRepairSelection(BaseModel):
-    domain: str
-    candidate_index: int = Field(ge=-1)
-    revised_judgment: str = ""
-    revised_support: str = ""
 
+def budgeted_rob_text(parsed: dict, budget: int = ROB_TEXT_BUDGET) -> tuple[str, list[str]]:
+    """The text a risk-of-bias request reads, and the sections it had to leave out.
 
-class RoBQuoteRepairPlan(BaseModel):
-    selections: list[RoBQuoteRepairSelection] = Field(default_factory=list)
+    The first ``budget`` characters used to be sent whatever they held, so a long paper lost its
+    results (and its trial registration) to the introduction and was assessed as if nothing had
+    been cut (audit-1210 W1-8). Now the parser's own sections are kept in document order; those
+    labelled references, acknowledgements, funding and the like go first, then sections from
+    the end, until the text fits. Without parsed sections the text is cut at a paragraph. What was
+    left out is returned by name (or as ``"[text beyond N characters]"``) for the assessment to record.
+    """
+    full_text = str(parsed.get("full_text") or "")
+    if len(full_text) <= budget:
+        return full_text, []
+    sections = parsed.get("sections")
+    if isinstance(sections, dict) and sections:
+        parts = [(str(name), f"## {name}\n{text}") for name, text in sections.items() if str(text or "").strip()]
+        keep = list(range(len(parts)))
+        omitted: list[str] = []
+        total = lambda: sum(len(parts[i][1]) + 2 for i in keep)  # noqa: E731
+        for i in list(keep):
+            if total() <= budget:
+                break
+            if parts[i][0].strip().casefold() in _NON_BODY_SECTIONS:
+                keep.remove(i)
+                omitted.append(parts[i][0])
+        while keep and total() > budget:
+            omitted.append(parts[keep.pop()][0])
+        if keep:
+            return "\n\n".join(parts[i][1] for i in keep), omitted
+    cut = full_text.rfind("\n\n", 0, budget)
+    cut = cut if cut > budget // 2 else budget
+    return full_text[:cut], [f"[text beyond {cut} characters]"]
 
 
 class RoBAgent(BaseAgent):
@@ -113,7 +146,7 @@ class RoBAgent(BaseAgent):
 
         cache_changed = False
         if to_assess:
-            with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+            with ThreadPoolExecutor(max_workers=ROB_WORKERS) as executor:
                 futures = {executor.submit(assess_one, s): s for s in to_assess}
                 for future in as_completed(futures):
                     study = futures[future]
@@ -505,7 +538,7 @@ class RoBAgent(BaseAgent):
         return bool(high_risk or completed), None, high_risk
 
     def _result_rob_request(self, *, study, outcome, full_text: str, rob_policy):
-        content = full_text[:50000]
+        content, text_omitted = budgeted_rob_text({"full_text": full_text}, 50000)
         context = (
             "\n\nTARGET RESULT (assess this exact result, not the study in general):\n"
             f"Outcome: {outcome.outcome_name}\n"
@@ -534,7 +567,7 @@ class RoBAgent(BaseAgent):
             "outcome": outcome.model_dump(mode="json") if hasattr(outcome, "model_dump") else vars(outcome),
         }, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
         return {"content": content, "context": context, "prompt": prompt, "input_hash": input_hash,
-                "expected_domains": expected_domains, "study_id": self._study_sid(study),
+                "text_omitted": text_omitted, "expected_domains": expected_domains, "study_id": self._study_sid(study),
                 "tool_version": rob_policy.tool_version}
 
     def _assess_result_specific_rob(self, *, study, outcome, full_text: str, rob_policy, project=None):
@@ -630,81 +663,12 @@ class RoBAgent(BaseAgent):
             audit["status"] = "incomplete"
             self._persist_result_rob_observations(project)
             return None
+        grounded.truncated = bool(request["text_omitted"])
+        grounded.text_omitted = list(request["text_omitted"])
         audit["status"] = "complete"
         audit["assessment"] = grounded.model_dump()
         self._persist_result_rob_observations(project)
         return grounded
-
-    def _repair_rob_quotes_from_verified_candidates(
-        self,
-        assessment: StudyRoB,
-        full_text: str,
-    ) -> StudyRoB | None:
-        """Let the model select among exact, pre-verified report excerpts."""
-        failed_rows: list[dict] = []
-        candidate_map: dict[str, list[str]] = {}
-        for domain in assessment.domains:
-            quote = str(domain.source_quote or "").strip()
-            if quote and self._quote_occurs(quote, full_text):
-                continue
-            candidates = self._verified_quote_candidates(full_text, domain)
-            if not candidates:
-                return None
-            key = self._normalized_text(domain.domain)
-            candidate_map[key] = candidates
-            failed_rows.append({
-                "domain": domain.domain,
-                "current_judgment": domain.judgment,
-                "current_support": domain.support,
-                "rejected_quote": quote,
-                "verified_candidates": [
-                    {"candidate_index": index, "source_quote": candidate}
-                    for index, candidate in enumerate(candidates, start=1)
-                ],
-            })
-        if not failed_rows:
-            return assessment
-        prompt = (
-            "Repair only the source quotations for failed risk-of-bias domains. Every candidate below has already "
-            "been verified as a literal excerpt from the report. For each domain, choose the candidate_index that "
-            "actually supports the judgment. If the current judgment is too strong for every candidate, choose the "
-            "closest candidate and provide a more conservative revised_judgment and revised_support. Do not combine, "
-            "rewrite, or paraphrase candidate quotations. Use candidate_index=-1 only when no candidate is relevant. "
-            "Return one selection for every failed domain.\n\n"
-            f"FAILED DOMAINS AND VERIFIED CANDIDATES:\n{json.dumps(failed_rows, ensure_ascii=False, indent=2)}"
-        )
-        try:
-            plan = self.call_llm_structured(
-                prompt,
-                RoBQuoteRepairPlan,
-                temperature=0.0,
-                max_tokens=2500,
-            )
-        except Exception:
-            return None
-        selections = {
-            self._normalized_text(item.domain): item
-            for item in plan.selections
-        }
-        repaired_domains: list[RoBDomain] = []
-        for domain in assessment.domains:
-            quote = str(domain.source_quote or "").strip()
-            if quote and self._quote_occurs(quote, full_text):
-                repaired_domains.append(domain)
-                continue
-            key = self._normalized_text(domain.domain)
-            selection = selections.get(key)
-            candidates = candidate_map.get(key) or []
-            if selection is None or not 1 <= selection.candidate_index <= len(candidates):
-                return None
-            update = {"source_quote": candidates[selection.candidate_index - 1]}
-            if str(selection.revised_judgment or "").strip():
-                update["judgment"] = str(selection.revised_judgment).strip()
-            if str(selection.revised_support or "").strip():
-                update["support"] = str(selection.revised_support).strip()
-            repaired_domains.append(domain.model_copy(update=update))
-        repaired = assessment.model_copy(update={"domains": repaired_domains})
-        return self._grounded_study_rob(repaired, full_text)
 
     @classmethod
     def _rob_grounding_feedback(cls, assessment: StudyRoB, full_text: str) -> str:
@@ -921,7 +885,6 @@ class RoBAgent(BaseAgent):
             "clinicaltrials",
             "trial_register",
             "benchmark_source",
-            "who_react",
         ))
 
     def _parsed_for_study(self, study: ExtractedStudy, parsed_papers: dict[str, dict]) -> dict:
@@ -1086,10 +1049,7 @@ class RoBAgent(BaseAgent):
                 rob_policy=rob_policy,
             )
 
-        # Truncate
-        max_chars = 30000
-        if len(full_text) > max_chars:
-            full_text = full_text[:max_chars] + "\n\n[... truncated ...]"
+        full_text, omitted_sections = budgeted_rob_text(parsed)
 
         # Choose tool based on explicit design and strong text/title signals.
         # Some extraction outputs leave study_design blank even when the paper
@@ -1132,6 +1092,8 @@ class RoBAgent(BaseAgent):
                                   log=lambda message: self.log(message, level="warning"))
         rob.study_id = study_id
         rob.tool_used = tool
+        rob.truncated = bool(omitted_sections)
+        rob.text_omitted = omitted_sections
 
         self.log(f"[{study_id}] RoB: {rob.overall_judgment} ({tool})")
         return rob

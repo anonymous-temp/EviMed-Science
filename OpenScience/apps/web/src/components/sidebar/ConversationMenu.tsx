@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { archiveWebAgentRun, cancelWebAgentRun, deleteWebAgentRun, fetchWebMe, renameWebAgentRun, webErrorMessage, type WebAgentRun } from "@/lib/apiClient";
+import { cancelWebAgentRun, fetchWebMe, renameWebAgentRun, setWebConversationState, webErrorMessage, type WebAgentRun } from "@/lib/apiClient";
+import { clearRunTitle, hideConversation, overrideRunTitle, showConversation } from "@/lib/conversationOverlay";
 import type { Conversation } from "@/lib/conversations";
 import { announceRunsChanged, runTitle } from "@/lib/runPresentation";
 import { chatPath } from "@/lib/runLocation";
@@ -12,6 +13,7 @@ import { inputClasses } from "@/components/ui/Input";
 import { LazyMenu } from "@/components/ui/LazyMenu";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { toast } from "@/lib/toast";
+import { performWrite, unknownOutcomeMessage } from "@/lib/writeOutcome";
 
 /**
  * What a conversation's row offers, as the conversation lists people already
@@ -30,15 +32,17 @@ import { toast } from "@/lib/toast";
  * identifiers support asks for are behind 「复制诊断信息」, for operators only
  * (2026-09-23 inventory §1.1): a conversation is named by its question.
  *
- * Archiving and deleting are flags on the control plane's ledger: the
+ * Archiving and deleting are one request for the whole conversation. Archiving is drawn at once and
+ * taken back with a message when refused (UX-14); deleting waits for the server (`WRITE_GRADES`). They are flags on the control plane's ledger: the
  * conversation leaves the lists, and what it spent, wrote and was told stays
  * readable. Deleting is the word people use, so it is not undone; archiving
  * is.
  */
-export function ConversationMenu({ conversation, onRenamed, className }: {
+export function ConversationMenu({ conversation, onRenamed, className, overlayOwner }: {
   conversation: Conversation;
   onRenamed?: (run: WebAgentRun) => void;
   className?: string;
+  overlayOwner?: "sidebar";
 }) {
   const menuId = useId();
   const renameInput = useRef<HTMLInputElement>(null);
@@ -89,23 +93,61 @@ export function ConversationMenu({ conversation, onRenamed, className }: {
     for (const run of list) await act(run.id);
   };
   const stop = () => perform(each((id) => cancelWebAgentRun(id), working), "已停止。", "没能停止，请稍后重试。");
-  const archive = () => perform(async () => { await each((id) => archiveWebAgentRun(id, true), runs)(); leaveIfOpen(); }, "已归档。", "没能归档，请稍后重试。");
-  const remove = () => perform(async () => { await each((id) => deleteWebAgentRun(id), runs)(); leaveIfOpen(); }, "已删除。", "没能删除，请稍后重试。");
+
+  // Graded by reversibility (`WRITE_GRADES`): archive and rename are reversible and almost always accepted, so the page changes at
+  // once and a refusal takes it back with a word; a write whose answer never came (a timeout) keeps what the page shows and says
+  // the result is not yet known — it may well have been applied (UX-14, UX-write-three-outcomes). Delete is final: it keeps its
+  // confirmation and the row leaves the list only after the server answered.
+  const archive = async () => {
+    const outcome = await performWrite("conversation.archive", {
+      write: () => setWebConversationState(conversation.sessionId, { archived: true }),
+      apply: () => hideConversation(conversation.sessionId),
+      rollback: () => showConversation(conversation.sessionId),
+    });
+    announceRunsChanged();
+    if (outcome.kind === "succeeded") {
+      leaveIfOpen();
+      toast.success("已归档", { action: { label: "撤销", onClick: () => void undoArchive() } });
+    } else if (outcome.kind === "unknown") toast.error(unknownOutcomeMessage("归档"), { action: { label: "撤销", onClick: () => void undoArchive() } });
+    else toast.error(`没能归档，已放回：${webErrorMessage(outcome.error)}`);
+  };
+  const undoArchive = async () => {
+    try {
+      await setWebConversationState(conversation.sessionId, { archived: false });
+      showConversation(conversation.sessionId);
+      announceRunsChanged();
+    } catch (error) {
+      toast.error(`没能撤销归档：${webErrorMessage(error)}`);
+    }
+  };
+  const remove = async () => {
+    setBusy(true);
+    const outcome = await performWrite("conversation.delete", {
+      write: () => setWebConversationState(conversation.sessionId, { deleted: true }),
+      apply: () => hideConversation(conversation.sessionId),
+    });
+    setBusy(false);
+    setConfirming(null);
+    if (outcome.kind === "succeeded") {
+      leaveIfOpen();
+      announceRunsChanged();
+      toast.success("已删除");
+    } else if (outcome.kind === "unknown") toast.error(unknownOutcomeMessage("删除"));
+    else toast.error(`没能删除：${webErrorMessage(outcome.error)}`);
+  };
 
   const submitRename = async () => {
     const next = draft.trim();
     if (!next || next === title) { setRenaming(false); return; }
-    setBusy(true);
-    try {
-      const renamed = await renameWebAgentRun(titleRun.id, next);
-      onRenamed?.(renamed);
-      announceRunsChanged();
-      setRenaming(false);
-    } catch (error) {
-      toast.error(webErrorMessage(error, { fallback: "名称没有改成功，请稍后重试。" }));
-    } finally {
-      setBusy(false);
-    }
+    setRenaming(false);
+    const outcome = await performWrite("conversation.rename", {
+      write: () => renameWebAgentRun(titleRun.id, next),
+      apply: () => overrideRunTitle(titleRun.id, next),
+      rollback: () => clearRunTitle(titleRun.id),
+    });
+    if (outcome.kind === "succeeded") { onRenamed?.(outcome.value); announceRunsChanged(); }
+    else if (outcome.kind === "unknown") toast.error(unknownOutcomeMessage("改名"));
+    else toast.error(`名称没有改成功，已恢复原名：${webErrorMessage(outcome.error)}`);
   };
 
   // Identifiers, as one block to paste into a support message rather than as
@@ -162,7 +204,7 @@ export function ConversationMenu({ conversation, onRenamed, className }: {
   return (
     <div className={className}>
       {showRecall && <MemoryRecallRecord runs={runs} onClose={() => setShowRecall(false)} />}
-      <LazyMenu label={`“${title}”的操作`} items={items} />
+      <LazyMenu label={`“${title}”的操作`} items={items} overlayOwner={overlayOwner} />
       {confirming === "stop" && (
         <ConfirmDialog
           title="停止这条对话？"
@@ -178,6 +220,7 @@ export function ConversationMenu({ conversation, onRenamed, className }: {
           body={working.length ? "会先停止；删除后不可恢复，产出文件仍在项目工作区。" : "删除后不可恢复；产出文件仍在项目工作区。"}
           confirmLabel="删除"
           tone="danger"
+          busy={busy}
           onConfirm={() => void remove()}
           onCancel={() => setConfirming(null)}
         />

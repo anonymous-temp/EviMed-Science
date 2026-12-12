@@ -42,7 +42,7 @@ function dayHeading(day: string, today: string): string {
  * Responsive: the kind, place and time move into the line under the text below `sm`.
  * Verification: ChangesTable and MemoryOverviewPage tests; the rendered overview.
  */
-export function ChangesTable({ title, rows, label, chart, today, onOpen }: {
+export function ChangesTable({ title, rows, label, chart, today, bento = false, onOpen }: {
   title: string;
   rows: readonly ChangeRow[];
   label: string;
@@ -50,46 +50,58 @@ export function ChangesTable({ title, rows, label, chart, today, onOpen }: {
   chart?: ReactNode;
   /** The researcher's today (YYYY-MM-DD), for 今天 and 昨天. */
   today: string;
+  /** When paired beside the observatory on wide screens, stack row metadata cleanly under the title and scroll inside the card. */
+  bento?: boolean;
   onOpen: (target: Exclude<ChangeRow["target"], { kind: "files" }>) => void;
 }) {
   const { visible, remaining, more } = useShowMore(rows, { first: TABLE_FIRST, step: 12, resetKey: `${label}|${rows.length}|${rows[0]?.key ?? ""}` });
   return (
-    <ChartCard title={title} meta={rows.length} className="rounded-none border-0 bg-transparent p-0">
-      {chart && <div className="mb-2">{chart}</div>}
-      <List label={label}>
-        {changeGroups(visible).flatMap((group) => [
-          ...(group.day ? [
-            // The day's heading, inside the one list so a reader of the list hears every change in order, and a sighted reader sees where a day begins.
-            <li key={`day:${group.day}`} role="presentation" className="mt-5 border-b border-border px-2 pb-2 text-caption text-text-3 first:mt-0">{dayHeading(group.day, today)}</li>,
-          ] : []),
-          ...group.rows.map((row) => (
-            <ListRow
-              key={row.key}
-              title={<span className="line-clamp-2 max-w-measure">{memoryExcerpt(breath(row.title), 160)}</span>}
-              meta={row.excerpt || row.word ? (
-                <>
-                  {row.excerpt && <span className="line-clamp-2 max-w-measure">{memoryExcerpt(breath(row.excerpt), 200)}</span>}
-                  {/* On a phone the columns would crush the text: what happened, where and when go under it. */}
-                  {row.word && <span className="block text-text-3 sm:hidden">{[row.word, row.place, row.at ? formatClock(row.at) : ""].filter(Boolean).join(" · ")}</span>}
-                </>
-              ) : undefined}
-              leading={<MarkGlyph node={{ type: "memory", subtype: null, state: row.state }} glyph={row.glyph} />}
-              trailing={row.word ? (
-                <span className="flex items-center gap-4 text-caption text-text-3 max-sm:hidden">
-                  <span className="w-8 text-text-2">{row.word}</span>
-                  <span className="w-32 truncate text-right">{row.place}</span>
-                  <span className="w-10 text-right tabular-nums">{row.at ? formatClock(row.at) : ""}</span>
-                </span>
-              ) : undefined}
-              titleProps={{ "data-overview-row": "" }}
-              {...(row.target.kind === "files"
-                ? { to: "/app/files", leaves: true }
-                : { onOpen: () => onOpen(row.target as Exclude<ChangeRow["target"], { kind: "files" }>) })}
-            />
-          )),
-        ])}
-      </List>
-      <ShowMore remaining={remaining} unit="条" onMore={more} />
+    <ChartCard
+      title={title}
+      meta={rows.length}
+      className={bento ? "memory-changes-card memory-changes-bento" : "memory-changes-card"}
+    >
+      {chart && <div className="mb-3 shrink-0">{chart}</div>}
+      <div className={bento ? "memory-changes-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5" : undefined}>
+        <List label={label}>
+          {changeGroups(visible).flatMap((group) => [
+            ...(group.day ? [
+              // The day's heading, inside the one list so a reader of the list hears every change in order, and a sighted reader sees where a day begins.
+              <li key={`day:${group.day}`} data-memory-day="" role="presentation" className="mt-5 border-b border-border px-2 pb-2 text-caption text-text-3 first:mt-0">{dayHeading(group.day, today)}</li>,
+            ] : []),
+            ...group.rows.map((row) => (
+              <ListRow
+                key={row.key}
+                title={<span className="line-clamp-2 max-w-measure">{memoryExcerpt(breath(row.title), 160)}</span>}
+                meta={row.excerpt || row.word ? (
+                  <>
+                    {row.excerpt && <span className="line-clamp-2 max-w-measure">{memoryExcerpt(breath(row.excerpt), 200)}</span>}
+                    {/* On phones — and in the compact right Bento rail at xl — place kind, location and time cleanly below the text. */}
+                    {row.word && (
+                      <span className={bento ? "mt-0.5 block text-text-3 sm:hidden xl:block" : "block text-text-3 sm:hidden"}>
+                        {[row.word, row.place, row.at ? formatClock(row.at) : ""].filter(Boolean).join(" · ")}
+                      </span>
+                    )}
+                  </>
+                ) : undefined}
+                leading={<MarkGlyph node={{ type: "memory", subtype: null, state: row.state }} glyph={row.glyph} />}
+                trailing={row.word ? (
+                  <span className={bento ? "flex items-center gap-4 text-caption text-text-3 max-sm:hidden xl:hidden" : "flex items-center gap-4 text-caption text-text-3 max-sm:hidden"}>
+                    <span className="w-8 text-text-2">{row.word}</span>
+                    <span className="w-32 truncate text-right">{row.place}</span>
+                    <span className="w-10 text-right tabular-nums">{row.at ? formatClock(row.at) : ""}</span>
+                  </span>
+                ) : undefined}
+                titleProps={{ "data-overview-row": "" }}
+                {...(row.target.kind === "files"
+                  ? { to: "/app/files", leaves: true }
+                  : { onOpen: () => onOpen(row.target as Exclude<ChangeRow["target"], { kind: "files" }>) })}
+              />
+            )),
+          ])}
+        </List>
+        <ShowMore remaining={remaining} unit="条" onMore={more} />
+      </div>
     </ChartCard>
   );
 }

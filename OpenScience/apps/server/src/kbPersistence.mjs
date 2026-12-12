@@ -22,6 +22,7 @@
  * privilege the application role may not hold; the host migration creates both
  * as the superuser, and this only notices whether they exist.
  */
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 const migrations = new WeakMap();
 
@@ -114,6 +115,7 @@ export async function migrateKnowledgeBaseIndex(database, { dimension }) {
   const cached = migrations.get(database);
   if (cached?.dimension === dimension) return cached.attempt;
   const attempt = database.transaction(async (client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-kb-v1'))");
     await client.query(sql());
     const trigramVersion = await ensureExtension(client, "pg_trgm");

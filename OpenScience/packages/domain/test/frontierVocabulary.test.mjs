@@ -8,6 +8,8 @@ import {
   FRONTIER_CHANNELS,
   FRONTIER_CRAWL_PLATFORMS,
   FRONTIER_PLATFORMS,
+  FRONTIER_PROVINCES,
+  FRONTIER_PROVINCE_LABELS_ZH,
   FRONTIER_BROAD_SAFETY_FLAGS,
   FRONTIER_DATE_PRECISIONS,
   FRONTIER_EGRESSES,
@@ -121,6 +123,7 @@ test("every vocabulary the plugin also speaks equals the contract's enum, value 
     ["Access", FRONTIER_ACCESSES, `${schema("Access")}.enum`],
     ["Channel", FRONTIER_CHANNELS, `${schema("Channel")}.enum`],
     ["Platform", FRONTIER_PLATFORMS, `${schema("Platform")}.enum`],
+    ["Province", FRONTIER_PROVINCES, `${schema("Province")}.enum`],
     ["LaunchTier", FRONTIER_LAUNCH_TIERS, `${schema("LaunchTier")}.enum`],
     ["Health_State", FRONTIER_HEALTH_STATES, `${schema("Health_State")}.enum`],
     ["DatePrecision", FRONTIER_DATE_PRECISIONS, `${schema("DatePrecision")}.enum`],
@@ -132,6 +135,14 @@ test("every vocabulary the plugin also speaks equals the contract's enum, value 
     assert.ok(contract.enums.has(path), `${name}: the contract has no enum at ${path}`);
     assert.deepEqual([...ours], contract.enums.get(path), `${name} differs from the contract`);
   }
+});
+
+test("publisher provinces also agree with the vendored plugin contract", async () => {
+  const vendored = readContract(await readFile(new URL("../../contracts/knowledge-plugin/knowledge-plugin-openapi.yaml", import.meta.url), "utf8"));
+  assert.deepEqual([...FRONTIER_PROVINCES], vendored.enums.get(`${schema("Province")}.enum`));
+  assert.equal(FRONTIER_PROVINCE_LABELS_ZH.HA, "河南");
+  assert.equal(FRONTIER_PROVINCE_LABELS_ZH.SN, "陕西");
+  assert.equal(FRONTIER_PROVINCE_LABELS_ZH.BT, "新疆生产建设兵团");
 });
 
 test("the facts and enrichment whitelists are exactly the contract's property names", () => {
@@ -176,6 +187,7 @@ test("F12c: the marks that send a safety alert to every reader are two - one the
 test("every value has a Chinese label, and no label names a value that does not exist", () => {
   /** @type {Array<[readonly string[], Readonly<Record<string, string>>]>} */
   const vocabularies = [
+    [FRONTIER_PROVINCES, FRONTIER_PROVINCE_LABELS_ZH],
     [FRONTIER_SOURCE_LANES, FRONTIER_LANE_LABELS_ZH],
     [FRONTIER_SOURCE_TYPES, FRONTIER_SOURCE_TYPE_LABELS_ZH],
     [FRONTIER_EVIDENCE_TYPES, FRONTIER_EVIDENCE_TYPE_LABELS_ZH],
@@ -327,7 +339,7 @@ test("「热度怎么算」 states the numbers the hot list is computed with, ev
   assert.ok(Object.isFrozen(FRONTIER_HEAT_METHOD_ZH) && FRONTIER_HEAT_METHOD_ZH.length >= 3);
   for (const [name, value] of Object.entries({ FRONTIER_HEAT_HALF_LIFE_HOURS, FRONTIER_HEAT_PRIMARY_FACTOR, FRONTIER_HEAT_BILINGUAL_FACTOR,
     FRONTIER_HEAT_DISPLAY_SCALE, FRONTIER_HOT_WINDOW_HOURS, FRONTIER_HOT_MIN_INSTITUTIONS, trendHours: FRONTIER_HOT_TREND.hours,
-    trendStep: FRONTIER_HOT_TREND.stepHours, trendHistory: FRONTIER_HOT_TREND.minHistoryHours, badgeNew: FRONTIER_HOT_BADGE_HOURS.new,
+    trendHistory: FRONTIER_HOT_TREND.minHistoryHours, badgeNew: FRONTIER_HOT_BADGE_HOURS.new,
     badgeRising: FRONTIER_HOT_BADGE_HOURS.rising })) {
     // As a whole number: 1.5 is not stated by 11.5, nor 36 by 360.
     const stated = new RegExp(`(?<![\\d.])${String(value).replace(".", "\\.")}(?![\\d.])`);
@@ -335,6 +347,8 @@ test("「热度怎么算」 states the numbers the hot list is computed with, ev
   }
   // It explains attention, not evidence: the one misreading a heat number invites.
   assert.match(text, /不衡量证据强弱/);
+  assert.match(text, /至少有两个记录点/);
+  assert.match(text, /缺失记录保留断点/);
   assert.doesNotMatch(text, /爆|AI 评分|推荐/, "the words the plan keeps out of the medical version");
 });
 

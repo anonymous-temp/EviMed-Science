@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useState } from "react";
 import { createMemoryRouter, Link, RouterProvider } from "react-router";
@@ -65,6 +65,16 @@ function LatePage() {
   return ready ? page("记忆") : <p role="status">正在载入</p>;
 }
 
+/** A restoring page keeps its heading inert until its scroll position is ready. */
+function RestoringPage() {
+  const [restoring, setRestoring] = useState(true);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setRestoring(false), 30);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return <div inert={restoring} aria-hidden={restoring || undefined}>{page("前沿动态")}</div>;
+}
+
 /** An in-page list: choosing a row changes the path, and the row keeps focus. */
 function ItemsPage() {
   return page("定时任务", (
@@ -99,6 +109,7 @@ async function renderShell(entry: string) {
         { path: "files", element: page("知识库") },
         { path: "files/:sourceId", element: page("资料") },
         { path: "late", element: <LatePage /> },
+        { path: "restoring", element: <RestoringPage /> },
         { path: "items", element: <ItemsPage /> },
         { path: "items/:itemId", element: <ItemsPage /> },
         { path: "quiet", element: <div><p>没有标题的页面</p></div> },
@@ -138,7 +149,7 @@ describe("a new page's heading takes focus after a route change", () => {
     document.addEventListener("focusin", (event) => {
       if ((event.target as HTMLElement).tagName === "H1") titlesWhenFocused.push(document.title);
     });
-    await user.click(screen.getByRole("link", { name: "知识库" }));
+    await user.click(within(screen.getByRole("complementary", { name: "侧栏" })).getByRole("link", { name: "知识库" }));
     const heading = await screen.findByRole("heading", { level: 1, name: "知识库" });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(heading).toHaveAttribute("tabindex", "-1");
@@ -156,6 +167,27 @@ describe("a new page's heading takes focus after a route change", () => {
     expect(screen.queryByRole("heading", { level: 1, name: "记忆" })).toBeNull();
     const heading = await screen.findByRole("heading", { level: 1, name: "记忆" });
     await waitFor(() => expect(heading).toHaveFocus());
+  });
+
+  it("waits for a restoring page to become available before focusing its heading", async () => {
+    const router = await renderShell("/app/files");
+    await screen.findByRole("heading", { level: 1, name: "知识库" });
+    await act(async () => { await router.navigate("/app/restoring"); });
+    const heading = document.querySelector("h1")!;
+    expect(heading).toHaveTextContent("前沿动态");
+    expect(heading).not.toHaveFocus();
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
+
+  it("does not take focus back when the reader moves it while a page restores", async () => {
+    const router = await renderShell("/app/files");
+    await screen.findByRole("heading", { level: 1, name: "知识库" });
+    await act(async () => { await router.navigate("/app/restoring"); });
+    const elsewhere = document.createElement("input");
+    document.querySelector("main")!.append(elsewhere);
+    elsewhere.focus();
+    await screen.findByRole("heading", { level: 1, name: "前沿动态" });
+    expect(elsewhere).toHaveFocus();
   });
 
   it("does not take the focus of a reader who moved on while the page was loading", async () => {

@@ -83,7 +83,7 @@ ROBINS_I_PROMPT = """Assess this non-randomized intervention result using ROBINS
 ## Paper Content
 {paper_content}
 
-Evaluate confounding, participant selection, intervention classification, deviations from intended interventions, missing data, outcome measurement, and selective reporting. For every domain return a judgment, verbatim source quote, source page or section, and concise rationale. Do not convert absence of reporting into low risk. Return an overall ROBINS-I judgment."""
+Evaluate confounding, participant selection, intervention classification, deviations from intended interventions, missing data, outcome measurement, and selective reporting. For every domain return a judgment, verbatim source quote, source page or section, and concise rationale. Do not convert absence of reporting into low risk. Return an overall ROBINS-I judgment, one of: Low / Moderate / Serious / Critical / No information."""
 
 
 JBI_PREVALENCE_PROMPT = """Assess this prevalence result using the JBI Critical Appraisal Checklist for Studies Reporting Prevalence Data.
@@ -91,7 +91,7 @@ JBI_PREVALENCE_PROMPT = """Assess this prevalence result using the JBI Critical 
 ## Paper Content
 {paper_content}
 
-Evaluate: appropriateness of the sample frame; sampling method; adequacy of sample size; description of subjects and setting; coverage of the identified sample; validity of condition measurement; standardized/reliable measurement; appropriateness of statistical analysis; and adequacy/management of response rate. For every item return a judgment, verbatim source quote, source page or section, and concise rationale. The target is the specific prevalence outcome, definition, time point, and analysis population. Return an overall judgment without inventing unreported safeguards."""
+Evaluate: appropriateness of the sample frame; sampling method; adequacy of sample size; description of subjects and setting; coverage of the identified sample; validity of condition measurement; standardized/reliable measurement; appropriateness of statistical analysis; and adequacy/management of response rate. For every item return a judgment, verbatim source quote, source page or section, and concise rationale. The target is the specific prevalence outcome, definition, time point, and analysis population. Return an overall judgment without inventing unreported safeguards, one of: Low risk / Some concerns / High risk."""
 
 
 QUADAS2_PROMPT = """Assess this diagnostic-accuracy result using QUADAS-2.
@@ -99,7 +99,7 @@ QUADAS2_PROMPT = """Assess this diagnostic-accuracy result using QUADAS-2.
 ## Paper Content
 {paper_content}
 
-Evaluate patient selection, index test, reference standard, and flow/timing. Separate risk of bias from applicability where the source permits. Record threshold prespecification and blinding explicitly. For every domain return a judgment, verbatim source quote, source page or section, and concise rationale. Return an overall judgment for the specified test result."""
+Evaluate patient selection, index test, reference standard, and flow/timing. Separate risk of bias from applicability where the source permits. Record threshold prespecification and blinding explicitly. For every domain return a judgment, verbatim source quote, source page or section, and concise rationale. Return an overall judgment for the specified test result, one of: Low / High / Unclear."""
 
 
 QUIPS_PROMPT = """Assess this prognostic-factor result using QUIPS.
@@ -107,7 +107,7 @@ QUIPS_PROMPT = """Assess this prognostic-factor result using QUIPS.
 ## Paper Content
 {paper_content}
 
-Evaluate study participation, attrition, prognostic-factor measurement, outcome measurement, confounding, and statistical analysis/reporting. Focus on the specified adjusted association and time horizon. For every domain return a judgment, verbatim source quote, source page or section, and concise rationale. Return an overall judgment."""
+Evaluate study participation, attrition, prognostic-factor measurement, outcome measurement, confounding, and statistical analysis/reporting. Focus on the specified adjusted association and time horizon. For every domain return a judgment, verbatim source quote, source page or section, and concise rationale. Return an overall judgment, one of: Low / Moderate / High."""
 
 
 PROBAST_PROMPT = """Assess this prediction-model result using PROBAST.
@@ -115,4 +115,4 @@ PROBAST_PROMPT = """Assess this prediction-model result using PROBAST.
 ## Paper Content
 {paper_content}
 
-Evaluate participants, predictors, outcome, and analysis, including events-per-parameter, missing data, overfitting, calibration, discrimination, and validation type where reported. For every domain return a judgment, verbatim source quote, source page or section, and concise rationale. Return an overall judgment for the identified model version."""
+Evaluate participants, predictors, outcome, and analysis, including events-per-parameter, missing data, overfitting, calibration, discrimination, and validation type where reported. For every domain return a judgment, verbatim source quote, source page or section, and concise rationale. Return an overall judgment for the identified model version, one of: Low / High / Unclear."""

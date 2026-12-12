@@ -1,3 +1,4 @@
+import { FrontierSourceAvatar } from "./FrontierSourceAvatar";
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
 import { fetchFrontierSources, frontierErrorMessage, type FrontierSource, type FrontierSources } from "@/lib/frontierClient";
@@ -95,7 +96,9 @@ function SourcesDrawer({ onClose }: { onClose: () => void }) {
             {rows.map((institution) => (
               <ListRow
                 key={institution.name}
+                className="[&>[data-row-leading]:empty]:hidden"
                 title={institution.name}
+                leading={<FrontierSourceAvatar source={institution} size="md" />}
                 href={institution.homepage ?? undefined}
                 trailing={counted ? <span className="tabular-nums">近 30 天精选 {institution.selected30d} 条</span> : undefined}
               />

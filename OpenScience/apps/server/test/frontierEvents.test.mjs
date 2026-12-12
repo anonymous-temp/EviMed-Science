@@ -302,29 +302,54 @@ test("the badge: new within twelve hours of its first report, rising when placed
   assert.equal(frontierHotBadge({ firstAt: null, takenAt, rank: 5, heat: 11, before: { rank: 3, heat: null } }), null);
 });
 
-test("the list's reading of an event: the heat shown, the change, the badge and seven trend points — or no trend without six hours of history", () => {
+test("the list's reading preserves measured heat times and missing event readings independently of the rank comparison", () => {
   const at = (hours) => new Date(NOW.getTime() - hours * 3_600_000);
   const sample = (hours, heats, ranking = []) => ({ at: at(hours), heats, ranking });
   const latest = sample(0, { cur: 2.44 }, [{ rank: 1, eventId: "cur" }]);
-  const earlier = [sample(24, { old: 0.5 }), null, sample(16, { cur: 1.02 }), sample(12, { cur: 1.5 }), sample(8, { cur: 1.9 }), sample(4, { cur: 2.2 })];
+  const earlier = [sample(3, { old: 0.5 }), sample(2, {}), sample(1, { cur: 2.2 })];
   const compare = sample(6, { cur: 2.0 }, [{ rank: 3, eventId: "cur" }]);
   const reading = frontierHotReading({ rank: 1, ids: ["cur", "old"], firstAt: at(40), latest, compare, earlier });
   assert.equal(reading.heat, 24, "×10, rounded");
   assert.equal(reading.rankChange, 2);
   assert.equal(reading.badge, "rising");
   assert.deepEqual(reading.trend, [
-    { at: at(24).toISOString(), heat: 5 }, { at: at(20).toISOString(), heat: null }, { at: at(16).toISOString(), heat: 10 },
-    { at: at(12).toISOString(), heat: 15 }, { at: at(8).toISOString(), heat: 19 }, { at: at(4).toISOString(), heat: 22 },
+    { at: at(3).toISOString(), heat: 5 }, { at: at(2).toISOString(), heat: null }, { at: at(1).toISOString(), heat: 22 },
     { at: NOW.toISOString(), heat: 24 },
-  ], "oldest first; a folded-in event's heat counts; an hour with no snapshot is null");
+  ], "oldest first; a folded-in event's heat counts; an absent event reading stays null");
 
   const young = frontierHotReading({ rank: 2, ids: ["cur"], firstAt: at(5), latest, compare: sample(6, {}, []), earlier });
-  assert.equal(young.trend, null, "not tracked six hours ago: 「暂无走势」");
+  assert.deepEqual(young.trend, [
+    { at: at(3).toISOString(), heat: null }, { at: at(2).toISOString(), heat: null }, { at: at(1).toISOString(), heat: 22 },
+    { at: NOW.toISOString(), heat: 24 },
+  ], "two measured heats suffice even when the event was not tracked six hours ago");
   assert.equal(young.rankChange, "new");
   assert.equal(young.badge, "new");
   const unrecorded = frontierHotReading({ rank: 1, ids: ["cur"], firstAt: at(40), fallbackHeat: 1.26, latest: sample(0, {}, []), compare: null, earlier: [] });
   assert.equal(unrecorded.heat, 13, "a snapshot from before heats were recorded: the event's stored heat");
   assert.deepEqual([unrecorded.rankChange, unrecorded.badge, unrecorded.trend], [null, null, null]);
+});
+
+test("a young event charts measured points with a missing six-hour comparison and preserves collection gaps", () => {
+  const sample = (hours, heat) => ({ at: hoursAgo(hours), ranking: [], heats: { cur: heat } });
+  const reading = frontierHotReading({ rank: 1, ids: ["cur"], firstAt: hoursAgo(3), compare: null,
+    earlier: [sample(2.5, 1), sample(2, 1.2), sample(0.5, 2)], latest: sample(0, 2.2) });
+  assert.equal(reading.rankChange, null);
+  assert.equal(reading.badge, "new");
+  assert.deepEqual(reading.trend, [
+    { at: hoursAgo(2.5), heat: 10 }, { at: hoursAgo(2), heat: 12 },
+    { at: hoursAgo(1), heat: null }, { at: hoursAgo(0.5), heat: 20 }, { at: hoursAgo(0), heat: 22 },
+  ], "the collection gap is a null marker, never an invented heat or shifted measurement");
+});
+
+test("a hot trend needs two measured heats and never uses null values or the stored-heat fallback as measurements", () => {
+  const sample = (hours, heats) => ({ at: hoursAgo(hours), ranking: [], heats });
+  const single = frontierHotReading({ rank: 1, ids: ["cur"], firstAt: hoursAgo(10), compare: sample(6, { cur: 1 }),
+    earlier: [sample(2, { cur: null }), sample(1, {})], latest: sample(0, { cur: 2 }) });
+  assert.equal(single.trend, null, "an available comparison does not replace missing trend measurements");
+  const fallback = frontierHotReading({ rank: 1, ids: ["cur"], firstAt: hoursAgo(10), compare: null, fallbackHeat: 2,
+    earlier: [sample(1, { cur: 1 })], latest: sample(0, {}) });
+  assert.equal(fallback.heat, 20);
+  assert.equal(fallback.trend, null, "stored heat remains displayable but is not a new measured point");
 });
 
 test("the week's ranking: institutions in the window, then first-hand material, then the best rank reached, then the latest", () => {

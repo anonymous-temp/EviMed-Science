@@ -14,6 +14,16 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+# Louvain is a randomised heuristic: the seed is fixed and written into the
+# network's scope so a replay of the same records gives the same clusters.
+LOUVAIN_RANDOM_STATE = 0
+
+# The distance the silhouette is computed on, named in the report's methods:
+# 1 - cosine similarity between two nodes' weighted co-occurrence profiles
+# (their rows of the weighted adjacency matrix). It is defined for every pair,
+# including nodes in different components, which a path distance is not.
+SILHOUETTE_DISTANCE = "1 - cosine similarity of weighted co-occurrence profiles"
+
 try:
     import community as community_louvain
     HAS_LOUVAIN = True
@@ -61,6 +71,8 @@ def _analyze_single_network(
         "max_nodes": max_nodes,
         "selection": "top_frequency_nodes_then_remove_isolates",
         "population": "observed_cooccurrence_candidates",
+        "louvain_random_state": LOUVAIN_RANDOM_STATE,
+        "silhouette_distance": SILHOUETTE_DISTANCE,
     }
     G = _build_graph(edge_df, max_nodes)
     if G.number_of_nodes() == 0:
@@ -142,7 +154,9 @@ def _detect_communities(G: nx.Graph) -> dict[int, list[str]]:
     if not HAS_LOUVAIN or G.number_of_nodes() < 3:
         return {}
 
-    partition = community_louvain.best_partition(G, weight="weight")
+    partition = community_louvain.best_partition(
+        G, weight="weight", random_state=LOUVAIN_RANDOM_STATE
+    )
 
     clusters = {}
     for node, cluster_id in partition.items():
@@ -171,7 +185,7 @@ def _compute_cluster_quality(
 ) -> dict:
     """Compute modularity Q and mean silhouette S for clusters."""
     if not clusters or G.number_of_nodes() < 3:
-        return {"modularity": 0.0, "silhouette": 0.0}
+        return {"modularity": 0.0, "silhouette": None, "num_clusters": len(clusters or {})}
 
     partition_list = []
     for members in clusters.values():
@@ -183,59 +197,38 @@ def _compute_cluster_quality(
 
     return {
         "modularity": round(modularity, 4),
-        "silhouette": round(silhouette, 4),
+        "silhouette": None if silhouette is None else round(silhouette, 4),
         "num_clusters": len(clusters),
     }
 
 
-def _compute_silhouette(G: nx.Graph, clusters: dict) -> float:
-    """Compute mean silhouette score for network clustering."""
-    node_to_cluster = {}
-    for cid, members in clusters.items():
-        for m in members:
-            node_to_cluster[m] = cid
-
-    nodes = list(G.nodes())
-    if len(nodes) < 3:
-        return 0.0
-
-    sil_scores = []
-    for node in nodes:
-        cid = node_to_cluster.get(node)
-        if cid is None:
-            continue
-        same = [n for n in clusters.get(cid, []) if n != node]
-        if not same:
-            continue
-
-        a_i = _mean_distance(G, node, same)
-
-        b_i = float("inf")
-        for other_cid, members in clusters.items():
-            if other_cid == cid or not members:
-                continue
-            dist = _mean_distance(G, node, members)
-            b_i = min(b_i, dist)
-
-        if b_i == float("inf"):
-            continue
-        denom = max(a_i, b_i)
-        if denom > 0:
-            sil_scores.append((b_i - a_i) / denom)
-
-    return float(np.mean(sil_scores)) if sil_scores else 0.0
+def silhouette_text(quality: dict, lang: str = "en") -> str:
+    """The silhouette for prose: a number, or that it is undefined."""
+    value = quality.get("silhouette")
+    if value is None:
+        return "未定义" if lang == "zh" else "undefined"
+    return f"{value:.4f}"
 
 
-def _mean_distance(G: nx.Graph, node: str, others: list[str]) -> float:
-    """Mean distance (inverse weight) from node to a set of others."""
-    dists = []
-    for other in others:
-        if G.has_edge(node, other):
-            w = G[node][other].get("weight", 1)
-            dists.append(1.0 / max(w, 0.001))
-        else:
-            dists.append(2.0)  # penalty for no direct edge
-    return float(np.mean(dists)) if dists else 2.0
+def _compute_silhouette(G: nx.Graph, clusters: dict) -> float | None:
+    """Mean silhouette of the clustering on ``SILHOUETTE_DISTANCE``.
+
+    Rousseeuw (1987), computed by scikit-learn on the precomputed distance
+    matrix. ``None`` when it is undefined (fewer than two clusters, or every
+    node alone in its cluster), never a neutral-looking 0.
+    """
+    from sklearn.metrics import silhouette_score
+    from sklearn.metrics.pairwise import cosine_similarity
+
+    node_to_cluster = {m: cid for cid, members in clusters.items() for m in members}
+    nodes = [n for n in G.nodes() if n in node_to_cluster]
+    labels = [node_to_cluster[n] for n in nodes]
+    if len(nodes) < 3 or not 2 <= len(set(labels)) <= len(nodes) - 1:
+        return None
+    adjacency = nx.to_numpy_array(G, nodelist=nodes, weight="weight")
+    distance = np.clip(1.0 - cosine_similarity(adjacency), 0.0, 2.0)
+    np.fill_diagonal(distance, 0.0)
+    return float(silhouette_score(distance, labels, metric="precomputed"))
 
 
 def _save_graph_json(result: dict, name: str, data_dir: Path):

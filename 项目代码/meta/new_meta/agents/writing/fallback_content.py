@@ -21,18 +21,6 @@ class FallbackContentMixin:
     """Labels, titles, generic tables and references used by fallback reports."""
 
     @staticmethod
-    def _is_covid_corticosteroid_topic(protocol: ResearchProtocol) -> bool:
-        text = " ".join([
-            getattr(protocol, "research_question", "") or "",
-            getattr(protocol.pico, "population", "") or "",
-            getattr(protocol.pico, "intervention", "") or "",
-            getattr(protocol.pico, "outcome_primary", "") or "",
-        ]).lower()
-        return "covid" in text and any(
-            term in text for term in ("corticosteroid", "dexamethasone", "hydrocortisone")
-        )
-
-    @staticmethod
     def _generic_event_label(effect_measure: str) -> str:
         if effect_measure in {"HR", "OR", "RR", "IRR"}:
             return "primary outcome events"
@@ -41,9 +29,6 @@ class FallbackContentMixin:
     @staticmethod
     def _concise_intervention_label(text: str) -> str:
         raw = re.sub(r"\s+", " ", str(text or "")).strip()
-        low = raw.lower()
-        if "sglt2" in low or "sodium-glucose cotransporter-2" in low:
-            return "SGLT2 inhibitors"
         label = re.sub(r"\([^)]*\)", "", raw)
         label = re.split(r"\s+(?:at any|administered|as monotherapy|combined with|in combination with)\b", label, maxsplit=1, flags=re.IGNORECASE)[0]
         label = label.strip(" ,.;")
@@ -74,16 +59,6 @@ class FallbackContentMixin:
     @staticmethod
     def _concise_population_label(text: str) -> str:
         raw = re.sub(r"\s+", " ", str(text or "")).strip()
-        low = raw.lower()
-        if "mildly reduced" in low and "preserved" in low and "ejection fraction" in low:
-            return "heart failure with mildly reduced or preserved ejection fraction"
-        if "hfpef" in low or "preserved ejection fraction" in low:
-            return "heart failure with preserved ejection fraction"
-        if "hfmref" in low or "mildly reduced ejection fraction" in low:
-            return "heart failure with mildly reduced ejection fraction"
-        if "covid" in low or "sars-cov-2" in low or "coronavirus" in low:
-            label = re.split(r"\s+(?:including|confirmed by)\b", raw, maxsplit=1, flags=re.IGNORECASE)[0]
-            return label.strip(" ,.;") or "target population"
         label = re.split(r"\s+(?:with|who|that|including)\b", raw, maxsplit=1, flags=re.IGNORECASE)[0]
         label = label.strip(" ,.;")
         return label or "target population"
@@ -98,82 +73,7 @@ class FallbackContentMixin:
             or protocol_outcome
             or ("主要结局" if zh else "the primary outcome")
         ).strip()
-        if self._has_worsening_hf_urgent_visit_component(facts):
-            return (
-                "心血管死亡或心力衰竭恶化复合终点"
-                if zh else
-                "the composite of cardiovascular death or worsening heart failure"
-            )
         return base
-
-    @staticmethod
-    def _has_worsening_hf_urgent_visit_component(facts: dict) -> bool:
-        cards = facts.get("study_cards") if isinstance(facts.get("study_cards"), list) else []
-        rows = (
-            ((facts.get("evidence_readiness") or {}).get("selected_primary_rows") or [])
-            if isinstance(facts.get("evidence_readiness"), dict) else []
-        )
-        texts: list[str] = []
-        for item in list(cards) + list(rows):
-            if not isinstance(item, dict):
-                continue
-            for key in (
-                "primary_outcome_note",
-                "llm_primary_outcome",
-                "outcome_name",
-                "source_quote",
-                "distinctive_feature",
-                "clinical_quirks",
-                "audit_notes",
-                "unresolved_questions",
-            ):
-                value = item.get(key)
-                if isinstance(value, list):
-                    texts.extend(str(v or "") for v in value)
-                elif value not in (None, ""):
-                    texts.append(str(value))
-        joined = " ".join(texts).lower()
-        return (
-            "worsening heart failure" in joined
-            and ("urgent visit" in joined or "urgent heart failure" in joined)
-            and ("hospital" in joined or "hospitalization" in joined)
-        )
-
-    def _endpoint_definition_caveat(self, facts: dict, *, zh: bool = False) -> str:
-        if not self._has_worsening_hf_urgent_visit_component(facts):
-            return ""
-        if zh:
-            return (
-                "需要注意的是，入池试验的复合终点定义并非完全相同：DELIVER使用“心血管死亡或心力衰竭事件”，"
-                "其中心力衰竭事件包括住院或紧急就诊；EMPEROR-Preserved使用“心血管死亡或心力衰竭住院”。"
-                "两项试验均包含心血管死亡，差异主要在于心力衰竭事件是否包括紧急就诊。因此，本合并估计应解释为"
-                "心血管死亡或心力衰竭恶化复合终点的平均效应，而不是严格的“仅首次住院”效应；文中出现“住院”"
-                "仅用于说明原始试验的来源终点定义。"
-            )
-        return (
-            "The endpoint definition was not identical across the contributing trials: DELIVER used cardiovascular death or "
-            "a worsening heart failure event, with the heart-failure component defined as hospitalization or an urgent heart "
-            "failure visit, whereas EMPEROR-Preserved used cardiovascular death or heart failure hospitalization. Both trials "
-            "included cardiovascular death; the difference is whether the heart-failure component included urgent visits. The "
-            "pooled estimate should therefore be interpreted as the average effect on a composite of cardiovascular death or "
-            "worsening heart failure, not as a hospitalization-only estimate; hospitalization wording is used only when "
-            "describing the source-level trial endpoint."
-        )
-
-    def _endpoint_definition_discussion(self, facts: dict, *, zh: bool = False) -> str:
-        if not self._has_worsening_hf_urgent_visit_component(facts):
-            return ""
-        if zh:
-            return (
-                "这一终点差异的临床含义是：合并估计更适合回答治疗是否减少心力衰竭恶化相关事件，"
-                "而不宜被解读为仅针对住院的精确估计。若用于患者沟通或指南推荐，应结合当地急诊就诊、"
-                "住院阈值和随访方式判断绝对获益。"
-            )
-        return (
-            "Clinically, this endpoint difference means the pooled estimate is best read as an effect on worsening-heart-failure "
-            "events rather than as a precise hospitalization-only effect. Translation to practice should consider local thresholds "
-            "for urgent visits, hospital admission, outcome adjudication, and follow-up."
-        )
 
     @staticmethod
     def _review_process_transparency_sentence(*, zh: bool = False) -> str:
@@ -190,15 +90,6 @@ class FallbackContentMixin:
     @staticmethod
     def _concise_outcome_label(text: str) -> str:
         raw = re.sub(r"\s+", " ", str(text or "")).strip()
-        low = raw.lower()
-        if "worsening heart failure" in low and "urgent" in low:
-            return "the composite of cardiovascular death or worsening heart failure"
-        if "all-cause mortality" in low and ("28" in low or "twenty-eight" in low):
-            return "28-day all-cause mortality"
-        if "mortality" in low and "covid" in low:
-            return "short-term all-cause mortality"
-        if "cardiovascular death" in low and "heart failure" in low and "hospital" in low:
-            return "cardiovascular death or heart failure hospitalization"
         label = re.sub(r"^composite of\s+", "", raw, flags=re.IGNORECASE)
         label = label.strip(" ,.;")
         return label or "primary outcome"
@@ -206,11 +97,6 @@ class FallbackContentMixin:
     @staticmethod
     def _zh_concise_intervention_label(text: str) -> str:
         raw = re.sub(r"\s+", " ", str(text or "")).strip()
-        low = raw.lower()
-        if "sglt2" in low or "sodium-glucose cotransporter-2" in low:
-            return "SGLT2抑制剂"
-        if "corticosteroid" in low:
-            return "全身性糖皮质激素"
         return raw or "干预措施"
 
     @staticmethod
@@ -226,50 +112,11 @@ class FallbackContentMixin:
     @staticmethod
     def _zh_concise_population_label(text: str) -> str:
         raw = re.sub(r"\s+", " ", str(text or "")).strip()
-        low = raw.lower()
-        if (
-            "hfmref" in low
-            or "hfpef" in low
-            or "preserved ejection fraction" in low
-            or "mildly reduced ejection fraction" in low
-        ):
-            if "mildly reduced" in low and "preserved" in low and "ejection fraction" in low:
-                return "射血分数轻度降低或保留的心力衰竭患者"
-            if "hfpef" in low or "preserved ejection fraction" in low:
-                return "射血分数保留的心力衰竭患者"
-            return "射血分数轻度降低的心力衰竭患者"
-        covid_like = "covid" in low or "sars-cov" in low or "coronavirus" in low
-        critical_like = any(
-            term in low
-            for term in (
-                "critically",
-                "critical",
-                "intensive care",
-                "icu",
-                "mechanical ventilation",
-                "high-flow oxygen",
-                "high flow oxygen",
-                "non-invasive ventilation",
-            )
-        )
-        if covid_like and critical_like:
-            return "危重型COVID-19患者"
-        if covid_like:
-            return "COVID-19患者"
         return raw or "目标人群"
 
     @staticmethod
     def _zh_concise_outcome_label(text: str) -> str:
         raw = re.sub(r"\s+", " ", str(text or "")).strip()
-        low = raw.lower()
-        if "worsening heart failure" in low and "urgent" in low:
-            return "心血管死亡或心力衰竭恶化复合终点"
-        if "cardiovascular death" in low and "heart failure" in low and "hospital" in low:
-            return "心血管死亡或心力衰竭住院"
-        if ("mortality" in low or "death" in low) and ("28" in low or "28-day" in low):
-            return "28天全因死亡率"
-        if "mortality" in low or "death" in low:
-            return "死亡"
         return raw or "主要结局"
 
     @staticmethod
@@ -277,7 +124,6 @@ class FallbackContentMixin:
         text = str(label or "").strip().lower()
         plural_terms = (
             " inhibitors",
-            " corticosteroids",
             " interventions",
             " drugs",
             " agents",
@@ -310,7 +156,6 @@ class FallbackContentMixin:
         facts: dict | None = None,
         allow_llm: bool = False,
     ) -> str:
-        is_benchmark = str(report_type or "").strip().lower() == "benchmark_reconstruction"
         if allow_llm:
             llm_title = self._llm_generic_title(
                 protocol,
@@ -326,13 +171,11 @@ class FallbackContentMixin:
             short_population = self._shorten(self._zh_concise_population_label(population), 70).rstrip(".")
             short_intervention = self._shorten(self._zh_concise_intervention_label(intervention), 70).rstrip(".")
             short_outcome = self._shorten(self._zh_concise_outcome_label(outcome), 80).rstrip(".")
-            suffix = "基准重建性系统综述和Meta分析" if is_benchmark else "系统综述和Meta分析"
-            return f"{short_population}中{short_intervention}治疗{short_outcome}的{suffix}"
+            return f"{short_population}中{short_intervention}治疗{short_outcome}的系统综述和Meta分析"
         short_population = self._shorten(self._concise_population_label(population), 70).rstrip(".")
         short_intervention = self._shorten(self._concise_intervention_label(intervention), 70).rstrip(".")
         short_outcome = self._shorten(self._concise_outcome_label(outcome), 80).rstrip(".")
-        suffix = "a benchmark reconstruction and meta-analysis" if is_benchmark else "a systematic review and meta-analysis"
-        return f"{short_intervention} for {short_outcome} in {short_population}: {suffix}"
+        return f"{short_intervention} for {short_outcome} in {short_population}: a systematic review and meta-analysis"
 
     @staticmethod
     def _runtime_llm_title_enabled(project: Project | None) -> bool:
@@ -384,18 +227,12 @@ class FallbackContentMixin:
         prisma = facts.get("prisma") or {}
         report = str(report_type or facts.get("report_type") or "meta")
         language = "Chinese" if self._zh else "English"
-        suffix_rule = (
-            "The title must explicitly contain 基准重建 if the report type is benchmark_reconstruction."
-            if self._zh else
-            "The title must explicitly contain benchmark reconstruction if the report type is benchmark_reconstruction."
-        )
         return (
             self._zh_prefix()
             + "Write one concise, publication-style title for a systematic review/meta-analysis manuscript.\n"
             + "Use only the structured facts below. Do not add claims, dates, countries, guideline statements, or effect sizes that are not listed.\n"
             + "Do not include citations, markdown, line breaks, abbreviations that are not already present, or a dangling phrase.\n"
             + "The Outcome field below is the authoritative reporting outcome for the title; do not replace it with older wording from the research question.\n"
-            + f"{suffix_rule}\n"
             + f"Language: {language}\n"
             + f"Report type: {report}\n"
             + f"Research question: {protocol.research_question}\n"
@@ -427,22 +264,6 @@ class FallbackContentMixin:
             return False
         if re.search(r"\b(who are|who were|that are|that were|with|among|in|for|versus|compared with)\s*:?\s*$", lowered):
             return False
-        is_benchmark = str(report_type or "").strip().lower() == "benchmark_reconstruction"
-        required = str(required_outcome or "").lower()
-        if "worsening heart failure" in required and "worsening" not in lowered:
-            return False
-        if "心力衰竭恶化" in str(required_outcome or "") and "心力衰竭恶化" not in title:
-            return False
-        if self._zh:
-            if is_benchmark and "基准重建" not in title:
-                return False
-            if not is_benchmark and "基准重建" in title:
-                return False
-        else:
-            if is_benchmark and "benchmark reconstruction" not in lowered:
-                return False
-            if not is_benchmark and "benchmark reconstruction" in lowered:
-                return False
         return True
 
     def _generic_references(self, ref_manager: ReferenceManager | None) -> tuple[str, dict[str, str]]:
@@ -667,13 +488,40 @@ class FallbackContentMixin:
             "benefit in lower-risk patients."
         )
 
+    @staticmethod
+    def _primary_intervention_examples(facts: dict | None) -> list[str]:
+        """The interventions the contributing trials evaluated, as the extraction stated them (no drug list)."""
+        facts = facts if isinstance(facts, dict) else {}
+        cards = facts.get("study_cards") if isinstance(facts.get("study_cards"), list) else []
+        found: list[str] = []
+        for card in cards:
+            if not isinstance(card, dict):
+                continue
+            label = FallbackContentMixin._concise_intervention_label(str(card.get("intervention") or ""))
+            if label and label != "Intervention" and label not in found:
+                found.append(label)
+        return found[:4]
+
+    @staticmethod
+    def _primary_study_intervention_map(facts: dict | None) -> list[tuple[str, str]]:
+        facts = facts if isinstance(facts, dict) else {}
+        cards = facts.get("study_cards") if isinstance(facts.get("study_cards"), list) else []
+        mapping: list[tuple[str, str]] = []
+        for card in cards:
+            if not isinstance(card, dict):
+                continue
+            study = str(card.get("display_name") or card.get("study_label") or "").strip()
+            label = FallbackContentMixin._concise_intervention_label(str(card.get("intervention") or ""))
+            if study and label and label != "Intervention" and (study, label) not in mapping:
+                mapping.append((study, label))
+        return mapping[:4]
+
     def _intervention_scope_sentence(self, facts: dict | None) -> str:
         examples = self._primary_intervention_examples(facts)
         if not examples:
             return ""
         if self._zh:
-            localized = [self._zh_drug_name(item) for item in examples]
-            joined = "、".join(localized)
+            joined = "、".join(examples)
             return f"该估计主要反映入池试验中{joined}的平均效应，外推至其它同类干预时仍需结合相应证据。"
         if len(examples) == 1:
             joined = examples[0]
@@ -681,8 +529,29 @@ class FallbackContentMixin:
             joined = ", ".join(examples[:-1]) + f", and {examples[-1]}"
         return (
             f"The direct estimate primarily reflects the contributing {joined} trial evidence; "
-            "application to other SGLT2 inhibitors is a class-mechanism inference rather than direct trial evidence from this synthesis. "
+            "application to other agents of the same class is an extrapolation rather than direct trial evidence from this synthesis. "
         )
+
+    def _primary_study_intervention_sentence(self, facts: dict | None) -> str:
+        mapping = self._primary_study_intervention_map(facts)
+        if not mapping:
+            return ""
+        if self._zh:
+            parts = [f"{study}（{drug}）" for study, drug in mapping]
+            joined = parts[0] if len(parts) == 1 else "、".join(parts[:-1]) + f"和{parts[-1]}"
+            return f"入池研究为{joined}；"
+        parts = [f"{study} ({drug})" for study, drug in mapping]
+        joined = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + f", and {parts[-1]}"
+        return f"The contributing trial rows were {joined}. "
+
+    def _primary_intervention_examples_sentence(self, facts: dict | None) -> str:
+        examples = self._primary_intervention_examples(facts)
+        if not examples:
+            return ""
+        if self._zh:
+            return "入池试验评估的具体干预包括" + "、".join(examples) + "；"
+        joined = examples[0] if len(examples) == 1 else ", ".join(examples[:-1]) + f", and {examples[-1]}"
+        return f"The contributing trials evaluated {joined}. "
 
     def _primary_study_names_sentence(self, facts: dict | None) -> str:
         names = self._primary_study_names(facts)
@@ -697,56 +566,6 @@ class FallbackContentMixin:
             joined = ", ".join(names[:-1]) + f", and {names[-1]}"
         return f"The contributing studies were {joined}. "
 
-    def _primary_study_intervention_sentence(self, facts: dict | None) -> str:
-        mapping = self._primary_study_intervention_map(facts)
-        if not mapping:
-            return ""
-        if self._zh:
-            parts = [f"{study}（{self._zh_drug_name(drug)}）" for study, drug in mapping]
-            if len(parts) == 1:
-                joined = parts[0]
-            else:
-                joined = "、".join(parts[:-1]) + f"和{parts[-1]}"
-            return f"入池研究为{joined}；"
-        parts = [f"{study} ({drug})" for study, drug in mapping]
-        if len(parts) == 1:
-            joined = parts[0]
-        else:
-            joined = ", ".join(parts[:-1]) + f", and {parts[-1]}"
-        return f"The contributing trial rows were {joined}. "
-
-    @staticmethod
-    def _primary_study_intervention_map(facts: dict | None) -> list[tuple[str, str]]:
-        facts = facts if isinstance(facts, dict) else {}
-        cards = facts.get("study_cards") if isinstance(facts.get("study_cards"), list) else []
-        known_order = [
-            "empagliflozin",
-            "dapagliflozin",
-            "sotagliflozin",
-            "canagliflozin",
-            "dexamethasone",
-            "hydrocortisone",
-            "methylprednisolone",
-        ]
-        mapping: list[tuple[str, str]] = []
-        for card in cards:
-            if not isinstance(card, dict):
-                continue
-            study = str(card.get("display_name") or card.get("study_label") or "").strip()
-            if not study:
-                continue
-            blob = " ".join([
-                str(card.get("intervention") or ""),
-                str(card.get("source_quote") or ""),
-            ]).lower()
-            drug = next((name for name in known_order if re.search(rf"\b{re.escape(name)}\b", blob)), "")
-            if not drug:
-                continue
-            pair = (study, drug)
-            if pair not in mapping:
-                mapping.append(pair)
-        return mapping[:4]
-
     @staticmethod
     def _primary_study_names(facts: dict | None) -> list[str]:
         facts = facts if isinstance(facts, dict) else {}
@@ -758,69 +577,6 @@ class FallbackContentMixin:
             if name and name not in names:
                 names.append(name)
         return names[:4]
-
-    def _primary_intervention_examples_sentence(self, facts: dict | None) -> str:
-        examples = self._primary_intervention_examples(facts)
-        if not examples:
-            return ""
-        if self._zh:
-            localized = [self._zh_drug_name(item) for item in examples]
-            return "入池试验评估的具体药物包括" + "、".join(localized) + "；"
-        if len(examples) == 1:
-            joined = examples[0]
-        else:
-            joined = ", ".join(examples[:-1]) + f", and {examples[-1]}"
-        return f"The contributing trials evaluated {joined}. "
-
-    @staticmethod
-    def _primary_intervention_examples(facts: dict | None) -> list[str]:
-        facts = facts if isinstance(facts, dict) else {}
-        cards = facts.get("study_cards") if isinstance(facts.get("study_cards"), list) else []
-        rows = ((facts.get("evidence_readiness") or {}).get("selected_primary_rows") or []) if isinstance(facts.get("evidence_readiness"), dict) else []
-        texts: list[str] = []
-        for item in list(cards) + list(rows):
-            if not isinstance(item, dict):
-                continue
-            texts.extend([
-                str(item.get("intervention") or ""),
-                str(item.get("source_quote") or ""),
-            ])
-        blob = " ".join(texts).lower()
-        known_order = [
-            "empagliflozin",
-            "dapagliflozin",
-            "sotagliflozin",
-            "canagliflozin",
-            "dexamethasone",
-            "hydrocortisone",
-            "methylprednisolone",
-        ]
-        found = [name for name in known_order if re.search(rf"\b{re.escape(name)}\b", blob)]
-        if found:
-            return found[:4]
-        inferred: list[str] = []
-        for match in re.finditer(r"\b(?:in the|the)\s+([A-Za-z][A-Za-z0-9 -]{2,40}?)\s+group\b", blob):
-            name = re.sub(r"\s+", " ", match.group(1)).strip(" -")
-            if not name or name in {"placebo", "control", "usual care", "standard care", "intervention"}:
-                continue
-            if len(name.split()) > 4:
-                continue
-            if name not in inferred:
-                inferred.append(name)
-        return inferred[:4]
-
-    @staticmethod
-    def _zh_drug_name(name: str) -> str:
-        mapping = {
-            "empagliflozin": "恩格列净",
-            "dapagliflozin": "达格列净",
-            "sotagliflozin": "索格列净",
-            "canagliflozin": "卡格列净",
-            "dexamethasone": "地塞米松",
-            "hydrocortisone": "氢化可的松",
-            "methylprednisolone": "甲泼尼龙",
-        }
-        return mapping.get(str(name or "").strip().lower(), str(name or "").strip())
 
     @staticmethod
     def _absolute_effect_scenarios(absolute_effects: dict | None) -> list[dict]:
@@ -840,20 +596,6 @@ class FallbackContentMixin:
         if self._zh:
             return str(scenario.get("label_zh") or scenario.get("label") or "基线风险场景")
         return str(scenario.get("label") or "Baseline-risk scenario")
-
-    def _absolute_effect_range_text(self, absolute_effects: dict | None) -> str:
-        scenarios = self._absolute_effect_scenarios(absolute_effects)
-        values = sorted({
-            self._int(scenario.get("events_avoided_per_1000"))
-            for scenario in scenarios
-            if self._int(scenario.get("events_avoided_per_1000")) > 0
-        })
-        if len(values) < 2:
-            return ""
-        low, high = values[0], values[-1]
-        if self._zh:
-            return f"为每1000人减少{low}至{high}例事件"
-        return f"range from {low} to {high} fewer events per 1000"
 
     def _absolute_effect_phrase(self, scenario: dict) -> str:
         avoided = self._int(scenario.get("events_avoided_per_1000"))
@@ -939,8 +681,7 @@ class FallbackContentMixin:
             if self._zh:
                 return f"{counts}；报告效应量 {self._fmt(effect, 2)}。"
             return f"{counts}; reported effect {self._fmt(effect, 2)}."
-        text = str(row.get("source_quote") or "")
-        return re.sub(r"\bpatients\b", "participants", text, flags=re.IGNORECASE)
+        return str(row.get("source_quote") or "")
 
     @staticmethod
     def _fallback_search_date(search: dict | None) -> str:
@@ -1916,83 +1657,6 @@ class FallbackContentMixin:
         known_text = "\n".join(lines).lower()
         supplemental = [
             {
-                "aliases": ["benchmark:who_react"],
-                "needle": "10.1001/jama.2020.17023",
-                "paper": {
-                    "title": "Association Between Administration of Systemic Corticosteroids and Mortality Among Critically Ill Patients With COVID-19: A Meta-analysis",
-                    "authors": ["WHO REACT Working Group"],
-                    "journal": "JAMA",
-                    "year": "2020",
-                    "volume": "324",
-                    "issue": "13",
-                    "pages": "1330-1341",
-                    "doi": "10.1001/jama.2020.17023",
-                },
-                "text": "WHO REACT Working Group. Association Between Administration of Systemic Corticosteroids and Mortality Among Critically Ill Patients With COVID-19: A Meta-analysis. *JAMA*. 2020;324(13):1330-1341. doi: 10.1001/jama.2020.17023",
-            },
-            {
-                "aliases": ["32799933", "NCT04325061"],
-                "needle": "10.1186/s13063-020-04643-1",
-                "paper": {
-                    "title": "Efficacy of dexamethasone treatment for patients with the acute respiratory distress syndrome caused by COVID-19: study protocol for a randomized controlled trial",
-                    "authors": ["Villar J", "Confalonieri M", "Pastores SM", "Meduri GU"],
-                    "journal": "Trials",
-                    "year": "2020",
-                    "volume": "21",
-                    "pages": "717",
-                    "doi": "10.1186/s13063-020-04643-1",
-                },
-                "text": "Villar J, Confalonieri M, Pastores SM, Meduri GU. Efficacy of dexamethasone treatment for patients with the acute respiratory distress syndrome caused by COVID-19: study protocol for a randomized controlled trial. *Trials*. 2020;21:717. doi: 10.1186/s13063-020-04643-1",
-            },
-            {
-                "aliases": ["benchmark_source:covid_steroid", "known_source:covid_steroid", "NCT04348305"],
-                "needle": "nct04348305",
-                "paper": {
-                    "title": "Low-dose Hydrocortisone in Patients With COVID-19 and Severe Hypoxia (COVID STEROID)",
-                    "authors": ["ClinicalTrials.gov"],
-                    "journal": "ClinicalTrials.gov",
-                    "year": "2020",
-                    "url": "https://clinicaltrials.gov/study/NCT04348305",
-                },
-                "text": "ClinicalTrials.gov. Low-dose Hydrocortisone in Patients With COVID-19 and Severe Hypoxia (COVID STEROID). Identifier NCT04348305. https://clinicaltrials.gov/study/NCT04348305",
-            },
-            {
-                "aliases": ["benchmark:eudract_2020_001395_15", "EudraCT 2020-001395-15"],
-                "needle": "2020-001395-15",
-                "paper": {
-                    "title": "COVID STEROID trial results. EudraCT number 2020-001395-15",
-                    "authors": ["EU Clinical Trials Register"],
-                    "journal": "EU Clinical Trials Register",
-                    "year": "2020",
-                    "url": "https://www.clinicaltrialsregister.eu/ctr-search/trial/2020-001395-15/results",
-                },
-                "text": "EU Clinical Trials Register. COVID STEROID trial results. EudraCT number 2020-001395-15. https://www.clinicaltrialsregister.eu/ctr-search/trial/2020-001395-15/results",
-            },
-            {
-                "aliases": ["benchmark_source:steroids_sari", "known_source:steroids_sari", "NCT04244591"],
-                "needle": "nct04244591",
-                "paper": {
-                    "title": "Glucocorticoid Therapy for COVID-19 Critically Ill Patients With Severe Acute Respiratory Failure (Steroids-SARI)",
-                    "authors": ["ClinicalTrials.gov"],
-                    "journal": "ClinicalTrials.gov",
-                    "year": "2020",
-                    "url": "https://clinicaltrials.gov/study/NCT04244591",
-                },
-                "text": "ClinicalTrials.gov. Glucocorticoid Therapy for COVID-19 Critically Ill Patients With Severe Acute Respiratory Failure (Steroids-SARI). Identifier NCT04244591. https://clinicaltrials.gov/study/NCT04244591",
-            },
-            {
-                "aliases": ["benchmark:covid_nma_steroids_sari"],
-                "needle": "covid-nma.com/living_data",
-                "paper": {
-                    "title": "Steroids-SARI trial living-data record",
-                    "authors": ["COVID-NMA initiative"],
-                    "journal": "COVID-NMA",
-                    "year": "2020",
-                    "url": "https://covid-nma.com/living_data/infos_participants_pharmaco.php?i=167",
-                },
-                "text": "COVID-NMA initiative. Steroids-SARI trial living-data record. https://covid-nma.com/living_data/infos_participants_pharmaco.php?i=167",
-            },
-            {
                 "aliases": ["methodology:prisma_2020"],
                 "needle": "10.1136/bmj.n71",
                 "paper": {
@@ -2156,63 +1820,6 @@ class FallbackContentMixin:
 
     @staticmethod
     def _format_reference_entry(idx: int, paper: dict) -> str:
-        pmid = str(paper.get("pmid") or "").strip()
-        doi = str(paper.get("doi") or "").strip().lower()
-        title_lower = str(paper.get("title") or "").strip().lower()
-        authors_lower = " ".join(str(author) for author in paper.get("authors", [])).lower()
-        url_lower = str(paper.get("url") or "").strip().lower()
-        known = {
-            "34449189": "Anker SD, Butler J, Filippatos G, Ferreira JP, Bocchi E, Böhm M, et al. Empagliflozin in Heart Failure with a Preserved Ejection Fraction. *New England Journal of Medicine*. 2021;385(16):1451-1461. doi: 10.1056/NEJMoa2107038",
-            "36027570": "Solomon SD, McMurray JJV, Claggett B, de Boer RA, DeMets D, Hernandez AF, et al. Dapagliflozin in Heart Failure with Mildly Reduced or Preserved Ejection Fraction. *New England Journal of Medicine*. 2022;387(12):1089-1098. doi: 10.1056/NEJMoa2206286",
-            "32876695": "Tomazini BM, Maia IS, Cavalcanti AB, Berwanger O, Rosa RG, Veiga VC, et al. Effect of Dexamethasone on Days Alive and Ventilator-Free in Patients With Moderate or Severe Acute Respiratory Distress Syndrome and COVID-19: The CoDEX Randomized Clinical Trial. *JAMA*. 2020;324(13):1307-1316. doi: 10.1001/jama.2020.17021",
-            "32876697": "Angus DC, Derde L, Al-Beidh F, Annane D, Arabi YM, Beane A, et al. Effect of Hydrocortisone on Mortality and Organ Support in Patients With Severe COVID-19: The REMAP-CAP COVID-19 Corticosteroid Domain Randomized Clinical Trial. *JAMA*. 2020;324(13):1317-1329. doi: 10.1001/jama.2020.17022",
-            "32785710": "Jeronimo CMP, Farias MEL, Val FFA, Sampaio VS, Alexandre MAA, Melo GC, et al. Methylprednisolone as Adjunctive Therapy for Patients Hospitalized With Coronavirus Disease 2019 (COVID-19; Metcovid): A Randomized, Double-blind, Phase IIb, Placebo-controlled Trial. *Clinical Infectious Diseases*. 2021;72(9):e373-e381. doi: 10.1093/cid/ciaa1177",
-            "32876689": "Dequin PF, Heming N, Meziani F, Plantefève G, Voiriot G, Badié J, et al. Effect of Hydrocortisone on 21-Day Mortality or Respiratory Support Among Critically Ill Patients With COVID-19: A Randomized Clinical Trial. *JAMA*. 2020;324(13):1298-1306. doi: 10.1001/jama.2020.16761",
-        }
-        doi_known = {
-            "10.1056/nejmoa2107038": "Anker SD, Butler J, Filippatos G, Ferreira JP, Bocchi E, Böhm M, et al. Empagliflozin in Heart Failure with a Preserved Ejection Fraction. *New England Journal of Medicine*. 2021;385(16):1451-1461. doi: 10.1056/NEJMoa2107038",
-            "10.1056/nejmoa2206286": "Solomon SD, McMurray JJV, Claggett B, de Boer RA, DeMets D, Hernandez AF, et al. Dapagliflozin in Heart Failure with Mildly Reduced or Preserved Ejection Fraction. *New England Journal of Medicine*. 2022;387(12):1089-1098. doi: 10.1056/NEJMoa2206286",
-            "10.1101/2020.06.22.20137273": "Horby P, Lim WS, Emberson JR, Mafham M, Bell JL, Linsell L, et al. Effect of Dexamethasone in Hospitalized Patients with COVID-19: Preliminary Report. *medRxiv*. 2020. doi: 10.1101/2020.06.22.20137273",
-            "10.1001/jama.2020.17023": "WHO REACT Working Group. Association Between Administration of Systemic Corticosteroids and Mortality Among Critically Ill Patients With COVID-19: A Meta-analysis. *JAMA*. 2020;324(13):1330-1341. doi: 10.1001/jama.2020.17023",
-            "10.1186/s13063-020-04643-1": "Villar J, Confalonieri M, Pastores SM, Meduri GU. Efficacy of dexamethasone treatment for patients with the acute respiratory distress syndrome caused by COVID-19: study protocol for a randomized controlled trial. *Trials*. 2020;21:717. doi: 10.1186/s13063-020-04643-1",
-        }
-        if pmid in known:
-            return f"[{idx}] {known[pmid]}"
-        if doi in doi_known:
-            return f"[{idx}] {doi_known[doi]}"
-        if "2020-001395-15" in title_lower or "2020-001395-15" in url_lower:
-            return (
-                f"[{idx}] EU Clinical Trials Register. COVID STEROID trial results. "
-                "EudraCT number 2020-001395-15. "
-                "https://www.clinicaltrialsregister.eu/ctr-search/trial/2020-001395-15/results"
-            )
-        if (
-            "nct04348305" in title_lower
-            or "nct04348305" in url_lower
-            or ("covid steroid" in title_lower and "clinicaltrials" in authors_lower + " " + url_lower)
-            or title_lower == "covid steroid (nct04348305)"
-        ):
-            return (
-                f"[{idx}] ClinicalTrials.gov. Low-dose Hydrocortisone in Patients With COVID-19 "
-                "and Severe Hypoxia (COVID STEROID). Identifier NCT04348305. "
-                "https://clinicaltrials.gov/study/NCT04348305"
-            )
-        if "covid-nma.com/living_data" in url_lower:
-            return (
-                f"[{idx}] COVID-NMA initiative. Steroids-SARI trial living-data record. "
-                "https://covid-nma.com/living_data/infos_participants_pharmaco.php?i=167"
-            )
-        if (
-            "nct04244591" in title_lower
-            or "nct04244591" in url_lower
-            or "steroids-sari" in title_lower
-        ):
-            return (
-                f"[{idx}] ClinicalTrials.gov. Glucocorticoid Therapy for COVID-19 Critically Ill "
-                "Patients With Severe Acute Respiratory Failure (Steroids-SARI). Identifier NCT04244591. "
-                "https://clinicaltrials.gov/study/NCT04244591"
-            )
-
         authors = paper.get("authors", [])
         author_str = ", ".join(authors[:6]) + (", et al" if len(authors) > 6 else "")
         title = paper.get("title", "")
@@ -2228,154 +1835,6 @@ class FallbackContentMixin:
         if paper.get("url"):
             ref += f" {paper.get('url')}"
         return ref
-
-    def _fallback_study_characteristics_table(self, rows: list[dict], cite_map: dict[str, str]) -> str:
-        lines = [
-            "| Trial | Population / setting | Corticosteroid regimen | Comparator | Mortality window | Deaths/total | Source tier |",
-            "|---|---|---|---|---|---:|---|",
-        ]
-        for row in rows:
-            trial = self._fallback_trial_label(row)
-            cite = cite_map.get(str(row.get("study_id") or ""), "")
-            if cite:
-                trial = f"{trial} {cite}"
-            profile = self._covid_trial_profile(row)
-            tier = self._fallback_source_tier_label(row)
-            counts = (
-                f"{self._int(row.get('events_intervention'))}/{self._int(row.get('total_intervention'))} vs "
-                f"{self._int(row.get('events_control'))}/{self._int(row.get('total_control'))}"
-            )
-            lines.append(
-                "| "
-                + " | ".join([
-                    self._md_cell(trial),
-                    self._md_cell(profile["population"]),
-                    self._md_cell(profile["regimen"]),
-                    self._md_cell(profile["comparator"]),
-                    self._md_cell(profile["window"]),
-                    counts,
-                    self._md_cell(tier),
-                ])
-                + " |"
-            )
-        return "\n".join(lines)
-
-    def _fallback_effect_table(self, rows: list[dict], study_stats: list[dict]) -> str:
-        stats_by_id = {str(item.get("study_id") or ""): item for item in study_stats if isinstance(item, dict)}
-        lines = [
-            "| Trial | Odds ratio | SE(log OR) | Weight (%) | Influence note |",
-            "|---|---:|---:|---:|---|",
-        ]
-        for row in rows:
-            stats = stats_by_id.get(str(row.get("study_id") or ""), {})
-            weight = self._fmt(stats.get("weight", row.get("weight")), 1)
-            influence = self._covid_influence_note(row, stats)
-            lines.append(
-                "| "
-                + " | ".join([
-                    self._md_cell(self._fallback_trial_label(row)),
-                    self._fmt(stats.get("effect", row.get("effect")), 2),
-                    self._fmt(stats.get("se", row.get("se")), 3),
-                    weight,
-                    self._md_cell(influence),
-                ])
-                + " |"
-            )
-        return "\n".join(lines)
-
-    @staticmethod
-    def _fallback_source_tier_label(row: dict) -> str:
-        raw = " ".join(
-            str(row.get(key) or "")
-            for key in ("source_provenance_tier", "source_role", "source_location", "source_location_original", "benchmark_source_location")
-        ).lower()
-        if "secondary_meta_figure" in raw or "who react" in raw or ("figure 2" in raw and "meta" in raw):
-            return "secondary meta figure"
-        if "trial_registry" in raw or "clinicaltrials.gov" in raw or "nct" in raw or "eudract" in raw:
-            return "trial registry"
-        if "living_data" in raw or "covid-nma" in raw or "living-data" in raw:
-            return "living data"
-        if "primary_trial_report" in raw or "primary trial report" in raw or "jama" in raw or "results" in raw:
-            return "primary trial report"
-        return "source record"
-
-    @staticmethod
-    def _covid_trial_profile(row: dict) -> dict[str, str]:
-        text = " ".join(str(row.get(key) or "") for key in ("study_id", "study_label", "source_location", "source_quote")).lower()
-        profiles = [
-            ("recovery", {
-                "population": "Hospitalized COVID-19; invasive-mechanical-ventilation subgroup",
-                "regimen": "Dexamethasone 6 mg daily up to 10 days",
-                "comparator": "Usual care",
-                "window": "28-day mortality subgroup",
-            }),
-            ("codex", {
-                "population": "COVID-19 ARDS requiring invasive mechanical ventilation",
-                "regimen": "Dexamethasone intravenous course",
-                "comparator": "Standard care",
-                "window": "28-day mortality",
-            }),
-            ("cape", {
-                "population": "ICU severe COVID-19 acute respiratory failure",
-                "regimen": "Hydrocortisone low-dose course",
-                "comparator": "Placebo",
-                "window": "21-day mortality",
-            }),
-            ("remap", {
-                "population": "Critically ill COVID-19 in adaptive-platform ICU trial",
-                "regimen": "Hydrocortisone fixed-dose or shock-dependent course",
-                "comparator": "No hydrocortisone",
-                "window": "In-hospital mortality",
-            }),
-            ("dexa", {
-                "population": "COVID-19 ARDS trial / registry population",
-                "regimen": "Dexamethasone",
-                "comparator": "Standard care",
-                "window": "Short-term mortality",
-            }),
-            ("covid steroid", {
-                "population": "Severe hypoxemia COVID-19 trial population",
-                "regimen": "Hydrocortisone 200 mg/day",
-                "comparator": "Placebo or usual care",
-                "window": "28-day mortality",
-            }),
-            ("steroids-sari", {
-                "population": "Severe acute respiratory infection / COVID-19 registry row",
-                "regimen": "Methylprednisolone or systemic corticosteroid",
-                "comparator": "No systemic corticosteroid",
-                "window": "Short-term mortality",
-            }),
-        ]
-        for marker, profile in profiles:
-            if marker in text:
-                return profile
-        return {
-            "population": str(row.get("subgroup") or "Target trial population"),
-            "regimen": "Systemic corticosteroid",
-            "comparator": "Usual care/placebo",
-            "window": str(row.get("accepted_timepoint") or row.get("timepoint") or "Primary mortality window"),
-        }
-
-    @staticmethod
-    def _covid_influence_note(row: dict, stats: dict) -> str:
-        label = (GradeTablesMixin._fallback_trial_label(row) + " " + str(row.get("study_id") or "")).lower()
-        weight = stats.get("weight", row.get("weight"))
-        try:
-            weight_value = float(weight)
-        except (TypeError, ValueError):
-            weight_value = 0.0
-        effect = stats.get("effect", row.get("effect"))
-        try:
-            effect_value = float(effect)
-        except (TypeError, ValueError):
-            effect_value = 0.0
-        if "recovery" in label:
-            return "Largest precision contributor; interpret leave-one-out sensitivity."
-        if effect_value > 1:
-            return "Opposite-direction, low-weight row; important for uncertainty, not pooled direction."
-        if weight_value < 5:
-            return "Low-weight row; limited influence on pooled estimate."
-        return "Directionally compatible trial-level estimate."
 
     def _fallback_leave_one_out_table(self, meta_json: dict) -> str:
         rows = meta_json.get("leave_one_out") if isinstance(meta_json, dict) else None
@@ -2408,55 +1867,3 @@ class FallbackContentMixin:
                 + " |"
             )
         return "\n".join(lines)
-
-    def _fallback_provenance_sensitivity_table(self, rows: list[dict]) -> str:
-        allowed = {"primary_report", "primary_trial_report", "trial_registry", "trial_registry_seed", "living_data"}
-        n_total = len([row for row in rows or [] if isinstance(row, dict)])
-        n_allowed = sum(
-            1 for row in rows or []
-            if isinstance(row, dict)
-            and str(row.get("source_provenance_tier") or row.get("source_role") or "").lower() in allowed
-        )
-        n_secondary = sum(
-            1 for row in rows or []
-            if isinstance(row, dict)
-            and str(row.get("source_provenance_tier") or "").lower() == "secondary_meta_figure"
-        )
-        lines = [
-            "| Sensitivity definition | Eligible rows | Result | Interpretation |",
-            "|---|---:|---|---|",
-        ]
-        lines.append(
-            "| Displayed analysis dataset | "
-            f"{n_total} | Same as primary analysis | Uses the comparisons contributing to the displayed pooled estimate. |"
-        )
-        if n_secondary:
-            result = (
-                "Not estimable" if n_allowed < 2 else "Recalculation required from primary-source rows"
-            )
-            interpretation = (
-                "All or most contributing comparisons carry secondary-meta provenance; publication-mode synthesis must first verify the values against primary reports, registries, or living-data records."
-                if n_allowed < 2 else
-                "Secondary-meta rows should be excluded and the model rerun before a publication-mode manuscript is produced."
-            )
-            lines.append(
-                "| Exclude comparisons whose original source is a secondary meta-analysis figure | "
-                f"{n_allowed} | {result} | {interpretation} |"
-            )
-        else:
-            lines.append(
-                "| Exclude comparisons whose original source is a secondary meta-analysis figure | "
-                f"{n_allowed} | Same as primary analysis | No contributing comparison was classified as secondary-meta provenance. |"
-            )
-        return "\n".join(lines)
-
-    @staticmethod
-    def _fallback_covid_safety_narrative_table() -> str:
-        return "\n".join([
-            "| Safety domain | Why it matters clinically | Status in this manuscript |",
-            "|---|---|---|",
-            "| Hyperglycemia | Corticosteroids can worsen glucose control and increase insulin requirements in ICU patients. | Narrative-only; requires outcome-specific extraction before pooling. |",
-            "| Secondary infection | Immunosuppression may increase bacterial or fungal infection risk, especially with prolonged critical illness. | Narrative-only; definitions varied across early trial reports. |",
-            "| Neuromuscular weakness / delirium | ICU-acquired weakness and neuropsychiatric complications can affect recovery beyond mortality. | Not pooled; should be extracted with longer-term functional outcomes in updates. |",
-            "| Fluid balance and gastrointestinal complications | Corticosteroids may influence fluid retention, bleeding risk, and treatment discontinuation. | Not pooled in the mortality synthesis; requires separate harm synthesis. |",
-        ])

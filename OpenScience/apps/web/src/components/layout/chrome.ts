@@ -13,3 +13,15 @@ export const STICKY_BELOW_BAND = "top-[calc(var(--page-chrome-h,0px)+1rem)]";
 
 /** The tallest a sticky column may be and still end above the window's bottom: the band, the top rem and the bottom 5 rem. */
 export const STICKY_COLUMN_MAX_HEIGHT = "max-h-[calc(100vh-var(--page-chrome-h,0px)-6rem)]";
+
+/** The primary band alone, when a navigation rail gives the scoped toolbar its own sticky row. */
+export const PAGE_PRIMARY_CHROME_VAR = "--page-primary-chrome-h";
+
+/** The scoped toolbar touches the primary band without hiding under it. */
+export const STICKY_AT_PRIMARY_BAND = "top-[var(--page-primary-chrome-h,0px)]";
+
+/** Secondary navigation keeps breathing room below the primary band. */
+export const STICKY_BELOW_PRIMARY_BAND = "top-[calc(var(--page-primary-chrome-h,0px)+1rem)]";
+
+/** A long navigation column scrolls within the viewport instead of losing its final destination. */
+export const PRIMARY_COLUMN_MAX_HEIGHT = "max-h-[calc(100vh-var(--page-primary-chrome-h,0px)-6rem)]";

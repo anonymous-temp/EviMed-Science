@@ -3896,6 +3896,8 @@ test("a subagent session is read at the address the kernel's own catalogue gives
   const manager = new RuntimeManager({});
   manager.runtimes.set(`${project.userId}:${project.id}`, { modelGatewayTokenJti: "gen-1" });
   /** @type {{method: string, args: any}[]} */ const calls = [];
+  // The child session's head as `session/list` publishes it; moved below, as the kernel appending to the session would.
+  let childHead = 3;
   manager.callKernel = async (/** @type {any} */ _r, /** @type {any} */ _p, /** @type {string} */ method, /** @type {any} */ args) => {
     calls.push({ method, args });
     if (method === "session/projections") {
@@ -3907,7 +3909,7 @@ test("a subagent session is read at the address the kernel's own catalogue gives
         { id: "child-1", createdAt: 1790564989642, mode: "one-shot", label: "子任务" },
       ] } };
     }
-    if (method === "session/list") return { items: [{ sessionId: "child-1", projections: { asOfSeq: 3 } }, { sessionId: "root-1", projections: { asOfSeq: 3 } }] };
+    if (method === "session/list") return { items: [{ sessionId: "child-1", projections: { asOfSeq: childHead } }, { sessionId: "root-1", projections: { asOfSeq: 3 } }] };
     if (method === "session/page") {
       if (args.request.address.kind === "session" && args.request.address.sessionId === "child-1") {
         throw Object.assign(new Error("subagent Sessions require their durable parent address"), { code: "runtime_session_error" });
@@ -3923,10 +3925,21 @@ test("a subagent session is read at the address the kernel's own catalogue gives
     kind: "subagent", parentSessionId: "root-1", childSessionId: "child-1", mode: "one-shot",
   });
 
-  // `sessionMessages` is the gate's reader; it must reach the same address.
+  // `sessionMessages` is the gate's reader; it must reach the same address. The session's head moved since the read above, so this
+  // read goes to the kernel: an unchanged head is served from the whole read kept for it (`transcriptReads`, E8-26), checked next.
   calls.length = 0;
+  childHead = 4;
   await manager.sessionMessages(project, "child-1", { wake: false, parentSessionId: "root-1" });
   assert.equal(calls.find((call) => call.method === "session/page")?.args.request.address.kind, "subagent");
+  // With the head unchanged no page is read, and what serves the gate's reader is the read kept under the subagent address: no read
+  // of the child at its bare id was ever kept.
+  calls.length = 0;
+  const unchanged = manager.transcriptReadStats.unchanged;
+  await manager.sessionMessages(project, "child-1", { wake: false, parentSessionId: "root-1" });
+  assert.equal(calls.some((call) => call.method === "session/page"), false);
+  assert.equal(manager.transcriptReadStats.unchanged, unchanged + 1);
+  const kept = [...manager.transcriptReads.keys()].map((key) => JSON.parse(key)).filter((key) => key[2] === "child-1");
+  assert.deepEqual(kept.map((key) => key[3]?.kind ?? null), ["subagent"]);
 
   // A root has no parent and is read at its own id; a child the catalogue does
   // not name gives no address, so that read goes out at the bare id rather than a guessed mode.
@@ -4050,7 +4063,14 @@ test("every project's frames load the kernel application from one shared address
     const plugin = await fetch(`${origin}/__evimed/k${combo}`, { headers });
     assert.equal(plugin.status, 200);
     assert.equal(plugin.headers.get("cache-control"), "private, max-age=31536000, immutable");
-    assert.deepEqual(seen, ["/assets/index-Df-65__b.js", combo], "each file reached the kernel once; the second read came from memory");
+    // Hashed grammar chunks (`/assets/langs/`) and fonts (`/assets/fonts/`) are shared immutable assets too.
+    const langChunk = await fetch(`${origin}/__evimed/k/assets/langs/markdown-Cvjx9yec.js`, { headers });
+    assert.equal(langChunk.status, 200);
+    assert.equal(langChunk.headers.get("cache-control"), "private, max-age=31536000, immutable");
+    const fontAsset = await fetch(`${origin}/__evimed/k/assets/fonts/KaTeX_Main-Regular-B22Nviop.woff2`, { headers });
+    assert.equal(fontAsset.status, 200);
+    assert.equal(fontAsset.headers.get("cache-control"), "private, max-age=31536000, immutable");
+    assert.deepEqual(seen, ["/assets/index-Df-65__b.js", combo, "/assets/langs/markdown-Cvjx9yec.js", "/assets/fonts/KaTeX_Main-Regular-B22Nviop.woff2"], "each file reached the kernel once; the second read came from memory");
 
     const unhashed = await fetch(`${origin}/__evimed/k/assets/logo.svg`, { headers });
     assert.equal(unhashed.headers.get("cache-control"), "private, no-store", "a file whose name is not its content is neither kept nor cached");
@@ -4060,6 +4080,9 @@ test("every project's frames load the kernel application from one shared address
     for (const [label, route, init] of [
       ["a method", "/__evimed/k/api/session/list", {}],
       ["a traversal", "/__evimed/k/assets/../index.html", {}],
+      ["a nested traversal", "/__evimed/k/assets/langs/../../index.html", {}],
+      ["an encoded nested traversal", "/__evimed/k/assets/langs/..%2Findex.html", {}],
+      ["an unknown asset subdirectory", "/__evimed/k/assets/other/markdown-Cvjx9yec.js", {}],
       ["a plugin without a revision", "/__evimed/k/plugins/??@evimed/dsh-socket/client.js", {}],
       ["the document", "/__evimed/k/", {}],
       ["a write", "/__evimed/k/assets/index-Df-65__b.js", { method: "POST" }],
@@ -4076,7 +4099,7 @@ test("every project's frames load the kernel application from one shared address
     assert.equal(orphan.status, 503);
     const kept = await fetch(`${origin}/__evimed/k/assets/index-Df-65__b.js`, { headers });
     assert.equal(kept.status, 200, "what is already in memory needs no runtime");
-    assert.equal(seen.length, 4, "no refused request reached the kernel");
+    assert.equal(seen.length, 6, "no refused request reached the kernel");
   } finally {
     manager.runtimes.delete(key);
     upstream.closeAllConnections();
@@ -4150,10 +4173,10 @@ test("a plugin bundle comes from whichever of the account's runtimes composed it
 
 test("only a file whose URL names its content counts as immutable", async () => {
   const { isImmutableRuntimeUiAsset } = await import("../src/runtimeManager.mjs");
-  for (const suffix of ["/assets/index-Df-65__b.js", "/assets/vendor-BNsW4eBh.css", "/assets/inter-latin-400-3a4b5c6d.woff2", "/plugins/??@evimed/dsh-socket/client.js&rev=0123456789ab"]) {
+  for (const suffix of ["/assets/index-Df-65__b.js", "/assets/vendor-BNsW4eBh.css", "/assets/inter-latin-400-3a4b5c6d.woff2", "/assets/langs/markdown-Cvjx9yec.js", "/assets/fonts/KaTeX_Main-Regular-B22Nviop.woff2", "/plugins/??@evimed/dsh-socket/client.js&rev=0123456789ab"]) {
     assert.equal(isImmutableRuntimeUiAsset(suffix), true, suffix);
   }
-  for (const suffix of ["/", "/index.html", "/assets/index.js", "/assets/a.js", "/plugins/??app&rev=abc", "/plugins/??@deepseek-ai/client,@evimed/socket&rev=a%2Fb&x=1", "/api/session/list", "/__evimed_bootstrap.js"]) {
+  for (const suffix of ["/", "/index.html", "/assets/index.js", "/assets/a.js", "/assets/langs/markdown.js", "/assets/other/markdown-Cvjx9yec.js", "/plugins/??app&rev=abc", "/plugins/??@deepseek-ai/client,@evimed/socket&rev=a%2Fb&x=1", "/api/session/list", "/__evimed_bootstrap.js"]) {
     assert.equal(isImmutableRuntimeUiAsset(suffix), false, suffix);
   }
 });
@@ -4984,4 +5007,29 @@ test('the three memory guidance switches stay independent in both launch paths',
       assert.ok(launch.args.includes(`${key}=${env[key]}`));
     }
   }
+});
+
+test('onRuntimeStopping receives stopIdleRuntime event so pre-stop schedule observation can skip self-rest', async (t) => {
+  const rootDir = await mkdtemp(path.join(os.tmpdir(), 'os-dsh-stop-event-'));
+  const project = {
+    id: 'paper-stop-event', userId: 'alice', rootDir,
+    metaDir: path.join(rootDir, '.openscience'),
+    workspaceDir: path.join(rootDir, 'workspace'),
+    runtimeDir: path.join(rootDir, 'runtime'),
+  };
+  await mkdir(project.workspaceDir, { recursive: true, mode: 0o700 });
+  /** @type {Array<{ by: any, event: any }>} */
+  const seen = [];
+  const manager = new RuntimeManager({ runtimeMode: 'mock', allowMockRuntime: true, production: false }, {
+    onRuntimeStopping: async (_project, details) => { seen.push({ by: details?.by ?? null, event: details?.event ?? null }); },
+  });
+  t.after(async () => { await rm(rootDir, { recursive: true, force: true }); });
+  await manager.start(project);
+  await manager.stopIdleRuntime(project, { event: 'yielded' });
+  await manager.start(project);
+  await manager.stopIdleRuntime(project, { event: 'schedule_rest' });
+  assert.deepEqual(seen, [
+    { by: null, event: 'yielded' },
+    { by: null, event: 'schedule_rest' },
+  ]);
 });

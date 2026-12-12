@@ -15,7 +15,7 @@ it("retains a link draft on cancel and failed save, and clears dirty only after 
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "取消" }));
   expect(field).toHaveValue("https://example.com/paper");
   fireEvent.submit(field.closest("form")!);
-  await waitFor(() => expect(screen.getByRole("button", { name: "添加" })).not.toHaveAttribute("aria-busy", "true"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "添加网址" })).not.toHaveAttribute("aria-busy", "true"));
   expect(field).toHaveValue("https://example.com/paper");
   fireEvent.submit(field.closest("form")!);
   await waitFor(() => expect(added).toHaveBeenCalledOnce());

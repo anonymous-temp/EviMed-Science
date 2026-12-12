@@ -31,7 +31,7 @@ export function ReadPageCard({ page, runId, compact = false, showSnapshot = true
 }) {
   const original = safeWebHref(page.finalUrl) ?? safeWebHref(page.url);
   return (
-    <div className={cn("min-w-0 space-y-0.5", compact ? "rounded bg-surface-1 p-2" : "")}>
+    <div className={cn("min-w-0 space-y-1", compact ? "rounded-card border border-border bg-surface-1 px-3.5 py-2.5 transition-colors duration-fast hover:border-border-control" : "")}>
       <p className="flex flex-wrap items-center gap-1.5 text-ui">
         {original ? (
           <a href={original} target="_blank" rel="noreferrer" className="min-w-0 break-words text-link hover:underline">
@@ -43,18 +43,20 @@ export function ReadPageCard({ page, runId, compact = false, showSnapshot = true
         )}
         {page.official && <OfficialSourceBadge />}
       </p>
-      <p className="flex flex-wrap items-center gap-x-1.5 text-caption text-muted">
+      <p className="flex flex-wrap items-center gap-x-1.5 text-caption tabular-nums text-text-3">
         <span className="break-all">{page.site}</span>
         <span aria-hidden="true">·</span>
         <time dateTime={page.fetchedAt}>{formatDate(page.fetchedAt, "iso")} {formatClock(page.fetchedAt)}</time>
       </p>
       {showSnapshot && runId && page.snapshotPath && (
-        <Link
-          to={snapshotHref(runId, page.snapshotPath)}
-          className="inline-flex items-center gap-1 text-caption text-link hover:underline"
-        >
-          <FileText size={16} aria-hidden="true" />查看保存的快照
-        </Link>
+        <div className="pt-0.5">
+          <Link
+            to={snapshotHref(runId, page.snapshotPath)}
+            className="inline-flex items-center gap-1.5 rounded border border-border bg-surface px-2.5 py-1 text-caption text-link transition-colors duration-fast hover:border-border-control hover:bg-surface-2"
+          >
+            <FileText size={16} aria-hidden="true" />查看保存的快照
+          </Link>
+        </div>
       )}
     </div>
   );

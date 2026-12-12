@@ -1,29 +1,31 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { extensionIdentifier } from './extensionAccess.mjs';
-import { HttpError, openScopedFileNoFollow, readStableFileHandle, openScopedDirectoryNoFollow, writeFileExclusiveNoFollow, assertProjectCapacity } from './security.mjs';
+import { HttpError, openScopedFileNoFollow, readStableFileHandle, openScopedDirectoryNoFollow, writeFileExclusiveNoFollow, assertProjectCapacity, DEFAULT_SCAN_ENTRIES } from './security.mjs';
 import { guardDocument } from '../../../scripts/runtime/extensions/cowork/policy.mjs';
 const sha = value => createHash('sha256').update(value).digest('hex');
 const denied = () => new HttpError(403, 'extension_access_denied', 'The document resource is unavailable.');
 const invalid = () => new HttpError(400, 'extension_contract_invalid', 'The document result is invalid.');
 /** Authoritative record/provenance callbacks are deployment-owned, never package or request data. */
 export class ExtensionResourceResolver {
-  /** @param {{lookupResource:any,verifyProvenance:any,rootFor:any,capacityRootFor?:any,lookupTarget:any,maxProjectBytes?:number}} options */
+  /** @param {{lookupResource:any,verifyProvenance:any,rootFor:any,capacityRootFor?:any,lookupTarget:any,maxProjectBytes?:number,maxProjectUsageScanEntries?:number}} options */
   constructor({
     lookupResource,
     verifyProvenance,
     rootFor,
     capacityRootFor = rootFor,
     lookupTarget,
-    maxProjectBytes = 128 * 1024 * 1024
+    maxProjectBytes = 128 * 1024 * 1024,
+    maxProjectUsageScanEntries = DEFAULT_SCAN_ENTRIES
   }) {
-    if ([lookupResource, verifyProvenance, rootFor, capacityRootFor, lookupTarget].some(fn => typeof fn !== 'function') || !Number.isSafeInteger(maxProjectBytes) || maxProjectBytes < 1) throw invalid();
+    if ([lookupResource, verifyProvenance, rootFor, capacityRootFor, lookupTarget].some(fn => typeof fn !== 'function') || !Number.isSafeInteger(maxProjectBytes) || maxProjectBytes < 1 || !Number.isSafeInteger(maxProjectUsageScanEntries) || maxProjectUsageScanEntries < 1) throw invalid();
     this.lookupResource = lookupResource;
     this.verifyProvenance = verifyProvenance;
     this.rootFor = rootFor;
     this.capacityRootFor = capacityRootFor;
     this.lookupTarget = lookupTarget;
     this.maxProjectBytes = maxProjectBytes;
+    this.maxProjectUsageScanEntries = maxProjectUsageScanEntries;
   }
   /** @param {any} scope @param {any} record */
   owned(scope, record) {
@@ -95,7 +97,7 @@ export class ExtensionResourceResolver {
       baseDir: capacityRoot,
       maxBytes: this.maxProjectBytes
     }, target, bytes.length, {
-      maxProjectUsageScanEntries: 20000
+      maxProjectUsageScanEntries: this.maxProjectUsageScanEntries
     });
     const parent = await openScopedDirectoryNoFollow(root, path.dirname(target), {
       create: true

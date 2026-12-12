@@ -10,13 +10,18 @@
 // 2026-09-26) until the container is restarted.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { releaseManifestFixture } from "./releaseFixture.mjs";
 import { MaintenanceService } from "../src/maintenanceService.mjs";
+
+// The switch's host-ops preparer refuses group-writable release source (a release tree is built 755/644, `tar.umask=0022` in
+// make-delta-archive.sh), so the release this file writes must not take its modes from the caller's umask: under 0002 every
+// switch here stopped at host_ops_dependency_invalid (2026-12-11), as scripts/ops/test/hostReleaseSwitchFixture.mjs already knew.
+process.umask(0o022);
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const NEW = "1cf308956b6e";
@@ -526,6 +531,33 @@ test("an idle release switches, and an unreadable one warns rather than stops", 
     const unknown = await runSwitch(root, ["--no-prune"]);
     assert.equal(unknown.code, 0, unknown.stdout + unknown.stderr);
     assert.match(unknown.stdout, /WARNING: could not read the live release's activity \(HTTP 404\)/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the switch names the release it replaces `previous`, a plan leaves `previous` alone, and a repeat switch keeps it (2026-12-11)", { skip }, async () => {
+  const { root } = await host();
+  try {
+    const before = "2d0ce012d547";
+    await mkdir(path.join(root, "releases", before), { recursive: true });
+    await symlink(path.join(root, "releases", before), path.join(root, "current"));
+    const planned = await runSwitch(root, ["--plan"]);
+    assert.equal(planned.code, 0, planned.stdout + planned.stderr);
+    await assert.rejects(() => readlink(path.join(root, "previous")), { code: "ENOENT" }, "a plan only looks");
+    // The plan moved `current` to look; the release kit moves it back before the real switch, as here.
+    await rm(path.join(root, "current"));
+    await symlink(path.join(root, "releases", before), path.join(root, "current"));
+    const switched = await runSwitch(root, ["--no-prune"]);
+    assert.equal(switched.code, 0, switched.stdout + switched.stderr);
+    assert.match(switched.stdout, new RegExp(`=== previous -> ${before} ===[\\s\\S]*=== current -> ${NEW} ===`));
+    assert.equal(path.basename(await readlink(path.join(root, "previous"))), before);
+    assert.equal(path.basename(await realpath(path.join(root, "current"))), NEW);
+    // Switching to the release already in front names nothing new: `previous` stays the rollback target.
+    const again = await runSwitch(root, ["--no-prune"]);
+    assert.equal(again.code, 0, again.stdout + again.stderr);
+    assert.doesNotMatch(again.stdout, /=== previous -> /);
+    assert.equal(path.basename(await readlink(path.join(root, "previous"))), before);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

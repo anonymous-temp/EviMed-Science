@@ -126,11 +126,11 @@ it("offers result navigation and conversation without queued next-step actions",
   draw();
   expect(screen.queryByRole("button", { name: /下一步|接着做|选择方法/ })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "查看：总览" }));
-  for (const label of ["匹配", "人群与患者", "对照", "试验", "依据"]) expect(screen.getByRole("menuitemradio", { name: label })).toBeInTheDocument();
+  for (const label of ["匹配", "人群与患者", "对照", "试验", "定义与证据"]) expect(screen.getByRole("menuitemradio", { name: label })).toBeInTheDocument();
 });
 
 describe("a tab's own primary action is the header's", () => {
-  const solid = (button: HTMLElement) => button.className.includes("bg-accent");
+  const solid = (button: HTMLElement) => button.dataset.variant === "primary" || button.className.includes("bg-accent");
   // The fixture study has computations waiting for the lead's word on the budget, which is the header's primary while it lasts: this one has no lead.
   const noLead = () => study((raw) => { raw.abilities = raw.abilities.filter((ability: string) => ability !== "manage_study"); });
   /** A tab that asks the frame for a primary of its own, as 试验 does until a design is chosen. */

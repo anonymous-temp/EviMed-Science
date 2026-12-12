@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
-import { matchRoutes, MemoryRouter, Navigate, Outlet, useLocation, useRoutes, type RouteObject } from "react-router";
-import type { ReactElement } from "react";
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { matchRoutes, MemoryRouter, Navigate, Outlet, useLocation, useNavigate, useRoutes, type RouteObject } from "react-router";
+import { StrictMode, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { SIMULATED_WALLET_PAGES } from "@evimed/domain";
 
@@ -11,17 +12,23 @@ vi.mock("./layout/AppShell", () => ({ AppShell: () => <Outlet /> }));
 
 // `/app/runs?run=<id>` is resolved through the ledger, which is a request; the
 // lookup is stubbed so this file stays about addresses.
-const findRunSession = vi.fn<(runId: string) => Promise<string | null>>();
+const findRunSession = vi.fn<(runId: string) => Promise<{ kind: "found"; sessionId: string } | { kind: "missing" } | { kind: "unreadable" }>>();
 vi.mock("@/lib/runLocation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/runLocation")>()),
   findRunSession: (runId: string) => findRunSession(runId),
 }));
 
 const { routes } = await import("./router");
+const api = await import("@/lib/apiClient");
 
 function Landed() {
   const location = useLocation();
-  return <p data-testid="landed">{`${location.pathname}${location.search}`}</p>;
+  const navigate = useNavigate();
+  return <>
+    <p data-testid="landed">{`${location.pathname}${location.search}`}</p>
+    <p data-testid="return-to">{(location.state as { returnTo?: string } | null)?.returnTo ?? ""}</p>
+    <button onClick={() => navigate(-1)}>Back</button>
+  </>;
 }
 
 /** The real route table, with every page that is not itself a redirect or
@@ -30,7 +37,7 @@ function probed(list: RouteObject[]): RouteObject[] {
   return list.map((route) => {
     const element = route.element as ReactElement | undefined;
     const type = element?.type as { name?: string } | string | undefined;
-    const keep = element?.type === Navigate || (typeof type === "function" && ["ChatRedirect", "RunRedirect", "MemoryMapRedirect", "NotFound", "Outlet"].includes((type as { name: string }).name));
+    const keep = element?.type === Navigate || (typeof type === "function" && ["RootEntry", "ChatRedirect", "RunRedirect", "MemoryMapRedirect", "EvimedCollectionsRedirect", "NotFound", "Outlet"].includes((type as { name: string }).name));
     const replaced = route.children ? <Outlet /> : keep ? element : <Landed />;
     return route.children
       ? { ...route, element: replaced, children: probed(route.children) } as RouteObject
@@ -47,6 +54,49 @@ function Table() {
 function landOn(path: string) {
   render(<MemoryRouter initialEntries={[path]}><Table /></MemoryRouter>);
 }
+
+describe("EviMed beta entry", () => {
+  it("exchanges the platform session once before replacing the entry, even if Science already has a session", async () => {
+    let confirm!: () => void;
+    const exchange = vi.spyOn(api, "loginEvimedWeb").mockReturnValue(new Promise<void>(done => { confirm = done; }));
+    const existing = vi.spyOn(api, "fetchWebMe").mockImplementation(() => { throw new Error("Do not select the existing Science session"); });
+    try {
+      render(<StrictMode><MemoryRouter initialEntries={["/app/files", "/#evimed-beta"]} initialIndex={1}><Table /></MemoryRouter></StrictMode>);
+      expect(screen.getByRole("status")).toHaveTextContent("正在验证 EviMed 账号");
+      expect(screen.queryByTestId("landed")).toBeNull();
+      expect(exchange).toHaveBeenCalledTimes(1);
+      await act(async () => confirm());
+      expect(await screen.findByTestId("landed")).toHaveTextContent("/app/home");
+      await userEvent.click(screen.getByRole("button", { name: "Back" }));
+      expect(await screen.findByTestId("landed")).toHaveTextContent("/app/files");
+      expect(existing).not.toHaveBeenCalled();
+    } finally {
+      exchange.mockRestore();
+      existing.mockRestore();
+    }
+  });
+
+  it("holds the entry on failure and retries with the current platform cookie", async () => {
+    const exchange = vi.spyOn(api, "loginEvimedWeb").mockRejectedValueOnce(new Error("expired")).mockResolvedValueOnce();
+    try {
+      landOn("/#evimed-beta");
+      expect(await screen.findByRole("heading", { name: "暂时无法验证 EviMed 账号" })).toBeInTheDocument();
+      expect(screen.queryByTestId("landed")).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "重试" }));
+      expect(await screen.findByTestId("landed")).toHaveTextContent("/app/home");
+      expect(exchange).toHaveBeenCalledTimes(2);
+    } finally { exchange.mockRestore(); }
+  });
+
+  it.each(["/", "/#evimed-beta-extra", "/?entry=evimed-beta"])("leaves an ordinary root link alone (%s)", async path => {
+    const exchange = vi.spyOn(api, "loginEvimedWeb").mockResolvedValue();
+    try {
+      landOn(path);
+      expect(await screen.findByTestId("landed")).toHaveTextContent("/app/home");
+      expect(exchange).not.toHaveBeenCalled();
+    } finally { exchange.mockRestore(); }
+  });
+});
 
 describe("every address people already have still arrives", () => {
   it.each([
@@ -88,11 +138,21 @@ describe("every address people already have still arrives", () => {
     // carries the list it was opened from, the tab and the page of its original.
     ["/app/files?scope=paper-1&kind=table&q=%E7%96%B3", "/app/files?scope=paper-1&kind=table&q=%E7%96%B3"],
     ["/app/files/src_1a2b?scope=shared&tab=original&page=5", "/app/files/src_1a2b?scope=shared&tab=original&page=5"],
+    ["/app/files?view=collections&category=drugs&page=2", "/app/files?view=collections&category=drugs&page=2"],
+    ["/app/collections", "/app/files?view=collections&category=literature"],
+    ["/app/collections/guidelines?page=2&detail=record%2Bone", "/app/files?view=collections&category=guidelines&page=2&detail=record%2Bone"],
+    ["/app/collections/drugs?page=3&q=discard&language=en", "/app/files?view=collections&category=drugs&page=3"],
+    ["/app/collections/trials", "/app/files?view=collections&category=literature"],
     // 前沿动态 and one of its events, with the view in the address (a daily
     // notification links to `?view=daily&day=…`).
     ["/app/frontier", "/app/frontier"],
+    ["/app/frontier/zone-matching-demo?tab=rules", "/app/frontier?view=zones&scope=recommended"],
     ["/app/frontier?view=daily&day=2026-09-21", "/app/frontier?view=daily&day=2026-09-21"],
     ["/app/frontier/events/ev1", "/app/frontier/events/ev1"],
+    // Source compatibility entries resolve explicit associations inside EvidenceZoneEntry.
+    ["/app/evidence-zone", "/app/evidence-zone"],
+    ["/app/evidence-zone?zone=provider-1&cardId=card-2&cardType=academic", "/app/evidence-zone?zone=provider-1&cardId=card-2&cardType=academic"],
+    ["/app/frontier/zones/native-1", "/app/frontier/zones/native-1"],
     // 虚拟临床研究: the module's home, one study (总览 or a named tab).
     ["/app/virtual-research", "/app/virtual-research"],
     ["/app/virtual-research/std_1", "/app/virtual-research/std_1"],
@@ -122,16 +182,30 @@ describe("every address people already have still arrives", () => {
 
   // What a Feishu card, a pushed notice and an old bookmark carry is a run id.
   it("opens a link that names a run in the conversation that run happened in", async () => {
-    findRunSession.mockResolvedValue("ses_7");
+    findRunSession.mockResolvedValue({ kind: "found", sessionId: "ses_7" });
     landOn("/app/runs?run=run_1");
     expect(await screen.findByTestId("landed")).toHaveTextContent("/app/chat/ses_7");
     expect(findRunSession).toHaveBeenCalledWith("run_1");
   });
 
-  it("lands a run nothing can be found for on the conversation surface", async () => {
-    findRunSession.mockResolvedValue(null);
+  // UX-11: a missing run and an unreadable ledger are told apart, and neither lands on an empty conversation.
+  it("says 「找不到这次运行」 with a way on for a run nothing can be found for", async () => {
+    findRunSession.mockResolvedValue({ kind: "missing" });
     landOn("/app/runs?run=run_gone");
-    expect(await screen.findByTestId("landed")).toHaveTextContent(/^\/app\/chat$/);
+    expect(await screen.findByText("找不到这次运行")).toBeInTheDocument();
+    expect(screen.getByText("它可能已被删除或属于其他账号")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "新建对话" })).toHaveAttribute("href", "/app/chat");
+    expect(screen.queryByTestId("landed")).toBeNull();
+  });
+
+  it("says 「这次运行的记录暂时读不到」 with 重试 when the ledger could not be read, and retries", async () => {
+    findRunSession.mockResolvedValueOnce({ kind: "unreadable" });
+    landOn("/app/runs?run=run_1");
+    expect(await screen.findByText("这次运行的记录暂时读不到")).toBeInTheDocument();
+    expect(screen.queryByTestId("landed")).toBeNull();
+    findRunSession.mockResolvedValueOnce({ kind: "found", sessionId: "ses_9" });
+    await userEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByTestId("landed")).toHaveTextContent("/app/chat/ses_9");
   });
 });
 
@@ -144,6 +218,23 @@ describe("知识库's addresses", () => {
     expect(leaf("/app/files/src_1a2b")?.params).toEqual({ sourceId: "src_1a2b" });
     // An id with a slash in it is not a second path segment.
     expect(leaf("/app/files/a/b")?.route.path).toBe("*");
+  });
+
+  it("replaces a bookmarked collection reader while preserving its safe source", async () => {
+    const origin = "/app/frontier?view=hot#latest";
+    render(<MemoryRouter initialEntries={["/app/home", {
+      pathname: "/app/collections/guidelines", search: "?page=2&detail=record-one", state: { returnTo: origin },
+    }]} initialIndex={1}><Table /></MemoryRouter>);
+    expect(await screen.findByTestId("landed")).toHaveTextContent("/app/files?view=collections&category=guidelines&page=2&detail=record-one");
+    expect(screen.getByTestId("return-to")).toHaveTextContent(origin);
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByTestId("landed")).toHaveTextContent(/^\/app\/home$/);
+  });
+
+  it.each(["https://example.org/outside", "//example.org/outside", "/app/../outside"])("drops an unsafe collection return origin: %s", async (returnTo) => {
+    render(<MemoryRouter initialEntries={[{ pathname: "/app/collections/drugs", search: "?detail=record-one", state: { returnTo } }]}><Table /></MemoryRouter>);
+    expect(await screen.findByTestId("landed")).toHaveTextContent("/app/files?view=collections&category=drugs&detail=record-one");
+    expect(screen.getByTestId("return-to")).toBeEmptyDOMElement();
   });
 });
 

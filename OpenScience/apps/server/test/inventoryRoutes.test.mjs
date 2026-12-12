@@ -34,7 +34,7 @@ test('the inventory is the vocabulary\'s items for this project, each with its w
   const f = fixture(), result = await request(f);
   assert.equal(result.status, 200); assert.equal(result.headers['Cache-Control'], 'no-store'); assert.equal(result.data.data.projectId, f.project.id);
   assert.deepEqual(result.data.data.groups.map(group => group.id), ['conversation']);
-  assert.deepEqual(items(result).map(item => item.id), ['loopx', 'memory', 'citations', 'annotation', 'diagrams', 'web', 'basics', 'research-tools']);
+  assert.deepEqual(items(result).map(item => item.id), ['loopx', 'memory', 'citations', 'annotation', 'diagrams', 'web', 'basics', 'research-tools', 'evidence-cards']);
   const loopx = items(result).find(item => item.id === 'loopx');
   assert.equal(loopx.title, '长任务');
   assert.equal(loopx.use, RUNTIME_INVENTORY_WORDS.items.loopx.use, 'the words are the vocabulary\'s, not the server\'s');
@@ -47,7 +47,7 @@ test('the inventory is the vocabulary\'s items for this project, each with its w
 test('the citation check says what the project holds; every other row is on, because a person can change nothing else', async () => {
   const f = fixture(); const on = items(await request(f));
   assert.deepEqual(on.map(item => [item.id, item.state]), [
-    ['loopx', 'on'], ['memory', 'on'], ['citations', 'on'], ['annotation', 'on'], ['diagrams', 'on'], ['web', 'on'], ['basics', 'on'], ['research-tools', 'on'],
+    ['loopx', 'on'], ['memory', 'on'], ['citations', 'on'], ['annotation', 'on'], ['diagrams', 'on'], ['web', 'on'], ['basics', 'on'], ['research-tools', 'on'], ['evidence-cards', 'on'],
   ]);
   assert.deepEqual(on.find(item => item.id === 'citations').control, { kind: 'switch', setting: 'dsh-cite' });
   assert.deepEqual(on.find(item => item.id === 'memory').opens, { kind: 'page', to: '/app/memory' });
@@ -57,10 +57,10 @@ test('the citation check says what the project holds; every other row is on, bec
 
 test('what the deployment switched off is not a row, and web reading follows the tool the account is given', async () => {
   const off = fixture({ ...DEPLOYED, loopxEnabled: false, runtimeAnnotationEnabled: false, runtimeMermaidEnabled: false, memoryEnabled: false, webReadEnabled: false });
-  assert.deepEqual(items(await request(off)).map(item => item.id), ['citations', 'basics', 'research-tools']);
+  assert.deepEqual(items(await request(off)).map(item => item.id), ['citations', 'basics', 'research-tools', 'evidence-cards']);
   // A switch the deployment did not state is not an off.
   const unstated = fixture({ publicSourceGatewayInternalUrl: DEPLOYED.publicSourceGatewayInternalUrl });
-  assert.deepEqual(items(await request(unstated)).map(item => item.id), ['loopx', 'memory', 'citations', 'annotation', 'diagrams', 'web', 'basics', 'research-tools']);
+  assert.deepEqual(items(await request(unstated)).map(item => item.id), ['loopx', 'memory', 'citations', 'annotation', 'diagrams', 'web', 'basics', 'research-tools', 'evidence-cards']);
 });
 
 test('the research tool set arrives grouped in Chinese, one sentence per tool, without the tools this account\'s runtime is not given', async () => {

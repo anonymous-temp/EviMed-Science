@@ -11,11 +11,12 @@
  * to write a `catch` that means "read the issues".
  */
 
-import { checkIdOf, clinicalEvidenceAdvisoryNotes, clinicalEvidenceCheckIds, clinicalEvidencePackageErrorCode, clinicalSafetyRuleHits, reportSectionShares, validateClinicalEvidencePackage, citationIntegrityIssues, runtimeLeakageLine, verificationGateMetrics } from './clinicalEvidence.mjs'
+import { checkIdOf, clinicalEvidenceAdvisoryNotes, clinicalEvidenceCheckIds, clinicalEvidencePackageErrorCode, clinicalSafetyRuleHits, quoteIsPresent, reportSectionShares, validateClinicalEvidencePackage, citationIntegrityIssues, runtimeLeakageLine, verificationGateMetrics } from './clinicalEvidence.mjs'
 import { CONTRACT_KINDS, isContractKind, isClinicalContractKind } from './contractKinds.mjs'
 import { FILE_FORMAT_CODES, fileFormatIssues, fileFormatOf } from './fileDeliverable.mjs'
 import { clinicalSafetyCautionHits, matchedClinicalTriggers, matchedHighRiskEntities } from './safetyRules.mjs'
 import { appraisalTableFindings } from './appraisalContract.mjs'
+import { csvRecords } from './csvRecords.mjs'
 import { statisticalAnalysisFindings } from './statisticalAnalysisContract.mjs'
 import { datasetScopingFindings } from './datasetScopingContract.mjs'
 import { GENE_EXPRESSION_CHECK_IDS, geneExpressionFindings } from './geneExpression.mjs'
@@ -687,38 +688,21 @@ function structuredOutputIssues(input) {
   for (const path of declared.filter((entry) => entry.endsWith('.csv'))) {
     const raw = input.files.get(path)
     if (raw == null || !raw.trim()) continue
-    const rows = raw.split('\n').map((row) => row.trimEnd()).filter((row) => row.length > 0)
+    const rows = csvRecords(raw)
     if (rows.length < 1) continue
-    const width = countCsvColumns(rows[0])
+    const width = rows[0].length
     if (width < 2) {
       issues.push(issue('deliverable_table_shape', `${path} has a single-column header, which is not the table this deliverable declares.`,
         { severity: 'advisory', path, check: 'structured-output' }))
       continue
     }
-    const ragged = rows.findIndex((row, index) => index > 0 && countCsvColumns(row) !== width)
+    const ragged = rows.findIndex((row, index) => index > 0 && row.length !== width)
     if (ragged > 0) {
-      issues.push(issue('deliverable_table_shape', `${path} line ${ragged + 1} has ${countCsvColumns(rows[ragged])} columns where the header declares ${width}.`,
+      issues.push(issue('deliverable_table_shape', `${path} record ${ragged + 1} has ${rows[ragged].length} columns where the header declares ${width}.`,
         { severity: 'advisory', path, line: ragged + 1, check: 'structured-output' }))
     }
   }
   return issues
-}
-
-/** Columns in one CSV row, respecting quoted fields containing commas.
- *  @param {string} row @returns {number} */
-function countCsvColumns(row) {
-  let columns = 1
-  let quoted = false
-  for (let index = 0; index < row.length; index += 1) {
-    const char = row[index]
-    if (char === '"') {
-      if (quoted && row[index + 1] === '"') { index += 1; continue }
-      quoted = !quoted
-    } else if (char === ',' && !quoted) {
-      columns += 1
-    }
-  }
-  return columns
 }
 
 /**
@@ -1548,16 +1532,17 @@ function validateGrantProposalPackage(input) {
   // Milestones are a table, so they are checked as one. A milestone with no date
   // is a plan item; a milestone with no measurable outcome is a wish.
   const milestones = text(input, 'milestones.csv')
-  if (milestones.trim()) {
-    const [header = '', ...rows] = milestones.trim().split('\n')
-    const columns = header.split(',').map((name) => name.trim().toLowerCase())
+  const milestoneRecords = csvRecords(milestones)
+  if (milestoneRecords.length) {
+    const [header, ...rows] = milestoneRecords
+    const columns = header.map((name) => name.trim().toLowerCase())
     for (const required of ['milestone', 'date', 'outcome']) {
       if (!columns.includes(required)) {
         issues.push(issue('deliverable_rejected', `milestones.csv has no "${required}" column; it has: ${columns.join(', ')}.`, { path: 'milestones.csv' }))
       }
     }
     const dateAt = columns.indexOf('date')
-    const undated = rows.filter((row) => row.trim() && !String(row.split(',')[dateAt] ?? '').trim()).length
+    const undated = rows.filter((row) => row.some((cell) => cell.trim()) && !String(row[dateAt] ?? '').trim()).length
     if (dateAt >= 0 && undated) {
       issues.push(issue('deliverable_rejected', `${undated} milestone(s) have no date. A milestone without one is a plan item.`, { path: 'milestones.csv' }))
     }
@@ -1588,6 +1573,37 @@ function validateGrantProposalPackage(input) {
         { severity: 'advisory', path: 'grant-audit.md', check: 'grant-requirement-coverage' },
       ))
     }
+    // W4-10a: when the run names the call document it read (`callDocumentPath`) and that file is among the package's
+    // files, each requirement's quotation is looked up in it with the clinical gate's own verbatim locator — a fabricated
+    // rule has a quote nobody can find there. A label on the requirement, never a gate; with no call file nothing is judged.
+    const callPath = isRecord(requirements) ? String(requirements.callDocumentPath ?? '').trim() : ''
+    const callText = callPath ? input.files.get(callPath) ?? input.sourceArtifacts?.[callPath] ?? '' : ''
+    if (callText.trim()) {
+      const missing = entries
+        .filter((entry) => isRecord(entry) && String(entry.sourceQuote ?? '').trim() && !quoteIsPresent(callText, String(entry.sourceQuote)))
+        .map((entry) => String(entry.id ?? '').trim() || '(no id)')
+      if (missing.length) {
+        issues.push(issue(
+          'grant_requirement_quote_not_in_call',
+          `${missing.length} requirement quote(s) are not in ${callPath}, the call document the requirements name: ${missing.slice(0, 5).join(', ')}. Quote the call as it is written, or drop a requirement the call does not state.`,
+          { severity: 'advisory', path: 'call-requirements.json', check: 'grant-requirement-quote' },
+        ))
+      }
+    }
+    // D4-4: the audit shows each requirement beside the call's own words, so a reviewer can judge whether the rule
+    // stays inside its quotation. Decided by the verbatim locator over the audit, never by reading its prose.
+    if (audit.trim()) {
+      const unshown = entries
+        .filter((entry) => isRecord(entry) && String(entry.sourceQuote ?? '').trim() && String(entry.id ?? '').trim() && audit.includes(String(entry.id).trim()) && !quoteIsPresent(audit, String(entry.sourceQuote)))
+        .map((entry) => String(entry.id).trim())
+      if (unshown.length) {
+        issues.push(issue(
+          'grant_audit_quote_not_shown',
+          `${unshown.length} requirement(s) are audited in grant-audit.md without the call's words beside them: ${unshown.slice(0, 5).join(', ')}. Put each requirement's quote next to it, so the reader can see whether the rule says more than the quotation does.`,
+          { severity: 'advisory', path: 'grant-audit.md', check: 'grant-requirement-coverage' },
+        ))
+      }
+    }
   }
 
   return {
@@ -1596,7 +1612,7 @@ function validateGrantProposalPackage(input) {
     issues,
     metrics: {
       grantRequirements: entries.length,
-      grantMilestones: milestones.trim() ? milestones.trim().split('\n').length - 1 : 0,
+      grantMilestones: Math.max(0, milestoneRecords.length - 1),
     },
     errorCode: issues.some((item) => item.severity === 'required') ? 'deliverable_rejected' : null,
   }

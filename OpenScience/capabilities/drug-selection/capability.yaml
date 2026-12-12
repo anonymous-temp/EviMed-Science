@@ -7,7 +7,7 @@
 # child is) and `produces` (which contract validates the result) are
 # required. `tools` uses the model-visible names.
 id: drug-selection
-version: 2.4.0
+version: 2.4.1
 title: Drug Selection Evaluation
 category: Formulary Decision Support
 description: Compare candidate medicines across pharmaceutical properties, effectiveness, safety, economics,
@@ -17,6 +17,7 @@ persona: 你是药品遴选分析师。你在给定的遴选维度上逐一比�
 safetyClass: clinical
 skills:
 - drug-selection
+- evidence-numbers
 tools:
 - mcp__evimed__drug_term_normalize
 - mcp__evimed__drug_selection_evaluation
@@ -33,6 +34,10 @@ tools:
 - mcp__evimed__kb_search
 - mcp__evimed__kb_browse
 - mcp__evimed__pharmacy_reference_search
+- mcp__evimed__open_access_full_text
+- mcp__evimed__web_read
+- mcp__evimed__locate_quote
+- mcp__evimed__research_calculate
 produces:
 - contractKind: drug-selection-report
   outputs:
@@ -69,6 +74,8 @@ inputs:
   - decisionDate
   - budgetContext
   - uploadedFiles
+  - rubricDomains
+  - priceRows
 estimatedMinutes:
 - 20
 - 50
@@ -80,8 +87,8 @@ dataSources:
 - internal-evidence
 - uploaded-files
 starterPrompts:
-- Compare candidate medicines for a hospital formulary decision in one indication.
-- Build an evidence-backed scorecard for selecting among equivalent medicines.
+- Compare apixaban, rivaroxaban and dabigatran for anticoagulation in non-valvular atrial fibrillation for a hospital formulary decision.
+- Build an evidence-backed scorecard for selecting among empagliflozin, dapagliflozin and canagliflozin in type 2 diabetes with chronic kidney disease.
 
 # What a researcher is shown, in Chinese: read by people, not by the
 # orchestrator (the fields above). The generator derives the shell's and the
@@ -89,15 +96,14 @@ starterPrompts:
 display:
   title: "药品遴选"
   category: "药学评价"
-  description: "依据临床需求和评价标准，比较候选药品并形成遴选建议。"
+  description: "比较候选药品的证据；提供评分细则时按细则计算条件评分与敏感性分析。"
+  materials: "候选药品和一个适应证；评分细则、价格与医保数据可选，没有细则时只给分维度比较、不排名"
   starterPrompts:
   - "在阿哌沙班、利伐沙班、达比加群之间为非瓣膜性房颤抗凝遴选一个品种。"
-  - "比较候选药品的证据；没有明确量表时先给分维度比较，有量表时再计算条件评分与敏感性分析。"
-  estimatedMinutes:
-    min: 20
-    max: 50
+  - "比较利拉鲁肽、司美格鲁肽和度拉糖肽治疗 2 型糖尿病的证据，没有评分细则，先给分维度比较。"
   outputs:
   - "遴选评价报告"
   - "评分表与决策摘要"
   knownLimits:
-  - "只在候选药品的数据可比时给出排名；数据不齐时只给分维度比较。"
+  - "只有你提供了评分细则、且各候选药品的数据可比时才给出排名；否则交付按维度并列的比较表，每格写明对照、终点和直接/间接比较，并说明没有计算排名。"
+  - "跨试验的比较是间接比较；说明书取自官方记录，商业网站的转载件不算。"

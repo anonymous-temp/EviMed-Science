@@ -1,10 +1,12 @@
 import { randomBytes } from 'node:crypto';
+import { refreshVocabularyChecks } from './vocabularyChecks.mjs';
 import { secretHash } from './memoryHistorySecrets.mjs';
 import { migrateMemorySettings } from './memorySettingsPersistence.mjs';
 import { migrateNativeMemory } from './nativeMemoryPersistence.mjs';
 import { lineFingerprint, normalisedStatement, nativeMemoryRejectionType } from './nativeMemoryOverlay.mjs';
 import { OPENVIKING_KNOWN_MEMORY_TYPES, OPENVIKING_PROJECT_MEMORY_TYPES } from './openVikingLayout.mjs';
 import { removalContentMatch, removalAssertionKey } from './nativeMemoryRejections.mjs';
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /** @typedef {{act:string,removed:string[],files?:{uri:string,hash:string,afterExactHash?:string}[],candidates?:{uri:string,fingerprint:string,hash:string}[],exact?:boolean,done?:boolean}} MemorySweep */
 /** @typedef {{id:string,owner_id:string,owner_created_at:string,namespace_id:string,user_root:string,
@@ -173,7 +175,9 @@ export class MemoryHistoryLedger {
     if (!migrations.has(this.database)) {
       const attempt = (async () => {
         await migrateMemorySettings(this.database); await migrateNativeMemory(this.database);
-        await this.database.transaction(async c => { await c.query("SELECT pg_advisory_xact_lock(hashtext('evimed-memory-history-v1'))"); await c.query(sql); });
+        await this.database.transaction(async c => { await raiseMigrationBounds(this.database, c); await c.query("SELECT pg_advisory_xact_lock(hashtext('evimed-memory-history-v1'))"); await c.query(sql);
+          // A word added to a list CHECK reaches a database that already has the table (E7 C-15).
+          await refreshVocabularyChecks(c, sql, 'evimed_memory'); });
       })().catch(error => { migrations.delete(this.database); throw error; });
       migrations.set(this.database, attempt);
     }

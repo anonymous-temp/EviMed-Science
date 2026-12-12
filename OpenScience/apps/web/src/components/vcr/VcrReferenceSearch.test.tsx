@@ -1,3 +1,4 @@
+import { queryContentStatus } from "@/test/contentStatus";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -38,7 +39,7 @@ it("applies to the fixed study and distinguishes displayed records from registry
   });
   render(<MemoryRouter><VcrReferenceSearch query="diabetes" studyId="fixed_study" onApplied={applied} /></MemoryRouter>);
   await userEvent.click(await screen.findByText("NCT_FIXED"));
-  expect(screen.getByRole("status")).toHaveTextContent("本次显示 1 项");
+  expect(queryContentStatus()).toHaveTextContent("本次显示 1 项");
   expect(screen.getByText(/检索命中 238 项/)).toBeInTheDocument();
   expect(screen.queryByLabelText("用于现有研究")).toBeNull();
   await userEvent.click(await screen.findByRole("button", { name: "用于本研究" }));

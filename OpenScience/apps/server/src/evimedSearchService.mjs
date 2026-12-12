@@ -2,10 +2,13 @@ import { HttpError } from "./security.mjs";
 import { validateEvimedAccountSettings } from "./evimedAccountService.mjs";
 import { evimedSessionEncryptionAvailable, openEvimedSearchReference, sealEvimedSearchReference } from "./evimedSessionCredentials.mjs";
 import { evimedSearchAction, evimedCollectionStatus, evimedSearchForbidden, EVIMED_ACTION_PATHS } from "./evimedSearchActions.mjs";
+import { evimedSearchLibraryNote } from "./evimedSearchLibrary.mjs";
+import { evidenceZoneAlreadyFollowed, EvimedAlreadyFollowedError } from "./evimedEvidenceZoneErrors.mjs";
 
 export const EVIMED_SEARCH_CATEGORIES = Object.freeze(["literature", "guidelines", "drugs", "trials"]);
 const SEARCH_TYPES = { literature: "paper", guidelines: "guide", drugs: "instruction", trials: "" };
 const SEARCH_PATHS = { literature: "FineScreenController/search", guidelines: "archive-api/guide/search", drugs: "drug-api/instructions/pages", trials: "clinical-api/getClinical" };
+const COLLECTION_PATHS = { literature: "FineScreenController/getCollection", guidelines: "archive-api/collectionGuides/get", drugs: "archive-api/collectionInstructions/get" };
 const DETAIL_PATHS = { literature: "FineScreenController/selectLiteratureDetails", guidelines: "archive-api/guide/guideDetails", drugs: "drug-api/instructions/text" };
 const DRUG_SOURCES = new Set(["NMPA", "FDA", "EMA", "PMDA"]);
 const FACET_PATHS = {
@@ -31,6 +34,7 @@ const FAILURE_DETAILS = new WeakMap();
 const OPERATIONS = new Map(/** @type {Array<[string,string]>} */ ([
   ["FineScreenController/screen", "screen"],
   ...Object.entries(SEARCH_PATHS).map(([category, path]) => [path, `${category}-search`]),
+  ...Object.entries(COLLECTION_PATHS).map(([category, path]) => [path, `${category}-collections`]),
   ...Object.entries(DETAIL_PATHS).map(([category, path]) => [path, `${category}-detail`]),
   ...Object.entries(FACET_PATHS).flatMap(([category, paths]) => Object.entries(paths).map(([key, path]) => [path, `${category}-${key}`])),
   ...Object.entries(EVIMED_ACTION_PATHS).map(([name, path]) => [path, `action-${name}`]),
@@ -93,6 +97,23 @@ function sourceUrl(value) {
   } catch { return null; }
 }
 
+/** Reading links and entitlement-managed originals can appear on both levels of a drug record.
+ * @param {string} category @param {...Record<string, any>} records */
+function recordSourceUrl(category, ...records) {
+  if (category === "trials") {
+    const row = records[0];
+    return [row.url, row.pdfUrl, row.registerUrl, row.link, row.sourceUrl, row.fullTextUrl].map(sourceUrl).find(Boolean) ?? null;
+  }
+  const originals = new Set(records.flatMap(row => [row.pdfUrl, row.fullTextUrl]).map(value => sourceUrl(value)?.split("#")[0]));
+  for (const row of records) {
+    for (const value of [row.url, row.registerUrl, row.link, row.sourceUrl]) {
+      const url = sourceUrl(value);
+      if (url && !originals.has(url.split("#")[0])) return url;
+    }
+  }
+  return null;
+}
+
 /** An upstream must not be able to echo the private header into a selected text field. @param {any} value @param {string} credential @returns {any} */
 function withoutCredential(value, credential) {
   if (typeof value === "string") return value.split(credential).join("[redacted]");
@@ -104,7 +125,7 @@ function withoutCredential(value, credential) {
 /** @param {unknown} value @param {number} [limit] @returns {string[]} */
 function strings(value, limit = 12) {
   const values = Array.isArray(value) ? value : typeof value === "string" ? value.split(/[;；]/) : [];
-  return values.slice(0, limit).map(item => text(object(item) ? item.name ?? item.title : item, 200)).filter(Boolean);
+  return values.slice(0, limit).map(item => text(object(item) ? item.name ?? item.authorName ?? item.fullName ?? item.title ?? item.value ?? item.label ?? item.text : item, 200)).filter(Boolean);
 }
 
 /** @param {unknown} value @param {number} minimum @param {number} maximum @param {number} fallback */
@@ -161,7 +182,9 @@ function upstreamSearch(category, input, screenId) {
   const base = { pageNum: page, pageSize, screenId };
   const years = { startYear: f.startYear === undefined ? "" : String(f.startYear), endYear: f.endYear === undefined ? "" : String(f.endYear) };
   if (category === "literature") return {
-    ...base, journalDivisions: [], type: 1, language: f.language === "zh" ? [1] : f.language === "en" ? [2] : [],
+    // Screen creation uses type 1; searches and facets use the result-page mode, type 3.
+    // Mode 1 can return English matches within a Chinese language scope.
+    ...base, journalDivisions: [], type: 3, language: f.language === "zh" ? [1] : f.language === "en" ? [2] : [],
     hasPdf: 0, articleType: f.articleType ?? [], keyWords: f.keyWords ?? [], documentStatus: 0, ...years,
     searchDomain: { searchRange: [1, 2, 3, 4], searchWord: f.words ?? "" }, smallJcr: f.smallJcr === undefined ? "" : String(f.smallJcr), bidJcr: f.bidJcr === undefined ? "" : String(f.bidJcr),
     sortBasis: ["newest", "oldest"].includes(f.sort) ? 2 : f.sort?.startsWith("impact-") ? 1 : f.sort === "relevance" ? 5 : 0,
@@ -243,24 +266,74 @@ function trialFacetGroups(registry) {
   return [];
 }
 
+/** Keep a displayed value bonded to the field that supplied it, including fallback rows.
+ * @param {Record<string, any>} item @param {Array<[string,string]>} candidates @param {number} limit @param {boolean} [skipZero]
+ */
+function firstLabeledField(item, candidates, limit, skipZero = false) {
+  for (const [key, label] of candidates) {
+    if (skipZero && (item[key] === 0 || item[key] === "0")) continue;
+    const value = text(item[key], limit);
+    if (value) return { value, label };
+  }
+  return { value: "", label: "" };
+}
+
+/** @param {Record<string, any>} item @param {string} category */
+function listTags(item, category) {
+  if (category === "trials") return [["研究类型", item.studyType], ["研究阶段", item.studyPhase], ["招募状态", item.recruitmentStatus]]
+    .flatMap(([label, value]) => strings([value]).map(normalized => `${label}：${normalized}`));
+  // A drug's source is already displayed in its provenance line.
+  if (category === "drugs") return [];
+  if (item.typeShow !== undefined && item.typeShow !== null) return strings(item.typeShow).map(value => `标签：${value}`);
+  const field = ["articleType", "typeName", "wxlx", "documentType", "sourceType"].find(key => item[key] !== undefined && item[key] !== null);
+  const label = field === "sourceType" ? "来源类型" : field === "typeName" ? "类型" : category === "guidelines" ? "指南类型" : "文献类型";
+  return field ? strings([item[field]]).map(value => `${label}：${value}`) : [];
+}
+
 /** @param {Record<string, any>} item @param {string} category @param {number} index */
 function listItem(item, category, index) {
   const id = firstText([item.id, item.registerNo, item.pdfName, item.pdf_name, item.fileName, item.file_name,
     item.literatureId, item.literature_id, item.paperId, item.paper_id, item.articleId, item.article_id,
     item.documentId, item.document_id, item.docId, item.doc_id, item.guideId, item.guide_id, item.archiveId, item.archive_id], 512) || `${category}-${index + 1}`;
-  const title = category === "drugs" ? firstText([item.simpleGenericNames, item.genericNames, item.commonName, item.name], 500)
-    : firstText([item.title, item.name, item.publicTitle, item.scientificTitle, item.Title], 500);
-  const source = firstText([item.source, item.journal, item.cc, item.registerNo, item.Journal], 200);
-  const subtitle = category === "drugs" ? firstText([item.tradeNames, item.enterpriseName, item.country], 500)
-    : category === "trials" ? firstText([item.registerNo, item.primarySponsor], 500) : firstText([item.journal, item.zdz], 500);
-  const summary = firstText([item.summary, item.abstract, item.hs, item.nrjs, item.indication, item.condition, item.Conditions], 3000);
-  return { id, title, subtitle, summary, source,
-    publishedAt: firstText([item.year, item.fbdate, item.ysar, item.registerDate, item.revisionDate, item.modifyDate, item.approveDate, item.Year].filter(value => value !== 0 && value !== "0"), 100),
-    authors: strings(item.authorAndStatus ?? item.author ?? item.authors),
-    url: [item.url, item.pdfUrl, item.registerUrl, item.link, item.sourceUrl, item.fullTextUrl].map(sourceUrl).find(Boolean) ?? null,
+  const title = category === "drugs" ? firstText([item.simpleGenericNames, item.genericNames, item.commonName, item.name, item.title], 500)
+    : firstText([item.title, item.name, item.publicTitle, item.scientificTitle, item.Title, item.guideName, item.documentName, item.wzbt], 500);
+  const source = firstLabeledField(item, [["source", "来源"], ["database", "数据库"], ["journal", "期刊"], ["cc", "来源"],
+    ["registerNo", "注册号"], ["Journal", "期刊"], ["periodical", "期刊"], ["journalName", "期刊"]], 200);
+  const subtitle = firstLabeledField(item, category === "drugs"
+    ? [["tradeNames", "商品名"], ["tradeName", "商品名"], ["productName", "产品名称"], ["enterpriseName", "生产企业"], ["country", "国家/地区"]]
+    : category === "trials" ? [["registerNo", "注册号"], ["primarySponsor", "主要申办方"]]
+      : [["journal", "期刊"], ["zdz", "发布机构"], ["periodical", "期刊"], ["journalName", "期刊"], ["publishOrg", "发布机构"], ["organization", "机构"], ["institution", "机构"]], 500);
+  const summary = firstLabeledField(item, [["summary", "概要"], ["abstract", "摘要"], ["abstractText", "摘要"], ["hs", "摘要"], ["nrjs", "内容简介"],
+    ["indication", "适应症"], ["indications", "适应症"], ["condition", "相关疾病"], ["Conditions", "相关疾病"], ["description", "描述"],
+    ["remark", "备注"], ["content", "内容"], ["intro", "简介"]], 3000);
+  const yearLabel = ["literature", "guidelines"].includes(category) ? "发表年份" : "年份";
+  const publishedAt = firstLabeledField(item, [["year", yearLabel], ["fbdate", "发布日期"], ["ysar", yearLabel], ["registerDate", "注册日期"],
+    ["revisionDate", "修订日期"], ["modifyDate", "修改日期"], ["approveDate", "批准日期"], ["Year", yearLabel], ["updateTime", "更新日期"],
+    ["publishDate", "发布日期"], ["releaseDate", "发布日期"], ["date", "日期"]], 100, true);
+  return { id, title, subtitle: subtitle.value, summary: summary.value, source: source.value, publishedAt: publishedAt.value,
+    fieldLabels: Object.fromEntries(Object.entries({ source, subtitle, publishedAt, summary }).filter(([, field]) => field.value).map(([key, field]) => [key, field.label])),
+    authors: strings(item.authorAndStatus ?? item.author ?? item.authors ?? item.authorList),
+    url: recordSourceUrl(category, item),
     doi: text(item.doi, 256) || null,
-    tags: strings(category === "trials" ? [item.studyType, item.studyPhase, item.recruitmentStatus] : category === "drugs" ? [item.source] : item.typeShow ?? [item.wxlx]),
+    tags: listTags(item, category),
   };
+}
+
+/** Search and collection rows share the same trusted-record references. @param {any} config @param {any} session @param {string} category @param {Record<string,any>} row @param {number} index @param {string} screenId @param {string} [drugSource] */
+function referencedListItem(config, session, category, row, index, screenId, drugSource = "") {
+  const item = listItem(row, category, index);
+  /** @type {Record<string,string>} */
+  let parameters = { id: firstText([row.id, row.literatureId, row.literature_id, row.paperId, row.paper_id, row.articleId, row.article_id,
+    row.documentId, row.document_id, row.docId, row.doc_id, row.guideId, row.guide_id, row.archiveId, row.archive_id], 512), screenId };
+  if (category === "guidelines") {
+    parameters.name = firstText([row.name, row.title, row.guideName, row.documentName, row.wzbt], 500);
+    item.id = parameters.id || parameters.name || item.id;
+  }
+  if (category === "drugs") parameters = { id: item.id, screenId, source: firstText([row.source, row.database, drugSource], 16).toLowerCase(), pdfName: firstText([row.pdfName, row.pdf_name, row.fileName, row.file_name, row.name, row.id], 512) };
+  const canRead = category !== "trials" && (category === "drugs" ? parameters.pdfName && DRUG_SOURCES.has(parameters.source.toUpperCase()) : parameters.id || category === "guidelines" && parameters.name);
+  const detailRef = canRead ? sealEvimedSearchReference(config, session, category, parameters) : null;
+  const actionRef = canRead ? sealEvimedSearchReference(config, session, category, { ...parameters, name: parameters.name || item.title, title: item.title }) : null;
+  return { ...item, url: item.url?.includes(session.credential) ? null : item.url, detailRef, actionRef, collected: evimedCollectionStatus(row) };
 }
 
 /** @param {unknown} value @param {number} [depth] */
@@ -322,12 +395,12 @@ function detailItem(category, data, parameters) {
     ["修订日期", info.modifyDate], ["规格", info.specifications ?? info.form],
   ].map(([label, value]) => ({ label: String(label), value: contentText(value).slice(0, 1000) })).filter(row => row.value);
   return { title: item.title || text(parameters.name, 500), subtitle: item.subtitle, source: item.source || text(parameters.source, 200),
-    url: sourceUrl(data.url ?? data.pdfUrl) ?? item.url, doi: item.doi, sections, metadata };
+    url: recordSourceUrl(category, data, ...(object(info) && info !== data ? [info] : [])), doi: item.doi, sections, metadata };
 }
 
 export class EvimedSearchService {
-  /** @param {any} config @param {any} store @param {{fetchImpl?:typeof fetch}} [options] */
-  constructor(config, store, { fetchImpl = globalThis.fetch } = {}) { this.config = config; this.store = store; this.fetch = fetchImpl; }
+  /** @param {any} config @param {any} store @param {{fetchImpl?:typeof fetch,webTransport?:import('./webReadNetwork.mjs').WebTransport,addLibraryNote?:((request:{user:any,title:string,body:string,stableKey:string})=>Promise<any>)|null}} [options] */
+  constructor(config, store, { fetchImpl = globalThis.fetch, webTransport, addLibraryNote = null } = {}) { this.config = config; this.store = store; this.fetch = fetchImpl; this.webTransport = webTransport; this.addLibraryNote = addLibraryNote; }
 
   get enabled() {
     if (!this.config.evimedAuthEnabled || !this.config.evimedAccountApiBaseUrl || !evimedSessionEncryptionAvailable(this.config)) return false;
@@ -350,19 +423,35 @@ export class EvimedSearchService {
     }
   }
 
-  /** Only these owned paths are reachable; callers never supply a URL. @param {any} req @param {any} session @param {string} path @param {Record<string, any>} parameters @param {boolean|"PUT"} [get] @param {boolean} [detail] @param {number} [deadline] @param {boolean} [action] */
-  async call(req, session, path, parameters, get = false, detail = false, deadline = Date.now() + 30_000, action = false) {
+  /** References in trusted account evidence cards use the same detail readers as search results.
+   * @param {any} session @param {string} category @param {Record<string,any>} row */
+  linkedRecord(session, category, row) {
+    return referencedListItem(this.config, session, category, row, 0, "", "nmpa");
+  }
+
+  /** Only these owned paths are reachable; callers never supply a URL. @param {any} req @param {any} session @param {string} path @param {Record<string, any>} parameters @param {boolean|"PUT"} [get] @param {boolean} [detail] @param {number} [deadline] @param {boolean} [action] @param {"json"|"multipart"|"query"} [bodyEncoding] */
+  async call(req, session, path, parameters, get = false, detail = false, deadline = Date.now() + 30_000, action = false, bodyEncoding = "json") {
     const settings = validateEvimedAccountSettings(this.config);
     const url = new URL(path, settings.baseUrl);
-    if (get === true) for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, String(value));
+    if (get === true || bodyEncoding === "query") for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, String(value));
+    let body;
+    if (get !== true && bodyEncoding !== "query") {
+      if (bodyEncoding === "multipart") {
+        body = new FormData();
+        for (const [key, value] of Object.entries(parameters)) {
+          if (value instanceof Blob) body.append(key, value, value.type === "image/png" ? "image.png" : "image.jpg");
+          else body.append(key, String(value));
+        }
+      } else body = JSON.stringify(parameters);
+    }
     const remaining = deadline - Date.now();
     if (remaining <= 0) throw diagnosed(new HttpError(504, "evimed_search_timeout", "The search service timed out."), path, "timeout");
     const signal = AbortSignal.timeout(remaining);
     let response;
     try {
       response = await this.fetch(url, { method: get === true ? "GET" : get === "PUT" ? "PUT" : "POST", headers: {
-        accept: "application/json", client: "pc", token: session.credential, ...(get !== true ? { "content-type": "application/json" } : {}),
-      }, ...(get !== true ? { body: JSON.stringify(parameters) } : {}), redirect: "error", signal });
+        accept: "application/json", client: "pc", token: session.credential, ...(get !== true && bodyEncoding === "json" ? { "content-type": "application/json" } : {}),
+      }, ...(body !== undefined ? { body } : {}), redirect: "error", signal });
     } catch (error) {
       if (signal.aborted || error?.name === "TimeoutError" || error?.name === "AbortError") throw diagnosed(new HttpError(504, "evimed_search_timeout", "The search service timed out."), path, "timeout");
       throw diagnosed(new HttpError(503, "evimed_search_upstream_unavailable", "The search service is unreachable."), path, "network");
@@ -389,6 +478,7 @@ export class EvimedSearchService {
     if (action && !["0", "200"].includes(String(answer.code)) && /实名|身份|完善.{0,8}(?:资料|信息)|profile/i.test(String(answer.msg ?? answer.message ?? ""))) throw new HttpError(409, "evimed_search_profile_required", "Complete the EviMed account profile before downloading.");
     if (String(answer.code) === "429") throw diagnosed(new HttpError(429, "evimed_search_rate_limited", "The search service rate limit was reached."), path, "rate_limit", response.status, answer);
     const accepted = detail ? answer.code === undefined || ["0", "200"].includes(String(answer.code)) : String(answer.code) === "200";
+    if (!accepted && evidenceZoneAlreadyFollowed(path, answer)) throw new EvimedAlreadyFollowedError();
     if (!accepted || answer.success === false) throw diagnosed(new HttpError(503, "evimed_search_upstream_unavailable", "The search service refused the request."), path, refusalReason(answer), response.status, answer);
     return answer.data;
   }
@@ -413,22 +503,30 @@ export class EvimedSearchService {
     if (!object(result)) throw malformed();
     const rows = result.list ?? result.records;
     if (!Array.isArray(rows)) throw malformed();
-    const items = rows.slice(0, input.pageSize).filter(object).map((row, index) => {
-      const item = listItem(row, category, index);
-      /** @type {Record<string,string>} */
-      let parameters = { id: firstText([row.id, row.literatureId, row.literature_id, row.paperId, row.paper_id, row.articleId, row.article_id,
-        row.documentId, row.document_id, row.docId, row.doc_id, row.guideId, row.guide_id, row.archiveId, row.archive_id], 512), screenId };
-      if (category === "guidelines") parameters.name = firstText([row.name, row.title], 500);
-      if (category === "drugs") parameters = { screenId, source: firstText([row.source, input.filters.source], 16).toLowerCase(), pdfName: firstText([row.pdfName, row.pdf_name, row.fileName, row.file_name, row.name, row.id], 512) };
-      const canRead = category !== "trials" && (category === "drugs" ? parameters.pdfName && DRUG_SOURCES.has(parameters.source.toUpperCase()) : parameters.id || category === "guidelines" && parameters.name);
-      const detailRef = canRead ? sealEvimedSearchReference(this.config, session, category, parameters) : null;
-      const actionRef = canRead ? sealEvimedSearchReference(this.config, session, category, { ...parameters, screenId, name: parameters.name || item.title, title: item.title }) : null;
-      return { ...item, detailRef, actionRef, collected: evimedCollectionStatus(row) };
-    });
+    const items = rows.slice(0, input.pageSize).filter(object).map((row, index) => referencedListItem(this.config, session, category, row, index, screenId, input.filters.source));
     const count = Number(result.total ?? result.totalCount ?? items.length);
     if (!Number.isFinite(count) || count < 0 || count > 1_000_000_000) throw malformed();
     await this.confirmSession(req, res, session);
     return withoutCredential({ category, query: input.query, page: input.page, pageSize: input.pageSize, total: Math.floor(count), items }, session.credential);
+  }
+
+  /** Existing account collections are read through their fixed legacy endpoints. @param {any} req @param {any} res @param {string} category @param {unknown} body */
+  async collections(req, res, category, body) {
+    if (!Object.hasOwn(COLLECTION_PATHS, category)) throw new HttpError(404, "evimed_search_collection_unavailable", "Collections are unavailable for this category.");
+    if (!object(body)) throw invalid();
+    fields(body, ["page", "pageSize"]);
+    const page = integer(body.page, 1, 1000, 1); const pageSize = integer(body.pageSize, 1, 50, 10);
+    const session = await this.session(req, res);
+    const result = await this.call(req, session, COLLECTION_PATHS[category], { pageNum: page, pageSize }, true);
+    if (!object(result)) throw malformed();
+    const rows = result.list ?? result.records;
+    const total = facetCount(result.total ?? result.totalCount);
+    if (!Array.isArray(rows) || !rows.every(object) || total === undefined) throw malformed();
+    const items = rows.slice(0, pageSize).map((row, index) => ({
+      ...referencedListItem(this.config, session, category, row, index, firstText([row.screenId, row.screen_id], 512), "nmpa"), collected: true,
+    }));
+    await this.confirmSession(req, res, session);
+    return withoutCredential({ category, query: "", page, pageSize, total, items }, session.credential);
   }
 
   /** Facets load independently so a slow distribution cannot delay readable results. @param {any} req @param {any} res @param {string} category @param {unknown} body */
@@ -515,6 +613,24 @@ export class EvimedSearchService {
     return withoutCredential({ ...item, id: parameters.id || parameters.pdfName || parameters.name,
       actionRef: sealEvimedSearchReference(this.config, session, category, { ...parameters, title: item.title, name: parameters.name || item.title }),
       collected: evimedCollectionStatus(info) }, session.credential);
+  }
+
+  /** A person's explicit save of the currently readable record, using ordinary account source intake. @param {any} req @param {any} res @param {string} category @param {unknown} body */
+  async library(req, res, category, body) {
+    if (!Object.hasOwn(COLLECTION_PATHS, category)) throw new HttpError(404, "evimed_search_collection_unavailable", "This record cannot be added to materials.");
+    if (!object(body)) throw invalid();
+    fields(body, ["detailRef"]);
+    if (typeof body.detailRef !== "string" || !body.detailRef || body.detailRef.length > 10_000) throw invalid();
+    if (!this.addLibraryNote) throw new HttpError(503, "library_unavailable", "Account materials are unavailable.");
+    const session = await this.session(req, res);
+    const parameters = openEvimedSearchReference(this.config, session, category, body.detailRef);
+    if (!parameters) throw new HttpError(403, "evimed_search_reference_invalid", "The record reference is invalid or expired.");
+    const detail = await this.detail(req, res, category, body);
+    const note = evimedSearchLibraryNote(category, parameters, detail);
+    await this.confirmSession(req, res, session);
+    const { user } = await this.store.ensureSessionUser(req, res, { allowDevAuth: false });
+    if (user.id !== session.userId) throw new HttpError(403, "evimed_search_credential_expired", "The account authorization changed.");
+    return this.addLibraryNote({ user, ...note });
   }
 
   /** @param {any} req @param {any} res @param {string} category @param {string} operation @param {unknown} body */

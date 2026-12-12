@@ -71,7 +71,18 @@ const columns: DataColumn<ClinicalRow>[] = [
   { key: "certainty", header: "证据确定性", cell: (row) => row.certainty ?? "—", isEmpty: (row) => !row.certainty },
 ];
 
-/** The GRADE summary-of-findings table, one row to an outcome; every absolute figure is the server's arithmetic. */
+/**
+ * Component: EvidenceClinicalTable; owner: H; rules: DS21/DS22 readable evidence.
+ * Anatomy: Population, outcome comparison table, denominator note and source references.
+ * Variants: Available effect estimates or the supplied reason an estimate is missing.
+ * States: Supplied rows or an explicit empty comparison; figures remain server-owned.
+ * Hit area: Source references and the shared table's scroll region.
+ * Keyboard: The labelled table region supports keyboard scrolling.
+ * Long content: Outcomes and units wrap within columns of a locally scrollable table.
+ * Theme: White reading surface with the shared table's neutral dividers.
+ * Responsive: Narrow reading panes scroll the table without crushing five columns.
+ * Verification: EvidenceCardViews tests and 320px reading-page geometry checks.
+ */
 export function EvidenceClinicalTable({ evidence, view }: { evidence: EvidenceCard; view: EvidenceClinicalView }) {
   return (
     <div className="space-y-3">
@@ -81,7 +92,7 @@ export function EvidenceClinicalTable({ evidence, view }: { evidence: EvidenceCa
         columns={columns}
         rows={view.rows}
         rowKey={(row) => row.title}
-        minWidth="min-w-0"
+        ground="surface"
         emptyText="这张卡还没有结局比较。"
         footnote={view.rows.length ? "绝对效应按每 1000 人计，由事件数和分母算出。" : undefined}
       />

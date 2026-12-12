@@ -11,7 +11,7 @@ import sys
 import pytest
 
 HERE = Path(__file__).resolve().parent
-SCRIPTS = HERE.parents[1] / "capabilities" / "statistical-analysis" / "scripts"
+SCRIPTS = HERE.parents[1] / "capability-skills" / "statistical-analysis" / "scripts"
 
 
 def checks():

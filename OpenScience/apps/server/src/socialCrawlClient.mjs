@@ -27,6 +27,7 @@
  * holds for that key; it is accepted like a 202.
  * @module socialCrawlClient
  */
+import { plaintextAllowedHost } from "./privateHost.mjs";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -258,28 +259,6 @@ function retryAfterMs(headers, fallback) {
   const seconds = Number(value);
   const ms = Number.isFinite(seconds) ? seconds * 1_000 : Date.parse(value) - Date.now();
   return Number.isFinite(ms) ? Math.min(MAX_RETRY_AFTER_MS, Math.max(0, ms)) : fallback;
-}
-
-/**
- * Whether plaintext to this host stays inside the deployment's own network: loopback, RFC 1918, CGNAT, link-local, an IPv6 loopback,
- * unique-local or link-local address, `.local`/`.internal`/`.localhost`, or a bare name. The same rule as the probe gateway's
- * `isPrivateHost` (`geoProbeGateway.mjs`), restated here because a module outside the GEO set may not import one; a test holds the two
- * equal over the ranges, so the social channel and the probe host cannot disagree about what a private address is.
- * @param {string} hostname
- */
-export function plaintextAllowedHost(hostname) {
-  const host = String(hostname ?? "").toLowerCase().replace(/^\[(.*)\]$/, "$1");
-  if (!host) return false;
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
-  if (host.includes(":")) return host === "::1" || /^f[cd][0-9a-f]{2}:/.test(host) || /^fe[89ab][0-9a-f]:/.test(host);
-  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (ipv4) {
-    const octets = ipv4.slice(1, 5).map(Number);
-    if (octets.some(part => !Number.isInteger(part) || part > 255)) return false;
-    return octets[0] === 127 || octets[0] === 10 || (octets[0] === 169 && octets[1] === 254) || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31)
-      || (octets[0] === 192 && octets[1] === 168) || (octets[0] === 100 && octets[1] >= 64 && octets[1] <= 127);
-  }
-  return !host.includes(".");
 }
 
 /**

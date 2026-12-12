@@ -54,6 +54,7 @@ function Probe() {
 
 /** The rows of the timeline, in the order of the page. */
 const timelineRows = () => Array.from(document.querySelectorAll<HTMLElement>("[data-event-timeline] li"));
+const rowText = (row: HTMLElement) => row.textContent?.replace(/\s+/g, " ").trim();
 /** A window from 1024 px: the record in the right column. jsdom matches no query otherwise, which is the narrow page. */
 function wide() {
   vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
@@ -148,7 +149,7 @@ describe("an event", () => {
     expect(others[0].querySelector(".bg-accent")).toBeNull();
     expect(first[0]).toHaveTextContent("自然-生物医学工程·期刊·5 小时前·阅读原文");
     // On the timeline the day is the heading above a row, so a row says the clock (Beijing time) and not how long ago.
-    expect(others[0]).toHaveTextContent(/^缓释脂质体注射剂在大鼠中实现持续神经阻滞Medical Xpress·媒体·\d{2}:\d{2}·阅读原文 ↗$/);
+    expect(rowText(others[0])).toMatch(/^缓释脂质体注射剂在大鼠中实现持续神经阻滞Medical Xpress·媒体·\d{2}:\d{2}·阅读原文 ↗$/);
     expect(within(first[0]).getByRole("link", { name: "阅读原文" })).toHaveAttribute("href", "https://www.nature.com/x");
     expect(screen.queryByRole("button", { name: "全部来源" })).not.toBeInTheDocument();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
@@ -446,7 +447,7 @@ describe("the timeline by Beijing day", () => {
     const row = (title: string) => timelineRows().find((entry) => entry.querySelector("p")?.textContent === title)!;
     expect(row("凌晨的报道")).toHaveTextContent("来源 a·媒体·01:30·阅读原文");
     expect(row("夜里的报道")).toHaveTextContent("来源 d·媒体·00:30·阅读原文");
-    expect(row("只有日期的报道")).toHaveTextContent(/^只有日期的报道来源 e·媒体·阅读原文 ↗$/);
+    expect(rowText(row("只有日期的报道"))).toMatch(/^只有日期的报道来源 e·媒体·阅读原文 ↗$/);
     expect(days().find((entry) => entry.heading === "3月14日 周六")?.rows).toContain("只有日期的报道");
   });
 

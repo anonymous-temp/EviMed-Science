@@ -1,3 +1,4 @@
+import { queryContentStatus } from "@/test/contentStatus";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -276,7 +277,7 @@ describe("额度 on a deployment that bills research", () => {
     open(); expect(await screen.findByText("0.00 灵豆")).toBeInTheDocument();
     expect(await screen.findByText("文献研究")).toBeInTheDocument();
     expect(screen.queryAllByText(/模拟/)).toEqual([]);
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(queryContentStatus()).not.toBeInTheDocument();
   });
 
   it("appends statements from the next cursor", async () => {

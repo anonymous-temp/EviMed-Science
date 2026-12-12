@@ -9,8 +9,10 @@ import hashlib
 import json
 import math
 
+from jurisdictions import same_jurisdiction
 
-COMPILER_VERSION = "1.4.0"
+
+COMPILER_VERSION = "1.5.0"
 
 SELECTION_DOMAINS = (
     "pharmaceutical_properties",
@@ -31,9 +33,21 @@ COMPREHENSIVE_DOMAINS = (
     "evidence_certainty",
     "innovation",
     "accessibility",
+    "suitability",
     "equity",
     "other",
 )
+# The six dimensions of the national guidance for clinical comprehensive
+# evaluation of drugs (国家卫生健康委 药品临床综合评价管理指南 2021年版试行):
+# 安全性 / 有效性 / 经济性 / 创新性 / 适宜性 / 可及性, each as the domain that carries it.
+GUIDANCE_DIMENSIONS = {
+    "safety": "safety",
+    "effectiveness": "effectiveness",
+    "economics": "economics",
+    "innovation": "innovation",
+    "suitability": "suitability",
+    "accessibility": "accessibility",
+}
 LABEL_DIMENSIONS = (
     "indication",
     "population",
@@ -139,7 +153,11 @@ def assess_requirements(tool_name, arguments):
                 ))
     else:
         raise AssessmentInputError("Unsupported assessment requirements tool %s." % tool_name)
-    gaps.extend(_gap(field, reason, blocking_for) for field, reason, blocking_for in checks if not _has_value(arguments, field))
+    # The rubric may arrive as data (rubricDomains) instead of free text.
+    gaps.extend(
+        _gap(field, reason, blocking_for) for field, reason, blocking_for in checks
+        if not _has_value(arguments, field) and not (field == "scoringRubric" and _has_value(arguments, "rubricDomains"))
+    )
     fields = [item["field"] for item in gaps]
     return {
         "status": "warning" if gaps else "success",
@@ -222,6 +240,10 @@ def _validate_rows(rows, allowed_domains, source_ids):
             raise AssessmentInputError(
                 "Observed assessment %s requires at least one evidenceIds entry." % domain
             )
+        for item in row.get("items", []):
+            unknown = sorted(set(item.get("evidenceIds", [])) - source_ids)
+            if unknown:
+                raise AssessmentInputError("Assessment item references unknown evidence id %s." % unknown[0])
 
 
 def _result(summary, data, arguments, warnings, next_actions):
@@ -255,23 +277,28 @@ def _compile_off_label(arguments):
     if "indication" not in by_dimension:
         raise AssessmentInputError("The indication label dimension must be assessed.")
 
-    supplied = [dimension for dimension in LABEL_DIMENSIONS if arguments.get({
-        "indication": "proposedUse",
-    }.get(dimension, dimension))]
-    missing = [dimension for dimension in supplied if dimension not in by_dimension]
+    # Every label axis without a comparison row is uncertain: the label was
+    # not compared on it. An axis the analyst marked not_assessed with its
+    # rationale is a declared exclusion (listed, not silently dropped); only
+    # the indication axis cannot be excluded.
+    missing = [dimension for dimension in LABEL_DIMENSIONS if dimension not in by_dimension]
     statuses = {dimension: row["status"] for dimension, row in by_dimension.items()}
     mismatches = sorted(dimension for dimension, status in statuses.items() if status == "mismatch")
+    declared_exclusions = sorted(
+        dimension for dimension, status in statuses.items()
+        if status == "not_assessed" and dimension != "indication"
+    )
     uncertain = sorted(
         set(missing)
-        | {dimension for dimension, status in statuses.items() if status in ("unclear", "not_assessed")}
+        | {dimension for dimension, status in statuses.items() if status == "unclear"}
+        | ({"indication"} if statuses["indication"] == "not_assessed" else set())
     )
     jurisdiction = arguments.get("jurisdiction", "").strip()
     if jurisdiction:
         incompatible = sorted({
             comparison["jurisdiction"]
             for comparison in comparisons
-            if " ".join(comparison["jurisdiction"].casefold().split())
-            != " ".join(jurisdiction.casefold().split())
+            if not same_jurisdiction(comparison["jurisdiction"], jurisdiction)
         })
         if incompatible:
             raise AssessmentInputError(
@@ -322,7 +349,7 @@ def _compile_off_label(arguments):
     if not jurisdiction:
         warnings.append("Jurisdiction is unspecified; no country's label may be treated as universal.")
     if uncertain:
-        warnings.append("One or more supplied label dimensions remain unclear or unassessed.")
+        warnings.append("One or more label dimensions have no comparison row or remain unclear; the label was not compared on them.")
     return _result(
         "Compiled a traceable preliminary label-dimension assessment.",
         {
@@ -331,6 +358,7 @@ def _compile_off_label(arguments):
             "jurisdiction": jurisdiction or None,
             "mismatchDimensions": mismatches,
             "uncertainDimensions": uncertain,
+            "declaredNotAssessedDimensions": declared_exclusions,
             "labelComparisons": comparisons,
             "evidenceSupport": {
                 "status": evidence_support_status,
@@ -357,7 +385,7 @@ def _compile_off_label(arguments):
     )
 
 
-def _economic_context_complete(context):
+def _economic_context_missing(context):
     required = (
         "currency",
         "priceDate",
@@ -366,11 +394,305 @@ def _economic_context_complete(context):
         "jurisdiction",
         "perspective",
     )
-    return isinstance(context, dict) and all(str(context.get(key, "")).strip() for key in required)
+    if not isinstance(context, dict):
+        return list(required)
+    return [key for key in required if not str(context.get(key, "")).strip()]
 
 
-def _ranking(rows, candidates, context, declared_domains):
-    reasons = []
+def _economic_context_complete(context):
+    return not _economic_context_missing(context)
+
+
+def _finite(*values):
+    return all(
+        isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+        for value in values
+    )
+
+
+def _text(value):
+    return " ".join(str(value or "").casefold().split())
+
+
+def _share(weight, total):
+    return "%d%%" % round(100 * weight / total) if total > 0 else "0%"
+
+
+# --- the rubric as data ------------------------------------------------------
+# A composite score or ranking exists only over the domains a supplied rubric
+# declares (rubricDomains: domain, weight, scale, direction). A free-text
+# rubric alone still works, but the result then says that domain completeness
+# could not be checked. Principle: a calculation without valid inputs is
+# declined with its reason; the domain-by-domain result is always delivered.
+
+def _rubric(arguments):
+    """rubricDomains as ({domain: rule}, reasons); (None, []) for a free-text rubric."""
+    entries = arguments.get("rubricDomains")
+    if not entries:
+        return None, []
+    rules, reasons = {}, []
+    for entry in entries:
+        domain = entry["domain"]
+        low, high, weight = entry["scaleMin"], entry["scaleMax"], entry["weight"]
+        if domain in rules:
+            reasons.append("rubricDomains lists domain %s more than once." % domain)
+        elif not _finite(low, high, weight) or high <= low or weight < 0:
+            reasons.append("rubricDomains entry %s has an invalid scale or weight." % domain)
+        else:
+            rules[domain] = {
+                "scaleMin": low, "scaleMax": high, "direction": entry["direction"], "weight": weight,
+            }
+    if rules and sum(rule["weight"] for rule in rules.values()) <= 0:
+        reasons.append("rubricDomains carries no positive weight.")
+    return rules, reasons
+
+
+def _rubric_label(arguments, rules):
+    if rules is not None:
+        return {"source": "rubricDomains", "domainCompleteness": "checked_against_rubricDomains"}
+    if str(arguments.get("scoringRubric") or "").strip():
+        return {"source": "free_text", "domainCompleteness": "could_not_be_checked"}
+    return {"source": "none", "domainCompleteness": "not_applicable"}
+
+
+def _unassessed_reason(rules, unassessed):
+    total = sum(rule["weight"] for rule in rules.values())
+    parts = ["%s (%s of the rubric weight)" % (domain, _share(rules[domain]["weight"], total)) for domain in unassessed]
+    return (
+        "Rubric domains not assessed: %s. A composite over fewer domains than the rubric is not computed."
+        % ", ".join(parts)
+    )
+
+
+_RULE_FIELDS = ("scaleMin", "scaleMax", "direction", "weight")
+
+
+def _row_rule(domain, row, rubric_rule, policy_version):
+    """The scoring rule a row is scored under: (rule, None) or (None, reason)."""
+    if rubric_rule is not None:
+        for field in _RULE_FIELDS:
+            if field in row and row[field] != rubric_rule[field]:
+                return None, "Domain %s row carries %s=%s, which differs from rubricDomains (%s)." % (
+                    domain, field, row[field], rubric_rule[field])
+        if "ruleVersion" in row and policy_version and row["ruleVersion"] != policy_version:
+            return None, "Domain %s does not use scoringPolicyVersion %s." % (domain, policy_version)
+        return dict(rubric_rule), None
+    if ("score" not in row and "items" not in row) or any(
+        field not in row for field in (*_RULE_FIELDS, "scoreOrigin", "ruleVersion")
+    ):
+        return None, "Domain %s lacks an explicit score, scale, direction, weight, validated origin, or rule version." % domain
+    if policy_version and row["ruleVersion"] != policy_version:
+        return None, "Domain %s does not use scoringPolicyVersion %s." % (domain, policy_version)
+    rule = {field: row[field] for field in _RULE_FIELDS}
+    rule["scoreOrigin"], rule["ruleVersion"] = row["scoreOrigin"], row["ruleVersion"]
+    if not _finite(rule["scaleMin"], rule["scaleMax"], rule["weight"]):
+        return None, "Domain %s contains a non-finite scoring rule." % domain
+    if rule["scaleMax"] <= rule["scaleMin"] or rule["weight"] < 0:
+        return None, "Domain %s has an invalid scale or weight." % domain
+    return rule, None
+
+
+def _row_score(domain, row, rule):
+    """The row's score on its scale: (score, None) or (None, reason).
+
+    A row may give item points instead of (or beside) a score: the domain
+    score is then their sum, and the items' maximum must be the scale's
+    maximum on a 0-based scale (an item rubric scores 0..maxPoints).
+    """
+    if "items" in row:
+        items = row["items"]
+        if any(not _finite(item["points"], item["maxPoints"]) or not 0 <= item["points"] <= item["maxPoints"] for item in items):
+            return None, "Domain %s has an item whose points are outside 0..maxPoints." % domain
+        points = sum(item["points"] for item in items)
+        capacity = sum(item["maxPoints"] for item in items)
+        if rule["scaleMin"] != 0 or not math.isclose(capacity, rule["scaleMax"], rel_tol=1e-9, abs_tol=1e-9):
+            return None, (
+                "Domain %s item maxPoints sum to %s, not the scale maximum %s (item points are summed on a 0-based scale)."
+                % (domain, capacity, rule["scaleMax"])
+            )
+        if "score" in row and not math.isclose(row["score"], points, rel_tol=1e-9, abs_tol=1e-9):
+            return None, "Domain %s score differs from the sum of its item points." % domain
+        score = points
+    else:
+        score = row.get("score")
+    if score is None or not _finite(score):
+        return None, "Domain %s lacks a finite score." % domain
+    if not rule["scaleMin"] <= score <= rule["scaleMax"]:
+        return None, "Domain %s contains a score outside its declared scale." % domain
+    return score, None
+
+
+def _normalized(score, rule):
+    value = (score - rule["scaleMin"]) / (rule["scaleMax"] - rule["scaleMin"])
+    return 1 - value if rule["direction"] == "lower_is_better" else value
+
+
+def _weighted(normalized, weights):
+    """{candidate: weighted mean of the normalised domain scores} (None when no weight)."""
+    total = sum(weights.values())
+    if total <= 0:
+        return None
+    return {
+        candidate: sum(values[domain] * weights[domain] for domain in weights) / total
+        for candidate, values in normalized.items()
+    }
+
+
+def _ordered(scores):
+    return sorted(
+        ({"candidate": candidate, "normalizedScore": round(value, 8)} for candidate, value in scores.items()),
+        key=lambda item: (-item["normalizedScore"], item["candidate"].casefold()),
+    )
+
+
+PERTURBATION_FACTORS = (0.8, 1.2)
+
+
+def _weight_perturbation(normalized, weights):
+    """One-at-a-time weight perturbation (each weight x0.8 and x1.2, renormalised).
+
+    Reports the rank range of every candidate, whether the top candidate is
+    the same in every run and the smallest top-vs-second margin.
+    """
+    runs = []
+    for domain in weights:
+        for factor in PERTURBATION_FACTORS:
+            scores = _weighted(normalized, {**weights, domain: weights[domain] * factor})
+            if scores:
+                runs.append(scores)
+    base = _weighted(normalized, weights)
+    if not runs or base is None:
+        return None
+    ranks = {candidate: [] for candidate in base}
+    top_sets, margins = [], []
+    for scores in [base, *runs]:
+        rounded = {candidate: round(value, 8) for candidate, value in scores.items()}
+        for candidate, value in rounded.items():
+            ranks[candidate].append(1 + sum(1 for other in rounded.values() if other > value))
+        best = max(rounded.values())
+        top_sets.append(frozenset(candidate for candidate, value in rounded.items() if value == best))
+        ordered = sorted(rounded.values(), reverse=True)
+        if len(ordered) > 1:
+            margins.append(round(ordered[0] - ordered[1], 8))
+    return {
+        "factors": list(PERTURBATION_FACTORS),
+        "runs": len(runs),
+        "rankRange": {candidate: [min(values), max(values)] for candidate, values in ranks.items()},
+        "topCandidateStable": len(set(top_sets)) == 1,
+        "minimumTopMargin": min(margins) if margins else None,
+    }
+
+
+# --- comparison basis (a favourable row is only as good as what it was compared with) ---
+
+def _basis_text(candidate, basis):
+    return "%s: %s / %s (%s)" % (
+        candidate, basis.get("comparator") or "no comparator", basis.get("endpoint") or "no endpoint",
+        basis.get("directness", "directness not stated"),
+    )
+
+
+def _domain_comparability(rows):
+    """Whether the observed rows of one domain may be ordered against each other.
+
+    comparable True: one declared group, a head-to-head on one endpoint, label
+    facts, or one common comparator and one endpoint. False: the rows rest on
+    different comparators or endpoints. None: not every observed row records
+    its comparison basis, so the question could not be checked (a label, not a
+    block).
+    """
+    observed = [row for row in rows if row["status"] in ("favorable", "neutral", "unfavorable")]
+    if len(observed) < 2:
+        return {"comparable": True, "state": "fewer_than_two_observed_rows", "reason": None}
+    missing = [row["candidate"] for row in observed if not row.get("comparisonBasis")]
+    if missing:
+        return {
+            "comparable": None,
+            "state": "basis_not_recorded",
+            "reason": "No comparison basis (comparator, endpoint, direct or indirect) is recorded for %s, so whether these rows can be ordered against each other was not checked." % ", ".join(missing),
+        }
+    bases = [(row["candidate"], row["comparisonBasis"]) for row in observed]
+    groups = {basis.get("comparableGroup") for _, basis in bases}
+    kinds = {basis.get("directness") for _, basis in bases}
+    if None not in groups and len(groups) == 1:
+        return {"comparable": True, "state": "declared_same_basis", "reason": None}
+    if kinds == {"not_applicable"}:
+        return {"comparable": True, "state": "facts_not_comparisons", "reason": None}
+    if kinds == {"direct"} and len({_text(basis.get("endpoint")) for _, basis in bases}) == 1:
+        return {"comparable": True, "state": "direct_comparison", "reason": None}
+    pairs = {(_text(basis.get("comparator")), _text(basis.get("endpoint"))) for _, basis in bases}
+    if len(pairs) == 1 and all(pairs.copy().pop()):
+        return {
+            "comparable": True,
+            "state": "indirect_common_comparator" if "indirect" in kinds else "same_basis",
+            "reason": None,
+        }
+    return {
+        "comparable": False,
+        "state": "different_comparators_or_endpoints",
+        "reason": "Not comparable: the rows rest on different comparators or endpoints and are not ordered against each other (%s)." % "; ".join(
+            _basis_text(candidate, basis) for candidate, basis in bases
+        ),
+    }
+
+
+def _comparability(rows):
+    by_domain = {}
+    for row in rows:
+        by_domain.setdefault(row["domain"], []).append(row)
+    return {domain: _domain_comparability(domain_rows) for domain, domain_rows in by_domain.items()}
+
+
+def _comparison_table(rows, comparability):
+    table = []
+    for row in rows:
+        basis = row.get("comparisonBasis") or {}
+        verdict = comparability[row["domain"]]
+        table.append({
+            "candidate": row.get("candidate"),
+            "domain": row["domain"],
+            "status": row["status"],
+            "comparator": basis.get("comparator"),
+            "endpoint": basis.get("endpoint"),
+            "directness": basis.get("directness"),
+            "comparable": verdict["comparable"],
+            "comparabilityNote": verdict["reason"],
+        })
+    return table
+
+
+def _price_reasons(candidates, price_rows, context):
+    """Per-candidate price rows: withheld unless unit, currency, date and source type agree."""
+    if not price_rows:
+        return []
+    by_candidate, reasons = {}, []
+    for row in price_rows:
+        if row["candidate"] in by_candidate:
+            reasons.append("Economics is not comparable: candidate %s has more than one price row." % row["candidate"])
+        by_candidate[row["candidate"]] = row
+    missing = [candidate for candidate in candidates if candidate not in by_candidate]
+    if missing:
+        reasons.append("Economics is not comparable: no price row for %s." % ", ".join(missing))
+    default_currency = (context or {}).get("currency")
+    for field in ("unit", "date", "sourceType", "currency"):
+        values = {
+            candidate: _text(by_candidate[candidate].get(field) or (default_currency if field == "currency" else ""))
+            for candidate in candidates if candidate in by_candidate
+        }
+        if len(set(values.values())) > 1:
+            reasons.append("Economics is not comparable: price %s differs across candidates (%s)." % (
+                field, "; ".join("%s=%s" % (candidate, value or "unstated") for candidate, value in values.items())))
+    return reasons
+
+
+def _ranking(rows, candidates, arguments, declared_domains, comparability):
+    policy_version = str(arguments.get("scoringPolicyVersion") or "").strip()
+    rules, reasons = _rubric(arguments)
+    reasons = list(reasons)
+    if rules is None and not str(arguments.get("scoringRubric") or "").strip():
+        reasons.append("A supplied scoringRubric (or rubricDomains) is required for a ranking; no rubric was supplied.")
+    if not policy_version:
+        reasons.append("A scoringPolicyVersion is required for a ranking.")
     by_candidate = {candidate: {} for candidate in candidates}
     for row in rows:
         candidate = row.get("candidate")
@@ -378,103 +700,95 @@ def _ranking(rows, candidates, context, declared_domains):
             reasons.append("Assessment row references an undeclared candidate.")
             continue
         by_candidate[candidate][row["domain"]] = row
-    domain_sets = [set(values) for values in by_candidate.values()]
-    domains = sorted(set.intersection(*domain_sets)) if domain_sets else []
-    if not domains or any(value != domain_sets[0] for value in domain_sets):
-        reasons.append("Candidates do not have the same complete domain set.")
-    if set(domains) != set(declared_domains):
-        reasons.append("Candidate domain rows do not exactly match selectionDomains.")
-    if "economics" in set.union(*domain_sets) and not _economic_context_complete(context):
-        reasons.append("Economics is not comparable without currency, price date, dosage basis, duration, jurisdiction, and perspective.")
+    present = set().union(*(set(values) for values in by_candidate.values())) if by_candidate else set()
 
-    domain_rules = {}
-    for domain in domains:
+    def usable(candidate, domain):
+        row = by_candidate[candidate].get(domain)
+        return row is not None and row["status"] not in ("unclear", "not_assessed")
+
+    if rules is not None:
+        domains = list(rules)
+        outside = sorted(set(declared_domains) - set(rules))
+        if outside:
+            reasons.append("selectionDomains %s have no entry in rubricDomains." % ", ".join(outside))
+        unassessed = [domain for domain in domains if not all(usable(candidate, domain) for candidate in candidates)]
+        if unassessed:
+            reasons.append(_unassessed_reason(rules, unassessed))
+        scored = [domain for domain in domains if domain not in unassessed]
+    else:
+        domain_sets = [set(values) for values in by_candidate.values()]
+        domains = sorted(set.intersection(*domain_sets)) if domain_sets else []
+        if not domains or any(value != domain_sets[0] for value in domain_sets):
+            reasons.append("Candidates do not have the same complete domain set.")
+        if set(domains) != set(declared_domains):
+            reasons.append("Candidate domain rows do not exactly match selectionDomains.")
+        scored = []
+        for domain in domains:
+            if all(usable(candidate, domain) for candidate in candidates):
+                scored.append(domain)
+            else:
+                reasons.append("Domain %s contains unclear or unassessed data." % domain)
+    if "economics" in present:
+        if not _economic_context_complete(arguments.get("economicContext")):
+            reasons.append("Economics is not comparable without currency, price date, dosage basis, duration, jurisdiction, and perspective.")
+        reasons.extend(_price_reasons(candidates, arguments.get("priceRows"), arguments.get("economicContext")))
+
+    domain_rules, normalized = {}, {candidate: {} for candidate in candidates}
+    for domain in scored:
+        verdict = comparability.get(domain) or {}
+        if verdict.get("comparable") is False:
+            reasons.append("Domain %s is not comparable across candidates. %s" % (domain, verdict["reason"]))
+            continue
         domain_rows = [by_candidate[candidate][domain] for candidate in candidates]
-        if any(row["status"] in ("unclear", "not_assessed") for row in domain_rows):
-            reasons.append("Domain %s contains unclear or unassessed data." % domain)
+        resolved = [_row_rule(domain, row, rules[domain] if rules is not None else None, policy_version) for row in domain_rows]
+        failure = next((reason for _, reason in resolved if reason), None)
+        if failure:
+            reasons.append(failure)
             continue
-        required = (
-            "score", "scaleMin", "scaleMax", "direction", "weight", "scoreOrigin", "ruleVersion"
-        )
-        if any(any(field not in row for field in required) for row in domain_rows):
-            reasons.append(
-                "Domain %s lacks an explicit score, scale, direction, weight, validated origin, or rule version."
-                % domain
-            )
-            continue
-        rule_fields = (
-            "scaleMin", "scaleMax", "direction", "weight", "scoreOrigin", "ruleVersion"
-        )
-        rule = tuple(domain_rows[0][field] for field in rule_fields)
-        if any(tuple(row[field] for field in rule_fields) != rule for row in domain_rows):
+        rule = resolved[0][0]
+        if any(item[0] != rule for item in resolved):
             reasons.append("Domain %s uses incompatible scoring rules across candidates." % domain)
             continue
-        minimum, maximum, _direction, weight, _origin, _version = rule
-        if not all(math.isfinite(float(value)) for value in (minimum, maximum, weight)):
-            reasons.append("Domain %s contains a non-finite scoring rule." % domain)
-        elif maximum <= minimum or weight < 0:
-            reasons.append("Domain %s has an invalid scale or weight." % domain)
-        elif any(not minimum <= row["score"] <= maximum for row in domain_rows):
-            reasons.append("Domain %s contains a score outside its declared scale." % domain)
-        else:
-            domain_rules[domain] = rule
-    if set(domain_rules) != set(domains) or sum(rule[3] for rule in domain_rules.values()) <= 0:
+        scores = [_row_score(domain, row, rule) for row in domain_rows]
+        failure = next((reason for _, reason in scores if reason), None)
+        if failure:
+            reasons.append(failure)
+            continue
+        domain_rules[domain] = rule
+        for candidate, (score, _) in zip(candidates, scores):
+            normalized[candidate][domain] = _normalized(score, rule)
+    if not reasons and (set(domain_rules) != set(scored) or not domain_rules or sum(r["weight"] for r in domain_rules.values()) <= 0):
         reasons.append("A positive, compatible weight is required for every ranked domain.")
     if reasons:
         return None, list(dict.fromkeys(reasons))
 
-    def calculate(excluded=None):
-        active = [domain for domain in domains if domain != excluded]
-        denominator = sum(domain_rules[domain][3] for domain in active)
-        if denominator <= 0:
-            return None
-        scores = []
-        for candidate in candidates:
-            total = 0.0
-            for domain in active:
-                row = by_candidate[candidate][domain]
-                minimum, maximum, direction, weight, _origin, _version = domain_rules[domain]
-                normalized = (row["score"] - minimum) / (maximum - minimum)
-                if direction == "lower_is_better":
-                    normalized = 1 - normalized
-                total += normalized * weight
-            scores.append({"candidate": candidate, "normalizedScore": round(total / denominator, 8)})
-        return sorted(scores, key=lambda item: (-item["normalizedScore"], item["candidate"].casefold()))
-
-    ranking = calculate()
+    weights = {domain: domain_rules[domain]["weight"] for domain in domain_rules}
+    ranking = _ordered(_weighted(normalized, weights))
     sensitivity = []
-    for domain in domains:
-        reranked = calculate(domain)
-        if reranked:
-            reranked_top = [
-                item["candidate"]
-                for item in reranked
-                if item["normalizedScore"] == reranked[0]["normalizedScore"]
-            ]
+    for domain in weights:
+        rest = {key: value for key, value in weights.items() if key != domain}
+        scores = _weighted(normalized, rest) if rest else None
+        if scores:
+            reranked = _ordered(scores)
+            reranked_top = [item["candidate"] for item in reranked if item["normalizedScore"] == reranked[0]["normalizedScore"]]
             sensitivity.append({
                 "excludedDomain": domain,
                 "topCandidate": reranked_top[0] if len(reranked_top) == 1 else None,
                 "topCandidates": reranked_top,
                 "ranking": reranked,
             })
-    top_candidates = [
-        item["candidate"]
-        for item in ranking
-        if item["normalizedScore"] == ranking[0]["normalizedScore"]
-    ]
-    top_candidate = top_candidates[0] if len(top_candidates) == 1 else None
-    sensitivity_stable = None
+    top_candidates = [item["candidate"] for item in ranking if item["normalizedScore"] == ranking[0]["normalizedScore"]]
+    stable = None
     if sensitivity:
-        sensitivity_stable = all(
-            set(item["topCandidates"]) == set(top_candidates) for item in sensitivity
-        )
+        stable = all(set(item["topCandidates"]) == set(top_candidates) for item in sensitivity)
     return {
         "ranking": ranking,
         "method": "weighted_min_max_normalization",
-        "topCandidate": top_candidate,
+        "topCandidate": top_candidates[0] if len(top_candidates) == 1 else None,
         "topCandidates": top_candidates,
-        "topRankStableUnderLeaveOneDomainOut": sensitivity_stable,
+        "topRankStableUnderLeaveOneDomainOut": stable,
         "leaveOneDomainOutSensitivity": sensitivity,
+        "weightPerturbation": _weight_perturbation(normalized, weights),
     }, []
 
 
@@ -490,9 +804,9 @@ def _compile_selection(arguments):
         raise AssessmentInputError("selectionDomains is required for an action=compile selection assessment.")
     if len(set(declared_domains)) != len(declared_domains):
         raise AssessmentInputError("selectionDomains must not contain duplicates.")
-    ranking, reasons = _ranking(
-        rows, candidates, arguments.get("economicContext"), declared_domains
-    )
+    comparability = _comparability(rows)
+    ranking, reasons = _ranking(rows, candidates, arguments, declared_domains, comparability)
+    rules, _ = _rubric(arguments)
     warnings = [
         "Evidence coverage counts and language-model judgments are not formulary scores.",
         "The compiler does not make a procurement, formulary, reimbursement, or patient-level treatment decision.",
@@ -505,6 +819,18 @@ def _compile_selection(arguments):
         warnings.append("The top-ranked candidate changes when at least one domain is removed.")
     elif ranking and ranking["topRankStableUnderLeaveOneDomainOut"] is None:
         warnings.append("Leave-one-domain-out sensitivity is not assessable with only one ranked domain.")
+    if ranking and ranking["weightPerturbation"] and not ranking["weightPerturbation"]["topCandidateStable"]:
+        warnings.append("The top-ranked candidate changes when a single weight is perturbed by 20%.")
+    for domain, verdict in comparability.items():
+        if verdict["comparable"] is False:
+            warnings.append("Domain %s: %s" % (domain, verdict["reason"]))
+        elif verdict["comparable"] is None and domain != "other":
+            warnings.append("Domain %s: %s" % (domain, verdict["reason"]))
+    ordering_reason = (
+        "A ranking over the declared rubric domains was computed from the supplied rubric."
+        if ranking else
+        "No cross-candidate ordering or tally is produced without a complete supplied rubric: favourable, neutral and unfavourable describe each candidate against its own recorded comparison basis only."
+    )
     return _result(
         "Compiled a traceable formulary evidence assessment%s." % (
             " with a reproducible conditional ranking" if ranking else " without a ranking"
@@ -515,7 +841,13 @@ def _compile_selection(arguments):
             "selectionDomains": declared_domains,
             "ranking": ranking,
             "rankingWithheldReasons": reasons,
+            "rubric": _rubric_label(arguments, rules),
+            "crossCandidateOrdering": {"produced": bool(ranking), "reason": ordering_reason},
+            "domainComparability": comparability,
+            "comparisonTable": _comparison_table(rows, comparability),
             "economicContext": arguments.get("economicContext"),
+            "priceRows": arguments.get("priceRows"),
+            "economicsResolution": _economics_resolution(rows, arguments.get("economicContext")),
         },
         arguments,
         warnings,
@@ -524,6 +856,28 @@ def _compile_selection(arguments):
             "Keep the supplied rubric, item-level evidence, and calculation trace with the result.",
         ],
     )
+
+
+def _economics_resolution(rows, context):
+    """An economics judgement without its inputs is labelled unresolved with the missing inputs."""
+    if not any(row["domain"] == "economics" for row in rows):
+        return None
+    missing = _economic_context_missing(context)
+    return {"status": "unresolved" if missing else "resolved", "missingInputs": missing}
+
+
+def _guidance_coverage(by_domain):
+    """The six dimensions of the 2021 national guidance, as a gap list and never a score."""
+    coverage = {}
+    for dimension, domain in GUIDANCE_DIMENSIONS.items():
+        row = by_domain.get(domain)
+        if row is None:
+            coverage[dimension] = "missing"
+        elif row["status"] in ("unclear", "not_assessed"):
+            coverage[dimension] = "unresolved"
+        else:
+            coverage[dimension] = "assessed"
+    return coverage
 
 
 def _compile_comprehensive(arguments):
@@ -600,12 +954,14 @@ def _compile_comprehensive(arguments):
                     % not_full_text[0]
                 )
     quantitative_requested = bool(arguments.get("quantitativeScoringRequested")) or any(
-        "score" in row for row in rows
+        "score" in row or "items" in row for row in rows
     )
     composite_score = None
     score_withheld_reasons = []
     if quantitative_requested:
         composite_score, score_withheld_reasons = _comprehensive_score(arguments, rows)
+    guidance = _guidance_coverage(by_domain)
+    rules, _ = _rubric(arguments)
 
     warnings = [
         "Study design alone does not determine certainty, and certainty does not determine recommendation strength.",
@@ -615,6 +971,9 @@ def _compile_comprehensive(arguments):
         warnings.append("Core evaluation domains are missing: %s." % ", ".join(missing_core))
     if unresolved_core:
         warnings.append("Core evaluation domains remain unresolved: %s." % ", ".join(unresolved_core))
+    missing_guidance = [dimension for dimension, state in guidance.items() if state != "assessed"]
+    if missing_guidance:
+        warnings.append("Guidance dimensions without an assessed row: %s." % ", ".join(missing_guidance))
     if score_withheld_reasons:
         warnings.append("The requested composite score was withheld because scoring prerequisites were incomplete.")
     return _result(
@@ -628,7 +987,11 @@ def _compile_comprehensive(arguments):
                 "unresolved": unresolved_core,
                 "complete": not missing_core and not unresolved_core,
             },
+            "guidanceDimensionCoverage": guidance,
+            "missingGuidanceDimensions": missing_guidance,
+            "economicsResolution": _economics_resolution(rows, arguments.get("economicContext")),
             "evaluationDomains": arguments.get("evaluationDomains"),
+            "rubric": _rubric_label(arguments, rules),
             "compositeScore": composite_score,
             "scoreStatus": (
                 "computed" if composite_score else "withheld" if quantitative_requested else "not_requested"
@@ -652,67 +1015,76 @@ def _comprehensive_score(arguments, rows):
     if len(set(declared_domains)) != len(declared_domains):
         return None, ["evaluationDomains must not contain duplicates."]
     by_domain = {row["domain"]: row for row in rows}
-    reasons = []
-    if set(by_domain) != set(declared_domains):
-        reasons.append("Assessment rows do not exactly match evaluationDomains.")
-    if not str(arguments.get("scoringRubric", "")).strip():
-        reasons.append("A supplied scoringRubric is required for quantitative scoring.")
+    rules, reasons = _rubric(arguments)
+    reasons = list(reasons)
     policy_version = str(arguments.get("scoringPolicyVersion", "")).strip()
+    if rules is None:
+        scored = list(declared_domains)
+        if set(by_domain) != set(declared_domains):
+            reasons.append("Assessment rows do not exactly match evaluationDomains.")
+        if not str(arguments.get("scoringRubric", "")).strip():
+            reasons.append("A supplied scoringRubric (or rubricDomains) is required for quantitative scoring.")
+    else:
+        scored = list(rules)
+        outside = sorted(set(declared_domains) - set(rules))
+        if outside:
+            reasons.append("evaluationDomains %s have no entry in rubricDomains." % ", ".join(outside))
     if not policy_version:
         reasons.append("A scoringPolicyVersion is required for quantitative scoring.")
     if "economics" in set(by_domain) and not _economic_context_complete(arguments.get("economicContext")):
         reasons.append("Economics is not scoreable without currency, price date, dosage basis, duration, jurisdiction, and perspective.")
 
-    required = ("score", "scaleMin", "scaleMax", "direction", "weight", "scoreOrigin", "ruleVersion")
-    contributions = []
-    weighted_total = 0.0
-    total_weight = 0.0
-    for domain in declared_domains:
+    contributions, normalized, weights = [], {"composite": {}}, {}
+    unassessed = []
+    for domain in scored:
         row = by_domain.get(domain)
         if not row:
+            unassessed.append(domain)
             continue
         if row["status"] in ("unclear", "not_assessed"):
             reasons.append("Domain %s is unclear or not assessed." % domain)
+            unassessed.append(domain)
             continue
-        if any(field not in row for field in required):
-            reasons.append("Domain %s lacks an explicit score, scale, direction, weight, origin, or rule version." % domain)
+        rule, reason = _row_rule(domain, row, rules[domain] if rules is not None else None, policy_version)
+        score, score_reason = (None, reason) if reason else _row_score(domain, row, rule)
+        if score_reason:
+            reasons.append(score_reason)
             continue
-        if row["ruleVersion"] != policy_version:
-            reasons.append("Domain %s does not use scoringPolicyVersion %s." % (domain, policy_version))
-            continue
-        minimum = row["scaleMin"]
-        maximum = row["scaleMax"]
-        weight = row["weight"]
-        score = row["score"]
-        if not all(math.isfinite(float(value)) for value in (minimum, maximum, weight, score)):
-            reasons.append("Domain %s contains a non-finite score or scoring rule." % domain)
-            continue
-        if maximum <= minimum or weight < 0 or not minimum <= score <= maximum:
-            reasons.append("Domain %s has an invalid scale, weight, or score." % domain)
-            continue
-        normalized = (score - minimum) / (maximum - minimum)
-        if row["direction"] == "lower_is_better":
-            normalized = 1 - normalized
-        contribution = normalized * weight
-        weighted_total += contribution
-        total_weight += weight
-        contributions.append({
-            "domain": domain,
-            "normalizedScore": round(normalized, 8),
-            "weight": weight,
-            "weightedContribution": round(contribution, 8),
-        })
-    if total_weight <= 0:
+        normalized["composite"][domain] = _normalized(score, rule)
+        weights[domain] = rule["weight"]
+        contributions.append((domain, rule["weight"]))
+    if rules is not None and unassessed:
+        reasons.append(_unassessed_reason(rules, unassessed))
+    total_weight = sum(weights.values())
+    if not reasons and total_weight <= 0:
         reasons.append("A positive weight is required for at least one domain.")
     if reasons:
         return None, list(dict.fromkeys(reasons))
-    normalized_score = weighted_total / total_weight
+    score = _weighted(normalized, weights)["composite"]
+    perturbed = [
+        _weighted(normalized, {**weights, domain: weights[domain] * factor})
+        for domain in weights for factor in PERTURBATION_FACTORS
+    ]
+    values = [item["composite"] for item in perturbed if item]
     return {
-        "normalizedScore": round(normalized_score, 8),
-        "percentageScore": round(normalized_score * 100, 4),
+        "normalizedScore": round(score, 8),
+        "percentageScore": round(score * 100, 4),
         "method": "weighted_min_max_normalization",
         "ruleVersion": policy_version,
-        "domainContributions": contributions,
+        "domainContributions": [
+            {
+                "domain": domain,
+                "normalizedScore": round(normalized["composite"][domain], 8),
+                "weight": weight,
+                "weightedContribution": round(normalized["composite"][domain] * weight, 8),
+            }
+            for domain, weight in contributions
+        ],
+        "weightPerturbation": {
+            "factors": list(PERTURBATION_FACTORS),
+            "runs": len(values),
+            "normalizedScoreRange": [round(min(values), 8), round(max(values), 8)] if values else None,
+        },
     }, []
 
 

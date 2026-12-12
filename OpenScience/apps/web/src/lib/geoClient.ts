@@ -22,9 +22,9 @@
  *  - `insufficient` keeps its value for the record; the UI must show
  *    “样本不足”, never the number (`GeoCellText` enforces it).
  */
-import { useEffect, useState } from "react";
+import { useMeFeature } from "./meFeature";
 import { geoReadScopeQuery, type GeoReadScope, type GeoScopedView, type GeoMetricMembers, type GeoMetricSelector } from "./geoReadScope";
-import { fetchWebMe, WebApiError, webApiBase, type WebMe } from "./apiClient";
+import { WebApiError, webApiBase, type WebMe } from "./apiClient";
 import { formatRelativeTime } from "./format";
 import { productRequest } from "./productClient";
 import { programmeRunState, type ProgrammeRunPage } from "./programmeRuns";
@@ -1576,7 +1576,7 @@ export function exportGeo(geoId: string, kind: GeoExportKind) {
 }
 
 /**
- * 「AI 运行」: the steps the programme ran in the project's own sessions, newest first — each named by what it was, with a state word and
+ * 「后台步骤记录」: the steps the programme ran in the project's own sessions, newest first — each named by what it was, with a state word and
  * a time, never an id. A record to read, not a conversation to go to (the person's own conversation is the project's `sessionId`).
  *
  * One page per call (the server's, at most fifty runs): the drawer opens on the first and reads the next from `nextCursor` when the
@@ -1615,18 +1615,7 @@ export type GeoFeature = "loading" | "on" | "off" | "error";
  * data behind it.
  */
 export function useGeoFeature(): GeoFeature {
-  const [feature, setFeature] = useState<GeoFeature>("loading");
-  useEffect(() => {
-    let active = true;
-    Promise.resolve()
-      .then(() => fetchWebMe())
-      .then(
-        (me) => { if (active) setFeature(geoOffered(me) ? "on" : "off"); },
-        () => { if (active) setFeature("error"); },
-      );
-    return () => { active = false; };
-  }, []);
-  return feature;
+  return useMeFeature(geoOffered);
 }
 
 /** Operator-only marketplace reads; all amounts are CNY and remain distinct flows. */

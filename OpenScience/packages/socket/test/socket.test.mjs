@@ -103,10 +103,11 @@ test("the composition mounts every agent plugin we own, the kernel's own pieces 
   for (const id of AGENT_PLUGIN_IDS) assert.match(preset, new RegExp(`id: ${id}\\b`), id);
   /** @param {string} id */
   const mounted = (id) => new RegExp(`^\\s*-?\\s*id: ${id}\\s*$`, "m").test(preset);
-  // Ruled out, each for the reason the preset's own list states: an uploaded
-  // file becoming an instruction, an egress the gateway does not see, a second
-  // channel from a child to its parent, a schema nothing calls.
-  for (const banned of ["agent-instructions", "str_replace_editor", "tool-web", "plan-mode", "tool-ralph", "tool-goal", "tool-subagent-control", "tool-workflow"]) {
+  // Ruled out, each for the reason the preset's own list states: an egress the gateway does not see, a second channel
+  // from a child to its parent, a schema nothing calls, goals that are LoopX's. The instruction files and plan mode were
+  // reconnected by the owner on 2026-12-11 — the instructions narrowed to the one file the control plane writes, never
+  // a workspace file — so they are among the kernel's own pieces below.
+  for (const banned of ["str_replace_editor", "tool-web", "tool-ralph", "tool-goal", "tool-subagent-control", "tool-workflow"]) {
     assert.ok(!mounted(banned), `${banned} is mounted; it was ruled out on purpose`);
   }
   // The kernel's own step list, sub-agent, file hand-over, question and
@@ -114,7 +115,7 @@ test("the composition mounts every agent plugin we own, the kernel's own pieces 
   // while the composition was written as a medical research assistant's
   // (2026-10-12 review, GA19): a task that is not a capability deliverable had
   // no step list, no delegation and no way to hand a file over.
-  for (const native of ["tool-todo", "tool-subagent", "present", "tool-ask-user", "command-compact", "tool-schedule"]) {
+  for (const native of ["tool-todo", "tool-subagent", "present", "tool-ask-user", "command-compact", "tool-schedule", "time-context", "agent-instructions", "plan-mode"]) {
     assert.ok(mounted(native), `${native} is not mounted; a general task has nothing to work with in its place`);
   }
   // What the composition says about code is a fact about the pinned kernel,
@@ -207,7 +208,9 @@ test("the work happens in the conversation, and delegation states what it is for
   assert.match(preset, /默认就在这次对话里把它做完/);
   // The persona is a general work assistant's (2026-10-12): the evidence
   // workflow is not what every task is, and medicine is one clause.
-  const persona = preset.slice(preset.indexOf("    prefix: >-"), preset.indexOf("# One realm for the four rows that share state."));
+  // The persona's folded block ends at its first blank line; the rows after it carry their own comments.
+  const personaStart = preset.indexOf("    prefix: >-");
+  const persona = preset.slice(personaStart, preset.indexOf("\n\n", personaStart));
   assert.ok(persona.length > 200, "the persona was not read, so this walked nothing");
   assert.match(persona, /你是 EviMed 的工作助手/);
   assert.doesNotMatch(persona, /医学研究助手|检索、读原文、记证据、写报告、提交|尽量附文献依据/);

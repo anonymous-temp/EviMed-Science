@@ -10,7 +10,7 @@ import { constants as fsConstants } from "node:fs";
 import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { FILE_DELIVERABLE_KIND, availableRunActions, availableRunStepActions, compareArtifacts, fileFormatIssues, methodSourceIdentifierShapesIn, runIsStalled } from "@evimed/domain";
+import { ANALYSIS_NOT_RUN_CODE, FILE_DELIVERABLE_KIND, availableRunActions, availableRunStepActions, compareArtifacts, fileFormatIssues, methodSourceIdentifierShapesIn, runIsStalled } from "@evimed/domain";
 import {
   HttpError,
   assertNoSymlinkPath,
@@ -35,6 +35,7 @@ import { delegatedChildrenOf, socketToolResult, transcriptToLedgerMessages } fro
 import { transcriptPath, readVerifiedRunTranscript } from "./runTranscripts.mjs";
 import {
   clinicalSafetyCautionNotice,
+  countTerminalNotices,
   describedQualityNotices,
   maxQualityNotices,
   normalizeQualityNotices,
@@ -125,7 +126,10 @@ import {
   unretrievedCitationMessage,
 } from "@evimed/domain";
 import { recordPlatformContentCited } from "./evidenceCitationMetrics.mjs";
+import { engineRunNotRun } from "./engineRunRecord.mjs";
+import { DeadlineError, withDeadline } from "./deadline.mjs";
 import { normalizePagesRead } from "./webReadPages.mjs";
+import { noteIsolatedFailure } from "./isolatedFailure.mjs";
 
 export { repairableEvidencePackageErrorCodes, recoverableEvidenceSourceErrorCodes, terminalEvidenceSourceErrorCodes };
 
@@ -806,6 +810,9 @@ function foldEvents(events, prefix = new Map(), finalize = true) {
         ...(event.dispatchFingerprint != null ? { dispatchFingerprint: normalizeDispatchFingerprint(event.dispatchFingerprint) } : {}),
         dispatchStatus,
         ...(Object.hasOwn(event, "baselineCursor") ? { baselineCursor: event.baselineCursor } : {}),
+        // A dispatch answered before its runtime was up (R-PERF A1): the baseline cursor is read by the run's own task and recorded
+        // by a `baseline` event; until then nothing may read this run's transcript, and none was sent.
+        ...(event.baselinePending === true ? { baselinePending: true } : {}),
         ...(event.memoryInput ? { memoryInput: event.memoryInput } : {}),
         ...(event.nativeTurn ? { nativeTurn: validateNativeTurn(event.nativeTurn) } : {}),
         ...(event.kernelRequestIds ? { kernelRequestIds: event.kernelRequestIds.map(storedKernelRequestId) } : {}),
@@ -838,6 +845,9 @@ function foldEvents(events, prefix = new Map(), finalize = true) {
         status: "running",
         createdAt: storedTimestamp(event.createdAt, "createdAt"),
         startedAt,
+        // The wall-clock instant past which the run is ended (E2-liveness-1, C-05), written once at reservation so a restart cannot
+        // move it. A run recorded before it existed has none, and its deadline is computed from `startedAt` (`runDeadlineOf`).
+        ...(typeof event.deadlineAt === "string" ? { deadlineAt: storedTimestamp(event.deadlineAt, "deadlineAt") } : {}),
         accountCreatedAt: event.accountCreatedAt == null ? null : storedTimestamp(event.accountCreatedAt, "accountCreatedAt"),
         finishedAt: null,
         durationMs: null,
@@ -878,6 +888,16 @@ function foldEvents(events, prefix = new Map(), finalize = true) {
       const current = runs.get(event.id);
       if (!current?.nativeTurn || event.evidence?.turnStartSeq !== current.nativeTurn.startSeq) throw corrupt("Native workflow proof has no matching input.");
       runs.set(event.id, freezeFoldedLedgerRow({ ...current, nativeWorkflow: event.evidence }));
+      continue;
+    }
+    if (event.event === "baseline") {
+      const id = safeStoredId(event.id, "id");
+      const current = runs.get(id);
+      if (!current || current.baselinePending !== true || (event.baselineCursor !== null && typeof event.baselineCursor !== "string")) {
+        throw corrupt("Agent run ledger contains an invalid baseline event.");
+      }
+      const { baselinePending: _pending, ...rest } = current;
+      runs.set(id, freezeFoldedLedgerRow({ ...rest, baselineCursor: event.baselineCursor }));
       continue;
     }
     if (event.event === "dispatch") {
@@ -968,7 +988,7 @@ function foldEvents(events, prefix = new Map(), finalize = true) {
         // row, so cancellation metadata cannot leak into an earlier success.
         const restored = { ...current };
         const base = current[terminalBase];
-        for (const key of ["deliverables", "progress", "claimSummary", "canceledBy", "errorSubCode", "connectorNeeds",
+        for (const key of ["deliverables", "progress", "claimSummary", "canceledBy", "errorSubCode", "errorDetail", "connectorNeeds",
           "presentedFiles", "outputFiles"]) {
           if (Object.hasOwn(base, key)) restored[key] = base[key]; else delete restored[key];
         }
@@ -1006,6 +1026,10 @@ function foldEvents(events, prefix = new Map(), finalize = true) {
         // The kernel's finer reason, written since the sub-code existed and read
         // back only now, so a reader can say what to do about it.
         ...(typeof event.errorSubCode === "string" && /^[a-z][a-z0-9_.-]{0,63}$/.test(event.errorSubCode) ? { errorSubCode: event.errorSubCode } : {}),
+        // An analysis that did not run says why by the engine's own word, which is the sub-code; the domain's sentence for it
+        // (`errorCodeMessage(code, detail)`) reads that word as `errorDetail`, so the row carries it under that name too.
+        ...(errorCode === ANALYSIS_NOT_RUN_CODE && typeof event.errorSubCode === "string" && /^[a-z][a-z0-9_.-]{0,63}$/.test(event.errorSubCode)
+          ? { errorDetail: event.errorSubCode } : {}),
         // The data sources the run went without — nobody had configured them
         // for this researcher. The run went on with the sources it had, so this
         // is not a failure: it is what the conversation offers a form for.
@@ -1569,6 +1593,69 @@ function storedKernelRequestId(value) {
   return value;
 }
 
+const ORPHANED_NATIVE_TURN_GRACE_MS = 60_000;
+
+/** The kernel's ask-user tool (`dsh-tool-ask-user`, `name: "ask_user_question"`): a closed tool name, not language. */
+const ASK_USER_TOOL = "ask_user_question";
+
+/**
+ * The call id of the question a run's history shows it waiting on: the last `ask_user_question` call with no result yet. In the
+ * attended mode the kernel holds the turn until the person answers, so a pending call is the turn waiting for them. Null when none.
+ * @param {readonly any[]} history ledger messages (`transcriptToLedgerMessages`)
+ * @returns {string | null}
+ */
+export function pendingQuestionCall(history) {
+  /** @type {string | null} */
+  let pending = null;
+  for (const message of history ?? []) {
+    for (const part of message?.parts ?? []) {
+      if (part?.type !== "tool" || part.tool !== ASK_USER_TOOL) continue;
+      const id = typeof part.callID === "string" && part.callID ? part.callID : null;
+      if (part.state?.status === "pending" && id) pending = id;
+      else if (id && pending === id) pending = null;
+    }
+  }
+  return pending;
+}
+
+/** How long the hooks of a finished run (inbox, learning, billing settle) are waited for before `finishInternal` returns without them. */
+const RUN_FINISHED_HOOK_DEADLINE_MS = 120_000;
+
+/**
+ * Whether a native turn with no `turn/end` can never get one (B2-5, 2026-12-10): the runtime it began in is gone, replaced by another
+ * start, and the transcript has been silent past the grace. Idle and silent alone prove nothing - an attended question waits for its
+ * answer, a managed sub-agent settles, a long tool writes no transcript - and a live run was recorded failed that later went on. A
+ * turn whose runtime identity was never recorded is left to the monitor's own ceiling (`monitorMaxPolls`), which ends every run.
+ * @param {{ bornIn: string | null, now: string | null, silentMs: number }} observation
+ */
+export function orphanedNativeTurn({ bornIn, now, silentMs }) {
+  return bornIn != null && now != null && bornIn !== now && silentMs >= ORPHANED_NATIVE_TURN_GRACE_MS;
+}
+
+/**
+ * Latest observed epoch millisecond of a turn from its transcript messages,
+ * falling back to `run.startedAt`. Distinguishes a fresh native turn from an
+ * orphaned historical turn whose container stopped before writing `turn/end`.
+ * @param {any} run @param {any[]} history @returns {number | null}
+ */
+function lastHistoryActivityMs(run, history) {
+  let latest = Number.NaN;
+  const note = (value) => {
+    const ms = typeof value === "number" ? value : Date.parse(String(value ?? ""));
+    if (Number.isFinite(ms) && ms > 0 && !(ms <= latest)) latest = ms;
+  };
+  note(run?.startedAt);
+  for (const message of history ?? []) {
+    note(message?.info?.time?.created);
+    note(message?.info?.time?.completed);
+    for (const part of message?.parts ?? []) {
+      note(part?.time?.start);
+      note(part?.time?.end);
+    }
+  }
+  return Number.isFinite(latest) ? latest : null;
+}
+
 /** The log, not elapsed time or matching text, assigns messages to a run. */
 export function runHistory(run, history) {
   const turns = new Set(history.filter((message) => workloadInput(message) && (run.kernelRequestIds ?? []).includes(message.info?.sourceRequestId))
@@ -1632,6 +1719,28 @@ function firstUserText(run, history) {
  * The files themselves are the ledger's through the workspace (`runWorkspaceChanges.mjs`).
  */
 function nativeWorkflowEvidence(run, history) {
+  const found = scanWorkflowTools(history);
+  if (!found) return null;
+  const { plan, kernelRunId, submissions, delegates, writtenPlanIds } = found;
+  if (!plan && !submissions.size && !delegates.size) return null;
+  const throughSeq = history.reduce((head, message) => Math.max(head,
+    Number(messageId(message)?.replace(/^seq_/, "")) || 0,
+    Number(message.info?.turnEnd?.seq) || 0,
+    (message.parts ?? []).reduce((seq, part) => Math.max(seq, Number(part.state?.completedSeq) || 0), 0),
+  ), run.nativeTurn.startSeq);
+  return { turnStartSeq: run.nativeTurn.startSeq, throughSeq, throughMessage: messageId(history.at(-1)), endTime: history.at(-1)?.info?.turnEnd?.time ?? null,
+    ...(kernelRunId ? { kernelRunId } : {}),
+    plan, writtenPlanIds: [...writtenPlanIds], submissions: [...submissions.values()], delegates: [...delegates] };
+}
+
+/**
+ * What the completed workflow tool calls in a transcript say: the plan a turn wrote, the deliverables it submitted and the ones it
+ * delegated. One scan for a native turn (`nativeWorkflowEvidence`) and for a dispatched run alike (`startedDeliveryInMessages`, W4-19),
+ * so "this turn started a delivery" is read one way. `null`: two plans of different runs in one transcript, which no proof can
+ * be built from.
+ * @param {any[]} history
+ */
+function scanWorkflowTools(history) {
   let plan = null;
   let kernelRunId = null;
   const submissions = new Map();
@@ -1685,15 +1794,19 @@ function nativeWorkflowEvidence(run, history) {
     }
     if (part.tool === "evimed_delegate" && result.ok && result.data?.deliverableId === args.deliverableId) delegates.add(args.deliverableId);
   }
-  if (!plan && !submissions.size && !delegates.size) return null;
-  const throughSeq = history.reduce((head, message) => Math.max(head,
-    Number(messageId(message)?.replace(/^seq_/, "")) || 0,
-    Number(message.info?.turnEnd?.seq) || 0,
-    (message.parts ?? []).reduce((seq, part) => Math.max(seq, Number(part.state?.completedSeq) || 0), 0),
-  ), run.nativeTurn.startSeq);
-  return { turnStartSeq: run.nativeTurn.startSeq, throughSeq, throughMessage: messageId(history.at(-1)), endTime: history.at(-1)?.info?.turnEnd?.time ?? null,
-    ...(kernelRunId ? { kernelRunId } : {}),
-    plan, writtenPlanIds: [...writtenPlanIds], submissions: [...submissions.values()], delegates: [...delegates] };
+  return { plan, kernelRunId, submissions, delegates, writtenPlanIds };
+}
+
+/**
+ * Whether a transcript shows a delivery begun: a plan that names a deliverable, a delegation or a submission. The dispatched run's
+ * twin of `nativeTurnStartedDelivery` (which reads the recorded proof of a native turn). Unreadable evidence is "begun": a turn that
+ * cannot be shown to have only answered is judged by its contract, as before.
+ * @param {any[]} messages
+ */
+export function startedDeliveryInMessages(messages) {
+  const found = scanWorkflowTools(messages);
+  if (!found) return true;
+  return (found.plan?.items ?? []).length > 0 || found.delegates.size > 0 || found.submissions.size > 0;
 }
 
 function nativeWorkflowNotices(proof) {
@@ -2252,11 +2365,13 @@ function connectorNeedsFromMessages(messages) {
  * @param {any[]} messages
  * @returns {{ status: string, errorCode: string | null, errorSubCode: string | null } & Record<string, any>}
  */
-function terminalFromMessages(messages) {
+export function terminalFromMessages(messages) {
   for (const message of messages) {
     const error = message?.info?.error;
-    const serialized = JSON.stringify(error ?? "").toLowerCase();
-    if (serialized.includes("abort") || serialized.includes("cancel")) {
+    // A stop is what the kernel's own structured ending says (its turn ends `aborted`, which the wire maps to the code
+    // `runtime_canceled`), never a word found anywhere in the error object: its message and stack are free text, and a provider
+    // failure that says "upstream request aborted: context length exceeded" is a failure, not a user's stop (R-CLASS CL-54).
+    if (error && (error.code === "runtime_canceled" || error.name === "aborted")) {
       return { status: "canceled", errorCode: "runtime_canceled", errorSubCode: null };
     }
     // The sub-code the kernel already told us and the ledger threw away.
@@ -2928,6 +3043,7 @@ function assistantProse(messages) {
  *   qualityUnchecked?: boolean,
  *   qualityNotices?: StoredNotice[],
  *   answered?: boolean,
+ *   engineNotRun?: { path: string, code: string },
  * }} SpecialistCompletionVerdict
  *
  * `qualityIssues` are the strings the repair loop hands back to the run,
@@ -2985,6 +3101,7 @@ async function requiredSpecialistArtifacts(
   assistantMessages = [],
   briefText = null,
   excludedDeliverableIds = new Set(),
+  followUp = false,
 ) {
   // Notices a check raises that do not decide the verdict. Collected here
   // because the checks below each return the moment they conclude, so a finding
@@ -3014,6 +3131,8 @@ async function requiredSpecialistArtifacts(
       + `交付物按它们各自的契约核验，不按「${run.effectiveAgentId}」的必需文件判定。`;
     return { artifacts: [], errorCode: null, qualityNotices: [runNotice("run_other_capability_delivered", sentence, { detail: sentence })] };
   }
+  /** @type {{ path: string, code: string }[]} */
+  const engineNotRun = [];
   const outcome = await specialistCompletionOutcome(
     project,
     run,
@@ -3024,7 +3143,9 @@ async function requiredSpecialistArtifacts(
     briefText,
     skippedChecks,
     excludedDeliverableIds,
+    engineNotRun,
   );
+  if (engineNotRun.length > 0) outcome.engineNotRun = engineNotRun[0];
   // A turn asked in the conversation window that started no delivery — no
   // plan, no delegation, no submission — and left none of the capability's
   // outputs is an answer, whatever the classifier guessed the question was.
@@ -3034,10 +3155,15 @@ async function requiredSpecialistArtifacts(
   // clinical-evidence-synthesis (llm 0.76), answered in two sentences that
   // pointed at the report already delivered, and recorded as 「失败：运行时未载入
   // 能力方法」. A turn that did produce the capability's files, or that planned,
-  // delegated or submitted, is judged by the contract exactly as before, and a
-  // dispatched run always is.
-  if (run.nativeTurn && (outcome.artifacts ?? []).length === 0 && NATIVE_ANSWER_WHEN_NOTHING_STARTED.has(String(outcome.errorCode))
-    && !nativeTurnStartedDelivery(run)) {
+  // delegated or submitted, is judged by the contract exactly as before. A turn the control plane dispatched into a conversation
+  // bound to a capability is the same case (W4-19, 2026-12-10): it has no recorded proof to read, so its own transcript is read
+  // the same way (`startedDeliveryInMessages`), and one that began no delivery is an answer, not a failed delivery. Only a FOLLOW-UP
+  // is that: the turn that commissions the work (the conversation's first) owes the contract's files or fails, as before.
+  const startedNothing = run.nativeTurn
+    ? !nativeTurnStartedDelivery(run)
+    : run.mode === "specialist" && followUp && !startedDeliveryInMessages(assistantMessages);
+  if ((run.nativeTurn || (run.mode === "specialist" && followUp)) && (outcome.artifacts ?? []).length === 0
+    && NATIVE_ANSWER_WHEN_NOTHING_STARTED.has(String(outcome.errorCode)) && startedNothing) {
     // `answered`: the turn took no contract on, so what it left in the workspace is the person's own file, not the
     // capability's scratch — whichever capability the conversation happens to be bound to.
     return { artifacts: [], errorCode: null, answered: true };
@@ -3176,6 +3302,7 @@ async function specialistCompletionOutcome(
   briefText,
   skippedChecks = [],
   excludedDeliverableIds = new Set(),
+  engineNotRun = [],
 ) {
   if (!run.effectiveAgentId) return { artifacts: [], errorCode: null };
   const registry = await agentRegistry;
@@ -3362,6 +3489,10 @@ async function specialistCompletionOutcome(
     files.set(relative, file.text);
     artifacts.push(artifactPath);
   }
+  // What the capability's own record of its engine says about whether anything was analysed (D4-5 / D5-1): a label on the run,
+  // read from the record's machine fields. The package is delivered whatever it says.
+  const notRun = engineRunNotRun(agent.outputs, files);
+  if (notRun) engineNotRun.push(notRun);
   if (skillGap) {
     return { artifacts, errorCode: "specialist_required_skill_missing", qualityDegradable: true, qualityUnverified: true, qualityIssues: [skillGap] };
   }
@@ -4699,6 +4830,7 @@ export class AgentRunStore {
     this.registerJudgeMaxLines = options.registerJudgeMaxLines;
     this.id = options.id ?? (() => randomId("run_"));
     this.readSessionHistory = options.readSessionHistory ?? (async () => []);
+    this.hasLiveSessionStatus = typeof options.readSessionStatus === "function";
     this.readSessionStatus = options.readSessionStatus ?? (async () => "idle");
     this.readChildSessionActivity = options.readChildSessionActivity ?? (async () => []);
     this.runtimeWorkspaceRoot = options.runtimeWorkspaceRoot ?? (async (project) => project.workspaceDir);
@@ -4719,6 +4851,12 @@ export class AgentRunStore {
     // reached no reader. Absent, a run carries none.
     /** @type {((project: any, runId: string) => Promise<any[]>) | null} */
     this.reviewNotices = typeof options.reviewNotices === "function" ? options.reviewNotices : null;
+    /**
+     * The optional parts the project's runtime started without (`[{ feature, code }]`), said on a finished run as one notice each: a
+     * conversation that ran without its personal skills must not read as one that had them. Absent, a run carries none.
+     * @type {((project: any) => { feature: string, code: string | null }[]) | null}
+     */
+    this.runtimeStartDegraded = typeof options.runtimeStartDegraded === "function" ? options.runtimeStartDegraded : null;
     this.judgeService = options.judgeService ?? null;
     // Workflow-owned runs may retain a different workspace after a user changes
     // the active workspace. Null means its durable owner cannot authorize recovery.
@@ -4754,6 +4892,48 @@ export class AgentRunStore {
     this.childKernelActivities = new Map();
     this.monitorIntervalMs = options.monitorIntervalMs ?? 500;
     this.monitorMaxPolls = options.monitorMaxPolls ?? 3600;
+    // The wall-clock bound of one run, from its start (config `agentRunMonitorTimeoutMs`, 24 h by default). Written into the run as
+    // `deadlineAt` when it is reserved and compared with the clock by the monitor and by `sweepLifecycle`, which a restart does not
+    // reset (E2-liveness-1, C-05): the poll count above restarts with every monitor, the deadline does not.
+    // Unset (a test's store), never tighter than a day: a poll budget of milliseconds measures polls, not the wall clock.
+    this.runDeadlineMs = Number.isSafeInteger(options.runDeadlineMs) && options.runDeadlineMs > 0
+      ? options.runDeadlineMs : Math.max(24 * 3_600_000, this.monitorIntervalMs * this.monitorMaxPolls);
+    // How long a stop of a kernel turn the platform ended is waited for before it is counted unacknowledged.
+    this.kernelStopWaitMs = Number.isSafeInteger(options.kernelStopWaitMs) && options.kernelStopWaitMs > 0 ? options.kernelStopWaitMs : 30_000;
+    /**
+     * A run waiting on the person's answer to a question the model asked (`ask_user_question`, attended mode), and the end of that
+     * wait (an answer, or the run ending): told once each, so one inbox item says a question is waiting and is settled after.
+     * @type {((project: any, run: any, question: { callId: string, waiting: boolean }) => Promise<unknown>) | null}
+     */
+    this.onQuestionPending = typeof options.onQuestionPending === "function" ? options.onQuestionPending : null;
+    /** What the run lifecycle did since this process started, for `/metrics`. */
+    this.lifecycle = {
+      deadlineEnded: 0,
+      monitorTimeouts: 0,
+      kernelStops: { acknowledged: 0, unacknowledged: 0, skipped: 0 },
+      superseded: 0,
+      adoptionLedgerUnreadable: 0,
+      adoptionProjectUnresolved: 0,
+      adoptedBySweep: 0,
+      sweeps: 0,
+      sweepFailures: 0,
+      /** Age of the oldest running run at the last sweep, in ms; null before the first sweep. @type {number | null} */
+      oldestRunningAgeMs: null,
+    };
+    /** Projects whose ledger could not be read when their running runs were last adopted, retried by every sweep (C-24). @type {Map<string, any>} */
+    this.adoptionPending = new Map();
+    // A dispatch that answered before its runtime was up goes on in a task of its own (`dispatch`, `background`). Each of its two
+    // steps - reading the baseline (which wakes the runtime) and sending the prompt - has this deadline, so a start that hangs
+    // settles the run as failed instead of leaving it starting for ever (config `agentRunDispatchStepTimeoutMs`).
+    this.dispatchStepTimeoutMs = options.dispatchStepTimeoutMs ?? 10 * 60_000;
+    // A dispatch whose prompt may have gone out (`dispatchStatus: "unknown"`) and that the kernel's own log never shows - no input with the
+    // run's request id - this long after the run began is over: the prompt did not arrive, and nothing else will settle the run before
+    // the monitor's own ceiling (config `agentRunUnseenDispatchGraceMs`).
+    this.unseenDispatchGraceMs = options.unseenDispatchGraceMs ?? 15 * 60_000;
+    /** Stops the kernel's turn of a session, for a run cancelled while its prompt was in flight. @type {((project: any, sessionId: string) => Promise<unknown>) | null} */
+    this.stopKernelTurn = typeof options.stopKernelTurn === "function" ? options.stopKernelTurn : null;
+    /** runId -> the task still carrying a background dispatch, and what stops it. @type {Map<string, { promise: Promise<void>, abort: () => void }>} */
+    this.dispatchTails = new Map();
     /**
      * How the monitor waits between polls: `(ms, onWake) => Promise`, where
      * `onWake` is handed the function that ends the wait early (a cancel).
@@ -4974,7 +5154,7 @@ export class AgentRunStore {
 
   /** Announce a committed state change. Isolated: a listener must never be able
    *  to fail the write it is observing.
-   *  isolated: evimed_run_state_listener_failures_total
+   *  Counted: evimed_run_state_listener_failures_total.
    *  @param {Record<string, any>} project @param {Record<string, any> | null | undefined} run */
   /**
    * A run with the kind of every file it left (`artifactKinds`) and their
@@ -5013,10 +5193,10 @@ export class AgentRunStore {
       // `runPhaseHistory` applies for the same reason: the fields `runPhase`
       // reads are exactly the ones every folded run record carries.
       phase = runPhase(/** @type {Parameters<typeof runPhase>[0]} */ ({ ...run, hasProgressEvent: Boolean(run.lastProgressAt) }));
-    } catch { /* isolated: evimed_run_phase_projection_failures_total */ }
+    } catch (error) { noteIsolatedFailure("evimed_run_phase_projection_failures_total", error); }
     try {
       this.onRunStateChanged(project, { ...run, phase });
-    } catch { /* isolated: evimed_run_state_listener_failures_total */ }
+    } catch (error) { noteIsolatedFailure("evimed_run_state_listener_failures_total", error); }
   }
 
   /**
@@ -5520,6 +5700,7 @@ export class AgentRunStore {
    *  @param {Record<string, any>} options */
   async reserveRun(project, session, {
     baselineCursor,
+    baselinePending = false,
     dispatchId = null,
     dispatchFingerprint = null,
     automated = false,
@@ -5540,6 +5721,56 @@ export class AgentRunStore {
     beforeReserve = null,
   } = {}) {
     await this.authorizeReservation(project, { sessionId: session.sessionId, dispatchId, dispatchFingerprint });
+    // A dispatch on a session an adopted placeholder holds takes it over (below). The placeholder is ended through the one
+    // finishing function (C-03) - its hooks, its settlement and the stop of its kernel turn - outside the storage lock that
+    // function takes itself, and the reservation is tried again. Bounded: a session that keeps growing placeholders is refused.
+    /** @type {string | null} */
+    let superseded = null;
+    for (let attempt = 0; ; attempt += 1) {
+      const outcome = await this.#reserveOnce(project, session, {
+        baselineCursor, baselinePending, dispatchId, dispatchFingerprint, automated, estimatedMinutes, forkedFrom, question,
+        effectiveAgentId, effectiveAgentVersion, effectiveRuntimeAgent, effectiveRouteReason, effectiveProducts, nativeTurn, memoryInput,
+        kernelRequestIds, legacyRunId, startedAt, goal, beforeReserve, superseded,
+      });
+      if (!outcome.supersede) return outcome;
+      if (attempt >= 2) throw new HttpError(409, "agent_run_active", "This research session already has an active run.");
+      superseded = outcome.supersede.id;
+      await this.supersedeRun(project, outcome.supersede);
+    }
+  }
+
+  /**
+   * Ends an adopted placeholder a dispatch is taking its session from (C-03): through `finishInternal`, like every other end, with
+   * its hooks run behind the dispatch rather than in front of it, and its kernel turn stopped when the kernel still has it busy -
+   * the dispatch's own prompt follows into the same session.
+   * @param {any} project @param {Record<string, any>} active
+   */
+  async supersedeRun(project, active) {
+    // How long it ran, not how long the record sat there: a superseded run is usually one the control plane lost track of, and the
+    // wall-clock difference to now describes the ledger, not the work (`durationMs` feeds every duration statistic). Two honest
+    // bounds, whichever is tighter: the last moment anything was observed, and the run's own deadline.
+    const supersededStartedAt = Date.parse(active.startedAt);
+    const observedUntil = active.lastProgressAt ? Date.parse(active.lastProgressAt) : supersededStartedAt;
+    const ceiling = this.runDeadlineOf(active) - supersededStartedAt;
+    const worked = Math.max(0, observedUntil - supersededStartedAt);
+    const { run, transitioned } = await this.finishWithOutcome(project, active.id, {
+      status: "canceled", errorCode: "superseded_by_dispatch", artifacts: [],
+      durationCapMs: Number.isFinite(ceiling) && ceiling > 0 ? Math.min(worked, ceiling) : worked,
+      hooksBehind: true,
+    });
+    if (!transitioned) return;
+    this.lifecycle.superseded += 1;
+    let busy = false;
+    try { busy = (await this.readSessionStatus(project, run.sessionId, { wake: false })) === "busy"; } catch { busy = false; }
+    if (busy) await this.stopRunTurn(project, run, { force: true });
+  }
+
+  /** @param {any} project @param {any} session @param {Record<string, any>} options */
+  async #reserveOnce(project, session, {
+    baselineCursor, baselinePending, dispatchId, dispatchFingerprint, automated, estimatedMinutes, forkedFrom, question,
+    effectiveAgentId, effectiveAgentVersion, effectiveRuntimeAgent, effectiveRouteReason, effectiveProducts, nativeTurn, memoryInput,
+    kernelRequestIds, legacyRunId, startedAt, goal, beforeReserve, superseded,
+  }) {
     return withProjectStorageMutation(project, async () => {
       const { events, prefix } = await this.readLedger(project);
       const persistedEventCount = events.length;
@@ -5579,33 +5810,10 @@ export class AgentRunStore {
       if (active && !adopted && !nativeTurn) {
         throw new HttpError(409, "agent_run_active", "This research session already has an active run.");
       }
-      if (adopted) {
-        // How long it ran, not how long the record sat there.
-        //
-        // A superseded run is usually one the control plane lost track of —
-        // restarted, abandoned, left over from days ago — and the wall-clock
-        // difference to now describes the ledger, not the work. `durationMs`
-        // feeds the run list and every duration statistic read off it, where a
-        // three-day "run" is not an outlier to explain but a wrong number.
-        //
-        // Two honest bounds, whichever is tighter: the last moment anything was
-        // observed, and the monitor's own ceiling — past which this run would
-        // have been ended, so it cannot have been working longer.
-        const supersededStartedAt = Date.parse(active.startedAt);
-        const observedUntil = active.lastProgressAt ? Date.parse(active.lastProgressAt) : supersededStartedAt;
-        const ceiling = this.monitorIntervalMs * this.monitorMaxPolls;
-        const worked = Math.max(0, observedUntil - supersededStartedAt);
-        events.push({
-          event: "finished",
-          id: active.id,
-          status: "canceled",
-          errorCode: "superseded_by_dispatch",
-          artifacts: [],
-          finishedAt: this.now().toISOString(),
-          durationMs: Number.isSafeInteger(ceiling) && ceiling > 0 ? Math.min(worked, ceiling) : worked,
-        });
-      }
-      if (retained.length - Number(adopted) >= this.maxRuns) {
+      // Taken over through `supersedeRun`, outside this lock; the caller reserves again once it has ended.
+      if (adopted) return { supersede: structuredClone(active), run: null, owner: false };
+      // The run a dispatch just took this session over from does not count against the limit, as it did not before it was ended.
+      if (retained.length - Number(Boolean(superseded) && retained.some((run) => run.id === superseded)) >= this.maxRuns) {
         throw new HttpError(409, "agent_run_limit_reached", "This project has reached its agent run limit.");
       }
       const now = this.now().toISOString();
@@ -5647,7 +5855,8 @@ export class AgentRunStore {
         // Exact financial ownership comes from the trusted project, never prompt input.
         accountCreatedAt: project.accountCreatedAt == null ? null : storedTimestamp(project.accountCreatedAt, "accountCreatedAt"),
         startedAt: startedAt == null ? now : storedTimestamp(startedAt, "startedAt"),
-        baselineCursor,
+        deadlineAt: new Date(Date.parse(startedAt == null ? now : storedTimestamp(startedAt, "startedAt")) + this.runDeadlineMs).toISOString(),
+        ...(baselinePending ? { baselinePending: true } : { baselineCursor }),
         ...(personalSkillGeneration ? { personalSkillGeneration } : {}),
         ...(runtimeStartupId ? { runtimeStartupId } : {}),
         ...(methodsLoaded?.length ? { methodsLoaded } : {}),
@@ -5674,6 +5883,24 @@ export class AgentRunStore {
     });
   }
 
+  /**
+   * The run an earlier request with this dispatch id started, or null (UX-19). Read first by the dispatch route, before routing and the
+   * spend and credit checks: a repeated request is the run that exists, and re-deciding where it goes (a 20 s classifier that may
+   * answer differently) or whether it may start (the allowance its own start used up) is how a retry after a lost answer failed.
+   * The identity check stays: the id belongs to the conversation it started in.
+   * @param {any} project @param {{ sessionId: unknown, dispatchId: unknown }} input
+   */
+  async replayDispatch(project, { sessionId, dispatchId }) {
+    if (typeof dispatchId !== "string" || typeof sessionId !== "string") return null;
+    let ids;
+    try { ids = { sessionId: safeId(sessionId, "research session id"), dispatchId: safeId(dispatchId, "agent run dispatch id") }; } catch { return null; }
+    const existing = (await this.list(project)).find((run) => run.dispatchId === ids.dispatchId);
+    if (!existing) return null;
+    assertDispatchIdentity(existing, ids.sessionId, null);
+    if (existing.sessionId !== ids.sessionId) throw new HttpError(409, "agent_run_dispatch_conflict", "This request id already belongs to another research request.");
+    return this.existingDispatch(project, existing);
+  }
+
   async existingDispatch(project, run) {
     if (run.status !== "running" || run.dispatchStatus !== "dispatching") return run;
     if (this.dispatchOwners.has(run.id)) return run;
@@ -5693,7 +5920,22 @@ export class AgentRunStore {
     if (snapshot) await this.recordLearning(project, runId, { personalSkillGeneration: snapshot });
   }
 
-  async dispatch(project, input, sendPrompt, {beforeReserve=null, memoryInput=null} = {}) {
+  /**
+   * Starts a run from a question and sends it to the kernel.
+   *
+   * Synchronous by default: the call returns once the prompt is accepted (or throws), as the workers that dispatch need.
+   *
+   * `background` (the dispatch route's, R-PERF A1): the call returns the run as soon as it is recorded - `running`, `dispatchStatus:
+   * "dispatching"` - and the rest goes on in the run's own task: the baseline read (which wakes the runtime and may stand in line for
+   * a slot), then `sendPrompt` (resident profile, research context, the prompt itself), with `admit` wrapping that task the way
+   * the route wrapped the whole call. What the person asked is already theirs by then (session, spend, credits, routing were
+   * decided); what remains is reported through the run: a failure there settles the run `failed` with its named code, a prompt that
+   * may have gone out is left to the monitor (`dispatchStatus: "unknown"`), and a cancel stops the task before it sends. Every
+   * await in the task has a deadline (`dispatchStepTimeoutMs`).
+   * @param {any} project @param {any} input @param {(session: any, run: any, repairText?: string | null) => Promise<any>} sendPrompt
+   * @param {{ beforeReserve?: any, memoryInput?: any, background?: boolean, admit?: ((work: () => Promise<void>) => Promise<void>) | null }} [options]
+   */
+  async dispatch(project, input, sendPrompt, {beforeReserve=null, memoryInput=null, background=false, admit=null} = {}) {
     const {
       sessionId,
       dispatchId,
@@ -5718,7 +5960,7 @@ export class AgentRunStore {
     const session = await this.researchSessions.get(project, sessionId);
     if (!session) throw new HttpError(404, "research_session_not_found", "Research session not found.");
     await this.reconcileSession(project, sessionId);
-    const baselineCursor = await this.captureBaseline(project, sessionId, { waitForRoom: input.waitForRoom === true });
+    const baselineCursor = background ? null : await this.captureBaseline(project, sessionId, { waitForRoom: input.waitForRoom === true });
     // A conversation bound to a capability keeps it: the binding owns the identity of every turn typed or dispatched into it. The
     // one exception is a turn the control plane says is another capability's (`routedOverBinding`): a module's step run in the
     // study's own conversation, which is a turn of the step's capability and not of the analyst the conversation is bound to.
@@ -5738,29 +5980,61 @@ export class AgentRunStore {
     const pinned = routedOverBinding && session.mode === "specialist"
       ? { ...session, agentId: selected.effectiveAgentId, agentVersion: selected.effectiveAgentVersion, runtimeAgent: selected.effectiveRuntimeAgent }
       : session;
-    const reservation = await this.reserveRun(project, pinned, { baselineCursor, dispatchId, dispatchFingerprint, automated, estimatedMinutes, question, ...selected, effectiveProducts,beforeReserve, memoryInput });
+    const reservation = await this.reserveRun(project, pinned, { baselineCursor, baselinePending: background, dispatchId, dispatchFingerprint, automated, estimatedMinutes, question, ...selected, effectiveProducts,beforeReserve, memoryInput });
     const record = reservation.run;
     if (!reservation.owner) return this.existingDispatch(project, record);
     this.projects.set(`${project.userId}:${project.id}`, project);
     // The brief, before the prompt goes out, so it is held whatever happens
     // next. This is the authoritative copy and the only one the gate reads.
     if (briefText) {
-      await this.keepBrief(project, record.id, briefText);
-      await this.writeWorkspaceBrief(project, briefText, sessionId);
+      try {
+        await this.keepBrief(project, record.id, briefText);
+        await this.writeWorkspaceBrief(project, briefText, sessionId);
+      } catch (error) {
+        // Reserved and never to be sent: the run must not be left looking as if it were starting (the synchronous path's
+        // `finally` released its owner mark; a failed run is the same fact, said).
+        this.dispatchOwners.delete(record.id);
+        await this.finishInternal(project, record.id, { status: "failed", errorCode: typeof error?.code === "string" ? error.code : "dispatch_brief_unavailable", artifacts: [] }).catch(() => null);
+        throw error;
+      }
     }
+    if (background) {
+      this.startDispatchTail(project, record, session, sendPrompt, { sessionId, waitForRoom: input.waitForRoom === true, admit });
+      return record;
+    }
+    try {
+      return await this.sendDispatch(project, record, session, sendPrompt, { sessionId });
+    } finally {
+      this.dispatchOwners.delete(record.id);
+    }
+  }
+
+  /**
+   * The prompt of a reserved dispatch and what follows it: the hold on the run's budget, the send, the receipts, the monitor. Shared by
+   * the synchronous dispatch and the background task, so both settle a failure the same way. It throws what went wrong after the run
+   * has been settled or handed to the monitor; the caller decides whether anyone is waiting to hear it.
+   * @param {any} project @param {any} record @param {any} session @param {(session: any, run: any, repairText?: string | null) => Promise<any>} sendPrompt
+   * @param {{ sessionId: string, deadlineMs?: number | null, signal?: AbortSignal | null }} options
+   */
+  async sendDispatch(project, record, session, sendPrompt, { sessionId, deadlineMs = null, signal = null }) {
     try {
       // The hold on the run's budget is placed here, after the brief is kept and immediately before the prompt goes
       // out (review F7): a start that fails before this point never froze anything, and one that fails after it ends
       // `failed` through the catch below, which is what releases the hold. A hold that could not be placed never
       // stops research.
-      try { await this.onRunReserved(project, record); } catch { /* billing failing never stops a run */ }
-      const result = await sendPrompt(session, record);
+      try { await this.bounded(() => this.onRunReserved(project, record), deadlineMs); } catch { /* billing failing never stops a run */ }
+      const result = await this.bounded(() => sendPrompt(session, record), deadlineMs);
       if (result?.accepted === false) {
         throw new HttpError(502, "runtime_prompt_rejected", "Runtime rejected the prompt before accepting it.");
       }
-      await this.recordRuntimePersonalSkills(project, record.id);
+      if (signal?.aborted) {
+        // Cancelled while the prompt was in flight: the run is over, and the turn the prompt began is stopped.
+        await this.stopKernelTurn?.(project, record.sessionId).catch(() => {});
+        return record;
+      }
+      await this.bounded(() => this.recordRuntimePersonalSkills(project, record.id), deadlineMs);
       if (this.runtimeMethodReceipt) {
-        const methodsLoaded = normalizeMethodDigests(await this.runtimeMethodReceipt(project, sessionId));
+        const methodsLoaded = normalizeMethodDigests(await this.bounded(() => this.runtimeMethodReceipt(project, sessionId), deadlineMs));
         if (methodsLoaded?.length) await this.recordLearning(project, record.id, { methodsLoaded }).catch(() => null);
       }
       const accepted = await this.markDispatch(project, record.id, "accepted");
@@ -5776,7 +6050,13 @@ export class AgentRunStore {
       // is raised before any kernel call; treating it as "unknown" left a run
       // `running` behind the 429 the person was shown, and `agent_run_active`
       // then refused their retry on the same session (E §9.3).
-      if (error?.code === "runtime_prompt_rejected" || error?.definitivelyRejected === true
+      if (error instanceof DeadlineError) {
+        // A start that did not answer in its deadline: the run is settled failed, so it can never stay `starting` for ever, and
+        // the turn the prompt may have begun is stopped.
+        await this.markDispatch(project, record.id, "rejected");
+        await this.finishInternal(project, record.id, { status: "failed", errorCode: error.code, artifacts: [] });
+        await this.stopKernelTurn?.(project, record.sessionId).catch(() => {});
+      } else if (error?.code === "runtime_prompt_rejected" || error?.definitivelyRejected === true
         || (error instanceof HttpError && (error.status === 429 || error.status === 423))) {
         await this.markDispatch(project, record.id, "rejected");
         await this.finishInternal(project, record.id, {
@@ -5789,9 +6069,76 @@ export class AgentRunStore {
         this.scheduleMonitor(project, record.id);
       }
       throw error;
-    } finally {
-      this.dispatchOwners.delete(record.id);
     }
+  }
+
+  /** One await of a dispatch's own task, held to its deadline; without one (the synchronous path) it is waited for as before.
+   * @template T @param {() => Promise<T>} work @param {number | null} deadlineMs */
+  bounded(work, deadlineMs) {
+    return deadlineMs ? withDeadline(work, deadlineMs, "dispatch_timeout") : work();
+  }
+
+  /**
+   * The rest of a background dispatch, in a task of its own (`dispatch`, `background`).
+   * @param {any} project @param {any} record @param {any} session @param {(session: any, run: any, repairText?: string | null) => Promise<any>} sendPrompt
+   * @param {{ sessionId: string, waitForRoom: boolean, admit: ((work: () => Promise<void>) => Promise<void>) | null }} options
+   */
+  startDispatchTail(project, record, session, sendPrompt, { sessionId, waitForRoom, admit }) {
+    const controller = new AbortController();
+    const deadlineMs = this.dispatchStepTimeoutMs;
+    const work = async () => {
+      if (controller.signal.aborted) return;
+      // The cursor the run's own messages are read after, taken before the prompt goes out (and so before the runtime can answer
+      // it): this is what wakes the runtime, and with every slot taken it stands in line for one.
+      const baselineCursor = await withDeadline(() => this.captureBaseline(project, sessionId, { waitForRoom }), deadlineMs, "dispatch_timeout");
+      if (controller.signal.aborted) return;
+      const noted = await this.recordBaseline(project, record.id, baselineCursor);
+      if (noted.status !== "running" || controller.signal.aborted) return;
+      await this.sendDispatch(project, record, session, sendPrompt, { sessionId, deadlineMs, signal: controller.signal });
+    };
+    const task = (async () => {
+      try {
+        await (admit ? admit(work) : work());
+      } catch (error) {
+        // Before the prompt: nothing was sent, so the run is settled failed with the error's own code (or a deadline's). After it,
+        // `sendDispatch` has already settled or handed the run on; this only makes sure no run is left `starting`.
+        const current = (await this.list(project).catch(() => [])).find((item) => item.id === record.id);
+        if (current?.status === "running" && (current.baselinePending === true || current.dispatchStatus === "dispatching")) {
+          const code = error instanceof DeadlineError ? error.code
+            : typeof error?.code === "string" && error.code ? error.code : "internal_error";
+          await this.markDispatch(project, record.id, "rejected").catch(() => {});
+          await this.finishInternal(project, record.id, { status: "failed", errorCode: code, artifacts: [] }).catch(() => {});
+        }
+      } finally {
+        this.dispatchOwners.delete(record.id);
+        this.dispatchTails.delete(record.id);
+      }
+    })();
+    this.dispatchTails.set(record.id, { promise: task, abort: () => controller.abort() });
+  }
+
+  /** Stops the background task of a run (a cancel, a close): it sends nothing further. @param {string} runId */
+  abortDispatchTail(runId) {
+    this.dispatchTails.get(runId)?.abort();
+  }
+
+  /**
+   * Records the baseline cursor a background dispatch read, once.
+   * @param {any} project @param {string} rawRunId @param {string | null} baselineCursor
+   */
+  async recordBaseline(project, rawRunId, baselineCursor) {
+    const runId = safeId(rawRunId, "agent run id");
+    return withProjectStorageMutation(project, async () => {
+      const { events, prefix } = await this.readLedger(project);
+      const current = foldEvents(events, prefix?.runs).get(runId);
+      if (!current) throw new HttpError(404, "agent_run_not_found", "Agent run not found.");
+      if (current.status !== "running" || current.baselinePending !== true) return structuredClone(current);
+      const event = { event: "baseline", id: runId, baselineCursor };
+      await this.writeLedger(project, event);
+      const updated = foldEvents([...events, event], prefix?.runs).get(runId);
+      this.notifyState(project, updated);
+      return structuredClone(updated);
+    });
   }
 
   /** Append to what a run tells its reader, after the delivery decision.
@@ -5830,6 +6177,19 @@ export class AgentRunStore {
       this.notifyState(project, noticed);
       return structuredClone(noticed);
     });
+  }
+
+  /**
+   * One label change for every run of a conversation (UX-14): the run-by-run `recordRunLabels`, in the order the ledger lists them,
+   * in one call. A run that already carries the label is left as it is, so a call that failed in the middle is finished by repeating it.
+   * @param {any} project @param {string} rawSessionId @param {Parameters<AgentRunStore["recordRunLabels"]>[2]} labels
+   */
+  async recordSessionLabels(project, rawSessionId, labels) {
+    const sessionId = safeId(rawSessionId, "session id");
+    const runs = (await this.list(project)).filter((run) => run.sessionId === sessionId);
+    const updated = [];
+    for (const run of runs) updated.push(await this.recordRunLabels(project, run.id, labels));
+    return updated;
   }
 
   /**
@@ -5888,7 +6248,7 @@ export class AgentRunStore {
    * out as it stands, the ledger is filled from the session's own first user
    * message — read without waking a stopped runtime — and the next read shows
    * it. Bounded per call and per run, because a list is read often.
-   * isolated: evimed_run_question_backfill_failures_total
+   * Counted: evimed_run_question_backfill_failures_total.
    * @param {any} project @param {readonly Record<string, any>[]} runs @param {{ limit?: number }} [options]
    */
   backfillQuestions(project, runs, { limit = 3 } = {}) {
@@ -5905,7 +6265,7 @@ export class AgentRunStore {
         const history = await this.readSessionHistory(project, run.sessionId, { wake: false });
         const asked = Array.isArray(history) ? firstUserText(run, history) : "";
         if (asked) await this.recordRunLabels(project, run.id, { question: asked });
-      })().catch(() => {});
+      })().catch((error) => { noteIsolatedFailure("evimed_run_question_backfill_failures_total", error); });
       this.backgroundLabels.add(pending);
       void pending.finally(() => this.backgroundLabels.delete(pending));
     }
@@ -6042,8 +6402,8 @@ export class AgentRunStore {
     const content = this.clinicalRepairAttempts.get(runId) ?? 0;
     const structural = this.clinicalStructuralRepairAttempts?.get(runId) ?? 0;
     if (!content && !structural) return null;
-    // isolated: evimed_agent_run_learning_write_failed_total
-    return this.recordLearning(project, runId, { repairRounds: { content, structural } }).catch(() => null);
+    return this.recordLearning(project, runId, { repairRounds: { content, structural } })
+      .catch((error) => { noteIsolatedFailure("evimed_agent_run_learning_write_failed_total", error); return null; });
   }
 
   /** Put a read-only copy of the brief in the workspace.
@@ -6126,7 +6486,7 @@ export class AgentRunStore {
       const file = this.briefFile(project, runId);
       await assertNoSymlinkPath(project.rootDir, file, { allowMissingTail: true });
       await rm(file, { force: true });
-    } catch { /* isolated: evimed_run_brief_remove_failures_total — a stale brief is bytes, not a wrong verdict */ }
+    } catch (error) { noteIsolatedFailure("evimed_run_brief_remove_failures_total", error); /* a stale brief is bytes, not a wrong verdict */ }
   }
 
   async markDispatch(project, rawRunId, status) {
@@ -6502,7 +6862,32 @@ export class AgentRunStore {
     }
   }
 
+  /** One notice per optional part this project's runtime started without. @param {Record<string, any>} project @returns {any[]} */
+  #degradedStartNotices(project) {
+    /** @type {Record<string, string>} */
+    const words = { "personal-skills": "你的个人技能这次没能挂进运行环境，这次对话在没有它们的情况下运行。" };
+    try {
+      return (this.runtimeStartDegraded?.(project) ?? []).map((item) => {
+        const detail = words[item.feature] ?? "运行环境缺少一项可选功能，这次对话在没有它的情况下运行。";
+        return runNotice("runtime_start_degraded", `Runtime started without ${item.feature}${item.code ? ` (${item.code})` : ""}.`, { detail });
+      });
+    } catch {
+      return [];
+    }
+  }
+
   async finishInternal(project, rawRunId, terminal) {
+    return (await this.finishWithOutcome(project, rawRunId, terminal)).run;
+  }
+
+  /**
+   * The one finishing function (C-03): `finishInternal`, also saying whether this call wrote the terminal event (`transitioned`) or
+   * found the run already over. `terminal.durationCapMs` bounds the recorded duration (a superseded placeholder's); `hooksBehind`
+   * runs the finished hooks behind the caller instead of awaiting them (a dispatch taking a session over must not wait for them).
+   * @param {any} project @param {string} rawRunId @param {Record<string, any>} terminal
+   * @returns {Promise<{ run: Record<string, any>, transitioned: boolean }>}
+   */
+  async finishWithOutcome(project, rawRunId, terminal) {
     const runId = safeId(rawRunId, "agent run id");
     if (!terminalStatuses.has(terminal.status)) throw new Error("Invalid internal terminal status.");
     const normalized = {
@@ -6527,7 +6912,7 @@ export class AgentRunStore {
       ...(terminal.presentedFiles?.length ? { presentedFiles: normalizeArtifacts(terminal.presentedFiles) } : {}),
       ...(terminal.outputFiles?.length ? { outputFiles: normalizeArtifacts(terminal.outputFiles) } : {}),
       verification: normalizeVerification(terminal.verification),
-      qualityNotices: normalizeQualityNotices([...(await this.#reviewNoticesFor(project, runId)), ...(terminal.qualityNotices ?? [])]),
+      qualityNotices: normalizeQualityNotices([...(await this.#reviewNoticesFor(project, runId)), ...this.#degradedStartNotices(project), ...(terminal.qualityNotices ?? [])]),
       ...(terminal.status === "canceled" && (terminal.canceledBy === "user" || terminal.canceledBy === "platform")
         ? { canceledBy: terminal.canceledBy } : {}),
     };
@@ -6648,7 +7033,8 @@ export class AgentRunStore {
       if (current.status !== "running") return { run: current, transitioned: false };
       const finishedAt = current.nativeTurn && terminal.finishedAt
         ? storedTimestamp(terminal.finishedAt, "finishedAt") : this.now().toISOString();
-      const durationMs = Math.max(0, Date.parse(finishedAt) - Date.parse(current.startedAt));
+      const elapsedMs = Math.max(0, Date.parse(finishedAt) - Date.parse(current.startedAt));
+      const durationMs = Number.isSafeInteger(terminal.durationCapMs) && terminal.durationCapMs >= 0 ? Math.min(elapsedMs, terminal.durationCapMs) : elapsedMs;
       const event = {
         event: "finished",
         id: runId,
@@ -6660,6 +7046,7 @@ export class AgentRunStore {
         ...(facts?.snapshot ? { snapshot: facts.snapshot } : {}),
       };
       await this.writeLedger(project, event);
+      countTerminalNotices(event.qualityNotices);
       const finished = foldEvents([...events, event], prefix?.runs).get(runId);
       this.notifyState(project, finished);
       return { run: finished, transitioned: true };
@@ -6689,6 +7076,8 @@ export class AgentRunStore {
       const tracker = this.progressTrackers.get(runId);
       if (tracker?.timer) clearTimeout(tracker.timer);
       this.progressTrackers.delete(runId);
+      // A question the run was waiting on is over with it: its inbox item is settled (the run's end is the answer it will get).
+      if (tracker?.question) await this.#noteQuestion(project, result, tracker.question.callId, false);
     }
     if (outcome.transitioned) {
       if (this.judgeService) {
@@ -6702,15 +7091,125 @@ export class AgentRunStore {
         this.backgroundLabels.add(pending);
         void pending.finally(() => this.backgroundLabels.delete(pending));
       }
-      try {
-        await this.onRunFinished(project, this.withArtifactKinds(result));
-      } catch (error) {
+      // A caller that must act between the terminal write and the finished hooks: `endOverdue` stops the kernel turn there (R5), so
+      // the turn is not left calling the model while the hooks run, and no turn a hook starts in the session can be the one stopped.
+      if (typeof terminal.beforeHooks === "function") {
+        try { await terminal.beforeHooks(result); } catch { /* the terminal row stands, and the hooks still run */ }
+      }
+      const hooks = async () => {
         try {
-          await this.onRunFinishedError(error, project, result);
-        } catch { /* terminal ledger state must remain authoritative */ }
+          // The terminal row is already written: a hook that does not answer delays this caller, never the run's end. Bounded, so the
+          // monitor or the cancel that is waiting on it is not held for ever (liveness).
+          await withDeadline(() => this.onRunFinished(project, this.withArtifactKinds(result)), RUN_FINISHED_HOOK_DEADLINE_MS, "run_finished_hook_deadline");
+        } catch (error) {
+          try {
+            await this.onRunFinishedError(error, project, result);
+          } catch { /* terminal ledger state must remain authoritative */ }
+        }
+      };
+      if (terminal.hooksBehind === true) {
+        const pending = hooks();
+        this.backgroundLabels.add(pending);
+        void pending.finally(() => this.backgroundLabels.delete(pending));
+      } else {
+        await hooks();
       }
     }
-    return result;
+    return { run: result, transitioned: outcome.transitioned };
+  }
+
+  /**
+   * The wall-clock instant a run is ended at (E2-liveness-1): its stored `deadlineAt`, or for a run recorded before that field
+   * existed its start plus the configured bound. Epoch milliseconds; `Infinity` for a run with no readable start.
+   * @param {Record<string, any>} run
+   */
+  runDeadlineOf(run) {
+    const stored = Date.parse(String(run?.deadlineAt ?? ""));
+    if (Number.isFinite(stored)) return stored;
+    const started = Date.parse(String(run?.startedAt ?? ""));
+    return Number.isFinite(started) ? started + this.runDeadlineMs : Infinity;
+  }
+
+  /**
+   * Ends a running run past its deadline (E2-liveness-1) once the kernel's own record had its say, for the monitor and the lifecycle
+   * sweep alike: a turn that ended while nobody was looking, or a prompt that never landed (`runtime_prompt_not_seen`), is settled by
+   * what the reconciliation read, with its real outcome and name, and no stop is sent for a turn that is not there. Only a run still
+   * running after that is ended by the clock; a record that cannot be read is no verdict either way, and the clock decides.
+   * @param {any} project @param {Record<string, any>} run
+   * @returns {Promise<Record<string, any> | null>} the run as it now stands; null when it is no longer running here (finished meanwhile,
+   *   or this process is closing and leaves it to the next one)
+   */
+  async endPastDeadline(project, run) {
+    const reconciled = await this.reconcileSession(project, run.sessionId, run.id).catch(() => run);
+    if (!reconciled || reconciled.status !== "running") return reconciled ?? null;
+    return this.endOverdue(project, run.id, "deadline");
+  }
+
+  /**
+   * Ends a running run the platform has stopped waiting for - its deadline passed, or its monitor ran out (`runtime_monitor_timeout`)
+   * - and stops the kernel turn it held, so the ledger and the kernel agree that no work is going on (C-04, E2 consistency-2).
+   * @param {any} project @param {string} runId @param {'deadline' | 'monitor'} cause
+   */
+  async endOverdue(project, runId, cause) {
+    // The terminal row first (the end is named here, and no other path can name it after), then the kernel turn stopped, then the
+    // finished hooks (settlement, transcript, memory: up to RUN_FINISHED_HOOK_DEADLINE_MS) behind it (R5). The stop used to wait for
+    // the hooks: the turn went on calling the model for as long as they took, and a turn started in the session meanwhile - by the
+    // person, or by a hook dispatching the next step into it - could be the one stopped. `stopRunTurn` reads the ledger as it is
+    // right after the write, so it still stops nothing another running run of the session holds.
+    const { run, transitioned } = await this.finishWithOutcome(project, runId, {
+      status: "failed", errorCode: "runtime_monitor_timeout", artifacts: [],
+      beforeHooks: (/** @type {Record<string, any>} */ ended) => this.stopRunTurn(project, ended), hooksBehind: true,
+    });
+    if (!transitioned) return run;
+    if (cause === "deadline") this.lifecycle.deadlineEnded += 1;
+    else this.lifecycle.monitorTimeouts += 1;
+    return run;
+  }
+
+  /**
+   * Stops the kernel turn of a run the platform ended, unless another run of the same session is now the one running (its turn is
+   * that run's). Bounded; whether the kernel acknowledged it is counted, never awaited past the bound.
+   * @param {any} project @param {Record<string, any>} run @param {{ force?: boolean }} [options] `force`: the caller knows the turn
+   *   is the ended run's (a superseded placeholder, before the dispatch that took it over sends anything)
+   */
+  async stopRunTurn(project, run, { force = false } = {}) {
+    if (!this.stopKernelTurn || !run?.sessionId) { this.lifecycle.kernelStops.skipped += 1; return; }
+    if (!force) {
+      const others = await this.list(project).catch(() => null);
+      if (!others || others.some((item) => item.id !== run.id && item.sessionId === run.sessionId && item.status === "running")) {
+        this.lifecycle.kernelStops.skipped += 1;
+        return;
+      }
+    }
+    try {
+      await withDeadline(() => Promise.resolve(this.stopKernelTurn?.(project, run.sessionId)), this.kernelStopWaitMs, "kernel_stop_timeout");
+      this.lifecycle.kernelStops.acknowledged += 1;
+    } catch {
+      this.lifecycle.kernelStops.unacknowledged += 1;
+    }
+  }
+
+  /**
+   * One edge of a question's wait, told once: `waiting` true when the run is first seen waiting on the person, false when the wait
+   * is over (answered, or the run ended). Never throws: an inbox that cannot be written changes nothing about the run.
+   * @param {any} project @param {Record<string, any>} run @param {string} callId @param {boolean} waiting
+   */
+  async #noteQuestion(project, run, callId, waiting) {
+    if (!this.onQuestionPending) return;
+    try { await this.onQuestionPending(project, run, { callId, waiting }); } catch { /* isolated: the inbox item is the only thing lost */ }
+  }
+
+  /**
+   * The run an earlier dispatch with this id started, read in three states (C-06): `found`, `absent` - the ledger was read and holds
+   * none - or `unknown` - it could not be read. A destructive step is taken only on `absent`.
+   * @param {any} project @param {string} dispatchId
+   * @returns {Promise<{ state: 'found', run: Record<string, any> } | { state: 'absent' } | { state: 'unknown', error: unknown }>}
+   */
+  async findByDispatchId(project, dispatchId) {
+    let runs;
+    try { runs = await this.list(project); } catch (error) { return { state: "unknown", error }; }
+    const run = runs.find((item) => item.dispatchId === dispatchId);
+    return run ? { state: "found", run } : { state: "absent" };
   }
 
   /**
@@ -6811,6 +7310,8 @@ export class AgentRunStore {
 
   /** @param {any} project @param {Record<string, any>} run @param {{ by?: 'user' | 'platform' | null }} options */
   async cancelRunRecord(project, run, { by = null }) {
+    // A run still starting has no runtime to stop: its task is told to send nothing, and the record below ends it.
+    this.abortDispatchTail(run.id);
     const monitor = this.monitors.get(run.id);
     monitor?.cancel();
     let finished;
@@ -6857,6 +7358,13 @@ export class AgentRunStore {
     const runs = foldEvents(events, prefix?.runs);
     let run = [...runs.values()].find((item) => item.sessionId === sessionId && item.status === "running" && (!runId || item.id === runId));
     if (!run) return null;
+    if (run.baselinePending === true) {
+      // Started and answered before its runtime was up, and its baseline was never read: while its own task is on it, there is
+      // nothing of the run's to observe; with no task left (the process restarted) nothing was ever sent - the baseline comes
+      // before the prompt - and the run is over.
+      if (this.dispatchOwners.has(run.id) || this.dispatchTails.has(run.id)) return run;
+      return this.finishInternal(project, run.id, { status: "failed", errorCode: "dispatch_interrupted", artifacts: [] });
+    }
     const baselineCursor = run.baselineCursor ?? null;
     let history;
     try {
@@ -6888,8 +7396,36 @@ export class AgentRunStore {
     }
     const ownsTurns = Boolean(run.nativeTurn) || history.some((message) => workloadInput(message) && (run.kernelRequestIds ?? []).includes(message.info?.sourceRequestId));
     if (run.dispatchId && ownsTurns && !history.some((message) => workloadInput(message) && message.info?.sourceRequestId === run.kernelRequestIds?.at(-1))) return run;
+    if (run.dispatchId && run.dispatchStatus === "unknown" && !run.nativeTurn && !ownsTurns
+      && this.now().getTime() - Date.parse(run.createdAt) >= this.unseenDispatchGraceMs) {
+      return this.finishInternal(project, run.id, { status: "failed", errorCode: "runtime_prompt_not_seen", artifacts: [] });
+    }
     const ownEnd = history.at(-1)?.info?.turnEnd;
-    if (ownsTurns && !ownEnd) return run;
+    if (ownsTurns && !ownEnd) {
+      // A native turn whose container died or restarted before writing
+      // `turn/end` can never emit one. Once the live kernel reports the
+      // session idle and the turn has been silent past the grace window,
+      // settle it at its last observed timestamp so a dead historical turn
+      // does not pin the user's runtime slot as a phantom running task.
+      if (run.nativeTurn && this.hasLiveSessionStatus) {
+        const lastActivityMs = lastHistoryActivityMs(run, history);
+        const nowMs = this.now().getTime();
+        if (lastActivityMs != null && orphanedNativeTurn({
+          bornIn: run.runtimeStartupId ?? null, now: this.runtimeStartupId(project, {}), silentMs: nowMs - lastActivityMs,
+        })) {
+          const status = await this.readSessionStatus(project, sessionId, { wake: false }).catch(() => null);
+          if (status === "idle") {
+            return this.finishInternal(project, run.id, {
+              status: "failed",
+              errorCode: "runtime_stopped",
+              artifacts: [],
+              finishedAt: new Date(lastActivityMs).toISOString(),
+            });
+          }
+        }
+      }
+      return run;
+    }
     const excludedDeliverableIds = foreignDeliverableIds(ownEnd?.time ? { ...run, finishedAt: new Date(ownEnd.time).toISOString() } : run, await this.list(project));
     const baselineIndex = ownsTurns && !run.nativeTurn ? -1 : baselineCursor == null
       ? -1
@@ -6948,7 +7484,7 @@ export class AgentRunStore {
     if (terminal.status === "succeeded") {
       try {
         toolFailures = uncorrectedToolFailures([allAssistants, ...delegated.sessions]);
-      } catch { /* isolated: evimed_run_tool_failure_read_failures_total — a notice about the tools must never keep a run from finishing */ }
+      } catch (error) { noteIsolatedFailure("evimed_run_tool_failure_read_failures_total", error); /* a notice about the tools must never keep a run from finishing */ }
     }
     let runtimeWorkspaceRoot;
     try {
@@ -6966,6 +7502,9 @@ export class AgentRunStore {
     let serverGateClean = false;
     // The turn was an answer, whatever capability the conversation is bound to (`requiredSpecialistArtifacts`).
     let answeredTurn = false;
+    // The capability's own record says its engine did not analyse anything (`engineRecordNotRun`): the run is labelled so below.
+    /** @type {{ path: string, code: string } | null} */
+    let engineNotRun = null;
     if (terminal.status === "succeeded" && run.effectiveAgentId) {
       let completion;
       try {
@@ -6981,6 +7520,9 @@ export class AgentRunStore {
           // the workspace, which the run can write.
           await this.dispatchedBrief(project, run.id),
           excludedDeliverableIds,
+          // A turn after this conversation's earlier ones ended: its question may have been a plain one (W4-19).
+          (await this.list(project)).some((other) => other.sessionId === run.sessionId && other.id !== run.id
+            && other.status !== "running" && other.deleted !== true && Date.parse(other.createdAt) < Date.parse(run.createdAt)),
         );
       } catch {
         completion = { artifacts: [], errorCode: "specialist_contract_unavailable" };
@@ -7009,6 +7551,7 @@ export class AgentRunStore {
       }
       artifacts = [...new Set([...artifacts, ...completion.artifacts])].sort();
       answeredTurn = completion.answered === true;
+      engineNotRun = completion.engineNotRun ?? null;
       serverGateClean = !completion.errorCode && !completion.qualityUnchecked
         && (await this.agentRegistry)?.get?.(run.effectiveAgentId)?.completionChecks?.includes("evidenceClaimsTraceable") === true;
       if (completion.errorCode) {
@@ -7512,6 +8055,14 @@ export class AgentRunStore {
       terminal.status = "failed";
       terminal.errorCode = "model_empty_reply";
     }
+    // The analysis did not run (D4-5 / D5-1, 2026-12-10): a peer review that never got a manuscript, a Mendelian randomization that
+    // failed at its data source. Recorded as such with the engine's own code, never as a success; what the run wrote is handed over
+    // all the same and the inbox says why. A label read from the capability's record, not a gate: it changes no file's fate.
+    if (engineNotRun && terminal.status === "succeeded") {
+      terminal.status = "failed";
+      terminal.errorCode = ANALYSIS_NOT_RUN_CODE;
+      terminal.errorSubCode = engineNotRun.code;
+    }
     return this.finishInternal(project, run.id, { ...terminal,
       // Said to the funnel so it does not look twice: it reads the workspace itself for the paths that did not.
       ordinaryChecked: terminal.status === "succeeded",
@@ -7566,9 +8117,10 @@ export class AgentRunStore {
     if (read.state === "unreadable") {
       // Said once per run, not once per poll: the monitor wakes on a fixed
       // interval and a notice per wake would bury the ledger in one repeated
-      // sentence. isolated: evimed_run_projection_unreadable_total
+      // sentence. Counted once per run as well.
       if (!this.projectionNoticed.has(run.id)) {
         this.projectionNoticed.add(run.id);
+        noteIsolatedFailure("evimed_run_projection_unreadable_total");
         const sentence = "运行自述文件 .evimed-run/state.json 无法解析，本次运行的证据与预算明细不可见；运行本身不受影响。";
         await this.appendQualityNotices(project, run.id, [
           runNotice("run_projection_unreadable", sentence, { detail: sentence }),
@@ -7618,12 +8170,11 @@ export class AgentRunStore {
     };
     const sent = this.projectionDigests.get(run.id) ?? {};
     const next = { evidence: JSON.stringify(evidence), budget: JSON.stringify(budget) };
-    // isolated: evimed_run_projection_publish_failures_total — a listener that
-    // throws must not end the run whose progress it was told about.
+    // A listener that throws must not end the run whose progress it was told about.
     try {
       if (next.evidence !== sent.evidence) this.onRunProjection(project, run, "evidence/update", evidence);
       if (next.budget !== sent.budget) this.onRunProjection(project, run, "budget/update", budget);
-    } catch { /* isolated */ }
+    } catch (error) { noteIsolatedFailure("evimed_run_projection_publish_failures_total", error); }
     this.projectionDigests.set(run.id, next);
     // The plan's own verdicts, on the same cycle and the same channel. A
     // deliverable is rejected and repaired *while the run is going*, which is
@@ -7657,8 +8208,7 @@ export class AgentRunStore {
    */
   publishDeliverables(project, run, projection, receipt) {
     const sent = this.deliverableDigests.get(run.id) ?? new Map();
-    // isolated: evimed_run_deliverable_publish_failures_total — a listener that
-    // throws must not end the run whose verdict it was told about.
+    // A listener that throws must not end the run whose verdict it was told about.
     try {
       for (const frame of deliverableFrames(projection, receipt)) {
         const digest = JSON.stringify(frame);
@@ -7666,7 +8216,7 @@ export class AgentRunStore {
         sent.set(frame.id, digest);
         this.onRunProjection(project, run, "deliverable/update", frame);
       }
-    } catch { /* isolated */ }
+    } catch (error) { noteIsolatedFailure("evimed_run_deliverable_publish_failures_total", error); }
     this.deliverableDigests.set(run.id, sent);
   }
 
@@ -7694,6 +8244,8 @@ export class AgentRunStore {
         /** How the run's own (root) turn stood the last time the stream spoke of it. @type {{ endKind: string | null, replied: boolean, rawCall: boolean } | null} */
         rootTurn: null,
         discoveredAt: 0,
+        /** The question the run is waiting on the person for (`pendingQuestionCall`). @type {{ callId: string } | null} */
+        question: null,
         /** @type {{ key: string, at: number, total: number, verified: number, unverified: number } | null} */
         matrix: null,
         /** @type {Record<string, any> | null} */
@@ -7703,6 +8255,8 @@ export class AgentRunStore {
         usageAt: 0,
         /** @type {string | null} */
         startedAt: null,
+        /** First live root text delta seen by this control plane; independent of browser rendering. @type {string | null} */
+        firstServerTextAt: null,
         /** @type {import('./runProgress.mjs').RunProgress | null} */
         last: null,
         publishedDigest: "",
@@ -7753,6 +8307,12 @@ export class AgentRunStore {
       tracker.sessions.set(observed.sessionId, calls);
     }
     let changed = foldToolEvent(calls, observed.event, nowMs);
+    if (tracker.firstServerTextAt === null && observed.child === false && observed.replay === false
+      && observed.event.type === "assistant/delta" && observed.event.kind === "text"
+      && typeof observed.event.text === "string" && /\S/u.test(observed.event.text)) {
+      tracker.firstServerTextAt = new Date(nowMs).toISOString();
+      changed = true;
+    }
     if (observed.child && observed.event.type === "turn/end") {
       tracker.childEnds.set(observed.sessionId, String(observed.event.endKind ?? ""));
       changed = true;
@@ -7792,11 +8352,14 @@ export class AgentRunStore {
 
   /**
    * The aggregate from what the tracker holds.
-   * @param {ReturnType<AgentRunStore['progressTracker']>} tracker @param {{ startedAt?: string | null }} run
+   * @param {ReturnType<AgentRunStore['progressTracker']>} tracker @param {{ startedAt?: string | null, progress?: import('./runProgress.mjs').RunProgress }} run
    * @param {import('./runProgress.mjs').RunDeliverable[] | null} [deliverables]
    */
   composeProgress(tracker, run, deliverables = null) {
     const projection = tracker.projection;
+    // A restored monitor can see a later delta before its first ledger read.
+    const recorded = run.progress?.firstServerTextAt;
+    if (recorded && (!tracker.firstServerTextAt || recorded < tracker.firstServerTextAt)) tracker.firstServerTextAt = recorded;
     return assembleRunProgress({
       deliverables: deliverables ?? runDeliverables(projection, null, null),
       calls: [...tracker.sessions.values()].flatMap((calls) => [...calls.values()]),
@@ -7805,6 +8368,7 @@ export class AgentRunStore {
       children: progressChildren({ projection, kernelChildren: tracker.kernelChildren, ended: tracker.childEnds, lastActivity: tracker.activity }),
       usage: tracker.usage,
       startedAt: run.startedAt ?? tracker.startedAt ?? null,
+      firstServerTextAt: tracker.firstServerTextAt,
       now: this.now().toISOString(),
     });
   }
@@ -7814,7 +8378,7 @@ export class AgentRunStore {
    * `progressPublishIntervalMs`, with the last change sent when the interval
    * ends — so a burst of child tool calls is one frame, and the frame after a
    * burst is never the one that was dropped.
-   * isolated: evimed_run_progress_publish_failures_total
+   * Counted: evimed_run_progress_publish_failures_total.
    * @param {any} project @param {string} runId @param {ReturnType<AgentRunStore['progressTracker']>} tracker
    * @param {import('./runProgress.mjs').RunProgress} progress @param {{ force?: boolean }} [options]
    */
@@ -7831,7 +8395,7 @@ export class AgentRunStore {
       tracker.publishedAt = Date.now();
       try {
         this.onRunProjection(project, { id: runId }, "run/progress", latest);
-      } catch { /* isolated */ }
+      } catch (error) { noteIsolatedFailure("evimed_run_progress_publish_failures_total", error); }
     };
     if (progressDigest(progress) === tracker.publishedDigest) return;
     const wait = tracker.publishedAt + this.progressPublishIntervalMs - Date.now();
@@ -7971,6 +8535,14 @@ export class AgentRunStore {
     const tracker = this.progressTracker(run.id);
     tracker.project = project;
     tracker.startedAt = run.startedAt;
+    // A question the model asked the person and is waiting on (attended mode): its two edges are told once each (E2 A2).
+    const asked = pendingQuestionCall(history);
+    const held = tracker.question?.callId ?? null;
+    if (asked !== held) {
+      tracker.question = asked ? { callId: asked } : null;
+      if (held) await this.#noteQuestion(project, run, held, false);
+      if (asked) await this.#noteQuestion(project, run, asked, true);
+    }
     if (runSide.projection) tracker.projection = runSide.projection;
     const nowMs = this.now().getTime();
     // Which children to ask the kernel about. The projection names the ones a
@@ -8136,7 +8708,7 @@ export class AgentRunStore {
      * Wakes the monitor out of its inter-poll sleep.
      *
      * Without it, cancelling a monitor only takes effect at the *next* poll,
-     * which by default is four hours away — so shutdown either returned while
+     * a whole interval away — so shutdown either returned while
      * the monitor was still writing to the project's storage, or would have had
      * to wait out the interval. The first is what happened: a canceled monitor
      * mid-`finishInternal` kept running after its project directory was gone.
@@ -8152,6 +8724,12 @@ export class AgentRunStore {
         const runs = await this.list(project);
         const run = runs.find((item) => item.id === runId);
         if (!run || run.status !== "running") return;
+        // The wall clock, not the poll count, ends a run (E2-liveness-1): a monitor begun again after a restart starts its polls
+        // from zero, its run's deadline does not move. The kernel's own record is read first (`endPastDeadline`).
+        if (this.now().getTime() >= this.runDeadlineOf(run)) {
+          await this.endPastDeadline(project, run);
+          return;
+        }
         const reconciled = await this.reconcileSession(project, run.sessionId, run.id);
         if (reconciled?.status !== "running") return;
         // A ledger of started/dispatch/finished cannot tell a run that is
@@ -8176,10 +8754,22 @@ export class AgentRunStore {
         // notice until an observed distribution earns it the right to block.
         //
         // So the threshold now says so, once, and the run carries on.
-        // Termination belongs to the global clock (`monitorMaxPolls`, four
-        // hours), which is a budget rather than an inference about liveness,
-        // and whose terminal path already publishes whatever the workspace
-        // holds.
+        // Termination belongs to the run's wall-clock deadline (`deadlineAt`,
+        // 24 hours by default), which is a budget rather than an inference
+        // about liveness, and whose terminal path already publishes whatever
+        // the workspace holds.
+        //
+        // A run waiting on the person's answer to its question is not stalled: it is waiting for them, the inbox says a question
+        // is waiting (`onQuestionPending`), and the notice below says that instead of "no observable progress" (E2 A2).
+        const waitingOnPerson = Boolean(this.progressTrackers.get(runId)?.question);
+        if (this.monitorStallPolls > 0 && idlePolls >= this.monitorStallPolls && !stallNoticed && waitingOnPerson) {
+          stallNoticed = true;
+          const minutes = Math.round((idlePolls * this.monitorIntervalMs) / 60_000);
+          const sentence = `这次运行在等你回答它提出的问题，已经等了约 ${minutes} 分钟。回答后它会接着做；不需要的话也可以停止它，已经写出的文件不会丢失。`;
+          await this.appendQualityNotices(project, runId, [
+            runNotice("run_waiting_for_answer", sentence, { detail: sentence }),
+          ]).catch(() => null);
+        }
         if (this.monitorStallPolls > 0 && idlePolls >= this.monitorStallPolls && !stallNoticed) {
           stallNoticed = true;
           // A prompt the kernel never received is not a stalled run: there is
@@ -8209,8 +8799,7 @@ export class AgentRunStore {
         // Checked here as well as in the loop condition. A cancel that lands
         // while a poll is in flight would otherwise be followed by a sleep that
         // nothing wakes — the loop only re-reads `canceled` after it — so the
-        // shutdown waiting on this monitor would wait out a full interval,
-        // which is four hours by default.
+        // shutdown waiting on this monitor would wait out a full interval.
         if (canceled) return;
         await (this.monitorWait
           ? this.monitorWait(this.monitorIntervalMs, (end) => { wake = end; })
@@ -8224,13 +8813,8 @@ export class AgentRunStore {
           }));
         wake = null;
       }
-      if (!canceled) {
-        await this.finishInternal(project, runId, {
-          status: "failed",
-          errorCode: "runtime_monitor_timeout",
-          artifacts: [],
-        });
-      }
+      // The poll budget ran out: the run is ended as overdue, and its kernel turn stopped with it (E8-13).
+      if (!canceled) await this.endOverdue(project, runId, "monitor");
     })().catch(async (error) => {
       // Nobody awaits this promise. It is stored in `this.monitors` so shutdown
       // can wait on it — and `closeProject` does `await monitor?.promise?.catch()`
@@ -8348,11 +8932,11 @@ export class AgentRunStore {
         ? `${adoptedRouteReason}:${routed.effectiveRouteReason}`.slice(0, 64)
         : adoptedRouteReason,
     });
-    if (routed.effectiveRuntimeAgent) {
-      // A contract was found for what the person actually asked, so the run is
-      // graded like any other and the monitor is what carries it to a verdict.
-      this.scheduleMonitor(project, run.id);
-    } else {
+    // Every run left `running` has a monitor, whether or not a contract could
+    // be selected: the poll ceiling is what ends a run, and a run with no
+    // timer would stay "in progress" until something else listed the project.
+    this.scheduleMonitor(project, run.id);
+    if (!routed.effectiveRuntimeAgent) {
       // Nothing to grade against: no text to route, so no contract. Said in the
       // one machine-readable field rather than left to look like a pass.
       await this.appendQualityNotices(project, run.id, [
@@ -8736,27 +9320,91 @@ export class AgentRunStore {
   async adoptRunningRuns(projects) {
     let adopted = 0;
     for (const project of projects) {
-      /** @type {any[]} */
-      let runs = [];
-      try {
-        runs = await this.list(project);
-      } catch {
-        // A project whose ledger cannot be read is not a reason to skip the
-        // rest; its own reads will surface the problem to its own user.
+      const outcome = await this.#adoptProject(project);
+      adopted += outcome.adopted;
+    }
+    return { adopted, unreadable: this.adoptionPending.size };
+  }
+
+  /**
+   * Re-arms the monitor of every running run of one project that has none, and ends the ones past their deadline. A ledger that
+   * cannot be read is not skipped for good (C-24): it is counted and kept for the next sweep, which tries it again.
+   * @param {any} project @returns {Promise<{ adopted: number, ended: number, oldestRunningAgeMs: number | null }>}
+   */
+  async #adoptProject(project) {
+    const key = `${project.userId}:${project.id}`;
+    /** @type {any[]} */
+    let runs;
+    try {
+      runs = await this.list(project);
+    } catch {
+      // Its own reads surface the problem to its own user; the rest of the projects go on, and this one is tried again.
+      this.lifecycle.adoptionLedgerUnreadable += 1;
+      this.adoptionPending.set(key, project);
+      return { adopted: 0, ended: 0, oldestRunningAgeMs: null };
+    }
+    this.adoptionPending.delete(key);
+    let adopted = 0;
+    let ended = 0;
+    /** @type {number | null} */
+    let oldest = null;
+    const nowMs = this.now().getTime();
+    for (const run of runs) {
+      if (run.status !== "running" || this.closing) continue;
+      const startedMs = Date.parse(String(run.startedAt ?? ""));
+      if (Number.isFinite(startedMs)) oldest = Math.max(oldest ?? 0, nowMs - startedMs);
+      const runProject = await this.resolveRunProject(project, run).catch(() => null);
+      if (!runProject) { this.lifecycle.adoptionProjectUnresolved += 1; continue; }
+      // A dispatch still starting is its own task's; a run already observed has its monitor.
+      if (this.dispatchOwners.has(run.id) || this.dispatchTails.has(run.id)) continue;
+      if (nowMs >= this.runDeadlineOf(run)) {
+        // Past its deadline, whatever any monitor's poll count says: ended here, by the clock (E2-liveness-1), once the kernel's
+        // own record had its say (`endPastDeadline`).
+        this.monitors.get(run.id)?.cancel();
+        const settled = await this.endPastDeadline(runProject, run).catch(() => null);
+        if (settled?.status !== "running") ended += 1;
         continue;
       }
-      for (const run of runs) {
-        if (run.status !== "running") continue;
-        const runProject = await this.resolveRunProject(project, run);
-        if (!runProject) continue;
-        if (run.dispatchStatus === "dispatching" && !this.dispatchOwners.has(run.id)) {
-          await this.markDispatch(runProject, run.id, "unknown");
-        }
-        this.scheduleMonitor(runProject, run.id);
-        adopted += 1;
+      if (this.monitors.has(run.id)) continue;
+      if (run.dispatchStatus === "dispatching") await this.markDispatch(runProject, run.id, "unknown");
+      this.scheduleMonitor(runProject, run.id);
+      adopted += 1;
+    }
+    return { adopted, ended, oldestRunningAgeMs: oldest };
+  }
+
+  /**
+   * The lifecycle sweep, independent of any in-process monitor (E2-liveness-1, C-05, C-24): every running run of every project is
+   * ended once past its deadline, a running run with no monitor is given one, a project whose ledger was unreadable is tried again,
+   * and the age of the oldest running run is kept for the gauge. Run at start and on a timer; a restart cannot reset it because the
+   * deadline is stored in the run.
+   * @param {readonly any[]} projects
+   * @returns {Promise<{ projects: number, adopted: number, ended: number, unreadable: number, oldestRunningAgeMs: number | null }>}
+   */
+  async sweepLifecycle(projects) {
+    let adopted = 0;
+    let ended = 0;
+    /** @type {number | null} */
+    let oldest = null;
+    const seen = new Set();
+    const all = [...projects, ...this.adoptionPending.values()];
+    for (const project of all) {
+      const key = `${project?.userId}:${project?.id}`;
+      if (seen.has(key) || this.closing) continue;
+      seen.add(key);
+      try {
+        const outcome = await this.#adoptProject(project);
+        adopted += outcome.adopted;
+        ended += outcome.ended;
+        if (outcome.oldestRunningAgeMs != null) oldest = Math.max(oldest ?? 0, outcome.oldestRunningAgeMs);
+      } catch {
+        this.lifecycle.sweepFailures += 1;
       }
     }
-    return { adopted };
+    this.lifecycle.sweeps += 1;
+    this.lifecycle.adoptedBySweep += adopted;
+    this.lifecycle.oldestRunningAgeMs = oldest ?? 0;
+    return { projects: seen.size, adopted, ended, unreadable: this.adoptionPending.size, oldestRunningAgeMs: oldest };
   }
 
   /**
@@ -8809,6 +9457,9 @@ export class AgentRunStore {
   async closeProject(project, status = "canceled", errorCode = "runtime_canceled", { by = null } = {}) {
     const runs = await this.list(project);
     for (const run of runs.filter((item) => item.status === "running")) {
+      // A dispatch still starting is stopped and waited for, like the monitor below: it must not write into a project being closed.
+      this.abortDispatchTail(run.id);
+      await this.dispatchTails.get(run.id)?.promise.catch(() => {});
       const monitor = this.monitors.get(run.id);
       monitor?.cancel();
       // Awaited, not merely cancelled. `cancel()` sets a flag the loop reads
@@ -8866,10 +9517,10 @@ export class AgentRunStore {
     for (const project of this.projects.values()) {
       try {
         await this.closeProject(project, "canceled");
-      } catch {
-        // isolated: evimed_agent_run_close_all_failures_total — one project's
-        // ledger being unreadable (oversized, corrupted) must not stop every
-        // other project's runs from being marked canceled on shutdown.
+      } catch (error) {
+        // One project's ledger being unreadable (oversized, corrupted) must not stop every other project's runs from being
+        // marked canceled on shutdown.
+        noteIsolatedFailure("evimed_agent_run_close_all_failures_total", error);
       }
     }
     // The terminal row can precede callback writes. Drain the initial monitors,

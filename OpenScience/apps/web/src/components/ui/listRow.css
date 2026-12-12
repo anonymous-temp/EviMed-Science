@@ -1,0 +1,17 @@
+/* The straight divider occupies the gap, independently of the row's rounded fill. */
+.list-row-dividers {
+  row-gap: 1px;
+}
+
+.list-row-dividers > li + li {
+  position: relative;
+}
+
+.list-row-dividers > li + li::before {
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 1px;
+  background: var(--border);
+  pointer-events: none;
+  content: "";
+}

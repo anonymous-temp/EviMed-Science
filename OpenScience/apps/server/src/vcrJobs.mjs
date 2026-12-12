@@ -918,6 +918,18 @@ export class VcrJobs {
    * and stays. Each release is audited.
    * @param {{ query: Function }} client @param {string | null} [studyId]
    */
+  /**
+   * Whether any engine job could be claimed, expired, failed or released now: queued and due, running past its lease, or waiting for a
+   * budget a later one may fit. The three ranges `claim`'s own statements read.
+   * @param {string[]} localMethods the methods the local lanes run
+   */
+  async #anyEngineWork(localMethods) {
+    const found = await this.store.one(`SELECT 1 AS found FROM ${VCR_SCHEMA}.jobs WHERE NOT (method = ANY($1::text[]))
+      AND (state = 'awaiting_budget' OR (state = 'queued' AND run_after <= now()) OR (state = 'running' AND lease_until IS NOT NULL AND lease_until < now()))
+      LIMIT 1`, [localMethods]);
+    return Boolean(found);
+  }
+
   async #releaseFitting(client, studyId = null) {
     const released = (await client.query(RELEASE_FITTING_SQL, [Math.max(0, Number(this.config.vcrStudyCpuBudget ?? 7_200)), studyId])).rows;
     for (const row of released) {
@@ -1477,6 +1489,10 @@ export class VcrJobs {
     const takesListed = lane !== 'engine';
     if (takesListed && !localMethods.length) return [];
     if (lane === 'engine') await this.reconcileStoppedEngineWork();
+    // The worker polls. The engine lane's claim takes the host's one heavy-work lock and asks its controller for room (`heavyWorkAdmission`),
+    // and with nothing queued, expired or waiting for a budget that was a lock taken on every poll for nothing, with the other workers waiting
+    // behind it (F-SRV2b): look first, without the lock, as `ProductJobs.claim` does.
+    if (lane === 'engine' && !(await this.#anyEngineWork(localMethods))) return [];
     const rows = await this.store.transaction(async (client) => {
       const interrupted = (await client.query(`SELECT id FROM ${VCR_SCHEMA}.jobs WHERE state='queued'
         AND checkpoint ? 'engineJobId' AND COALESCE(checkpoint->>'engineStopped','false') <> 'true'
@@ -2455,6 +2471,7 @@ const ENGINE_ERROR_MESSAGES = Object.freeze(/** @type {Record<string, string>} *
   engine_crashed: "计算进程异常退出，没有做成。",
   cpu_limit_exceeded: "计算用尽了这项作业的 CPU 上限，被引擎终止；提高上限后可以重新计算。",
   memory_limit_exceeded: "计算用尽了内存，被引擎终止；缩小规模后可以重新计算。",
+  wall_clock_exceeded: "计算超过了这项作业的时间上限，被引擎终止；缩小规模（更少的重复、更小的网格）后可以重新计算。",
   spawn_failed: "计算进程没能启动。",
   result_unreadable: "引擎没能写出可读的结果。",
   canceled: "计算已被取消。",

@@ -472,18 +472,25 @@ class DocumentAnalyzerAgent:
         """
         # Build a concise prompt with key sections
         context_parts = []
+        # What the classifier was shown, of how much exists: recorded, never silent.
+        read = {}
+
+        def take(name: str, limit: int) -> str:
+            text = sections_text.get(name) or ""
+            read[name] = {"chars_read": min(len(text), limit), "chars_total": len(text)}
+            return text[:limit]
 
         if sections_text.get("abstract"):
-            context_parts.append(f"ABSTRACT:\n{sections_text['abstract'][:2000]}")
+            context_parts.append(f"ABSTRACT:\n{take('abstract', 2000)}")
 
         if sections_text.get("methods"):
-            context_parts.append(f"METHODS:\n{sections_text['methods'][:3000]}")
+            context_parts.append(f"METHODS:\n{take('methods', 6000)}")
 
         if sections_text.get("results"):
-            context_parts.append(f"RESULTS:\n{sections_text['results'][:1500]}")
+            context_parts.append(f"RESULTS:\n{take('results', 3000)}")
 
         if sections_text.get("conclusion"):
-            context_parts.append(f"CONCLUSION:\n{sections_text['conclusion'][:1000]}")
+            context_parts.append(f"CONCLUSION:\n{take('conclusion', 1000)}")
 
         # 提取文档尾部文本（含 COI / Funding / Author Contributions）
         # 这些内容通常出现在文末，不属于任何主要章节
@@ -541,15 +548,12 @@ IMPORTANT:
                 timeout_sec=120
             )
             parsed = result.get("parsed_json", {})
-            # ── 调试指纹：打印识别出的研究类型 ──
-            detected_types = parsed.get("study_types", [])
-            print(f"  → [DocumentAnalyzer·指纹] 识别到研究类型: {detected_types} | "
-                  f"含文献计量={'Y' if any('Bibliometric' in t or 'Cross-Sectional Analysis' in t for t in detected_types) else 'N'} | "
-                  f"含框架类型={'Y' if any(t in detected_types for t in ['Framework Paper', 'Methodology Paper', 'Scoping Review']) else 'N'}")
+            parsed.setdefault("metadata", {})["analysis_context"] = {"sections": read, "status": "ok"}
             return parsed
         except Exception as e:
             print(f"LLM metadata extraction failed: {e}")
-            return {"study_types": [], "metadata": {}}
+            return {"study_types": [], "metadata": {"analysis_context": {
+                "sections": read, "status": "failed", "reason": f"{type(e).__name__}: {e}"[:300]}}}
 
     @staticmethod
     def _detect_language(text: str) -> str:
@@ -632,20 +636,19 @@ IMPORTANT:
         )
 
     def _extract_subsection(self, text: str, keywords: List[str]) -> str:
-        """Extract subsection content based on keywords"""
+        """The section's paragraphs for a subsection slot: every paragraph, those mentioning a keyword first.
+
+        The keywords only order the paragraphs. No paragraph is withheld, so the reader of a
+        subsection (``methods.randomization``) always has the whole section: a paragraph that says
+        "allocated by a computer-generated sequence" is there although it lacks the word "random".
+        """
         if not text:
             return ""
 
-        # Find paragraphs containing keywords
         paragraphs = text.split('\n\n')
-        relevant = []
-
-        for para in paragraphs:
-            para_lower = para.lower()
-            if any(kw in para_lower for kw in keywords):
-                relevant.append(para)
-
-        return '\n\n'.join(relevant)
+        first = [para for para in paragraphs if any(kw in para.lower() for kw in keywords)]
+        rest = [para for para in paragraphs if not any(kw in para.lower() for kw in keywords)]
+        return '\n\n'.join(first + rest)
 
     def _build_study_profile(self, analysis: Dict[str, Any]) -> StudyProfile:
         """Build StudyProfile from LLM analysis"""

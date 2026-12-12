@@ -42,6 +42,18 @@ function readYear(value: string): number | undefined {
 }
 
 /** A compact year facet: every gesture edits a draft; only Apply or Clear requests results. */
+/**
+ * Component: YearRangeFilter; owner: H; rules: DS21, DESIGN.md component adoption.
+ * Anatomy: Quick ranges, paired year fields/sliders and source-backed distribution buckets.
+ * Variants: Publication or registry years; missing distribution retains manual controls.
+ * States: Local validated draft until Apply; the host owns the applied interval.
+ * Hit area: Shared chips, buttons and native range inputs.
+ * Keyboard: Native controls; bucket counts use the shared tooltip and accessible name.
+ * Long content: Fixed year/share columns keep distribution bars aligned.
+ * Theme: Shared type, neutral bars and accent range selection.
+ * Responsive: Paired fields and narrow distribution bars fit the containing panel.
+ * Verification: YearRangeFilter.test.tsx and search-route tests preserve the original timeline calculations.
+ */
 export function YearRangeFilter({
   label = "发表年份", distribution, startYear, endYear, onChange, busy = false,
 }: YearRangeFilterProps) {
@@ -149,7 +161,8 @@ export function YearRangeFilter({
         {buckets.map((bucket) => {
           const selected = bucket.start >= (parsedStart ?? firstYear) && bucket.end <= (parsedEnd ?? lastYear);
           const years = bucket.start === bucket.end ? `${bucket.start} 年` : `${bucket.start}—${bucket.end} 年`;
-          return <Tooltip key={bucket.start} content={`${years}：${bucket.count.toLocaleString("zh-CN")} 条（${bucket.percent}%）`}><Button variant="text" size="sm"
+          return <Tooltip key={bucket.start} kind="label" content={`${years}：${bucket.count.toLocaleString("zh-CN")} 条（${bucket.percent}%）`}>
+            <Button variant="text" size="sm"
             aria-label={`选择 ${years}，共 ${bucket.count.toLocaleString("zh-CN")} 条`}
             aria-pressed={parsedStart === bucket.start && parsedEnd === bucket.end}
             onClick={() => draft(String(bucket.start), String(bucket.end))}
@@ -160,10 +173,11 @@ export function YearRangeFilter({
                 style={{ width: `${bucket.percent}%` }} />
             </span>
             <span className="w-10 shrink-0 text-right text-caption tabular-nums text-text-3">{bucket.percent}%</span>
-          </Button></Tooltip>;
+            </Button>
+          </Tooltip>;
         })}
       </div>}
-      {error && <p id={`${id}-error`} role="alert" className="text-caption text-error">{error}</p>}
+      {error && <p id={`${id}-error`} role="alert" className="text-ui text-error">{error}</p>}
       <div className="flex gap-2">
         <Button variant="secondary" size="sm" className="min-w-0 flex-1" disabled={busy} onClick={apply}>应用年份</Button>
         <Button variant="text" size="sm" className="px-2" disabled={busy || !hasRange}

@@ -1102,8 +1102,8 @@
       "evidence": [
         "packages/domain/src/vcrRules.mjs",
         "apps/server/src/vcrMatching.mjs",
-        "capabilities/vcr-protocol/SKILL.md",
-        "capabilities/vcr-matching/SKILL.md"
+        "capability-skills/vcr-protocol/SKILL.md",
+        "capability-skills/vcr-matching/SKILL.md"
       ],
       "acceptance": "Held-out protocol sentences retain their meaning when structured. Unsupported clauses are identified individually. No English keyword parser or new prose-regex rules replace the cloud model; strong Kleene semantics remain unchanged.",
       "owner": "Clinical prompts / domain",
@@ -1340,7 +1340,7 @@
       "evidence": [
         "packages/domain/src/clinicalEvidence.mjs",
         "apps/server/test/clinicalEvidenceSingleImplementation.test.mjs",
-        "capabilities/vcr-package/SKILL.md"
+        "capability-skills/vcr-package/SKILL.md"
       ],
       "acceptance": "Useful verified portions are delivered with claim-level findings. A missing model check or false positive never withholds the whole report. The one domain implementation remains authoritative; extraction, synthesis and derived estimates keep their existing distinctions.",
       "owner": "Evidence / clinical prompts",
@@ -1456,8 +1456,8 @@
       "evidence": [
         "packages/domain/src/clinicalFact.mjs",
         "packages/domain/src/dataSemantics.mjs",
-        "capabilities/vcr-analysis/SKILL.md",
-        "capabilities/vcr-matching/SKILL.md"
+        "capability-skills/vcr-analysis/SKILL.md",
+        "capability-skills/vcr-matching/SKILL.md"
       ],
       "acceptance": "A researcher-confirmed meaning is not overwritten by a weaker model suggestion. A changed source version invalidates only dependent interpretations. Statistical numbers continue to come from deterministic tools, not the NLP model.",
       "owner": "Data semantics / evidence",
@@ -1531,11 +1531,11 @@
       ],
       "status": "implemented",
       "evidence": [
-        "capabilities/vcr-protocol/SKILL.md",
-        "capabilities/vcr-evidence/SKILL.md",
-        "capabilities/vcr-analysis/SKILL.md",
-        "capabilities/vcr-matching/SKILL.md",
-        "capabilities/vcr-package/SKILL.md",
+        "capability-skills/vcr-protocol/SKILL.md",
+        "capability-skills/vcr-evidence/SKILL.md",
+        "capability-skills/vcr-analysis/SKILL.md",
+        "capability-skills/vcr-matching/SKILL.md",
+        "capability-skills/vcr-package/SKILL.md",
         "packages/domain/src/skill-packages.json"
       ],
       "acceptance": "Each adopted fragment has a purpose and evaluated benefit in an existing capability. No bulk installation of 74 skills, generic SQL access, second MCP gateway or new agent framework is required.",
@@ -1625,7 +1625,7 @@
       "evidence": [
         "packages/contracts/openmed/data-rights.json",
         "runtime/mcp/evimed-research/drug_assessment.py",
-        "capabilities/vcr-analysis/SKILL.md"
+        "capability-skills/vcr-analysis/SKILL.md"
       ],
       "acceptance": "Every interaction statement cites its licensed source and version. A missing database does not produce a no-interaction conclusion. The feature supports research review rather than silently issuing treatment changes.",
       "owner": "Drug evidence / clinical domain",
@@ -1668,7 +1668,7 @@
       "evidence": [
         "packages/domain/src/clinical-safety-rules.json",
         "runtime/mcp/evimed-research/drug_assessment.py",
-        "capabilities/vcr-analysis/SKILL.md"
+        "capability-skills/vcr-analysis/SKILL.md"
       ],
       "acceptance": "A missing weight, indication or renal measure yields insufficient information. Every derived number identifies its inputs and rule source; a table match is not represented as individualized prescribing approval.",
       "owner": "Drug evidence / clinical methods",
@@ -1710,9 +1710,9 @@
       "status": "ready_waiting_for_data",
       "formerStatus": "conditional_not_activated",
       "evidence": [
-        "capabilities/adr-analysis/SKILL.md",
+        "capability-skills/adr-analysis/SKILL.md",
         "runtime/mcp/evimed-research/drug_assessment.py",
-        "capabilities/vcr-analysis/SKILL.md"
+        "capability-skills/vcr-analysis/SKILL.md"
       ],
       "acceptance": "A signal can be regenerated from the preserved counts. Duplicate reports and changed follow-ups are tested. Signal ratios are never reported as incidence, causal effect, patient risk or synthetic-trial outcome parameters.",
       "owner": "ADR methods / data engineering",
@@ -1755,7 +1755,7 @@
       "evidence": [
         "apps/server/src/vcrMatching.mjs",
         "apps/server/src/vcrViewsTabs.mjs",
-        "capabilities/vcr-matching/SKILL.md"
+        "capability-skills/vcr-matching/SKILL.md"
       ],
       "acceptance": "A missing test is a research evidence gap, not a diagnosis or a treatment recommendation. Measure definitions, time windows and denominators are versioned and understood by the intended user.",
       "owner": "Research product / methods",

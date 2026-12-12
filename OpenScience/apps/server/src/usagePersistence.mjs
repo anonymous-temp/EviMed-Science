@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 import { USAGE_PURPOSES } from "@evimed/domain";
+import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { addConsistencyConstraints, validateConsistencyConstraints } from "./consistencyConstraints.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 const migrations = new WeakMap();
 
@@ -61,8 +64,7 @@ CREATE INDEX IF NOT EXISTS usage_model_requests_expiry_sweep_idx
   ON evimed_usage.model_requests(reservation_expires_at,id)
   WHERE status = 'reserved';
 CREATE INDEX IF NOT EXISTS usage_model_requests_project_fk_idx
-  ON evimed_usage.model_requests(user_id,project_id);
-ALTER TABLE evimed_usage.model_requests ADD COLUMN IF NOT EXISTS run_id text;
+  ON evimed_usage.model_requests(user_id,project_id);ALTER TABLE evimed_usage.model_requests ADD COLUMN IF NOT EXISTS run_id text;
 CREATE INDEX IF NOT EXISTS usage_model_requests_run_idx
   ON evimed_usage.model_requests(user_id,run_id,created_at,id) WHERE run_id IS NOT NULL;
 -- The kernel session a runtime's call was made from. A conversation typed into
@@ -143,6 +145,11 @@ ALTER TABLE evimed_usage.model_requests ADD COLUMN IF NOT EXISTS purpose text NO
 -- whole ledger, which grows by every model request the platform makes.
 CREATE INDEX IF NOT EXISTS usage_model_requests_time_purpose_idx
   ON evimed_usage.model_requests(created_at,purpose);
+-- What one module spent in a project since a moment (the frontier pipeline's per-round budget sum: user, project, purpose, created_at >= the
+-- day's start). The project index reaches every row of the project, 1.6 M for the account that runs the feed, and the index above reaches
+-- the day's rows of every account; this one reaches exactly the module's rows of the day.
+CREATE INDEX IF NOT EXISTS usage_model_requests_project_purpose_time_idx
+  ON evimed_usage.model_requests(user_id,project_id,purpose,created_at);
 -- What an uncertain row counts for in the rolling spend windows (2026-09-27).
 -- The reservation is a worst-case ceiling (every prompt token uncached, the
 -- whole output allowance); on production it ran about 70 times what calls
@@ -164,6 +171,10 @@ DO $estimate$ BEGIN
     ALTER TABLE evimed_usage.model_requests VALIDATE CONSTRAINT usage_model_requests_estimated_cost_check;
   END IF;
 END $estimate$;
+-- What a settlement cost above its reservation (INV-13). The reservation is the ceiling every cap admits on; a call whose
+-- provider counts exceeded it (an unconfirmed cache hit, a prompt the character heuristic undercounted) says so here, so a
+-- cap and a report can read how often the ceiling was not one. NULL on a row not yet settled and on rows before this column.
+ALTER TABLE evimed_usage.model_requests ADD COLUMN IF NOT EXISTS overrun numeric(20,8);
 ALTER TABLE evimed_usage.model_requests ADD COLUMN IF NOT EXISTS operation text;
 ALTER TABLE evimed_usage.model_requests ADD COLUMN IF NOT EXISTS task_id text;
 ALTER TABLE evimed_usage.model_requests ADD COLUMN IF NOT EXISTS module text;
@@ -203,8 +214,13 @@ export async function migrateUsageLedger(database) {
   if (migrations.has(database)) return migrations.get(database);
   const attempt = (async () => {
     const plan = await database.transaction(async (/** @type {any} */ client) => {
+      await raiseMigrationBounds(database, client);
       await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-usage-v1'))");
       await client.query(sql);
+      // A word added to the status list reaches a database that already has the table (E7 C-15); `purpose` is named by its list's hash below.
+      await refreshVocabularyChecks(client, sql, "evimed_usage");
+      // The settled/reserved row invariants (consistencyConstraints.mjs, E7 D(2)), NOT VALID here and validated after.
+      await addConsistencyConstraints(client, "evimed_usage");
       const held = await client.query(`SELECT conname AS name, pg_get_constraintdef(oid) AS definition, convalidated AS validated FROM pg_constraint
         WHERE conrelid='evimed_usage.model_requests'::regclass AND contype='c' AND conname ~ '^usage_model_requests_purpose_[0-9a-f]+_check$'`);
       const decided = purposeCheckPlan(held.rows.map((/** @type {any} */ row) => ({ name: String(row.name), definition: String(row.definition), validated: row.validated === true })));
@@ -216,6 +232,7 @@ export async function migrateUsageLedger(database) {
       }
       return decided;
     });
+    await validateConsistencyConstraints(database, "evimed_usage");
     if (!plan.validate) return;
     // Its own transaction: VALIDATE takes SHARE UPDATE EXCLUSIVE, which lets reservations write while the ledger is scanned.
     await database.transaction(async (/** @type {any} */ client) => {

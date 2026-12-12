@@ -502,7 +502,6 @@ def test_grade_imprecision_uses_extracted_arm_totals_instead_of_variance_proxy(m
     outcome = agent._assess_outcome(
         pooled=pooled,
         rob_results=[],
-        pub_bias=None,
         studies=extracted,
         protocol=ResearchProtocol(
             research_question="Corticosteroids for COVID-19 mortality",
@@ -608,7 +607,7 @@ def test_grade_publication_bias_is_not_downgraded_for_less_than_10_studies() -> 
     assert "no downgrade was applied" in domain.rationale
 
 
-def test_grade_publication_bias_downgrades_when_only_two_studies_contribute() -> None:
+def test_grade_publication_bias_is_not_assessable_and_costs_no_level_when_only_two_studies_contribute() -> None:
     agent = GRADEAgent()
     pooled = PooledEffect(
         outcome_name="cardiovascular death or heart failure hospitalization",
@@ -626,9 +625,10 @@ def test_grade_publication_bias_downgrades_when_only_two_studies_contribute() ->
 
     domain = agent._assess_publication_bias(None, pooled)
 
-    assert domain.rating == "serious"
-    assert "only 2 studies" in domain.rationale.lower()
-    assert "downgrade was applied" in domain.rationale
+    assert domain.rating == "no concern"
+    assert "fewer than 10 studies" in domain.rationale.lower()
+    assert "no downgrade was applied" in domain.rationale
+    assert "absence of publication bias is not claimed" in domain.rationale
 
 
 def test_grade_inconsistency_does_not_downgrade_k2_for_prediction_interval_only(monkeypatch) -> None:

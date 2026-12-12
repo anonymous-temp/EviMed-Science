@@ -2,8 +2,8 @@
  * The card port of a topic zone's page (owner, 2026-10-29): where the 「证据卡片」 of a zone come from.
  *
  * The platform writes no evidence cards of its own any more (the old zones and their cards were deleted by the topic-zone reset);
- * cards come only from a team interface that does not exist yet. A zone's page asks this port for them and renders what it returns,
- * so the day the interface exists is a change in this file and nowhere else: the page, the routes and `evidenceTopicClient.ts`
+ * cards come through the external supplier port, including the optional read-only MySQL adapter. A zone's page asks this port for them and renders what it returns,
+ * so a supplier change keeps the same page contract: the page, the routes and `evidenceTopicClient.ts`
  * already speak the shape below.
  *
  * Hidden knowledge:
@@ -16,7 +16,7 @@
  * - **A card is never evidence.** Whatever the interface returns, the research method cites the primary sources a card names and
  *   never the card (the `platform-card-citation` advice check); this port only places cards on a page.
  * - **A failing interface costs the cards and nothing else.** `list` never throws: an adapter that fails is counted and answers `[]`,
- *   so the page shows the cards it has already synced (none, today) without telling a reader about the fault (plan §4.3.7).
+ *   so a supplier failure does not take down the rest of the feed (plan §4.3.7).
  * - **The shape is the page's.** A `TopicCard` is exactly `evidenceTopicClient.ts`'s `TopicCard`; a card the adapter returns that
  *   lacks an id or a title is dropped here, and a card's links are left as the adapter gave them (`detail.href` inside the app, or
  *   `detail.url` to the other party's page).
@@ -39,8 +39,9 @@
  */
 
 /**
- * The adapter the team's interface will be.
- * @typedef {{ list: (zone: { id: string, slug: string | null, title: string, definition?: unknown }, options: { limit: number }) => Promise<TopicCard[]> }} ExternalCards
+ * An adapter for the supplier's published cards and optional read-only detail.
+ * @typedef {{ list: (zone: { id: string, slug: string | null, title: string, definition?: unknown }, options: { limit: number }) => Promise<TopicCard[]>,
+ * detail?: (zone: { id: string, slug: string | null, title: string, definition?: unknown }, id: string) => Promise<any> }} ExternalCards
  */
 
 /** The most cards one answer carries. */
@@ -73,6 +74,10 @@ export function createEvidenceZoneCards({ config = null, external = null } = {})
         counters.failures += 1;
         return [];
       }
+    },
+    /** Read one supplier card; the adapter must recheck its visibility and topic membership. @param {{ id: string, slug?: string | null, title: string, definition?: unknown }} zone @param {string} id */
+    async detail(zone, id) {
+      return adapter?.detail ? adapter.detail({ ...zone, slug: zone.slug ?? null }, id) : null;
     },
     /** What the operator figures read: which provider, whether the interface is connected, and how it has been used. */
     status() {

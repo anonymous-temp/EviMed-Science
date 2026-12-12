@@ -1128,3 +1128,45 @@ test("a scheduled delivery into a conversation bound to a specialist keeps its s
   assert.ok(scheduled);
   assert.match(scheduled.effectiveRouteReason, /:schedule$/, "the route is what tells the inbox that nobody watched this turn finish");
 });
+
+test("an orphaned historical native turn without turn/end settles as runtime_stopped only once the runtime it began in is gone (B2-5)", async (t) => {
+  const nowMs = Date.parse("2026-12-07T08:30:00.000Z");
+  const oldTurnMs = Date.parse("2026-12-05T04:31:04.000Z");
+  const oldToolMs = Date.parse("2026-12-05T04:31:07.000Z");
+  const orphanedEvents = [
+    { type: "turn/start", seq: 1, time: oldTurnMs, data: { turn: 1 } },
+    { type: "user/message", seq: 2, time: oldTurnMs, data: { source: { kind: "user", rpcId: "orphan-req-1" }, content: [{ type: "text", text: "a's'p'l" }] } },
+    { type: "assistant/message", seq: 3, time: oldToolMs, data: { turn: 1, step: 1, message: { role: "assistant", content: [{ type: "reasoning", text: "Clarify." }] } } },
+    { type: "tool/call", seq: 4, time: oldToolMs, data: { turn: 1, step: 1, callId: "call_orphan_1", name: "ask_user_question", arguments: "{\"questions\":[]}" } },
+  ];
+  // The run is adopted while the runtime `start-1` is up (it is recorded on the run), then the control plane meets the turn again
+  // under `startup`, with the kernel reporting `status`.
+  const meet = async (events, { startup, status }) => {
+    const f = await setup(t, events);
+    f.store.runtimeStartupId = () => "start-1";
+    await f.adopt();
+    f.restart();
+    f.store.now = () => new Date(nowMs);
+    f.store.runtimeStartupId = () => startup;
+    f.store.readSessionStatus = async () => status;
+    await f.adopt();
+    return (await f.runs())[0];
+  };
+
+  // Case 1: the runtime the turn began in was replaced, the turn is older than the grace window, the live session is idle.
+  const settled = await meet(orphanedEvents, { startup: "start-2", status: "idle" });
+  assert.equal(settled.status, "failed");
+  assert.equal(settled.errorCode, "runtime_stopped");
+  assert.equal(settled.finishedAt, new Date(oldToolMs).toISOString());
+
+  // Case 2: idle and silent alone prove nothing — the same runtime, an attended question may be waiting for its answer.
+  assert.equal((await meet(orphanedEvents, { startup: "start-1", status: "idle" })).status, "running");
+
+  // Case 3: a live busy turn without turn/end stays running even if its runtime was replaced and it is older than the grace window.
+  assert.equal((await meet(orphanedEvents, { startup: "start-2", status: "busy" })).status, "running");
+
+  // Case 4: a brand-new turn inside the 60 s grace window stays running even if the status momentarily reads idle.
+  const freshTurnMs = nowMs - 10_000;
+  const freshEvents = orphanedEvents.map((event) => ({ ...event, time: freshTurnMs }));
+  assert.equal((await meet(freshEvents, { startup: "start-2", status: "idle" })).status, "running");
+});

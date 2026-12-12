@@ -34,7 +34,6 @@ PACKAGE_SUBDIR_FILES = {
         "manuscript_quality_gate.json",
         "submission_quality_gate.json",
         "quality_gate.json",
-        "manuscript_llm_readiness_review.json",
         "manuscript_polish_audit.json",
         "manuscript_semantic_edit_audit.json",
         "manuscript_style_audit.json",

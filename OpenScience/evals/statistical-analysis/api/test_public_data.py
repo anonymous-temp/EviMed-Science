@@ -15,7 +15,7 @@ import statsmodels.formula.api as smf
 from statsmodels.stats.anova import anova_lm
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2] / "capabilities/statistical-analysis/scripts"))
+sys.path.insert(0, str(HERE.parents[2] / "capability-skills/statistical-analysis/scripts"))
 import analysis_methods as methods
 
 

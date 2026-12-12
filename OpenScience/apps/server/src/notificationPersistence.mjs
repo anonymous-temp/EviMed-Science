@@ -1,3 +1,6 @@
+import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
+
 const migrations = new WeakMap();
 const committedMigrations = new WeakSet();
 
@@ -116,8 +119,11 @@ export async function migrateNotifications(database) {
   const scoped = Boolean(database.transactionScope?.());
   if ((!scoped || committedMigrations.has(database)) && migrations.has(database)) return migrations.get(database);
   const attempt = database.transaction(async (client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-inbox-v1'))");
     await client.query(sql);
+    // A word added to a list CHECK reaches a database that already has the table (E7 C-15).
+    await refreshVocabularyChecks(client, sql, "evimed_inbox");
   });
   // A savepoint can succeed while its enclosing publication later rolls back.
   // Only standalone committed migrations may satisfy later transactions.

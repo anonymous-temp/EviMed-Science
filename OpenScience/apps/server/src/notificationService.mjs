@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { DISPLAY_TIME_ZONE, NOTICE_PRIORITY, NOTICE_TYPES, agendaLocalDate, connectorCredentialSpec, errorCodeMessage, runOutcomeKind, summarizeGateNotices } from "@evimed/domain";
+import { DISPLAY_TIME_ZONE, NOTICE_PRIORITY, NOTICE_TYPES, agendaLocalDate, connectorCredentialSpec, errorCodeMessage, runOutcomeKind, runStatusWord, summarizeGateNotices } from "@evimed/domain";
 import { describedQualityNotices } from "./runNotices.mjs";
 import { isResearchGoalRun } from "./researchGoal.mjs";
 import { HttpError } from "./security.mjs";
 import { migrateNotifications } from "./notificationPersistence.mjs";
 import { productId, productInteger } from "./productPersistence.mjs";
+import { noteIsolatedFailure } from "./isolatedFailure.mjs";
 
 /**
  * How much an inbox item may interrupt (contract C1, 2026-09-18). `safety` is
@@ -153,15 +154,6 @@ function sameSemantics(item, values) {
  */
 export const RUN_NOTICE_STATUS_WORDS = Object.freeze(["已完成", "待核对", "未完成", "已停止"]);
 
-/** The word for each outcome class of the domain registry (`RUN_OUTCOME_KINDS`). */
-const STATUS_BY_OUTCOME = Object.freeze({
-  delivered: "已完成", qualified: "已完成",
-  // The platform ended it — a timer, a cancel, an outage. Never a statement
-  // about the work, so never 未完成 either.
-  stopped: "已停止",
-  gated: "未完成", capped: "未完成", upstream: "未完成", unknown: "未完成",
-});
-
 /**
  * What the inbox says about a finished run: the research's own name and one
  * status word as the title, and as the body the result and where to look.
@@ -186,7 +178,7 @@ const STATUS_BY_OUTCOME = Object.freeze({
  * the frontend ended up with three; no finding's own sentence ever reaches the
  * body — the gate's English repair instructions once did (2026-09-18 review,
  * E §9.7).
- * @param {{status?: string, errorCode?: string|null, verification?: string|null, connectorNeeds?: string[]|null,
+ * @param {{status?: string, errorCode?: string|null, errorDetail?: string|null, errorSubCode?: string|null, verification?: string|null, connectorNeeds?: string[]|null,
  *          title?: string|null, question?: string|null,
  *          artifacts?: string[], unverifiedArtifacts?: string[], qualityNotices?: (string | Record<string, any>)[],
  *          claimSummary?: { total?: number, verified?: number, unverified?: number } | null,
@@ -210,7 +202,8 @@ export function runFinishedNotice(run) {
     : claims && Number(claims.total) > 0 && Number.isFinite(Number(claims.unverified))
       ? Math.max(0, Math.trunc(Number(claims.unverified)))
       : summary.mustFix;
-  const status = finished && pending > 0 ? "待核对" : STATUS_BY_OUTCOME[/** @type {keyof typeof STATUS_BY_OUTCOME} */ (outcome)] ?? "未完成";
+  // The one word every surface reads a run by (`runStatusWord`, UX-5): the sidebar says the same of the same record.
+  const status = runStatusWord(run, pending).label;
   const label = runLabel(run);
   const title = summary.safety > 0 ? `${label}：有 ${summary.safety} 处用药安全提示` : `${label} ${status}`;
   // Said whatever the run's outcome, except a stop: a cancel says nothing about
@@ -220,7 +213,8 @@ export function runFinishedNotice(run) {
     : "";
   let body;
   if (!finished) {
-    body = errorCodeMessage(run?.errorCode ?? "");
+    // An analysis that did not run says why by the engine's own word (`errorDetail`); no other code reads a detail.
+    body = errorCodeMessage(run?.errorCode ?? "", run?.errorDetail ?? run?.errorSubCode ?? null);
     // A stopped run that handed over its main document says which (`terminalPresentation.mjs`): the stop is the news,
     // and the report it left is what the reader opens next.
     const handedOver = Array.isArray(run?.presentedFiles) ? run.presentedFiles : [];
@@ -247,7 +241,7 @@ export function runFinishedNotice(run) {
   // Only clinical safety may interrupt (C1); something the reader must check,
   // or a run that did not finish, is attention; a clean delivery is
   // information.
-  const severity = summary.safety > 0 ? "safety" : !finished || left.length > 0 || pending > 0 ? "attention" : "info";
+  const severity = summary.safety > 0 ? "safety" : !finished || left.length > 0 || pending > 0 || status === "待核对" ? "attention" : "info";
   return {
     outcome, status: summary.safety > 0 ? `有 ${summary.safety} 处用药安全提示` : status, title, body, severity, pending,
     counts: { safety: summary.safety, mustFix: summary.mustFix, advice: summary.advice },
@@ -293,6 +287,33 @@ function runLabel(run) {
   if (!label) return "一项任务";
   const characters = [...label.replace(/\s+/g, " ").trim()];
   return characters.length > 24 ? `${characters.slice(0, 23).join("")}…` : characters.join("");
+}
+
+/**
+ * The idempotency key of the one inbox item that says a run is waiting on the person's answer to one question.
+ * @param {string} runId @param {string} callId
+ */
+export function questionWaitingKey(runId, callId) {
+  return `run-question:${runId}:${createHash("sha256").update(String(callId)).digest("hex").slice(0, 32)}`;
+}
+
+/**
+ * The inbox item for a run that is waiting on the person's answer (E2 A2): the kernel holds the turn until they answer in the
+ * conversation, so the item opens that conversation. Plain words, no internal names; one per question, settled when the
+ * question is answered or the run ends (`settleQuestion`).
+ * @param {{ id: string }} project @param {Record<string, any>} run @param {string} callId
+ */
+export function questionWaitingInboxItem(project, run, callId) {
+  return {
+    noticeType: "question",
+    severity: "attention",
+    title: "有一个问题在等你回答",
+    body: `「${runLabel(run)}」需要你的回答才能继续，打开对话回答后它会接着做。`,
+    actions: [{ id: "open", label: "打开对话", style: "primary" }],
+    projectId: project.id,
+    source: { type: "run", id: run.id },
+    idempotencyKey: questionWaitingKey(run.id, callId),
+  };
 }
 
 /**
@@ -643,7 +664,7 @@ export class NotificationService {
     // channel's outbox is idempotent per (item, event), so announcing a
     // replayed item costs nothing. The hook never fails the write.
     if (this.channels && saved) {
-      try { this.channels.onChange(saved); } catch { /* isolated: evimed_im_events_total{kind="notice_hook_failed"} */ }
+      try { this.channels.onChange(saved); } catch (error) { noteIsolatedFailure("evimed_im_events_total", error, { kind: "notice_hook_failed" }); }
     }
     return saved;
   }
@@ -809,6 +830,21 @@ export class NotificationService {
    * default. Recorded as a default, as `applyDueDefaults` records its own, so a reader can tell it from their answer.
    * @param {string} userId @param {string} id @param {{ actionId: string, expectedRevision: number }} input
    */
+  /**
+   * Settles the waiting-question item of one question (`questionWaitingKey`): it was answered, or its run ended. Recorded as the
+   * platform's resolution, read; an item already settled, or never written, is left as it is.
+   * @param {string} userId @param {string} idempotencyKey @returns {Promise<boolean>} whether an open item was settled
+   */
+  async settleQuestion(userId, idempotencyKey) {
+    const user = productId(userId, "user");
+    const id = notificationEventId(user, text(idempotencyKey, "idempotency key", 200));
+    await migrateNotifications(this.database);
+    const result = await this.database.query(`UPDATE evimed_inbox.notifications SET read_at=coalesce(read_at,clock_timestamp()),
+      resolved_at=clock_timestamp(),resolution=jsonb_build_object('actionId','open','source','platform'),revision=revision+1,updated_at=clock_timestamp()
+      WHERE user_id=$1 AND id=$2 AND notice_type='question' AND resolved_at IS NULL RETURNING id`, [user, id]);
+    return (result.rowCount ?? 0) > 0;
+  }
+
   async resolveByDefault(userId, id, { actionId, expectedRevision }) {
     const item = await this.get(userId, id);
     const action = productId(actionId, "action");

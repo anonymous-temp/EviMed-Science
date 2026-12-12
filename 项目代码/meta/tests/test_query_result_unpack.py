@@ -43,28 +43,6 @@ def test_apply_topic_date_range_fills_explicit_until_year() -> None:
     assert protocol.date_range == "to 2020"
 
 
-def test_query_builder_reinserts_mandatory_covid_concept() -> None:
-    protocol = ResearchProtocol(
-        research_question="Steroids for critically ill COVID-19 patients",
-        pico=PICO(
-            population="critically ill SARS-CoV-2 patients in ICU",
-            intervention="systemic corticosteroids",
-            comparator="usual care",
-            outcome_primary="28-day mortality",
-        ),
-    )
-
-    query, report = QueryBuilder()._enforce_required_concepts(
-        protocol,
-        '("critically ill"[tiab]) AND ("corticosteroids"[tiab])',
-        "report",
-    )
-
-    assert "COVID-19" in query
-    assert "SARS-CoV-2" in query
-    assert "Deterministic Query Safety Checks" in report
-
-
 def test_normalize_pubmed_boolean_not_scope_lifts_inline_not_terms_from_or_group() -> None:
     query = (
         '("HFpEF"[tiab] OR "HF-REF"[tiab] NOT '

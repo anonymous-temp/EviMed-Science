@@ -11,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from bibliometric import number_display as shown
+from bibliometric.analysis.network_analyzer import silhouette_text
 from bibliometric.analysis.statistics import trend_coverage_note
 
 logger = logging.getLogger(__name__)
@@ -321,7 +322,7 @@ def _results_knowledge_structure(ctx):
         )
         quality = kw_net.get("quality", {})
         q_val = quality.get("modularity", 0)
-        s_val = quality.get("silhouette", 0)
+        s_val = silhouette_text(quality, "zh" if zh else "en")
         n_clusters = quality.get("num_clusters", len(kw_net.get("clusters", {})))
 
         if zh:
@@ -329,7 +330,7 @@ def _results_knowledge_structure(ctx):
                 f"关键词共现网络包含 {kw_net.get('node_count', 0)} 个节点和 "
                 f"{kw_net.get('edge_count', 0)} 条边。"
                 f"Louvain社区检测共识别出 {n_clusters} 个聚类 "
-                f"（模块度 Q = {q_val:.4f}，平均轮廓系数 S = {s_val:.4f}）。"
+                f"（模块度 Q = {q_val:.4f}，平均轮廓系数 S = {s_val}）。"
             )
         else:
             lines.append(
@@ -337,7 +338,7 @@ def _results_knowledge_structure(ctx):
                 f"{kw_net.get('node_count', 0)} nodes and "
                 f"{kw_net.get('edge_count', 0)} edges. "
                 f"Louvain community detection identified {n_clusters} clusters "
-                f"(Modularity Q = {q_val:.4f}, Mean Silhouette S = {s_val:.4f})."
+                f"(Modularity Q = {q_val:.4f}, Mean Silhouette S = {s_val})."
             )
 
         if q_val >= 0.3:
@@ -800,13 +801,13 @@ def _results_frontiers(ctx):
         else:
             lines.append(
                 "Frontier scores are computed via min-max normalized composite of "
-                "recent growth rate (35%), burst score (25%), novelty (25%), and "
+                "recent-share ratio (35%), burst score (25%), novelty (25%), and "
                 "network centrality (15%).\n"
             )
         tbl = _next_table(ctx)
-        cols = ["topic", "frontier_score", "growth_rate", "burst_score", "evidence"]
-        headers = ["Topic", "Score", "Growth", "Burst", "Evidence"]
-        headers_zh = ["主题", "前沿得分", "增长率", "突现得分", "证据"]
+        cols = ["topic", "frontier_score", "recent_share_ratio", "burst_score", "evidence"]
+        headers = ["Topic", "Score", "Recent share ratio", "Burst", "Evidence"]
+        headers_zh = ["主题", "前沿得分", "近期占比比", "突现得分", "证据"]
         available = [c for c in cols if c in frontier_df.columns]
         if zh:
             available_h = [headers_zh[cols.index(c)] for c in available]

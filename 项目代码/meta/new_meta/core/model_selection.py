@@ -9,68 +9,57 @@ from new_meta.schemas.meta_result import PooledEffect, StudyEffect
 from new_meta.schemas.protocol import ResearchProtocol
 
 
+def primary_pooling_choice(protocol: ResearchProtocol) -> tuple[str, str]:
+    """The (model, tau^2 estimator) the primary result and every sensitivity analysis use.
+
+    A generic review defaults to random-effects REML. ``protocol.tau_estimator``
+    cannot tell the schema default ("DL") from a chosen DL, so a random-effects
+    protocol that reads "DL" is run with REML; HKSJ and REML are honoured.
+    """
+    model = "fixed" if str(getattr(protocol, "model_preference", "") or "").strip().lower() == "fixed" else "random"
+    tau = str(getattr(protocol, "tau_estimator", "") or "REML").strip().upper()
+    if tau not in {"DL", "REML", "HKSJ"} or (model == "random" and tau == "DL"):
+        tau = "REML"
+    return model, tau
+
+
+def primary_pooler(protocol: ResearchProtocol) -> meta_engine.Pooler:
+    """The pooling function of the primary analysis, for leave-one-out, cumulative, subgroup and secondary pooling."""
+    return meta_engine.pooling_function(*primary_pooling_choice(protocol))
+
+
 def build_model_decision_and_sensitivity(
     *,
     study_effects: list[StudyEffect],
     protocol: ResearchProtocol,
-    known_source_preferences: dict[str, Any] | None = None,
 ) -> tuple[PooledEffect, dict[str, Any], dict[str, Any]]:
     """Return primary pooled result plus auditable model-selection metadata.
 
-    Generic reviews default to random-effects REML (with the existing k<3
-    deterministic fixed-effect fallback inside the engine). A fixed-effect
-    primary model is honored only when explicitly requested by the protocol or
-    by a benchmark comparator, and fixed/random estimates are always persisted
-    side by side for sensitivity review.
+    Generic reviews default to random-effects REML. A fixed-effect primary model
+    is honored only when the protocol requests it, and fixed/random estimates are
+    always persisted side by side for sensitivity review. Two studies are pooled
+    with their own tau^2; only the prediction interval waits for a third.
     """
     if len(study_effects) < 2:
         raise ValueError("Model selection requires at least two study effects.")
 
-    prefs = known_source_preferences if isinstance(known_source_preferences, dict) else {}
-    benchmark_reason = str(prefs.get("source_label") or prefs.get("source_id") or "").strip()
-    protocol_model = str(getattr(protocol, "model_preference", "") or "").strip().lower()
-    protocol_tau = str(getattr(protocol, "tau_estimator", "") or "REML").strip().upper()
-    if protocol_tau not in {"DL", "REML", "HKSJ"}:
-        protocol_tau = "REML"
-    if protocol_model != "fixed" and protocol_tau == "DL" and not str(prefs.get("tau_estimator") or "").strip():
-        protocol_tau = "REML"
+    requested_model, protocol_tau = primary_pooling_choice(protocol)
+    outcome = protocol.pico.outcome_primary
+    fixed = meta_engine.fixed_effect(study_effects, protocol.effect_measure, outcome)
+    random = meta_engine.pooling_function("random", protocol_tau)(study_effects, protocol.effect_measure, outcome)
 
-    fixed = meta_engine.fixed_effect(
-        study_effects,
-        protocol.effect_measure,
-        protocol.pico.outcome_primary,
-    )
-    random = _random_effect_result(
-        study_effects,
-        protocol.effect_measure,
-        protocol.pico.outcome_primary,
-        protocol_tau if protocol_tau in {"DL", "REML", "HKSJ"} else "REML",
-    )
-
-    requested_model = "fixed" if protocol_model == "fixed" else "random"
-    if protocol_model == "fixed":
+    if requested_model == "fixed":
         primary = fixed
-        primary_kind = "fixed"
-        reason = (
-            "fixed model selected by known-source benchmark comparator"
-            if benchmark_reason
-            else "fixed model selected by protocol"
-        )
+        reason = "fixed model selected by protocol"
     else:
         primary = random
-        primary_kind = primary.model
         reason = f"random-effects {protocol_tau} requested for the primary generic synthesis; {primary.tau_estimator} tau estimation executed"
         if primary.fallback_reason == "reml_optimizer_failed":
             reason += " after REML optimization failed"
-        if random.model == "fixed" and len(study_effects) < 3:
-            reason = (
-                "generic random-effects synthesis was requested, but fewer than three studies contributed; "
-                "the primary engine used a fixed-effect inverse-variance estimate as the recorded low-k safeguard"
-            )
 
     decision = {
         "schema_version": 1,
-        "primary_model": primary_kind,
+        "primary_model": primary.model,
         "primary_engine_model": primary.model,
         "requested_model": requested_model,
         "tau_estimator": primary.tau_estimator,
@@ -78,10 +67,7 @@ def build_model_decision_and_sensitivity(
         "executed_method": primary.execution_metadata().model_dump(mode="json"),
         "reason": reason,
         "k": len(study_effects),
-        "benchmark_mode": bool(benchmark_reason),
-        "benchmark_source": benchmark_reason,
         "generic_default": "random_REML",
-        "low_k_random_fallback": bool(requested_model == "random" and primary.model == "fixed" and len(study_effects) < 3),
     }
     sensitivity = {
         "schema_version": 1,
@@ -89,22 +75,9 @@ def build_model_decision_and_sensitivity(
         "random": _pooled_summary(random),
         "direction_agreement": _direction_agreement(fixed, random),
         "absolute_log_difference": _abs_log_difference(fixed, random),
-        "notes": _sensitivity_notes(fixed, random, decision),
+        "notes": _sensitivity_notes(fixed, random),
     }
     return primary, decision, sensitivity
-
-
-def _random_effect_result(
-    study_effects: list[StudyEffect],
-    effect_measure: str,
-    outcome_name: str,
-    tau_estimator: str,
-) -> PooledEffect:
-    if tau_estimator == "HKSJ":
-        return meta_engine.random_effects_hksj(study_effects, effect_measure, outcome_name)
-    if tau_estimator == "DL":
-        return meta_engine.random_effects_dl(study_effects, effect_measure, outcome_name)
-    return meta_engine.random_effects_reml(study_effects, effect_measure, outcome_name)
 
 
 def _pooled_summary(result: PooledEffect) -> dict[str, Any]:
@@ -151,16 +124,10 @@ def _sign(value: float | None) -> int:
     return 0
 
 
-def _sensitivity_notes(
-    fixed: PooledEffect,
-    random: PooledEffect,
-    decision: dict[str, Any],
-) -> list[str]:
+def _sensitivity_notes(fixed: PooledEffect, random: PooledEffect) -> list[str]:
     notes: list[str] = []
-    if decision.get("benchmark_mode"):
-        notes.append("Fixed-effect primary model was retained to reproduce a declared benchmark comparator.")
     if fixed.n_studies < 3:
-        notes.append("With fewer than three studies, random-effects tau-squared and prediction intervals are not stable.")
+        notes.append("With fewer than three studies the between-study variance is imprecise and no prediction interval is computed.")
     if not _direction_agreement(fixed, random):
         notes.append("Fixed-effect and random-effects point estimates differ in direction; clinical interpretation requires review.")
     elif fixed.pooled_effect and random.pooled_effect:

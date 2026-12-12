@@ -271,7 +271,7 @@ export function SourceReader({ sourceId, listState, mode, backLabel, refresh = 0
   // The pane's own buttons; the page's header takes the same three as an action plan.
   const actions = source && (
     <>
-      <Button variant="secondary" disabled={!isUsable(source)} onClick={() => prepareConversation()}>
+      <Button variant="secondary" className="kb-use-in-chat-btn" disabled={!isUsable(source)} onClick={() => prepareConversation()}>
         <MessageSquare size={16} aria-hidden="true" />在对话中使用
       </Button>
       <Button variant="text" disabled={!path || source.payload.status === "missing"} onClick={() => void download()}>下载</Button>
@@ -350,12 +350,12 @@ export function SourceReader({ sourceId, listState, mode, backLabel, refresh = 0
         <div className="h-full min-h-0 overflow-y-auto">
           <div className="px-6 py-6">
             {backLabel && source && isKnowledgePage(source) && <PaneBack to={back} label={backLabel} />}
-            <header className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+            <header data-kb-reader-head="" className="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
               <div className="min-w-0 flex-1 basis-48">
-                <h2 className="line-clamp-2 text-section font-semibold text-text">{title}</h2>
-                {meta && <div className="mt-1 text-caption text-text-3">{meta}</div>}
+                <h2 className="line-clamp-2 text-heading font-semibold text-text">{title}</h2>
+                {meta && <div className="mt-1.5 text-caption text-text-3">{meta}</div>}
               </div>
-              {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+              {actions && <div data-kb-reader-actions="" className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
             </header>
             {body}
           </div>
@@ -368,7 +368,9 @@ export function SourceReader({ sourceId, listState, mode, backLabel, refresh = 0
     <div ref={rootRef} data-source-reader="page" className="h-full">
       <PageShell
         title={title}
-        width="full"
+        width="wide"
+        spacing="compact"
+        fullWidthStickyChrome
         back={<Back to={back} />}
         // Where the original would be too narrow for two columns, the two views are the page's own tabs, in the band: the body below is their panel.
         tabs={source && !isKnowledgePage(source) && !twoColumns ? {
@@ -393,7 +395,7 @@ export function SourceReader({ sourceId, listState, mode, backLabel, refresh = 0
 function Back({ to }: { to: string }) {
   return (
     <nav aria-label="返回" className="flex min-w-0 items-center">
-      <Link to={to} state={{ kbRestore: true }} className={buttonClasses({ variant: "text", size: "sm", className: "-ml-2 gap-1 px-2 text-text-3 hover:text-text" })}>
+      <Link to={to} state={{ kbRestore: true }} data-kb-reader-back="" className="inline-flex h-8 items-center gap-1 rounded-full px-3 text-ui text-text-2 transition-colors duration-fast hover:text-text">
         <ChevronLeft size={16} aria-hidden="true" />知识库
       </Link>
     </nav>

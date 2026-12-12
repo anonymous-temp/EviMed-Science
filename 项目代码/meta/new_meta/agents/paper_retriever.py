@@ -37,9 +37,6 @@ ENABLE_MULTI_SEARCH_FALLBACK = os.getenv("ENABLE_MULTI_SEARCH_FALLBACK", "1").lo
 ENABLE_MULTI_SEARCH_SUPPLEMENT = os.getenv("ENABLE_MULTI_SEARCH_SUPPLEMENT", "1").lower() not in {
     "0", "false", "no"
 }
-ENABLE_PUBMED_PRECISION_SUPPLEMENT = os.getenv("ENABLE_PUBMED_PRECISION_SUPPLEMENT", "1").lower() not in {
-    "0", "false", "no"
-}
 ENABLE_CLINICALTRIALS_FALLBACK = os.getenv("ENABLE_CLINICALTRIALS_FALLBACK", "1").lower() not in {
     "0", "false", "no"
 }
@@ -49,7 +46,6 @@ ENABLE_REGISTRY_SEED_FALLBACK = os.getenv("ENABLE_REGISTRY_SEED_FALLBACK", "1").
 CLINICALTRIALS_FAILURE_LIMIT = int(os.getenv("CLINICALTRIALS_FAILURE_LIMIT", "2"))
 REGISTRY_SUPPLEMENT_MAX_RESULTS = int(os.getenv("REGISTRY_SUPPLEMENT_MAX_RESULTS", "12"))
 ACADEMIC_SUPPLEMENT_MAX_RESULTS = int(os.getenv("ACADEMIC_SUPPLEMENT_MAX_RESULTS", "50"))
-PUBMED_PRECISION_SUPPLEMENT_MAX_RESULTS = int(os.getenv("PUBMED_PRECISION_SUPPLEMENT_MAX_RESULTS", "5"))
 PUBMED_CANDIDATE_POOL_MIN = int(os.getenv("PUBMED_CANDIDATE_POOL_MIN", "50"))
 PUBMED_CANDIDATE_POOL_MULTIPLIER = int(os.getenv("PUBMED_CANDIDATE_POOL_MULTIPLIER", "5"))
 
@@ -57,10 +53,10 @@ SCREENING_BUDGET_FORMULA = "B(T) = min(T, max(floor, ceil(fraction * T)), ceilin
 PUBMED_RETRIEVAL_ORDER = "PubMed Best Match (esearch sort=relevance)"
 MERGED_RANKING_RULE = (
     "query concept groups matched in title/abstract, then lexical match strength, "
-    "then a study-design and identifier tiebreak, then citation count "
-    "(_merged_search_relevance_score)"
+    "then a study-design and identifier tiebreak (_merged_search_relevance_score); "
+    "citation counts are not used, they favour old publications over the recent ones a review needs"
 )
-FALLBACK_RANKING_RULE = "trial-publication heuristics, then citation count (_academic_fallback_score)"
+FALLBACK_RANKING_RULE = "study-design and identifier tiebreak (_merged_search_quality_score)"
 
 
 def screening_budget(total: int, explicit_max: int | None = None) -> int:
@@ -210,259 +206,33 @@ def _plain_query_for_academic_search(query: str) -> str:
 
 
 def _compact_query_for_academic_search(query: str) -> str:
-    """Build a short fallback query from the highest-value PubMed phrases."""
-    phrases = [p.strip().strip("*") for p in re.findall(r'"([^"]+)"', query) if p.strip()]
-    if not phrases:
-        return _plain_query_for_academic_search(query)
+    """Build a short fallback query: the first quoted term of every top-level concept block.
 
-    concept_patterns = [
-        (
-            "disease",
-            (
-                "covid",
-                "sars-cov",
-                "2019-ncov",
-                "coronavirus",
-                "heart failure",
-                "hfpef",
-                "hfmref",
-                "ejection fraction",
-            ),
-        ),
-        ("population", ("critically ill", "icu", "intensive care", "ards", "preserved ejection", "mildly reduced")),
-        (
-            "intervention",
-            (
-                "corticosteroid",
-                "glucocorticoid",
-                "dexamethasone",
-                "hydrocortisone",
-                "methylprednisolone",
-                "prednisone",
-                "prednisolone",
-                "steroid",
-                "sglt2",
-                "sglt-2",
-                "sodium-glucose cotransporter",
-                "dapagliflozin",
-                "empagliflozin",
-                "sotagliflozin",
-                "canagliflozin",
-                "ertugliflozin",
-            ),
-        ),
-        ("outcome", ("mortality", "death", "survival", "hospitalization", "worsening heart failure")),
-        ("design", ("randomized", "randomised", "trial")),
-    ]
-
+    A PubMed query is a conjunction of concept blocks (population, intervention,
+    outcome, design) and each block is a disjunction of synonyms, so the first
+    quoted term of each block names its concept. Nothing here knows a topic.
+    """
     selected: list[str] = []
-    for _, patterns in concept_patterns:
-        for phrase in phrases:
-            lower = phrase.lower()
-            if any(pattern in lower for pattern in patterns):
-                selected.append(phrase)
-                break
-
+    seen: set[str] = set()
+    for clause in _split_top_level_and_clauses(query or ""):
+        phrases = [p.strip().strip("*") for p in re.findall(r'"([^"]+)"', clause) if p.strip()]
+        phrase = re.sub(r"\s+", " ", phrases[0]) if phrases else ""
+        if phrase and phrase.lower() not in seen:
+            seen.add(phrase.lower())
+            selected.append(phrase)
     if not selected:
         return _plain_query_for_academic_search(query)
-
-    # Prefer compact, API-friendly tokens over long synonym OR blocks.
-    cleaned: list[str] = []
-    seen: set[str] = set()
-    for phrase in selected:
-        normalized = re.sub(r"\s+", " ", phrase).strip()
-        key = normalized.lower()
-        if key in seen:
-            continue
-        seen.add(key)
-        cleaned.append(normalized)
-    return " ".join(cleaned)[:260]
-
-
-def _recall_query_for_academic_search(query: str) -> str:
-    """Build a recall-first query for broad academic APIs.
-
-    Unlike PubMed, Semantic Scholar/OpenAlex search performs poorly with long
-    Boolean strings. This variant intentionally drops comparator/outcome terms
-    so RCTs that report the primary outcome only in the abstract/results are
-    still retrieved for screening.
-    """
-    text = query.lower()
-    disease = "COVID-19" if any(token in text for token in ["covid", "sars-cov", "2019-ncov"]) else ""
-    if not disease and any(token in text for token in ["heart failure", "hfpef", "hfmref", "ejection fraction"]):
-        disease = "heart failure preserved ejection fraction"
-    interventions = []
-    for term in [
-        "dexamethasone",
-        "hydrocortisone",
-        "methylprednisolone",
-        "prednisolone",
-        "prednisone",
-        "corticosteroid",
-        "glucocorticoid",
-        "dapagliflozin",
-        "empagliflozin",
-        "sotagliflozin",
-        "canagliflozin",
-        "ertugliflozin",
-    ]:
-        if re.search(rf"\b{re.escape(term)}\b", text):
-            interventions.append(term)
-    if not interventions and "steroid" in text:
-        interventions.append("steroid")
-    if not interventions and re.search(r"\bsglt[- ]?2\b|sodium-glucose cotransporter", text):
-        interventions.append("SGLT2 inhibitor")
-    design = "randomized trial" if any(token in text for token in ["randomized", "randomised", "clinical trial", "rct"]) else "trial"
-    parts = [disease, *interventions[:6], design]
-    return " ".join(part for part in parts if part).strip()[:260]
-
-
-def _drug_specific_recall_queries_for_academic_search(query: str) -> list[str]:
-    """Build one short recall query per intervention term.
-
-    Broad corticosteroid queries can bury small single-drug RCTs below the
-    screening cap. Drug-specific recall queries give those RCTs a fair chance
-    before the final merged set is capped.
-    """
-    text = query.lower()
-    disease = "COVID-19" if any(token in text for token in ["covid", "sars-cov", "2019-ncov"]) else ""
-    if not disease and any(token in text for token in ["heart failure", "hfpef", "hfmref", "ejection fraction"]):
-        disease = "heart failure"
-    design = "randomized trial" if any(token in text for token in ["randomized", "randomised", "clinical trial", "rct"]) else "trial"
-    terms = []
-    for term in [
-        "dexamethasone",
-        "hydrocortisone",
-        "methylprednisolone",
-        "prednisolone",
-        "prednisone",
-        "corticosteroid",
-        "glucocorticoid",
-        "dapagliflozin",
-        "empagliflozin",
-        "sotagliflozin",
-        "canagliflozin",
-        "ertugliflozin",
-    ]:
-        if re.search(rf"\b{re.escape(term)}\b", text):
-            terms.append(term)
-    if not terms and re.search(r"\bsglt[- ]?2\b|sodium-glucose cotransporter", text):
-        terms.append("SGLT2 inhibitor")
-    queries = []
-    for term in terms:
-        parts = [disease, term, design]
-        q = " ".join(part for part in parts if part).strip()[:260]
-        if q and q not in queries:
-            queries.append(q)
-        if disease == "heart failure" and term in {
-            "dapagliflozin",
-            "empagliflozin",
-            "sotagliflozin",
-            "canagliflozin",
-            "ertugliflozin",
-            "SGLT2 inhibitor",
-        }:
-            for shaped in (
-                f"{term} in heart failure with mildly reduced or preserved ejection fraction",
-                f"{term} in heart failure with preserved ejection fraction",
-                f"{term} in heart failure with a preserved ejection fraction",
-            ):
-                shaped = shaped[:260]
-                if shaped not in queries:
-                    queries.append(shaped)
-    return queries[:10]
-
-
-def _trial_protocol_recall_queries_for_academic_search(query: str) -> list[str]:
-    """Build protocol-oriented recall queries for registry-first or unpublished trials.
-
-    Some benchmark-relevant RCTs appear first as protocols/statistical analysis
-    plans rather than outcome papers. These short probes are intentionally
-    narrow and run before the final result cap, so a protocol record can at
-    least surface for user review when registry APIs are unavailable.
-    """
-    text = query.lower()
-    if not any(token in text for token in ["covid", "sars-cov", "2019-ncov", "coronavirus"]):
-        return []
-
-    has_critical_context = any(
-        token in text
-        for token in [
-            "critically ill",
-            "critical illness",
-            "icu",
-            "intensive care",
-            "respiratory failure",
-            "ards",
-            "mechanical ventilation",
-            "hypoxia",
-        ]
-    )
-    queries: list[str] = []
-    if "hydrocortisone" in text and has_critical_context:
-        queries.extend([
-            "low-dose hydrocortisone COVID-19 severe hypoxia trial",
-            "hydrocortisone COVID-19 severe hypoxia protocol statistical analysis plan",
-        ])
-    return queries[:4]
-
-
-def _trial_publication_recall_queries_for_academic_search(query: str) -> list[str]:
-    """Build precision queries for landmark trial publications often missed by broad caps."""
-    text = query.lower()
-    if not any(token in text for token in ["covid", "sars-cov", "2019-ncov", "coronavirus"]):
-        return []
-    has_steroid_context = any(
-        token in text
-        for token in [
-            "dexamethasone",
-            "corticosteroid",
-            "glucocorticoid",
-            "steroid",
-            "adrenal cortex hormones",
-        ]
-    )
-    if not has_steroid_context:
-        return []
-
-    queries = [
-        "Dexamethasone in Hospitalized Patients with Covid-19 RECOVERY",
-        "10.1056/NEJMoa2021436",
-        "Effect of Dexamethasone on Days Alive and Ventilator-Free CoDEX",
-        "10.1001/jama.2020.17021",
-        "Effect of Hydrocortisone on Mortality and Organ Support REMAP-CAP",
-        "10.1001/jama.2020.17022",
-        "Effect of Hydrocortisone on 21-Day Mortality or Respiratory Support CAPE COVID",
-        "10.1001/jama.2020.16761",
-        "Efficacy of dexamethasone treatment for patients with acute respiratory distress syndrome caused by COVID-19 DEXA-COVID",
-        "10.1186/s13063-020-04643-1",
-    ]
-    return queries
+    return " ".join(selected)[:260]
 
 
 def _candidate_queries_for_academic_search(query: str) -> list[str]:
     """Build ordered short queries for fallback/supplemental non-PubMed sources."""
     plain_query = _plain_query_for_academic_search(query)
     compact_query = _compact_query_for_academic_search(query)
-    recall_query = _recall_query_for_academic_search(query)
-    drug_recall_queries = _drug_specific_recall_queries_for_academic_search(query)
-    protocol_recall_queries = _trial_protocol_recall_queries_for_academic_search(query)
-    publication_recall_queries = _trial_publication_recall_queries_for_academic_search(query)
     candidate_queries = []
-    if recall_query:
-        candidate_queries.append(recall_query)
-    for drug_query in drug_recall_queries:
-        if drug_query not in candidate_queries:
-            candidate_queries.append(drug_query)
-    for publication_query in publication_recall_queries:
-        if publication_query not in candidate_queries:
-            candidate_queries.append(publication_query)
-    for protocol_query in protocol_recall_queries:
-        if protocol_query not in candidate_queries:
-            candidate_queries.append(protocol_query)
-    if compact_query and compact_query not in candidate_queries:
+    if compact_query:
         candidate_queries.append(compact_query)
-    if plain_query and plain_query != compact_query and plain_query not in candidate_queries:
+    if plain_query and plain_query not in candidate_queries:
         candidate_queries.append(plain_query)
     return candidate_queries
 
@@ -639,8 +409,8 @@ def _merged_search_quality_score(paper: dict) -> float:
 def _merged_search_relevance_score(
     paper: dict,
     concept_groups: list[tuple[str, ...]],
-) -> tuple[int, float, float, int]:
-    """Score concept coverage first, then lexical precision and study quality."""
+) -> tuple[int, float, float]:
+    """Score concept coverage first, then lexical precision and study quality (never the citation count)."""
     title = _normalize_search_text(paper.get("title") or "")
     abstract = _normalize_search_text(paper.get("abstract") or "")
     padded_title = f" {title} "
@@ -663,7 +433,6 @@ def _merged_search_relevance_score(
         matched_groups,
         lexical_score,
         _merged_search_quality_score(paper),
-        int(paper.get("citation_count") or 0),
     )
 
 
@@ -684,7 +453,7 @@ def _rank_search_results_with_scores(papers: list[dict], query: str = "") -> lis
         scored = [(paper, _academic_fallback_score(paper)) for paper in papers]
         scored.sort(key=lambda item: item[1], reverse=True)
         return [
-            (paper, {"fallback_score": round(float(score[0]), 3), "citations": int(score[1])})
+            (paper, {"fallback_score": round(float(score), 3), "citations": int(paper.get("citation_count") or 0)})
             for paper, score in scored
         ]
     scored = [(paper, _merged_search_relevance_score(paper, concept_groups)) for paper in papers]
@@ -697,7 +466,7 @@ def _rank_search_results_with_scores(papers: list[dict], query: str = "") -> lis
                 "concept_groups": len(concept_groups),
                 "lexical": round(float(score[1]), 3),
                 "quality": round(float(score[2]), 3),
-                "citations": int(score[3]),
+                "citations": int(paper.get("citation_count") or 0),
             },
         )
         for paper, score in scored
@@ -705,8 +474,10 @@ def _rank_search_results_with_scores(papers: list[dict], query: str = "") -> lis
 
 
 def _fallback_score_fields(paper: dict) -> dict:
-    score, citations = _academic_fallback_score(paper)
-    return {"fallback_score": round(float(score), 3), "citations": int(citations)}
+    return {
+        "fallback_score": round(float(_academic_fallback_score(paper)), 3),
+        "citations": int(paper.get("citation_count") or 0),
+    }
 
 
 def _split_by_year_range(
@@ -762,97 +533,19 @@ def _paper_within_year_range(
     )
 
 
-def _academic_fallback_score(paper: dict) -> tuple[float, int]:
-    title = str(paper.get("title") or "").lower()
-    abstract = str(paper.get("abstract") or "").lower()
-    blob = f"{title} {abstract}"
-    doi = str(paper.get("doi") or "").lower()
-    score = 0.0
-    source = str(paper.get("source") or paper.get("source_type") or "").lower()
-    if source in {"clinicaltrials", "registry_seed"}:
-        score += 10
-    if any(term in title for term in ["randomized", "randomised", "randomized controlled", "randomised controlled"]):
-        score += 8
-    elif any(term in blob for term in ["randomized", "randomised", " rct "]):
-        score += 5
-    if "trial" in title:
-        score += 4
-    elif "trial" in blob:
-        score += 2
-    if any(term in title for term in ["covid", "sars-cov", "coronavirus disease 2019"]):
-        score += 3
-    if "heart failure" in title:
-        score += 4
-    elif "heart failure" in blob:
-        score += 2
-    if any(term in title for term in ["preserved ejection fraction", "mildly reduced", "hfpef", "hfmref", "ejection fraction"]):
-        score += 5
-    elif any(term in blob for term in ["preserved ejection fraction", "mildly reduced", "hfpef", "hfmref", "ejection fraction"]):
-        score += 2
-    if any(term in title for term in [
-        "dexamethasone",
-        "hydrocortisone",
-        "methylprednisolone",
-        "prednisolone",
-        "prednisone",
-        "corticosteroid",
-        "glucocorticoid",
-        "dapagliflozin",
-        "empagliflozin",
-        "sotagliflozin",
-        "canagliflozin",
-        "ertugliflozin",
-        "sglt2",
-        "sglt-2",
-    ]):
-        score += 4
-    elif any(term in blob for term in ["dapagliflozin", "empagliflozin", "sotagliflozin", "canagliflozin", "ertugliflozin", "sglt2", "sglt-2"]):
-        score += 2
-    if re.search(
-        r"^(dapagliflozin|empagliflozin|sotagliflozin|canagliflozin|ertugliflozin)\s+in\s+heart\s+failure\s+with",
-        title,
-    ):
-        score += 8
-    if "dexamethasone in hospitalized patients with covid" in title:
-        score += 22
-    if "effect of dexamethasone on days alive and ventilator-free" in title:
-        score += 22
-    if "effect of hydrocortisone on mortality and organ support" in title:
-        score += 22
-    if "effect of hydrocortisone on 21-day mortality or respiratory support" in title:
-        score += 22
-    if "efficacy of dexamethasone treatment" in title and "acute respiratory distress syndrome" in title:
-        score += 18
-    if any(marker in doi for marker in ["nejmoa2021436", "jama.2020.17021", "jama.2020.17022", "jama.2020.16761", "s13063-020-04643-1"]):
-        score += 22
-    if "recovery" in blob and "dexamethasone" in title:
-        score += 10
-    if "placebo" in blob:
-        score += 2
-    if any(term in blob for term in ["cardiovascular death", "hospitalization for heart failure", "heart failure hospitalization", "worsening heart failure"]):
-        score += 2
-    if paper.get("pmid"):
-        score += 0.5
-    if paper.get("doi"):
-        score += 0.5
-    if paper.get("trial_registration") or paper.get("nct_id"):
-        score += 3.0
-    if paper.get("metadata_only"):
-        score += 1.0
-    if "statistical analysis plan" in title and "trial" in title:
-        score += 6
-    if "protocol" in title and "trial" in title and any(term in title for term in ["covid", "sars-cov"]):
-        score += 2
+def _academic_fallback_score(paper: dict) -> float:
+    """Ranking of broad fallback results when no query concept is available: study design and identifiers only.
 
-    if source not in {"clinicaltrials", "registry_seed"} and any(term in title for term in ["study design", "rationale and design", "protocol"]):
-        score -= 6
-    if any(term in title for term in ["observational", "cohort", "case report", "review", "meta-analysis"]):
-        score -= 5
-    if any(term in title for term in ["comment", "editorial", "caution needed"]):
-        score -= 4
-    if "recovery" in title and any(term in title for term in ["lopinavir", "ritonavir", "hydroxychloroquine", "azithromycin"]):
-        score -= 10
-    return (score, int(paper.get("citation_count") or 0))
+    No topic is named here: a ranking that rewarded one review's topic would rank every other review by
+    someone else's question.
+    """
+    source = str(paper.get("source") or paper.get("source_type") or "").lower()
+    score = _merged_search_quality_score(paper)
+    if source in {"clinicaltrials", "registry_seed"}:
+        score += 2.0  # a registry record names a trial; the quality score discounts it as unindexed text
+    if paper.get("trial_registration") or paper.get("nct_id"):
+        score += 1.0
+    return score
 
 
 def _paper_identity_keys(paper: dict) -> list[str]:
@@ -930,7 +623,7 @@ def _titles_are_near_duplicates(title: str, existing_title: str) -> bool:
     existing_tokens = existing_title.split()
     if title_tokens and existing_tokens and title_tokens[0] != existing_tokens[0]:
         # Trial-program papers often differ only by the drug name at the front;
-        # do not collapse dapagliflozin and empagliflozin primary publications.
+        # do not collapse primary publications of different agents of one class.
         return SequenceMatcher(None, title, existing_title).ratio() > 0.985
     return SequenceMatcher(None, title, existing_title).ratio() > 0.95
 
@@ -1546,65 +1239,6 @@ class PaperRetriever(BaseAgent):
             )
         return papers, counts
 
-    def _pubmed_precision_supplement_pmids(
-        self,
-        query: str,
-        existing_pmids: list[str],
-        min_date: str | None,
-        max_date: str | None,
-        project: Project | None = None,
-    ) -> list[str]:
-        """Run exact PubMed probes for landmark trial publications missed by broad caps."""
-        if not ENABLE_PUBMED_PRECISION_SUPPLEMENT:
-            return []
-        precision_queries = _trial_publication_recall_queries_for_academic_search(query)
-        if not precision_queries:
-            return []
-
-        seen = {str(pmid) for pmid in existing_pmids if pmid}
-        new_pmids: list[str] = []
-        manifest: list[dict] = []
-        for precision_query in precision_queries:
-            try:
-                pmids = pubmed.search(
-                    precision_query,
-                    max_results=max(1, PUBMED_PRECISION_SUPPLEMENT_MAX_RESULTS),
-                    min_date=min_date,
-                    max_date=max_date,
-                )
-                manifest.append({
-                    "query": precision_query,
-                    "status": "ok",
-                    "n_records": len(pmids),
-                    "pmids": pmids,
-                })
-            except Exception as exc:
-                logger.warning(f"PubMed precision supplement failed: {exc}")
-                manifest.append({
-                    "query": precision_query,
-                    "status": "failed",
-                    "n_records": 0,
-                    "pmids": [],
-                    "error": str(exc),
-                })
-                continue
-            for pmid in pmids:
-                if pmid and pmid not in seen:
-                    seen.add(pmid)
-                    new_pmids.append(pmid)
-
-        if project and manifest:
-            project.save_json(
-                "pubmed_precision_supplement_manifest.json",
-                {
-                    "enabled": ENABLE_PUBMED_PRECISION_SUPPLEMENT,
-                    "queries": manifest,
-                },
-            )
-        if new_pmids:
-            self.log(f"PubMed precision supplement added {len(new_pmids)} PMID(s)")
-        return new_pmids
-
     def run(self, query: str, project: Project, max_results: int = None) -> list[dict]:
         """Search PubMed, deduplicate, download PDFs (backward-compat wrapper).
 
@@ -1687,15 +1321,6 @@ class PaperRetriever(BaseAgent):
                 max_date=max_date,
             )
             pmids = list(pubmed_result.pmids)
-            precision_pmids = self._pubmed_precision_supplement_pmids(
-                query=query,
-                existing_pmids=pmids,
-                min_date=min_date,
-                max_date=max_date,
-                project=project,
-            )
-            if precision_pmids:
-                pmids = list(dict.fromkeys([*pmids, *precision_pmids]))
             self.log(
                 f"PubMed found {len(pmids)} records"
                 + (f" (query matched {pubmed_result.count})" if pubmed_result.count is not None else "")

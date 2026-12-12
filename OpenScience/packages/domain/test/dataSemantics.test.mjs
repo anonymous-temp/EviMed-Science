@@ -50,6 +50,8 @@ const HASH_B = "b".repeat(64);
 
 const inferred = { basis: "model_inferred", inferredFrom: ["column name creatinine_umol_l", "values 40-400 in data-profile.json"] };
 const confirmed = (/** @type {string} */ statement) => ({ basis: "researcher_confirmed", statement });
+/** The person typed every statement these cases confirm (the C-07 check is held by its own cases below). */
+const SAID = () => true;
 
 /** @param {any} asset @param {string} target */
 const factAt = (asset, target) => semanticFacts(asset).find((item) => item.target === target)?.fact;
@@ -125,7 +127,7 @@ test("a writer's correction becomes a confirmed fact, and a later inference does
   const corrected = applySemanticsPatch(first.asset, {
     ...confirmed("这一列的单位是 mmol/L"),
     variables: [{ table: "visits.csv", name: "creatinine", unit: "mmol/L" }],
-  }, { now: T1, via: "conversation" });
+  }, { now: T1, via: "conversation", humanSaid: SAID });
   const unit = factAt(corrected.asset, "variable:visits.csv/creatinine:unit");
   assert.equal(unit?.value, "mmol/L");
   assert.equal(unit?.basis, "researcher_confirmed");
@@ -228,7 +230,7 @@ test("rewriting the same meaning changes nothing, and the summary counts facts b
   assert.equal(twice.changed, false);
   assert.equal(twice.asset.updatedAt, T0);
   assert.deepEqual(twice.outcomes.map((outcome) => outcome.outcome), ["unchanged", "unchanged"]);
-  const mixed = applySemanticsPatch(twice.asset, { ...confirmed("单位是 mg"), variables: [{ table: "t.csv", name: "c", unit: "mg" }] }, { now: T2, via: "conversation" });
+  const mixed = applySemanticsPatch(twice.asset, { ...confirmed("单位是 mg"), variables: [{ table: "t.csv", name: "c", unit: "mg" }] }, { now: T2, via: "conversation", humanSaid: SAID });
   const summary = summarizeSemantics(mixed.asset);
   assert.deepEqual([summary.researcherConfirmed, summary.dictionaryStated, summary.modelInferred, summary.facts], [1, 0, 1, 2]);
   assert.equal(semanticsListing(mixed.asset).summary.variables, 1);
@@ -371,7 +373,7 @@ test("the interpretation digest input moves with what the data is said to mean a
   assert.equal(interpretationOf(applySemanticsPatch(first, { ...inferred, variables: [{ table: "t.csv", name: "c", unit: "mg" }] }, { now: T2, via: "conversation" }).asset), base);
   // A changed value, or the same value with a stronger basis, is.
   assert.notEqual(interpretationOf(applySemanticsPatch(first, { ...inferred, variables: [{ table: "t.csv", name: "c", unit: "g" }] }, { now: T1, via: "conversation" }).asset), base);
-  assert.notEqual(interpretationOf(applySemanticsPatch(first, { ...confirmed("单位是 mg"), variables: [{ table: "t.csv", name: "c", unit: "mg" }] }, { now: T1, via: "conversation" }).asset), base);
+  assert.notEqual(interpretationOf(applySemanticsPatch(first, { ...confirmed("单位是 mg"), variables: [{ table: "t.csv", name: "c", unit: "mg" }] }, { now: T1, via: "conversation", humanSaid: SAID }).asset), base);
 });
 
 test("the files page confirms facts exactly as stored: same values, the researcher's basis, no statement needed", () => {
@@ -399,7 +401,7 @@ test("a renamed column keeps its meaning: the variable that lists a former name 
     datasetId: "d", ...inferred,
     variables: [{ table: "v.csv", name: "sbp", unit: "mmHg", type: "integer", role: "covariate" }, { table: "v.csv", name: "other", unit: "x" }],
   }, { now: T0, via: "conversation" });
-  const confirmedUnit = applySemanticsPatch(before.asset, { ...confirmed("单位是 mmHg"), variables: [{ table: "v.csv", name: "sbp", unit: "mmHg" }] }, { now: T0, via: "conversation" });
+  const confirmedUnit = applySemanticsPatch(before.asset, { ...confirmed("单位是 mmHg"), variables: [{ table: "v.csv", name: "sbp", unit: "mmHg" }] }, { now: T0, via: "conversation", humanSaid: SAID });
   const renamed = applySemanticsPatch(confirmedUnit.asset, {
     ...inferred, variables: [{ table: "v.csv", name: "systolic_bp", aliases: ["sbp"], type: "number" }],
   }, { now: T1, via: "conversation" });
@@ -414,7 +416,7 @@ test("a renamed column keeps its meaning: the variable that lists a former name 
 });
 
 test("the same code list written in another order, or the same missing tokens, is the same fact", () => {
-  const first = applySemanticsPatch(null, { datasetId: "d", ...confirmed("编码就是 M、F、U"), variables: [{ table: "t.csv", name: "sex", allowedValues: ["U", "M", "F"], missingness: { tokens: ["NA", "-"], reason: "not_recorded" } }] }, { now: T0, via: "conversation" });
+  const first = applySemanticsPatch(null, { datasetId: "d", ...confirmed("编码就是 M、F、U"), variables: [{ table: "t.csv", name: "sex", allowedValues: ["U", "M", "F"], missingness: { tokens: ["NA", "-"], reason: "not_recorded" } }] }, { now: T0, via: "conversation", humanSaid: SAID });
   const again = applySemanticsPatch(first.asset, { ...inferred, variables: [{ table: "t.csv", name: "sex", allowedValues: ["F", "M", "U"], missingness: { tokens: ["-", "NA"], reason: "not_recorded" } }] }, { now: T1, via: "conversation" });
   // Not a disagreement with the researcher's statement, so nothing is "kept_stronger" and nothing is contested.
   assert.deepEqual(again.outcomes.map((outcome) => outcome.outcome), ["unchanged", "unchanged"]);
@@ -468,7 +470,7 @@ test("a researcher's value map outranks the model's and a later model proposal i
   const proposed = applySemanticsPatch(null, { datasetId: "d", ...inferred, variables: [{ table: "subjects", name: "DIABETES", valueMap: yesNo }] }, { now: T0, via: "conversation" });
   const corrected = applySemanticsPatch(proposed.asset, {
     ...confirmed("2 也是有"), variables: [{ table: "subjects", name: "DIABETES", valueMap: { values: { 0: "absent", 1: "present", 2: "present" }, measurement: false } }],
-  }, { now: T1, via: "conversation" });
+  }, { now: T1, via: "conversation", humanSaid: SAID });
   assert.equal(corrected.outcomes[0].outcome, "applied");
   assert.equal(factAt(corrected.asset, "variable:subjects/DIABETES:valueMap")?.basis, "researcher_confirmed");
   assert.deepEqual(factAt(corrected.asset, "variable:subjects/DIABETES:valueMap")?.supersedes?.value, { values: { 0: "absent", 1: "present", "N/A": "unknown" }, measurement: false });
@@ -490,4 +492,54 @@ test("the asked-concepts list is a set of names, and nothing in a value map or t
   // the asset holds the codes of a column and what they mean: no key, no per-person value, no list the size of the table
   const text = JSON.stringify(written.asset);
   assert.equal(/USUBJID|subjectKey":"P/.test(text), false);
+});
+
+test("C-07 property: researcher_confirmed is never stored for a statement absent from the person's messages", async () => {
+  const { default: fc } = await import("fast-check");
+  const { statementTraceable } = await import("../src/dataSemantics.mjs");
+  let confirmedCases = 0;
+  let downgradedCases = 0;
+  fc.assert(fc.property(
+    fc.array(fc.string({ minLength: 1, maxLength: 40 }), { maxLength: 4 }),
+    // One line of words: letters, CJK, digits, units and spaces (a statement is one line of at most 400 characters).
+    fc.array(fc.constantFrom(..."abcxyz单位是毫克编码有无MFU0129%/ ".split("")), { minLength: 1, maxLength: 24 }).map((chars) => chars.join("")).filter((value) => value.trim().length > 0),
+    fc.boolean(),
+    fc.constantFrom("model_inferred", "dictionary_stated", "researcher_confirmed", null),
+    (messages, statement, typed, existing) => {
+      const said = typed ? [...messages, `前面的话 ${statement} 后面的话`] : messages;
+      const humanSaid = (/** @type {string} */ words) => statementTraceable(words, said);
+      const seed = existing === null ? null : applySemanticsPatch(null, {
+        datasetId: "d",
+        ...(existing === "researcher_confirmed" ? { basis: existing } : existing === "dictionary_stated" ? { basis: existing, statedIn: "dict.csv" } : inferred),
+        variables: [{ table: "t.csv", name: "c", unit: "seed" }],
+      }, { now: T0, via: existing === "researcher_confirmed" ? "page" : "conversation" }).asset;
+      const result = applySemanticsPatch(seed, { datasetId: "d", basis: "researcher_confirmed", statement, variables: [{ table: "t.csv", name: "c", unit: "claimed" }] },
+        { now: T1, via: "conversation", humanSaid });
+      const unit = factAt(result.asset, "variable:t.csv/c:unit");
+      const traceable = statementTraceable(statement, said);
+      for (const fact of semanticFacts(result.asset)) {
+        const stored = /** @type {any} */ (fact.fact);
+        if (stored.basis === "researcher_confirmed" && stored.via === "conversation") {
+          assert.ok(statementTraceable(stored.statement, said), "every conversation confirmation is in what the person typed");
+        }
+      }
+      if (traceable) { confirmedCases += 1; assert.equal(unit?.value, "claimed"); assert.equal(unit?.basis, "researcher_confirmed"); }
+      else {
+        downgradedCases += 1;
+        assert.ok(result.issues.some((issue) => issue.code === "researcher_words_not_found"));
+        // Stored as an inference: it never overwrites a stronger fact and never reaches the top of the lattice.
+        if (existing === "researcher_confirmed" || existing === "dictionary_stated") assert.equal(unit?.value, "seed");
+        else assert.equal(unit?.basis, "model_inferred");
+      }
+    },
+  ), { numRuns: 200 });
+  assert.ok(confirmedCases > 0 && downgradedCases > 0, `both sides generated (${confirmedCases}/${downgradedCases})`);
+});
+
+test("C-07: no humanSaid means no conversation confirmation; the files page's own act still confirms", () => {
+  const patch = { datasetId: "d", basis: "researcher_confirmed", statement: "单位是 mg", variables: [{ table: "t.csv", name: "c", unit: "mg" }] };
+  const blind = applySemanticsPatch(null, patch, { now: T0, via: "conversation" });
+  assert.equal(factAt(blind.asset, "variable:t.csv/c:unit")?.basis, "model_inferred");
+  const page = applySemanticsPatch(null, patch, { now: T0, via: "page" });
+  assert.equal(factAt(page.asset, "variable:t.csv/c:unit")?.basis, "researcher_confirmed");
 });

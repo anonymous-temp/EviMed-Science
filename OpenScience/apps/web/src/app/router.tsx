@@ -1,12 +1,21 @@
 import { lazy, useEffect, useState } from "react";
-import { createBrowserRouter, Navigate, useParams, useSearchParams, type RouteObject } from "react-router";
-import { chatPath, findRunSession } from "@/lib/runLocation";
+import { SearchX } from "lucide-react";
+import { createBrowserRouter, Link, Navigate, useParams, useSearchParams, type RouteObject } from "react-router";
+import "@/lib/historyPopCapture";
+import { EmptyState } from "@/components/cards/EmptyState";
+import { LoadError } from "@/components/cards/LoadError";
+import { buttonClasses } from "@/components/ui/Button";
+import { chatPath, findRunSession, type RunSessionLookup } from "@/lib/runLocation";
 import { AppShell } from "./layout/AppShell";
 import { FrameSkeleton } from "./routes/RuntimeUiFrame";
 import { LoginPage } from "./routes/LoginPage";
 import { NotFound } from "./routes/NotFound";
 import { RouteError } from "./routes/RouteError";
+import { RootEntry } from "./routes/RootEntry";
 import { MemoryMapRedirect } from "./routes/MemoryMapRedirect";
+import { EvimedCollectionsRedirect } from "./routes/EvimedCollectionsRedirect";
+import { ScheduledTasksPage } from "./routes/ScheduledTasksPage";
+import { GlobalHomeRoute, SessionRoute } from "./routes/SessionRoute";
 
 /**
  * Every workbench page is its own chunk.
@@ -21,13 +30,10 @@ import { MemoryMapRedirect } from "./routes/MemoryMapRedirect";
  * flight shows the shell with its navigation rather than a blank page.
  */
 const FrontierArticlePage = lazy(() => import("./routes/FrontierArticlePage").then((m) => ({ default: m.FrontierArticlePage })));
-const GlobalHomeRoute = lazy(() => import("./routes/SessionRoute").then((m) => ({ default: m.GlobalHomeRoute })));
-const SessionRoute = lazy(() => import("./routes/SessionRoute").then((m) => ({ default: m.SessionRoute })));
 const KnowledgePage = lazy(() => import("./routes/KnowledgePage").then((m) => ({ default: m.KnowledgePage })));
 const KnowledgeOpenPage = lazy(() => import("./routes/KnowledgeOpenPage").then((m) => ({ default: m.KnowledgeOpenPage })));
 const GalleryPage = lazy(() => import("./routes/GalleryPage").then((m) => ({ default: m.GalleryPage })));
 const ActiveResearchPage = lazy(() => import("./routes/ActiveResearchPage").then((m) => ({ default: m.ActiveResearchPage })));
-const ScheduledTasksPage = lazy(() => import("./routes/ScheduledTasksPage").then((m) => ({ default: m.ScheduledTasksPage })));
 const VcrCalculationWorkbenchPage = lazy(() => import("./routes/VcrCalculationWorkbenchPage").then((m) => ({ default: m.VcrCalculationWorkbenchPage })));
 const VcrMethodWorkbenchPage = lazy(() => import("./routes/VcrMethodWorkbenchPage").then((m) => ({ default: m.VcrMethodWorkbenchPage })));
 const InboxPage = lazy(() => import("./routes/InboxPage").then((m) => ({ default: m.InboxPage })));
@@ -35,10 +41,13 @@ const MemoryHubPage = lazy(() => import("./routes/MemoryHubPage").then((m) => ({
 const MemoryOverviewPage = lazy(() => import("./routes/MemoryOverviewPage").then((m) => ({ default: m.MemoryOverviewPage })));
 const SharedCapsulePage = lazy(() => import("./routes/SharedCapsulePage").then((m) => ({ default: m.SharedCapsulePage })));
 const AccountPage = lazy(() => import("./routes/AccountPage").then((m) => ({ default: m.AccountPage })));
+const MembershipPage = lazy(() => import("./routes/MembershipPage").then((m) => ({ default: m.MembershipPage })));
 const SimulatedWalletPage = lazy(() => import("./routes/SimulatedWalletPage").then((m) => ({ default: m.SimulatedWalletPage })));
 const RunFilePage = lazy(() => import("./routes/RunFilePage").then((m) => ({ default: m.RunFilePage })));
 const FrontierPage = lazy(() => import("./routes/FrontierPage").then((m) => ({ default: m.FrontierPage })));
 const EvimedSearchPage = lazy(() => import("./routes/EvimedSearchPage").then((m) => ({ default: m.EvimedSearchPage })));
+const EvidenceZonePage = lazy(() => import("./routes/EvidenceZoneEntry").then((m) => ({ default: m.EvidenceZoneEntry })));
+const EvidenceCardsPage = lazy(() => import("./routes/EvidenceCardsPage").then((m) => ({ default: m.EvidenceCardsPage })));
 const FrontierEventPage = lazy(() => import("./routes/FrontierEventPage").then((m) => ({ default: m.FrontierEventPage })));
 const FrontierTopicPage = lazy(() => import("./routes/FrontierTopicPage").then((m) => ({ default: m.FrontierTopicPage })));
 const FrontierCongressPage = lazy(() => import("./routes/FrontierCongressPage").then((m) => ({ default: m.FrontierCongressPage })));
@@ -46,6 +55,7 @@ const VcrHomePage = lazy(() => import("./virtual-research/VcrHomePage").then((m)
 const VcrStudyPage = lazy(() => import("./virtual-research/VcrStudyPage").then((m) => ({ default: m.VcrStudyPage })));
 const EvidenceZonesPage = lazy(() => import("./routes/EvidenceZonesPage").then((m) => ({ default: m.EvidenceZonesPage })));
 const FrontierZonePage = lazy(() => import("./routes/FrontierZonePage").then((m) => ({ default: m.FrontierZonePage })));
+const SupplierEvidenceCardPage = lazy(() => import("./routes/SupplierEvidenceCardPage").then((m) => ({ default: m.SupplierEvidenceCardPage })));
 const EvidenceReadingPage = lazy(() => import("./routes/EvidenceReadingPage").then((m) => ({ default: m.EvidenceReadingPage })));
 const EvidenceAuthorPage = lazy(() => import("./routes/EvidenceAuthorPage").then((m) => ({ default: m.EvidenceAuthorPage })));
 const GeoHomePage = lazy(() => import("./routes/GeoHomePage").then((m) => ({ default: m.GeoHomePage })));
@@ -94,7 +104,13 @@ export const routes: RouteObject[] = [
         // 「前沿动态」: the feed, and one event of it. Both answer for themselves
         // when the module is off here — a bookmark gets one sentence, not a 404.
         { path: "frontier", element: <FrontierPage /> },
+        { path: "frontier/zone-matching-demo", element: <Navigate replace to="/app/frontier?view=zones&scope=recommended" /> },
         { path: "search/:category?", element: <EvimedSearchPage /> },
+        // Account-service zones keep their own identity apart from frontier topic zones.
+        { path: "evidence-zone", element: <EvidenceZonePage /> },
+        // 「证据卡片制作」: creation, live tracking, 7-platform preview, and pending review workbench.
+        { path: "evidence-cards/:taskId?", element: <EvidenceCardsPage /> },
+        { path: "collections/:category?", element: <EvimedCollectionsRedirect /> },
         { path: "frontier/items/:itemId", element: <FrontierArticlePage /> },
         { path: "frontier/events/:eventId", element: <FrontierEventPage /> },
         { path: "frontier/topics/:topicId", element: <FrontierTopicPage /> },
@@ -110,6 +126,7 @@ export const routes: RouteObject[] = [
         { path: "frontier/zones/:zoneId", element: <FrontierZonePage /> },
         { path: "frontier/zones/s/:slug", element: <FrontierZonePage /> },
         { path: "frontier/zones/:zoneId/evidence/:cardId", element: <EvidenceReadingPage /> },
+        { path: "frontier/zones/:zoneId/source-cards/:cardId", element: <SupplierEvidenceCardPage /> },
         { path: "frontier/authors/:authorId", element: <EvidenceAuthorPage /> },
         // GEO conversations, results and preserved answers share one authorized project layout.
         // The resident native frame is placed over its chat pane; result routes keep all existing views and anchors.
@@ -156,6 +173,7 @@ export const routes: RouteObject[] = [
         { path: "capabilities/methods/:methodId", element: <VcrMethodWorkbenchPage /> },
         { path: "capabilities/calculations/:studyId/:tab?", element: <VcrCalculationWorkbenchPage /> },
         { path: "account", element: <AccountPage /> },
+        { path: "membership", element: <MembershipPage /> },
         // The simulated wallet's two commerce pages — 模拟充值 and 模拟订单 — at the
         // addresses the domain names (`SIMULATED_WALLET_PAGES`), which is where
         // the control plane's commerce links point on a deployment whose wallet is
@@ -193,7 +211,7 @@ export const routes: RouteObject[] = [
   ...(import.meta.env.PROD && import.meta.env.VITE_EVIMED_GALLERY !== "1"
     ? []
     : [{ path: "/__gallery", element: <GalleryPage />, errorElement: <RouteError /> }]),
-  { path: "/", element: <Navigate to="/app/home" replace /> },
+  { path: "/", element: <RootEntry />, errorElement: <RouteError /> },
   // The paths this shell used before it had a prefix. They were linked to from
   // runs, from notification mail and from people's bookmarks, and a redirect
   // costs one route each; dropping them would turn every one of those into a
@@ -223,22 +241,41 @@ function ChatRedirect() {
  * notice and a bookmark carry, and a run id is not a conversation id — the
  * ledger is the only thing that knows which conversation a run belongs to, and
  * that run may be in another of the account's projects. So this resolves
- * rather than rewrites, and lands on the bare surface when it cannot: a run
- * nothing can be found for is not a 404 the reader can act on.
+ * rather than rewrites, and says so when it cannot: a run that is not there
+ * (「找不到这次运行」) and a ledger that could not be read (「这次运行的记录暂时读不到」,
+ * with a retry) are different words, and neither is an empty conversation.
  */
 function RunRedirect() {
   const [params] = useSearchParams();
   const runId = params.get("run") ?? "";
-  const [to, setTo] = useState<string | null>(runId ? null : "/app/chat");
+  const [attempt, setAttempt] = useState(0);
+  const [lookup, setLookup] = useState<RunSessionLookup | null>(null);
   useEffect(() => {
     if (!runId) return;
     let live = true;
+    setLookup(null);
     void findRunSession(runId)
-      .then((sessionId) => { if (live) setTo(chatPath(sessionId)); })
-      .catch(() => { if (live) setTo("/app/chat"); });
+      .then((found) => { if (live) setLookup(found); })
+      .catch(() => { if (live) setLookup({ kind: "unreadable" }); });
     return () => { live = false; };
-  }, [runId]);
-  return to ? <Navigate to={to} replace /> : <FrameSkeleton />;
+  }, [runId, attempt]);
+  // The old ledger address with no run named has nothing to resolve: it is the conversation surface.
+  if (!runId) return <Navigate to="/app/chat" replace />;
+  if (!lookup) return <FrameSkeleton />;
+  if (lookup.kind === "found") return <Navigate to={chatPath(lookup.sessionId)} replace />;
+  // A run nothing can be found for is told, with the way on — never an empty conversation with no word.
+  if (lookup.kind === "unreadable") {
+    return <div className="mx-auto max-w-xl p-6"><LoadError message="这次运行的记录暂时读不到" onRetry={() => setAttempt((count) => count + 1)} /></div>;
+  }
+  return (
+    <EmptyState
+      icon={SearchX}
+      title="找不到这次运行"
+      description="它可能已被删除或属于其他账号"
+      action={<Link to="/app/chat" replace className={buttonClasses({ variant: "secondary" })}>新建对话</Link>}
+      className="h-full"
+    />
+  );
 }
 
 export const router = createBrowserRouter(routes);

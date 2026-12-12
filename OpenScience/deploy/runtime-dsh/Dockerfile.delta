@@ -61,8 +61,10 @@ ARG SEARCH_TOPICS_VERSION=0.2.0
 USER root
 
 # The sealed trees this delta rewrites, removed rather than written over.
+# Keep the research tarballs until the profile's existing file dependencies have
+# been resolved by pnpm. The offline install below replaces them and the receipt.
 RUN set -eux; \
-  rm -rf /opt/evimed/socket /opt/evimed/capabilities /opt/evimed/capability-skills /opt/evimed/search-topics /opt/evimed/research-source /opt/evimed/research-bundles
+  rm -rf /opt/evimed/socket /opt/evimed/capabilities /opt/evimed/capability-skills /opt/evimed/search-topics /opt/evimed/research-source
 
 # The baseline this delta must match is the one in the source being built, not
 # the one the base image was built against. A delta that changes the
@@ -328,7 +330,8 @@ RUN set -eux; \
   env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME HOME=/root DSH_HOME="${DSH_HOME_SEED}" dsh plugin --profile evimed-runtime add --offline --ignore-scripts --store-dir "${recorded_store}" --save-prod --save-exact file:/opt/evimed/search-topics; \
   test -f "${DSH_HOME_SEED}/profiles/evimed-runtime/node_modules/@openviking/dsh-memory-plugin/package.json" \
     || { echo "this base image predates the OpenViking memory plugin the socket configures (deps-version.json openviking.plugin); build the full runtime image" >&2; exit 1; }; \
-  node /usr/local/bin/evimed-research-bundles.mjs install --offline; \
+  rm -f /opt/evimed/research-bundles/manifest.json; \
+  env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME HOME=/root node /usr/local/bin/evimed-research-bundles.mjs install --offline; \
   node /usr/local/lib/evimed/loopx-compat.mjs --order-profile "${DSH_HOME_SEED}/profiles/evimed-runtime/package.json"; \
   node /usr/local/lib/evimed/install-openviking-plugin.mjs order "${DSH_HOME_SEED}/profiles/evimed-runtime/package.json"; \
   node /usr/local/bin/evimed-research-bundles.mjs order; \

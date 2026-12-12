@@ -48,6 +48,8 @@ import {
   FRONTIER_ITEM_FLAG_LABELS_ZH,
   FRONTIER_LANE_LABELS_ZH,
   FRONTIER_LANES as LANE_KEYS,
+  FRONTIER_PROVINCES as PROVINCE_KEYS,
+  FRONTIER_PROVINCE_LABELS_ZH,
   FRONTIER_SCORE_MAXIMA,
   FRONTIER_SCORE_TIERS,
   FRONTIER_SPECIALTIES as SPECIALTY_KEYS,
@@ -80,6 +82,17 @@ export interface FrontierLabelled {
 export const FRONTIER_LANES: readonly FrontierLabelled[] = Object.freeze(
   LANE_KEYS.map((key) => ({ key, label: FRONTIER_LANE_LABELS_ZH[key] })),
 );
+
+/** Publisher provinces supported by the knowledge-source contract; no province is inferred from article text. */
+export const FRONTIER_PROVINCES: readonly FrontierLabelled[] = Object.freeze(
+  PROVINCE_KEYS.map((key) => ({ key, label: FRONTIER_PROVINCE_LABELS_ZH[key] })),
+);
+
+interface FrontierPublisherProvince {
+  /** Province of the publisher, when supplied by the source registry. */
+  province?: string | null;
+  provinceLabel?: string | null;
+}
 
 /** The thirty specialties (owner, 2026-10-23), in the order the 「专科」 panel lists them. */
 export const FRONTIER_SPECIALTIES: readonly FrontierLabelled[] = Object.freeze(
@@ -238,7 +251,7 @@ export interface FrontierItem {
   entities: { drugs: string[]; trials: string[]; orgs: string[]; diseases: string[] };
   /** `platformProduced`: the source's content is EviMed's own (contract 1.3.0) — shown as 「EviMed 出品」, never as another institution's report. */
   /** `followable`: false for a stream (a PubMed or OpenAlex query) shown by the item's journal — a follow or mute would act on the whole stream. */
-  source: { id: string; name: string; homepage: string | null; platformProduced: boolean; followable?: boolean };
+  source: FrontierPublisherProvince & { id: string; name: string; homepage: string | null; platformProduced: boolean; followable?: boolean };
   url: string;
   doi: string | null;
   pmid: string | null;
@@ -424,6 +437,10 @@ export interface FrontierItemsQuery {
   view?: FrontierView;
   by?: FrontierAxis;
   lane?: string | null;
+  /** Published item genre across every lane. */
+  genre?: FrontierGenre | null;
+  /** The publishing organization's province; no geographic restriction when absent. */
+  province?: string | null;
   /** Any of these specialties (`specialty=a,b`). */
   specialties?: readonly string[];
   /** One tag's slug: items with it, with a tag merged into it, or with a narrower one under it. */
@@ -441,7 +458,7 @@ export interface FrontierItemsQuery {
   safety?: boolean;
   /** One group of outlets (文献, 资讯, 社媒, 官方); every outlet when absent. */
   channel?: FrontierChannelFilter | null;
-  /** A search's order; relevance unless `time` (the words' matches, newest first). */
+  /** Dated timelines use time order across pages. A search defaults to relevance. */
   sort?: FrontierSearchSort;
   cursor?: string | null;
   /** 1–50; the server's default is 30. */
@@ -502,7 +519,7 @@ export interface FrontierStatus {
 }
 
 /** One row of the public sources list (build spec B.6 `FrontierSource`). */
-export interface FrontierSource {
+export interface FrontierSource extends FrontierPublisherProvince {
   id: string;
   /** The registry's name: the feed this row is (「openFDA 药品召回（enforcement）API」). */
   name: string;
@@ -711,6 +728,8 @@ export interface FrontierDailySummary {
   title: string | null;
   itemCount: number;
   generatedAt: string | null;
+  weekEnd?: string;
+  preview?: boolean;
 }
 
 /** When the daily is published as this deployment is configured: `HH:MM` on the clock of an IANA time zone. */
@@ -741,7 +760,7 @@ export interface FrontierFollowedZone {
 }
 
 /**
- * `GET /api/frontier/dailies/:day`. The header reads 「9月23日 周三 · {itemCount} 条 · 约 {readingMinutes} 分钟」;
+ * `GET /api/frontier/dailies/:day`. The header shows the full issue date and weekday, item count and reading time.
  * `previousDay` / `nextDay` are the nearest issues on either side (a quiet day has none), null at either end.
  * `markdown` is the issue as it reads now — the institutions' names, no withdrawn item — ready to copy.
  */
@@ -753,6 +772,8 @@ export interface FrontierDaily {
   windowStart: string | null;
   windowEnd: string | null;
   generatedAt: string | null;
+  weekEnd?: string;
+  preview?: boolean;
   lead: { item: FrontierItem; text: string | null; event: { id: string; title: string } | null } | null;
   sections: Array<{ lane: string; laneLabel: string; items: FrontierItem[] }>;
   safety: FrontierItem[];
@@ -793,6 +814,12 @@ const count = (value: unknown): number => (typeof value === "number" && Number.i
 const strings = (value: unknown, max = 50): string[] => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string" && entry.trim() !== "").slice(0, max) : []);
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(value as T) ? value as T : fallback);
 const orNull = <T extends string>(value: unknown, allowed: readonly T[]): T | null => (allowed.includes(value as T) ? value as T : null);
+
+function parsePublisherProvince(source: Raw | null): FrontierPublisherProvince {
+  if (!source || !Object.hasOwn(source, "province")) return {};
+  const province = orNull(source.province, PROVINCE_KEYS);
+  return { province, provinceLabel: province ? FRONTIER_PROVINCE_LABELS_ZH[province] : null };
+}
 
 /** Each served entry's slot by its id, from a list answer's raw entries (what `frontierTracking` registers). */
 function slotsOf(rows: unknown): Record<string, FrontierSlot | null> {
@@ -1061,7 +1088,7 @@ export function parseFrontierItem(value: unknown): FrontierItem | null {
       diseases: strings(entities?.diseases, 20),
     },
     source: { id: text(source?.id) ?? "", name: sourceName, homepage: safeLink(source?.homepage), platformProduced: source?.platformProduced === true,
-      followable: source?.followable !== false },
+      followable: source?.followable !== false, ...parsePublisherProvince(source) },
     url,
     doi: text(raw.doi),
     pmid: text(raw.pmid),
@@ -1277,6 +1304,7 @@ function parseSource(value: unknown): FrontierSource | null {
   return {
     id,
     name,
+    ...parsePublisherProvince(raw),
     displayName: text(raw.displayName) ?? name,
     homepage: safeLink(raw.homepage),
     lane,
@@ -1524,6 +1552,8 @@ function itemsQueryString(query: FrontierItemsQuery): string {
   params.set("view", query.view ?? "selected");
   params.set("by", query.by ?? "timeline");
   if (query.lane) params.set("lane", query.lane);
+  if (query.genre) params.set("genre", query.genre);
+  if (query.province) params.set("province", query.province);
   if (query.specialties?.length) params.set("specialty", query.specialties.join(","));
   if (query.tag) params.set("tag", query.tag);
   if (query.evidence) params.set("evidence", query.evidence);
@@ -1534,7 +1564,7 @@ function itemsQueryString(query: FrontierItemsQuery): string {
   const q = query.q?.trim();
   if (q) params.set("q", q.slice(0, 200));
   // Relevance is the server's default; only the other order is named.
-  if (q && query.sort === "time") params.set("sort", "time");
+  if (query.sort === "time") params.set("sort", "time");
   if (query.starred) params.set("starred", "1");
   if (query.safety) params.set("safety", "1");
   if (query.channel) params.set("channel", query.channel);
@@ -1567,8 +1597,9 @@ export async function fetchFrontierItem(itemId: string): Promise<FrontierItemDet
   return item;
 }
 
-export async function fetchFrontierSources(): Promise<FrontierSources> {
-  const raw = record(await productRequest<unknown>("/frontier/sources")) ?? {};
+export async function fetchFrontierSources(province?: string | null): Promise<FrontierSources> {
+  const suffix = province ? `?${new URLSearchParams({ province })}` : "";
+  const raw = record(await productRequest<unknown>(`/frontier/sources${suffix}`)) ?? {};
   const counts = record(raw.counts) ?? {};
   return {
     mirroredAt: moment(raw.mirroredAt),
@@ -1847,7 +1878,8 @@ export function listFrontierWeeklies(limit = 30): Promise<FrontierWeeklySummary[
     const raw = record(await productRequest<unknown>(`/frontier/weeklies?limit=${Math.min(60, Math.max(1, Math.floor(limit)))}`));
     return (Array.isArray(raw?.weeklies) ? raw.weeklies : []).flatMap((entry) => {
       const row = record(entry), weekStart = text(row?.weekStart), weekEnd = text(row?.weekEnd);
-      return weekStart && weekEnd ? [{ weekStart, weekEnd, title: text(row?.title), itemCount: count(row?.itemCount), generatedAt: moment(row?.generatedAt) }] : [];
+      return weekStart && weekEnd ? [{ weekStart, weekEnd, title: text(row?.title), itemCount: count(row?.itemCount), generatedAt: moment(row?.generatedAt),
+        ...(row?.preview === true ? { preview: true } : {}) }] : [];
     });
   });
 }
@@ -1860,7 +1892,7 @@ export function fetchFrontierWeekly(week: string): Promise<FrontierWeekly | null
     const raw = record(record(body)?.weekly);
     const issue = parseDaily(raw);
     if (!issue || !text(raw?.weekStart) || !text(raw?.weekEnd)) throw new WebApiError("The frontier weekly was malformed.", { status: 502 });
-    return { ...issue, weekStart: String(raw?.weekStart), weekEnd: String(raw?.weekEnd) };
+    return { ...issue, weekStart: String(raw?.weekStart), weekEnd: String(raw?.weekEnd), ...(raw?.preview === true ? { preview: true } : {}) };
   });
 }
 

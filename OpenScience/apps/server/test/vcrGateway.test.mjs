@@ -1389,6 +1389,41 @@ test("digitize without a digitizer composed is a named 503, and its rate limit i
   assert.equal(limited, "vcr_gateway_rate_limited");
 });
 
+test("the business switch relaxes ordinary VCR writes but retains digitization limits", async () => {
+  let saved = 0;
+  const storage = { async proposeFieldMap(target, input) {
+    assert.deepEqual([target.id, target.userId, input.sourceId], [study.id, study.userId, "src_1"]);
+    saved++;
+    return { source: { id: input.sourceId } };
+  } };
+  const { vcr } = fixture({ dataPlaneSeam: storage });
+  const handler = createVcrGatewayHandler({ ...config, businessRateLimitsEnabled: false }, runtimeManager, { vcr });
+  const propose = async (columns, headers = undefined) => {
+    const result = response();
+    await handler(request("/internal/vcr/v1/write", { what: "field_map", data: { sourceId: "src_1", columns } }, headers), result);
+    return result;
+  };
+  for (let i = 0; i <= VCR_GATEWAY_WINDOW_LIMITS.write; i++) {
+    const result = response();
+    await handler(request("/internal/vcr/v1/write", { what: "definition", data: { title: "Study" } }), result);
+    assert.equal(result.status, 200, result.body);
+    const proposal = await propose([{ column: "age" }]);
+    assert.equal(proposal.status, 200, proposal.body);
+    assert.deepEqual(proposal.json().data.ids, ["src_1"]);
+  }
+  const oversized = await propose(Array(501).fill({ column: "age" }));
+  assert.deepEqual(oversized.json().data.ids, []);
+  assert.ok(oversized.json().data.issues.some(issue => issue.field === "columns"));
+  assert.equal((await propose([{ column: "age" }], { authorization: "Bearer invalid" })).status, 401);
+  assert.equal(saved, VCR_GATEWAY_WINDOW_LIMITS.write + 1);
+  let last;
+  for (let i = 0; i <= VCR_GATEWAY_WINDOW_LIMITS.digitize; i++) {
+    last = response();
+    await handler(request("/internal/vcr/v1/digitize", { imageArtifactId: "a.png" }), last);
+  }
+  assert.equal(last.status, 429);
+});
+
 test("a study whose account the module is not open to answers vcr_disabled", async () => {
   const { vcr } = fixture();
   const handler = createVcrGatewayHandler(config, runtimeManager, { vcr: { ...vcr, service: { ...vcr.service, allows: () => false } } });

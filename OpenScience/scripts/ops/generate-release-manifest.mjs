@@ -48,8 +48,7 @@ const inputPaths = [
   // image predated them and nothing compared the two.
   //
   // `runtime/skills/evimed` below is bound because the image COPYs
-  // `runtime/skills/evimed/open-domain-answer` out of it; the rest of that tree
-  // rides along, which costs a digest and no more.
+  // `runtime/skills/evimed/open-domain-answer` out of it, the one package it holds.
   "packages/socket",
   "packages/domain",
   "packages/contracts/healthflux/candidates.json",

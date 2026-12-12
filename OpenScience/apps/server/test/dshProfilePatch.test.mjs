@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import YAML from "yaml";
 
-import { RESEARCH_NATIVE_BUNDLES, RUNTIME_UI_DENIED_NAMESPACES, RUNTIME_UI_READABLE_SETTINGS } from "@evimed/domain";
+import { DEEPSEEK_MODEL_NATIVE_UPDATES, RESEARCH_NATIVE_BUNDLES, RUNTIME_UI_DENIED_NAMESPACES, RUNTIME_UI_READABLE_SETTINGS } from "@evimed/domain";
 import { CHAT_PRESENTATION, EVIMED_PRESET, HOSTED_DISABLED_BROWSER_PANELS, HOSTED_PERMISSION_PRESET, MODEL_RETRY_POLICY, OPERATOR_ONLY_BROWSER_PANELS, WORKLOAD_TOKEN_REF, renderCredentialsFile, renderProfilePatch, runtimeEnvironment, yamlScalar } from "../src/dshProfilePatch.mjs";
 
 const input = {
@@ -322,9 +322,33 @@ test("the image-capable model is declared as taking images, and a text-only one 
   // without inputModalities is a text-only route, and every image attached in
   // the composer was refused at send (2026-09-22).
   const flash = YAML.parse(renderProfilePatch(input)).find((row) => row.id === "llm-deepseek");
-  assert.deepEqual(flash.config.models, [{ id: "deepseek-flash", name: "DeepSeek", contextWindow: 1000000, inputModalities: ["text", "image"] }]);
+  assert.deepEqual(flash.config.models, [{
+    id: "deepseek-flash", name: "DeepSeek", contextWindow: 1000000, inputModalities: ["text", "image"],
+    systemPromptUpdate: "in-history", toolUpdate: "addition-only",
+  }]);
   const pro = YAML.parse(renderProfilePatch({ ...input, model: "deepseek-v4-pro" })).find((row) => row.id === "llm-deepseek");
   assert.deepEqual(pro.config.models, [{ id: "deepseek-v4-pro", name: "DeepSeek", contextWindow: 1000000 }]);
+});
+
+test("N2: the one-entry catalogue keeps the native update modes the kernel's own catalogue gives the model", async () => {
+  // The patch replaces the adapter's catalogue wholesale, so a mode its entry leaves out is lost for every session —
+  // the same class as the image input of 2026-09-22. Every model the domain records carries its modes, a model it does
+  // not record carries none (a mode the provider has not been checked for is never claimed), and the image's boot smoke
+  // validates the entry the runtime really gets against the kernel's schema.
+  for (const [model, modes] of Object.entries(DEEPSEEK_MODEL_NATIVE_UPDATES)) {
+    const entry = YAML.parse(renderProfilePatch({ ...input, model })).find((row) => row.id === "llm-deepseek").config.models[0];
+    assert.equal(entry.systemPromptUpdate, modes.systemPromptUpdate, model);
+    assert.equal(entry.toolUpdate, modes.toolUpdate, model);
+  }
+  for (const model of ["deepseek-v4-pro", "deepseek-v4-flash"].filter((id) => !Object.hasOwn(DEEPSEEK_MODEL_NATIVE_UPDATES, id))) {
+    const entry = YAML.parse(renderProfilePatch({ ...input, model })).find((row) => row.id === "llm-deepseek").config.models[0];
+    assert.equal(entry.systemPromptUpdate, undefined, model);
+    assert.equal(entry.toolUpdate, undefined, model);
+  }
+  const smoke = YAML.parse(await readFile(new URL("../../../deploy/runtime-dsh/build-smoke-patch.yml", import.meta.url), "utf8"));
+  const smokeEntry = smoke.find((row) => row.id === "llm-deepseek").config.models[0];
+  const rendered = YAML.parse(renderProfilePatch({ ...input, model: smokeEntry.id })).find((row) => row.id === "llm-deepseek").config.models[0];
+  assert.deepEqual(smokeEntry, rendered, "the build smoke boots the kernel with the entry the runtime gets");
 });
 
 test("the model is shown by a name, never by its id (owner ruling 8, 2026-10-10)", () => {

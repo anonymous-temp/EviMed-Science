@@ -8,12 +8,15 @@ import importlib.util
 import json
 import os
 import pathlib
+import shutil
 import stat
 import sqlite3
 import sys
 import tempfile
 import unittest
 from unittest import mock
+
+from hypothesis import example, given, settings, strategies as st
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -62,6 +65,71 @@ class BuiltIndex(unittest.TestCase):
             return row
         finally:
             connection.close()
+
+
+class AlternateVersionDifferencesD18(BuiltIndex):
+    """D1-8: a label published in two versions says which sections the versions disagree on."""
+
+    def test_D1_8_the_index_records_which_sections_of_the_other_version_differ(self):
+        connection = sqlite3.connect(self.path)
+        try:
+            found = connection.execute("SELECT differences_json FROM alternate_differences WHERE approval = ?", (ASPIRIN,)).fetchone()
+            none_for_single = connection.execute(
+                "SELECT COUNT(*) FROM alternate_differences d JOIN labels l ON l.approval = d.approval WHERE l.alternates = 0"
+            ).fetchone()[0]
+        finally:
+            connection.close()
+        differences = json.loads(found[0])
+        self.assertEqual(len(differences), 1)
+        self.assertEqual(differences[0]["origin"], "yaozs")
+        listed = set(differences[0]["differingSections"]) | set(differences[0]["missingFromAlternate"]) | set(differences[0]["onlyInAlternate"])
+        self.assertTrue(listed, "the other copy is not the same text")
+        self.assertEqual(none_for_single, 0, "a label with one version has no differences row")
+
+    def test_D1_8_the_label_a_run_reads_carries_the_differences(self):
+        result = labels.read({"labelId": labels.label_id(ASPIRIN)}, str(self.path))
+        label = result["data"]["label"]
+        self.assertEqual(label["alternateVersions"], 1)
+        self.assertEqual(label["alternateVersionDifferences"][0]["origin"], "yaozs")
+        self.assertTrue(any("disagrees with this one on" in warning for warning in result["warnings"]))
+
+    def test_D1_8_an_index_built_before_the_differences_were_recorded_still_reads(self):
+        old = self.directory / "old-index.sqlite"
+        shutil.copyfile(self.path, old)
+        connection = sqlite3.connect(old)
+        try:
+            connection.execute("DROP TABLE alternate_differences")
+            connection.commit()
+        finally:
+            connection.close()
+        result = labels.read({"labelId": labels.label_id(ASPIRIN)}, str(old))
+        label = result["data"]["label"]
+        self.assertEqual(label["alternateVersions"], 1)
+        self.assertFalse(any("disagrees" in warning for warning in result["warnings"]))
+        self.assertNotIn("alternateVersionDifferences", label)
+
+
+class AlternateDifferencesProperty(unittest.TestCase):
+    @settings(max_examples=200, deadline=None)
+    @given(
+        st.dictionaries(st.sampled_from(("indications", "contraindications", "dosage", "warnings", "precautions", "composition")), st.text(min_size=1, max_size=8), min_size=1),
+        st.dictionaries(st.sampled_from(("indications", "contraindications", "dosage", "warnings", "precautions", "composition")), st.text(min_size=1, max_size=8), min_size=1),
+    )
+    @example({"contraindications": "heart failure", "dosage": "1 tab"}, {"contraindications": "none", "dosage": "1 tab"})
+    def test_D1_8_every_section_on_which_two_versions_disagree_is_named_exactly_once(self, kept, other):
+        scratch = sqlite3.connect(":memory:")
+        scratch.execute("CREATE TABLE candidates(approval TEXT, completeness INT, origin_rank INT, total_chars INT, group_version TEXT, source_id TEXT, source_row INT, origin TEXT, record_json TEXT)")
+        scratch.execute("INSERT INTO candidates(rowid, approval, completeness, origin_rank, total_chars, group_version, origin, record_json) VALUES (1, 'A', 6, 0, 10, 'kept', 'x', ?)", (json.dumps({"sections": kept}),))
+        scratch.execute("INSERT INTO candidates(rowid, approval, completeness, origin_rank, total_chars, group_version, origin, record_json) VALUES (2, 'A', 3, 1, 5, 'alt', 'y', ?)", (json.dumps({"sections": other}),))
+        result = builder._alternate_differences(scratch, "A", 1, "kept", kept)
+        if kept == other:
+            self.assertEqual(result[0]["differingSections"] + result[0]["missingFromAlternate"] + result[0]["onlyInAlternate"], [])
+            return
+        entry = result[0]
+        named = entry["differingSections"] + entry["missingFromAlternate"] + entry["onlyInAlternate"]
+        self.assertEqual(len(named), len(set(named)))
+        expected = {name for name in {*kept, *other} if kept.get(name) != other.get(name)}
+        self.assertEqual(set(named), expected)
 
 
 class BuilderTests(BuiltIndex):

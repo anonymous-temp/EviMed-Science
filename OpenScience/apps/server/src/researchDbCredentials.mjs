@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { HttpError } from './security.mjs';
+import { refreshVocabularyChecksOnce } from './vocabularyChecks.mjs';
 import { readResearchDbKeyring } from './researchDbKeyring.mjs';
 import { RESEARCH_DB_LIMIT_DEFAULTS } from './researchDbConfig.mjs';
 import { researchDbHostName } from './researchDbNetwork.mjs';
@@ -66,7 +67,7 @@ export class ResearchDbCredentials {
   async migrate() {
     // `label` is the connection's host and database name, kept beside the sealed credential so the list can name a
     // connection without opening it; it holds no user name or password.
-    await this.database.query(`CREATE TABLE IF NOT EXISTS evimed_control.research_db_connections (
+    const ddl = `CREATE TABLE IF NOT EXISTS evimed_control.research_db_connections (
       user_id text NOT NULL, project_id text NOT NULL, id uuid NOT NULL, label text NOT NULL, ciphertext bytea NOT NULL, nonce bytea NOT NULL, tag bytea NOT NULL, key_id text NOT NULL,
       created_at timestamptz NOT NULL DEFAULT clock_timestamp(), PRIMARY KEY (user_id, project_id, id),
       FOREIGN KEY (user_id, project_id) REFERENCES evimed_control.projects(user_id, id) ON DELETE CASCADE);
@@ -74,7 +75,11 @@ export class ResearchDbCredentials {
         user_id text NOT NULL, project_id text NOT NULL, request_id text NOT NULL, kind text NOT NULL CHECK (kind IN ('save','snapshot')),
         fingerprint text, result jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
         PRIMARY KEY (user_id,project_id,kind,request_id),
-        FOREIGN KEY (user_id, project_id) REFERENCES evimed_control.projects(user_id,id) ON DELETE CASCADE)`);
+        FOREIGN KEY (user_id, project_id) REFERENCES evimed_control.projects(user_id,id) ON DELETE CASCADE)`;
+    await this.database.query(ddl);
+    // A word added to a list CHECK reaches a database that already has the table (E7 C-15).
+    const database = /** @type {any} */ (this.database);
+    if (typeof database.transaction === "function") await refreshVocabularyChecksOnce(database, ddl, "evimed_control");
   }
   /** A key ID the keyring does not hold is never guessed. A deployment must retain every referenced version for as long
    * as a credential sealed under it exists. */

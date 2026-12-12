@@ -50,6 +50,17 @@ for (const [key, property] of [
   } finally { if (saved === undefined) delete process.env[key]; else process.env[key] = saved; }
 });
 
+test("business request limits default on and can be explicitly disabled", () => {
+  const key = "OPEN_SCIENCE_BUSINESS_RATE_LIMITS_ENABLED", saved = process.env[key];
+  try {
+    delete process.env[key];
+    assert.equal(loadConfig({ rootDir: repoRoot }).businessRateLimitsEnabled, true);
+    process.env[key] = "false";
+    assert.equal(loadConfig({ rootDir: repoRoot }).businessRateLimitsEnabled, false);
+    assert.equal(loadConfig({ rootDir: repoRoot, businessRateLimitsEnabled: true }).businessRateLimitsEnabled, true);
+  } finally { if (saved === undefined) delete process.env[key]; else process.env[key] = saved; }
+});
+
 for (const [name, property, value, fallback] of [
   ['OPEN_SCIENCE_MEMORY_PREFERENCE_JUDGE_DAILY_CALLS', 'memoryPreferenceJudgeDailyCalls', 0, 20],
   ['OPEN_SCIENCE_METHOD_FAILURE_STREAK', 'methodFailureStreak', 2, 3],
@@ -384,6 +395,11 @@ const ON_THE_DISPATCH_PATH = "recall runs before a run starts; longer holds ever
 const FALLBACK_RULES = {
   // Explicit operator endpoint enables only the receipt/controller release-gate profile.
   OPEN_SCIENCE_RELEASE_GATE_MODEL_GATEWAY_INTERNAL_URL: ["deployment", "url"],
+  // EviMed's optional authentication overlay chooses the deployed account service and
+  // its existing session cookie. These are deployment identities, not global defaults.
+  OPEN_SCIENCE_EVIMED_ACCOUNT_API_BASE_URL: ["deployment", "url"],
+  OPEN_SCIENCE_EVIMED_USER_INTROSPECT_URL: ["deployment", "url"],
+  OPEN_SCIENCE_EVIMED_CREDENTIAL_COOKIE_NAME: ["deployment", "cookie name"],
   OPEN_SCIENCE_RUNTIME_PIDS_LIMIT: ["gte", "runtimePidsLimit", "256 killed three runs with fork(): EAGAIN"],
   OPEN_SCIENCE_RUNTIME_MEMORY_LIMIT: ["gte", "runtimeMemoryLimit", "4g OOM-killed the kernel on 2026-08-26"],
   OPEN_SCIENCE_MEMORY_EXTRACTION_TIMEOUT_MS: ["gte", "memoryExtractionTimeoutMs", "30 s aborted a deep run's extraction on 2026-09-19"],
@@ -449,7 +465,7 @@ const FALLBACK_RULES = {
   // Cadences: how often and how long a worker holds work.
   OPEN_SCIENCE_RUNTIME_CONTROLLER_POLL_MS: ["eq", "runtimeControllerPollMs", "cadence"],
   OPEN_SCIENCE_RUNTIME_QUOTA_CHECK_INTERVAL_MS: ["eq", "runtimeQuotaCheckIntervalMs", "cadence"],
-  OPEN_SCIENCE_RUNTIME_IDLE_TIMEOUT_MS: ["eq", "runtimeIdleTimeoutMs", "how long an idle runtime stays warm; twelve hours is product policy"],
+  OPEN_SCIENCE_RUNTIME_IDLE_TIMEOUT_MS: ["eq", "runtimeIdleTimeoutMs", "how long an idle runtime stays warm; two hours is product policy (2026-12-10)"],
   OPEN_SCIENCE_RUNTIME_IDLE_YIELD_AFTER_MS: ["eq", "runtimeIdleYieldAfterMs", "when an idle runtime gives way to another researcher's start"],
   OPEN_SCIENCE_RUNTIME_START_WAIT_MS: ["eq", "runtimeStartWaitMs", "how long a run's dispatch waits for a free runtime slot"],
   OPEN_SCIENCE_RUNTIME_CLEANUP_RETRY_MS: ["eq", "runtimeCleanupRetryMs", "first pause before an unconfirmed container removal is retried"],

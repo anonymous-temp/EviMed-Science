@@ -57,34 +57,6 @@ class RetrievalTrace(BaseModel):
         }
 
 
-class RubricItemExecution(BaseModel):
-    """Structured execution state for a single rubric item"""
-    item_id: str = Field(..., description="Rubric item identifier")
-    severity: SeverityLevel = Field(..., description="Severity level of the issue")
-    verdict: int = Field(..., ge=0, le=2, description="Evaluation verdict: 0=Not met, 1=Partially met, 2=Fully met")
-    confidence: float = Field(..., ge=0.0, le=1.0, description="Confidence in the verdict (0-1)")
-    evidence: List[EvidenceSpan] = Field(default_factory=list, description="Evidence supporting the verdict")
-    retrieval_trace: RetrievalTrace = Field(default_factory=RetrievalTrace, description="Trace of retrieval process")
-    notes: str = Field(default="", description="Additional notes or explanations")
-
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "item_id": "CONSORT_8a",
-                "severity": "MAJOR",
-                "verdict": 2,
-                "confidence": 0.95,
-                "evidence": [],
-                "retrieval_trace": {
-                    "stage1_hits": 3,
-                    "stage2_hits": 0,
-                    "stage3_used": False
-                },
-                "notes": "Randomization method clearly described"
-            }
-        }
-
-
 class JobStatus(str, Enum):
     """Overall job status"""
     PENDING = "PENDING"
@@ -142,6 +114,7 @@ class ReviewState(BaseModel):
     # Job identification
     job_id: str = Field(..., description="Unique job identifier")
     manuscript_path: str = Field(..., description="Path to original manuscript file")
+    owner_user_id: Optional[str] = Field(default=None, description="Platform user who submitted the job; only they (or an operator) may read it")
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(default_factory=datetime.now)
 

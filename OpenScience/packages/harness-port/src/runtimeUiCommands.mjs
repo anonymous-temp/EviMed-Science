@@ -1,6 +1,6 @@
 /**
  * The research tools, offered where the typing happens: a chip in the
- * composer's own toolbar for the one you picked (on 科研工具, or with `/工具`),
+ * composer's own toolbar for the one you picked (from the picker, or with `/工具`),
  * its example questions under the headline while the conversation is still
  * blank, a `/工具` command in the kernel's own slash menu, and `@` references to
  * the researcher's knowledge base.
@@ -45,8 +45,9 @@
  *    `popupSelect` opens the kernel's own searchable popup; its rows are a
  *    label and one line of detail, filtered by substring over both — so the
  *    category and the one-line summary go in the detail, and typing 「证据」
- *    finds rows by them. How long a tool usually takes is said once, on 科研工具
- *    where it is chosen, and nowhere after (整改方案 §5.3). A contribution
+ *    finds rows by them. How long a tool usually takes is said where it is chosen —
+ *    on the picker's rows and under a chosen tool's starters (W4-14 / UX-2, 2026-12-11) —
+ *    and nowhere after (整改方案 §5.3). A contribution
  *    whose name collides with a host command fails loud at candidate synthesis
  *    and takes the whole menu with it; host commands are ASCII identifiers, and
  *    this one's name is not.
@@ -70,7 +71,7 @@
  *
  * A 循证 GEO conversation (bound to any of the module's capabilities) reads
  * 「循证 GEO」 on its chip whether or not the catalogue lists the capability —
- * the module hides them from 科研工具 — and, once the shell has found the
+ * the module hides them from the picker — and, once the shell has found the
  * GEO project this conversation belongs to (`geo`), carries two optional
  * settings in the chip's menu, 覆盖周期 and AI 引擎, which report a change back
  * (`geo-options`) for the shell to write to the project; its starters are the
@@ -126,13 +127,14 @@ export function capabilityOptions(capabilities, hidden = []) {
 
 /**
  * The tool this conversation runs, as the chip and the starters read it: its
- * name and three questions to start from. What it does, how long it takes,
- * what it hands back, needs and cannot do stays on 科研工具, where the tool
- * was chosen.
+ * name, three questions to start from and the facts drawn under them
+ * (`toolFactLines`: what it needs, how long it usually takes, its first known
+ * limit — one line each, a label and never a gate). Outputs and the other limits
+ * stay one step away, in the picker row's description.
  *
  * A conversation bound to one of 循证 GEO's capabilities reads 「循证 GEO」
  * whichever of them it is, and whether or not the catalogue lists it: the
- * module hides its capabilities from 科研工具 with a display flag, and the
+ * module hides its capabilities from the picker with a display flag, and the
  * chip must still say what the conversation runs.
  * @param {any[]} capabilities @param {unknown} id
  * @param {{ title?: string, capabilities?: readonly string[] } | null |
@@ -163,8 +165,63 @@ export function toolPageModel(capabilities, id, modules = null) {
     outputs: Array.isArray(entry.outputs) ? entry.outputs : [],
     limits: Array.isArray(entry.limits) ? entry.limits : [],
     materials: typeof entry.materials === 'string' ? entry.materials : '',
+    minutes: Array.isArray(entry.minutes) && entry.minutes.length === 2 ? entry.minutes : null,
+    availability: entry.availability && typeof entry.availability.text === 'string' ? entry.availability : null,
     starters: Array.isArray(entry.starters) ? entry.starters : [],
   };
+}
+
+/**
+ * How long a tool usually takes, in the researcher's words: 「通常需要 20–40 分钟」, or nothing when the card has no range.
+ * @param {unknown} minutes @returns {string}
+ */
+export function toolDurationText(minutes) {
+  if (!Array.isArray(minutes) || minutes.length !== 2) return '';
+  const [low, high] = minutes.map(Number);
+  if (!Number.isInteger(low) || !Number.isInteger(high) || low <= 0 || high < low) return '';
+  return low === high ? `通常需要约 ${low} 分钟` : `通常需要 ${low}–${high} 分钟`;
+}
+
+/**
+ * The lines drawn under a chosen tool's starters (W4-14 / UX-2 / UX-3, 2026-12-11): when its engine cannot run now, what
+ * it needs, how long it usually takes and its first known limit. A line for a fact the card has, none for one it lacks; each
+ * a plain sentence for the reader and none a gate — Send stays enabled.
+ * @param {{ materials?: string, minutes?: unknown, limits?: readonly string[], availability?: { text?: string } | null } | null} model
+ * @returns {string[]}
+ */
+export function toolFactLines(model) {
+  if (!model) return [];
+  const lines = [];
+  if (typeof model.availability?.text === 'string' && model.availability.text) lines.push(model.availability.text);
+  if (typeof model.materials === 'string' && model.materials.trim()) lines.push(`需要：${model.materials.trim()}`);
+  const duration = toolDurationText(model.minutes);
+  if (duration) lines.push(duration);
+  const limit = Array.isArray(model.limits) ? model.limits.find((entry) => typeof entry === 'string' && entry.trim()) : '';
+  if (limit) lines.push(String(limit).trim());
+  return lines;
+}
+
+/**
+ * What a picker row says beyond the tool's name: its one-line summary, how long it usually takes, and that it needs the
+ * researcher's material. Said to a screen reader as the button's description (UX-20).
+ * @param {{ summary?: string, minutes?: unknown, materials?: string }} entry @returns {string}
+ */
+export function toolRowDescription(entry) {
+  const duration = toolDurationText(entry?.minutes);
+  return [
+    typeof entry?.summary === 'string' ? entry.summary.trim() : '',
+    duration ? duration.replace('通常需要', '约') : '',
+    typeof entry?.materials === 'string' && entry.materials.trim() ? '需要资料' : '',
+  ].filter(Boolean).join(' · ');
+}
+
+/**
+ * The chip's × label (UX-12): on a blank conversation it removes the tool; on one that already ran it opens a new
+ * conversation, because a binding is fixed once the conversation has run something, and says so.
+ * @param {string} title @param {boolean} blank @returns {string}
+ */
+export function chipClearLabel(title, blank) {
+  return blank ? `不用“${title}”` : `不用“${title}”，新开对话`;
 }
 
 /**
@@ -267,6 +324,9 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
   if (!kit || !kit.ours || !kit.h) return;
   const h = kit.h;
   const React = kit.react;
+  // Portal floating menus onto `document.body` so scroll containers and the
+  // composer card's `backdrop-filter` never clip or suppress frosted glass.
+  const createPortal = typeof kit.portal === 'function' ? kit.portal : null;
   const { text: textStyle, textButton } = frameStyles();
   const catalogue = kit.frame.capabilities.filter((/** @type {any} */ entry) => !entry.internal);
   /** @type {{ label: string, draft: string }[]} */
@@ -286,12 +346,12 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
   /** @param {string | null} id */
   const modelOf = (id) => (id ? toolPageModel(catalogue, id, [geo, vcr]) : null);
 
-  // Which tool this conversation runs. The control plane owns the answer — it
-  // binds the session and tells the frame — and this holds the optimistic one
-  // between the pick and that confirmation, so the page never reads as if the
-  // click did nothing.
+  // Which tool this conversation runs. Only the control plane's confirmation
+  // may change it: a pending selection must never look like a bound tool.
   /** @type {{ id: string | null }} */
   const tool = { id: null };
+  /** @type {{ id: string | null }} */
+  const pendingTool = { id: null };
   /** @type {Set<() => void>} */
   const toolListeners = new Set();
   /** @param {string | null} id */
@@ -300,9 +360,92 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
     tool.id = id;
     for (const listener of [...toolListeners]) { try { listener(); } catch { /* a listener must not stop the others */ } }
   };
-  const useTool = () => React.useSyncExternalStore(
+  // The native prompt route does not wait for a separate control-plane binding.
+  // Guard the composer's actual submit gestures until the shell answers. The
+  // listener survives a replaced card and never changes another owner's inert state.
+  /** @param {any} event */
+  const guardPendingSend = (event) => {
+    const node = event.target;
+    if (!pendingTool.id || !node?.closest?.('[data-composer-card]')) return;
+    if (event.type === 'click') {
+      // The pinned InputBar marks the send/queue/steer action aria-busy. Its
+      // stop variant (which shares the primary class) draws a square instead.
+      const primary = node.closest('button[class$="_primary"][aria-busy]');
+      if (!primary || primary.querySelector('svg rect')) return;
+    } else {
+      const editor = node.closest('[data-input-scroll] [contenteditable="true"], [data-input-scroll] textarea');
+      if (!editor || event.key !== 'Enter' || event.shiftKey || event.altKey || event.getModifierState?.('AltGraph')
+        || (event.ctrlKey && event.metaKey) || event.repeat || event.isComposing || event.keyCode === 229
+        || editor.hasAttribute('data-composer-composing')) return;
+    }
+    event.preventDefault(); event.stopImmediatePropagation();
+  };
+  const guardEvents = ['click', 'keydown'];
+  const setSendGuard = (/** @type {boolean} */ enabled) => {
+    for (const name of guardEvents) {
+      if (enabled) target.document?.addEventListener?.(name, guardPendingSend, true);
+      else target.document?.removeEventListener?.(name, guardPendingSend, true);
+    }
+  };
+  const setPendingTool = (/** @type {string | null} */ id) => {
+    if (pendingTool.id === id) return;
+    pendingTool.id = id;
+    setSendGuard(Boolean(id));
+    for (const listener of [...toolListeners]) { try { listener(); } catch { /* a listener must not stop the others */ } }
+  };
+  const usePendingTool = () => React.useSyncExternalStore(
     (/** @type {() => void} */ listener) => { toolListeners.add(listener); return () => { toolListeners.delete(listener); }; },
-    () => tool.id, () => tool.id,
+    () => pendingTool.id, () => pendingTool.id,
+  );
+  // UX-6 (2026-12-11), graded optimism: choosing a tool is reversible and nearly always succeeds, so the chip and its starters
+  // show at once from the pick (`shownTool`); sending is not reversible (the binding decides the route), so the send stays held
+  // until the shell confirms — but for at most PENDING_TOOL_DEADLINE_MS. Past it the pick is undone, the last confirmed tool is
+  // back, and the person is told, with a way to try again. The binding write is idempotent (same body, same binding).
+  const PENDING_TOOL_DEADLINE_MS = 10_000;
+  /** The pick that did not come back in time (`'__clear__'` for a removal), or null. @type {{ id: string | null }} */
+  const failedPick = { id: null };
+  /** Whether the shell could not read which tool this conversation runs (UX-8): the picker is then no answer. @type {{ unknown: boolean }} */
+  const toolUnknown = { unknown: false };
+  /** @param {string | null} id */
+  const setFailedPick = (id) => {
+    if (failedPick.id === id) return;
+    failedPick.id = id;
+    for (const listener of [...toolListeners]) { try { listener(); } catch { /* a listener must not stop the others */ } }
+  };
+  /** @param {boolean} unknown */
+  const setToolUnknown = (unknown) => {
+    if (toolUnknown.unknown === unknown) return;
+    toolUnknown.unknown = unknown;
+    for (const listener of [...toolListeners]) { try { listener(); } catch { /* a listener must not stop the others */ } }
+  };
+  /** @type {any} */
+  let pendingDeadline = null;
+  const disarmPendingDeadline = () => {
+    if (pendingDeadline !== null) { try { target.clearTimeout?.(pendingDeadline); } catch { /* nothing to clear */ } pendingDeadline = null; }
+  };
+  const armPendingDeadline = () => {
+    disarmPendingDeadline();
+    pendingDeadline = target.setTimeout?.(() => {
+      pendingDeadline = null;
+      if (!pendingTool.id) return;
+      const lost = pendingTool.id;
+      setPendingTool(null);
+      setFailedPick(lost);
+    }, PENDING_TOOL_DEADLINE_MS) ?? null;
+  };
+  /** The tool the chip and the starters show: the pick that is waiting for its confirmation, else the confirmed one. */
+  const shownToolId = () => (pendingTool.id && pendingTool.id !== '__clear__' ? pendingTool.id : tool.id);
+  const useShownTool = () => React.useSyncExternalStore(
+    (/** @type {() => void} */ listener) => { toolListeners.add(listener); return () => { toolListeners.delete(listener); }; },
+    shownToolId, shownToolId,
+  );
+  const useFailedPick = () => React.useSyncExternalStore(
+    (/** @type {() => void} */ listener) => { toolListeners.add(listener); return () => { toolListeners.delete(listener); }; },
+    () => failedPick.id, () => failedPick.id,
+  );
+  const useToolUnknown = () => React.useSyncExternalStore(
+    (/** @type {() => void} */ listener) => { toolListeners.add(listener); return () => { toolListeners.delete(listener); }; },
+    () => toolUnknown.unknown, () => toolUnknown.unknown,
   );
 
   const currentSession = () => {
@@ -325,7 +468,9 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
    * @param {string | null} id
    */
   const bind = (id) => {
-    setTool(id);
+    setFailedPick(null);
+    setPendingTool(id ?? '__clear__');
+    armPendingDeadline();
     const sessionId = currentSession();
     kit.hub.send('bind-capability', { capabilityId: id, sessionId, draft: draftOf(sessionId) });
   };
@@ -334,9 +479,15 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
   // conversation, so moving to another one drops it until the shell says what
   // that one runs.
   ctx.effect(() => kit.hub.on('capability', (/** @type {any} */ data) => {
+    disarmPendingDeadline();
+    setPendingTool(null);
+    setFailedPick(null);
+    // UX-8: the shell could not read what this conversation runs; the picker would be a wrong answer, so it says so.
+    setToolUnknown(Boolean(data && data.unknown === true));
     setTool(data && typeof data.capabilityId === 'string' ? data.capabilityId : null);
   }), 'evimed-commands: bound capability');
-  ctx.effect(() => kit.hub.on('session', () => { setTool(null); setGeoOptions(null); setVcrOptions(null); }), 'evimed-commands: capability follows the conversation');
+  ctx.effect(() => kit.hub.on('session', () => { disarmPendingDeadline(); setPendingTool(null); setFailedPick(null); setToolUnknown(false); setTool(null); setGeoOptions(null); setVcrOptions(null); }), 'evimed-commands: capability follows the conversation');
+  ctx.effect(() => () => { disarmPendingDeadline(); setSendGuard(false); }, 'evimed-commands: release pending composer');
 
   // 循证 GEO's two options for the project this conversation belongs to —
   // 覆盖周期 and AI 引擎 — and its single-step starters, as the shell reads them
@@ -419,6 +570,22 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
     target.__EVIMED_SHELL__?.navigate?.('new-task', text);
   };
 
+  // Whether the blank conversation's hero is on screen: it is mounted only while the conversation has nothing in it, so it is the
+  // frame's own answer to "has this conversation run something yet" (UX-12).
+  const heroSeats = { count: 0 };
+  /** @type {Set<() => void>} */
+  const heroListeners = new Set();
+  const heroSeatCount = () => heroSeats.count;
+  /** @param {number} by */
+  const moveHeroSeats = (by) => {
+    heroSeats.count += by;
+    for (const listener of [...heroListeners]) { try { listener(); } catch { /* a listener must not stop the others */ } }
+  };
+  const useBlank = () => React.useSyncExternalStore(
+    (/** @type {() => void} */ listener) => { heroListeners.add(listener); return () => { heroListeners.delete(listener); }; },
+    () => heroSeats.count > 0, () => false,
+  );
+
   // `/工具`: the whole catalogue, searchable, in the kernel's own popup.
   kit.withServices(['commandUi'], (/** @type {any} */ scope) => {
     const options = capabilityOptions(catalogue, geoIds);
@@ -429,7 +596,8 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
       available: () => true,
       ui: {
         kind: 'popupSelect',
-        options: async () => options,
+        // UX-12: on a conversation that already ran something a pick opens a new one, and the row says so.
+        options: async () => (heroSeatCount() > 0 ? options : options.map((option) => ({ ...option, detail: `${option.detail} · 新开对话` }))),
         /** @param {{ id: string }} option */
         onSelect(option) { bind(String(option.id)); },
       },
@@ -547,7 +715,7 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
      * The chip: which tool this conversation runs, the way out of it, and for
      * the two modules the menu of its settings. In a session the hero is gone,
      * so this is the only place that says it. The name alone: what the tool
-     * does and how long it takes were said on 科研工具, where it was chosen.
+     * does is in the picker's row; what it needs, how long it takes and its first limit are drawn under the starters.
      *
      * `placement` is where it is drawn: `bar` (the toolbar inside the composer
      * card, width held to what the row has left) or `hero` (the blank
@@ -557,7 +725,8 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
      * @param {{ placement?: 'bar' | 'hero' }} props
      */
     const ToolChip = ({ placement = 'bar' }) => {
-      const id = useTool();
+      const id = useShownTool();
+      const blank = useBlank();
       const geoState = useGeoOptions();
       const vcrState = useVcrOptions();
       const model = modelOf(id);
@@ -627,7 +796,7 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
           style: { flex: 'none', transform: menuOpen ? 'rotate(180deg)' : 'none' } }, h('path', { d: 'M3 4.5 6 7.5 9 4.5' })))
         : labelNode,
       h('button', {
-        type: 'button', 'aria-label': `移除“${model.title}”`,
+        type: 'button', 'aria-label': chipClearLabel(model.title, blank), 'data-evimed-chip-clear': '',
         style: { ...textButton, flex: 'none', height: '20px', lineHeight: '20px', padding: '0 4px', borderRadius: '999px', fontSize: '14px' },
         onClick: () => bind(null),
       }, '×'),
@@ -652,15 +821,227 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
       for (const listener of [...toolbarListeners]) { try { listener(); } catch { /* a listener must not stop the others */ } }
     };
 
+    // The toolbar seats: after the kernel's `+` and our paperclip.
+    // Unbound ordinary conversations show the workflow picker here; choosing one
+    // swaps this spot cleanly for `ToolChip` inside `BarChip`.
+    const WorkflowPicker = () => {
+      const selectedTool = useShownTool();
+      const unknownTool = useToolUnknown();
+      const geoState = useGeoOptions();
+      const vcrState = useVcrOptions();
+      const pending = usePendingTool();
+      const [open, setOpen] = React.useState(false);
+      const [slide, setSlide] = React.useState(0);
+      const slideRef = React.useRef(0);
+      const [placement, setPlacement] = React.useState(/** @type {'below' | 'above'} */ ('below'));
+      const [portalPos, setPortalPos] = React.useState(
+        /** @type {{ top?: number, bottom?: number, left: number, maxHeight: number, placement: 'below' | 'above' } | null} */ (null),
+      );
+      const wrap = React.useRef(/** @type {any} */ (null));
+      const trigger = React.useRef(/** @type {any} */ (null));
+      const menuRef = React.useRef(/** @type {any} */ (null));
+      const menuId = React.useId();
+      const visible = !selectedTool && !unknownTool && !geoState && !vcrState && !target.__EVIMED_FRAME__?.access;
+      const menuOpen = visible && open;
+      const usePortal = Boolean(createPortal && target.document?.body);
+      React.useEffect(() => { if (!visible) setOpen(false); }, [visible]);
+      React.useEffect(() => kit.hub.on('session', () => setOpen(false)), []);
+      const positionMenu = React.useCallback(() => {
+        const menu = menuRef.current;
+        if (!menuOpen || !menu) { slideRef.current = 0; setSlide(0); setPortalPos(null); return; }
+        const anchorNode = trigger.current || wrap.current;
+        const anchor = anchorNode && typeof anchorNode.getBoundingClientRect === 'function' ? anchorNode.getBoundingClientRect() : null;
+        const rect = typeof menu.getBoundingClientRect === 'function' ? menu.getBoundingClientRect() : null;
+        const viewW = Number(target.innerWidth) || 0;
+        const viewH = Number(target.innerHeight) || 0;
+        const margin = 12;
+        const gap = 8;
+        if (usePortal) {
+          if (!anchor || (!viewW && !viewH)) {
+            setPortalPos({ top: 0, left: margin, maxHeight: 420, placement: 'below' });
+            return;
+          }
+          const spaceBelow = Math.max(0, viewH - anchor.bottom - gap - margin);
+          const spaceAbove = Math.max(0, anchor.top - gap - margin);
+          const naturalH = Math.ceil(Math.max((Number(menu.scrollHeight) || 0) + 2, Number(rect?.height) || 0)) || 260;
+          const menuW = (rect && rect.width > 0 ? rect.width : 0) || Math.min(680, Math.max(220, viewW - margin * 2));
+          const left = viewW ? Math.round(Math.max(margin, Math.min(anchor.left, viewW - margin - menuW))) : Math.round(anchor.left);
+          if (viewH && spaceBelow >= naturalH) {
+            setPortalPos({ top: Math.round(anchor.bottom + gap), left, maxHeight: Math.floor(spaceBelow), placement: 'below' });
+          } else if (viewH && spaceAbove >= naturalH) {
+            setPortalPos({ bottom: Math.round(viewH - anchor.top + gap), left, maxHeight: Math.floor(spaceAbove), placement: 'above' });
+          } else if (viewH) {
+            // Neither side alone fits the whole panel (e.g. a very short pane):
+            // keep the panel strictly inside `[margin, viewH - margin]` so no edge is clipped.
+            const maxHeight = Math.max(120, Math.floor(viewH - margin * 2));
+            const height = Math.min(naturalH, maxHeight);
+            const preferredTop = spaceBelow >= spaceAbove ? anchor.bottom + gap : anchor.top - gap - height;
+            const top = Math.round(Math.max(margin, Math.min(preferredTop, viewH - margin - height)));
+            setPortalPos({ top, left, maxHeight, placement: spaceBelow >= spaceAbove ? 'below' : 'above' });
+          } else {
+            setPortalPos({ top: Math.round(anchor.bottom + gap), left, maxHeight: 420, placement: 'below' });
+          }
+          return;
+        }
+        if (!rect) { slideRef.current = 0; setSlide(0); return; }
+        if (viewH && anchor) {
+          const spaceBelow = viewH - anchor.bottom;
+          const spaceAbove = anchor.top;
+          setPlacement(spaceBelow < rect.height + 20 && spaceAbove > spaceBelow ? 'above' : 'below');
+        }
+        if (!viewW) return;
+        let by = 0;
+        if (rect.right - slideRef.current > viewW - margin) by = (viewW - margin) - (rect.right - slideRef.current);
+        if (rect.left - slideRef.current + by < margin) by = margin - (rect.left - slideRef.current);
+        slideRef.current = Math.round(by);
+        setSlide(slideRef.current);
+      }, [menuOpen, usePortal]);
+      React.useLayoutEffect(() => { positionMenu(); }, [positionMenu]);
+      React.useEffect(() => {
+        if (!menuOpen || !usePortal) return undefined;
+        const onUpdate = () => positionMenu();
+        target.addEventListener?.('resize', onUpdate);
+        target.document?.addEventListener?.('scroll', onUpdate, true);
+        return () => {
+          target.removeEventListener?.('resize', onUpdate);
+          target.document?.removeEventListener?.('scroll', onUpdate, true);
+        };
+      }, [menuOpen, usePortal, positionMenu]);
+      React.useEffect(() => {
+        if (!menuOpen) return undefined;
+        const doc = target.document;
+        if (!doc || typeof doc.addEventListener !== 'function') return undefined;
+        /** @param {any} event */
+        const outside = (event) => {
+          if (wrap.current?.contains?.(event.target)) return;
+          if (menuRef.current?.contains?.(event.target)) return;
+          setOpen(false);
+        };
+        /** @param {any} event */
+        const escape = (event) => {
+          if (event.key !== 'Escape') return;
+          event.stopPropagation();
+          setOpen(false);
+          if (trigger.current && typeof trigger.current.focus === 'function') trigger.current.focus();
+        };
+        doc.addEventListener('pointerdown', outside, true);
+        doc.addEventListener('keydown', escape, true);
+        return () => { doc.removeEventListener('pointerdown', outside, true); doc.removeEventListener('keydown', escape, true); };
+      }, [menuOpen]);
+      // UX-8: the shell could not read which tool this conversation runs. Drawing the picker would offer to bind a conversation
+      // that may already be bound, so the chip's place says so and a click asks again.
+      if (!selectedTool && unknownTool && !geoState && !vcrState && !target.__EVIMED_FRAME__?.access) {
+        return h('button', { type: 'button', 'data-evimed-tool-unknown': '', style: { ...textButton, fontSize: '12px' },
+          onClick: () => kit.hub.send('capability-reread', { sessionId: currentSession() }) }, '科研工具未读到 · 重试');
+      }
+      if (!visible) return null;
+      const workflows = capabilityOptions(catalogue, geoIds);
+      const entryById = new Map(catalogue.map((/** @type {any} */ entry) => [String(entry.id), entry]));
+      // Pair the two 2-item categories on row 1 and the two 4-item categories on row 2
+      // so the desktop 2×2 quadrant popover stays compact (~230 px tall) with zero wasted space.
+      const groupOrder = ['临床证据', '写作与传播', '药学评价', '研究设计与数据'];
+      const toneByCategory = /** @type {Record<string, string>} */ ({
+        '临床证据': 'clinical', '药学评价': 'pharma', '研究设计与数据': 'design', '写作与传播': 'writing',
+      });
+      /** @type {Map<string, { option: { id: string, label: string, detail: string }, summary: string, availability: { label: string, text?: string } | null }[]>} */
+      const grouped = new Map();
+      for (const option of workflows) {
+        const entry = entryById.get(option.id);
+        const category = typeof entry?.category === 'string' ? entry.category.trim() : '';
+        const summary = toolRowDescription(entry);
+        const list = grouped.get(category) ?? [];
+        list.push({ option, summary, availability: entry?.availability && typeof entry.availability.label === 'string' ? entry.availability : null });
+        grouped.set(category, list);
+      }
+      const categories = [...grouped.keys()].sort((a, b) => {
+        const ia = groupOrder.indexOf(a);
+        const ib = groupOrder.indexOf(b);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return 0;
+      });
+      const menuPlacement = usePortal ? (portalPos?.placement ?? 'below') : placement;
+      const workflowMenuStyle = usePortal
+        ? (portalPos
+          ? {
+            position: 'fixed', left: `${portalPos.left}px`, maxHeight: `${portalPos.maxHeight}px`,
+            ...(portalPos.top !== undefined ? { top: `${portalPos.top}px`, bottom: 'auto' } : { bottom: `${portalPos.bottom}px`, top: 'auto' }),
+          }
+          : { position: 'fixed', left: '-9999px', top: '-9999px', visibility: 'hidden' })
+        : { left: `${slide}px` };
+      const menuNode = menuOpen ? h('div', {
+        ref: menuRef, id: menuId, role: 'dialog', 'aria-label': '选择科研工具',
+        'data-evimed-home-workflows': '', 'data-placement': menuPlacement,
+        ...(usePortal ? { 'data-portal': '' } : {}),
+        style: workflowMenuStyle,
+      },
+      workflows.length ? h(React.Fragment, null,
+        h('div', { 'data-evimed-workflow-groups': '' }, categories.map((category) => {
+          const items = grouped.get(category) ?? [];
+          const tone = toneByCategory[category] ?? 'default';
+          return h('section', { key: category || '__default__', 'data-evimed-workflow-group': tone },
+            category ? h('div', { 'data-evimed-workflow-group-label': '' },
+              h('span', { 'data-evimed-workflow-dot': tone, 'aria-hidden': true }),
+              h('span', null, category)) : null,
+            h('div', { 'data-evimed-workflow-grid': '' }, items.map(({ option, summary, availability }) => h('button', {
+              key: option.id, type: 'button', disabled: Boolean(pending), title: option.detail,
+              // UX-20: the purpose, duration and materials are the button's description for a screen reader, not hidden from it.
+              ...(summary || availability ? { 'aria-describedby': `${menuId}-d-${option.id}` } : {}),
+              onClick: () => { setOpen(false); bind(option.id); },
+            },
+            h('span', { 'data-evimed-workflow-title': '' }, option.label,
+              // UX-3: a label on the tool when its engine cannot run now — never a gate: the row stays clickable.
+              availability ? h('span', { 'data-evimed-workflow-tag': '', style: { marginLeft: '6px', fontSize: '11px', opacity: 0.7 } }, availability.label) : null),
+            summary || availability ? h('span', { 'data-evimed-workflow-desc': '', id: `${menuId}-d-${option.id}` }, [availability?.text, summary].filter(Boolean).join(' · ')) : null))));
+        })),
+        h('div', { 'data-evimed-workflow-footer': '' }, '也可以直接提问，会自动选用合适的科研工具'))
+        : h('p', { role: 'status', style: { ...textStyle, padding: '12px 10px', margin: 0 } },
+          // UX-9: a list that could not be read is not a platform with no tools.
+          kit.frame.catalogue === 'unavailable' ? '科研工具列表暂时读不到。可以直接输入问题，稍后再试。' : '暂无可选择的科研工具')) : null;
+      return h('span', { ref: wrap, 'data-evimed-workflow-picker': '' },
+        h('button', {
+          ref: trigger, type: 'button', disabled: Boolean(pending),
+          'data-evimed-workflow-trigger': '', 'data-open': menuOpen ? '' : undefined, 'aria-label': '选择科研工具',
+          'aria-haspopup': 'dialog', 'aria-expanded': menuOpen, 'aria-controls': menuOpen ? menuId : undefined,
+          onMouseDown: (/** @type {any} */ event) => event.preventDefault(),
+          onClick: () => setOpen((/** @type {boolean} */ shown) => !shown),
+        },
+        h('svg', { 'aria-hidden': true, width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+          strokeWidth: 1.5, strokeLinejoin: 'round', strokeLinecap: 'round' },
+        h('path', { d: 'M8 2.2 13.5 5.4 8 8.6 2.5 5.4 8 2.2Z M2.5 8.4 8 11.6 13.5 8.4 M2.5 11.4 8 14.6 13.5 11.4' })),
+        h('span', null, '科研工具'),
+        h('svg', { 'aria-hidden': true, width: 12, height: 12, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+          strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', style: { transform: menuOpen ? 'rotate(180deg)' : undefined } },
+        h('path', { d: 'm4 6 4 4 4-4' }))),
+        menuNode ? (usePortal ? createPortal(menuNode, target.document.body) : menuNode) : null);
+    };
+    kit.guarded('workflow picker', () => kit.occupy({ slot: 'conversation.input.left', id: 'evimed-workflows', order: 5 }, WorkflowPicker));
+
     // The toolbar seat: after the kernel's `+` and the paperclip.
     const BarChip = () => {
       React.useLayoutEffect(() => { toolbarSeats(1); return () => { toolbarSeats(-1); }; }, []);
       return h(SourceScopeChip);
     };
     kit.guarded('tool chip', () => kit.occupy({ slot: 'conversation.input.left', id: 'evimed-tool', order: 10 }, BarChip));
+    // UX-6: while a pick waits for the shell nothing is said (the chip is already there); a pick that did not come back in time
+    // is said once, with a way to try it again and the way out of a stuck binding.
+    const PendingToolNotice = () => {
+      const failed = useFailedPick();
+      if (!failed) return null;
+      const lost = failed === '__clear__' ? null : modelOf(failed);
+      return h('div', { role: 'status', 'data-evimed-pending-tool': '', style: { ...textStyle, margin: '0 auto 8px' } },
+        failed === '__clear__' ? '没有取消科研工具，请重试' : `没有选上「${lost?.title ?? '这个科研工具'}」，请重试`,
+        h('button', { type: 'button', 'data-evimed-pending-retry': '', style: { ...textButton, marginLeft: 8 }, onClick: () => bind(failed === '__clear__' ? null : failed) }, '重试'),
+        h('button', { type: 'button', style: { ...textButton, marginLeft: 8 }, onClick: () => {
+          const draft = draftOf(currentSession());
+          target.__EVIMED_SHELL__?.navigate?.('new-task', draft || undefined);
+        } }, '取消并新建对话'));
+    };
+    kit.guarded('pending tool notice', () => kit.occupy({ slot: 'conversation.input.dock', id: 'evimed-pending-tool', order: 5 }, PendingToolNotice));
 
     const SourceScopeChip = () => {
-      const selectedTool = useTool();
+      const selectedTool = useShownTool();
       const geoState = useGeoOptions();
       const [selection, setSelection] = React.useState(null);
       const [failed, setFailed] = React.useState(false);
@@ -711,7 +1092,7 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
      * them under the first answer.
      */
     const Starters = () => {
-      const id = useTool();
+      const id = useShownTool();
       const geoState = useGeoOptions();
       const vcrState = useVcrOptions();
       const model = modelOf(id);
@@ -728,26 +1109,45 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
         }, options?.unavailable ? h('p',{role:'status',style:{fontSize:'14px',margin:0}},options.unavailable) : null,
         starters.map((/** @type {{ label: string, draft: string }} */ starter) => h('button', { key: starter.label, type: 'button', title: starter.draft, style: starterStyle, onClick: () => fill(starter.draft) }, h('span', { style: starterText }, starter.label))));
       }
-      if (!model.starters.length) return null;
+      const facts = toolFactLines(model);
+      if (!model.starters.length && !facts.length) return null;
       return h('span', { 'data-evimed-tool-starters': model.id, style: { display: 'contents' } },
         model.starters.slice(0, 3).map((/** @type {string} */ starter) => h('button', {
           key: starter, type: 'button', title: starter, style: starterStyle, onClick: () => fill(starter),
-        }, h('span', { style: starterText }, starter))));
+        }, h('span', { style: starterText }, starter))),
+        // W4-14 / UX-2 / UX-3: under the pills, one line for each fact the person needs before starting. A label, never a gate.
+        facts.length ? h('div', { 'data-evimed-tool-facts': model.id, style: { flexBasis: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', minWidth: 0 } },
+          facts.map((/** @type {string} */ line) => h('p', { key: line, style: { ...textStyle, fontSize: '12px', margin: 0, textAlign: 'center', overflowWrap: 'anywhere' } }, line))) : null);
     };
 
     /**
      * What a blank conversation with no tool chosen offers: a few things to
-     * start from, general ones first, as pills under the headline. A short name
+     * start from, as three action rows on ordinary homes or the existing scoped/module project pills. A short name
      * on each, the whole sentence into the composer — never sent — so the
      * reader changes it before it goes. They are not a description of the
      * system: they say what can be asked, and they go the moment something is.
      */
-    const BlankExamples = () => h('div', {
-      'data-evimed-blank-examples': '',
-      style: { width: '100%', maxWidth: 'var(--dsh-composer-card-max-width, 952px)', margin: '8px auto 0', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '8px', minWidth: 0 },
-    }, blankExamples.map((example) => h('button', {
-      key: example.label, type: 'button', title: example.draft, style: starterStyle, onClick: () => fill(example.draft),
-    }, h('span', { style: starterText }, example.label))));
+    const BlankExamples = () => {
+      const geoState = useGeoOptions();
+      const vcrState = useVcrOptions();
+      const home = !target.__EVIMED_FRAME__?.access && !geoState && !vcrState;
+      if (!home) return h('div', {
+        'data-evimed-blank-examples': '',
+        style: { width: '100%', maxWidth: 'var(--dsh-composer-card-max-width, 952px)', margin: '8px auto 0', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '8px', minWidth: 0 },
+      }, blankExamples.map((example) => h('button', {
+        key: example.label, type: 'button', title: example.draft, style: starterStyle, onClick: () => fill(example.draft),
+      }, h('span', { style: starterText }, example.label))));
+      const icons = [
+        { stroke: 'var(--dsw-specific-brand-ink)', d: 'M5 2h6l3 3v10H5z M10 2v4h4 M7 9h5 M7 12h4' },
+        { stroke: 'var(--dsw-alias-state-success-primary)', d: 'M2 3h12v11H2z M2 7h12 M6 7v7 M2 10h12' },
+        { stroke: 'var(--dsw-alias-state-warn-label)', d: 'M2 3h12v8H2z M8 11v4 M5 15l3-2 3 2' },
+      ];
+      return h('div', { 'data-evimed-blank-examples': '', 'data-evimed-general-home': '' },
+        blankExamples.slice(0, 3).map((example, index) => h('button', {
+          key: example.label, type: 'button', title: example.draft, onClick: () => fill(example.draft),
+        }, h('svg', { 'aria-hidden': true, width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: icons[index].stroke,
+          strokeWidth: 1.5, strokeLinejoin: 'round', strokeLinecap: 'round' }, h('path', { d: icons[index].d })), h('span', null, example.label))));
+    };
 
     /**
      * The starters on the blank conversation, and the chip when the composer
@@ -755,19 +1155,32 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
      * session (`input !== undefined && sessionId !== undefined`); with one —
      * which is what a conversation the shell created has, blank or not — the
      * chip is in the toolbar and this seat holds the starters alone. Without
-     * one, a tool chosen on 科研工具 lands here, the chip with its menu (which
+     * one, a tool chosen in the picker lands here, the chip with its menu (which
      * opens upward over the headline) and the starters beside it, held to the
      * composer's width and centred, so nothing there can stretch the composer
      * again. The hero seat renders only while the conversation is blank.
      */
     const HeroTools = () => {
-      const id = useTool();
+      const id = useShownTool();
       const geoState = useGeoOptions();
+      const vcrState = useVcrOptions();
       const hasToolbar = useToolbar();
       const model = modelOf(id);
+      React.useLayoutEffect(() => { moveHeroSeats(1); return () => { moveHeroSeats(-1); }; }, []);
+      const isModule = Boolean((model && (model.geo || model.vcr)) || geoState || vcrState);
+      const isGeneralHome = !target.__EVIMED_FRAME__?.access && !isModule
+        && (Boolean(model) || blankExamples.length > 0);
+      React.useEffect(() => {
+        if (!isGeneralHome) return undefined;
+        kit.hub.send('home-visibility', { visible: true });
+        return () => kit.hub.send('home-visibility', { visible: false });
+      }, [isGeneralHome]);
       if (!model && !geoState?.starters?.length && !geoState?.unavailable) return blankExamples.length ? h(BlankExamples) : null;
       return h('div', {
         'data-evimed-hero-tools': model?.id ?? 'geo',
+        // Selecting an ordinary research workflow keeps the same unified home
+        // surface; only module workbenches (GEO / VCR) switch to module hero.
+        ...(isGeneralHome ? { 'data-evimed-general-home': '' } : {}),
         // A module's page says where the work stands and what it lacks, beside this frame: its blank conversation has no greeting of its own (`runtimeUiShell`).
         ...(!model || model.geo || model.vcr ? { 'data-evimed-module-hero': '' } : {}),
         style: { width: '100%', maxWidth: 'var(--dsh-composer-card-max-width, 952px)', margin: '8px auto 0', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '8px', minWidth: 0 },
@@ -830,5 +1243,5 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
 export const BODY = Object.freeze({
   name: 'commands',
   inject,
-  parts: Object.freeze([frameStyles, mainViewSession, capabilityOptions, toolPageModel, chipSuffix, knowledgeCandidates, knowledgeReference, knowledgeSerialization, apply]),
+  parts: Object.freeze([frameStyles, mainViewSession, capabilityOptions, toolPageModel, toolDurationText, toolFactLines, toolRowDescription, chipClearLabel, chipSuffix, knowledgeCandidates, knowledgeReference, knowledgeSerialization, apply]),
 });

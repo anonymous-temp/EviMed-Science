@@ -1,8 +1,67 @@
 import pg from "pg";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { defineProcessCounter, incrementProcessCounter } from "./isolatedFailure.mjs";
 import { HttpError } from "./security.mjs";
 
 const { Pool } = pg;
+
+/**
+ * The two bounds every control-plane connection starts with (2026-12-11, E2 no-deadlock 1), and what crossing them is counted as.
+ * PostgreSQL resolves a true lock cycle itself; what it does not bound is a wait behind a slow holder, which with a pool of ten
+ * becomes every request waiting. So a statement waits for a lock at most `lock_timeout` (SQLSTATE 55P03) and runs at most
+ * `statement_timeout` (57014), and the work that legitimately needs longer — a migration, a retirement, a bulk rebuild — raises
+ * both for its own transaction (`raiseMaintenanceBounds`). Each crossing is counted by the call site that met it.
+ */
+export const LOCK_TIMEOUT_SQLSTATE = "55P03";
+export const STATEMENT_TIMEOUT_SQLSTATE = "57014";
+const LOCK_TIMEOUTS = defineProcessCounter("open_science_database_lock_timeouts_total",
+  "Control-plane statements that gave up waiting for a lock (55P03, lock_timeout), by call site.", ["site"]);
+const STATEMENT_TIMEOUTS = defineProcessCounter("open_science_database_statement_timeouts_total",
+  "Control-plane statements cancelled by statement_timeout (57014), by call site.", ["site"]);
+/** Errors already counted: a statement inside a scoped transaction fails through `query` and then through `transaction`. */
+const countedTimeouts = new WeakSet();
+
+/**
+ * The first statement of every migration transaction (R7, 2026-12-11): the maintenance bounds for the rest of it. A migration waits
+ * on its advisory lock for another process's migration and takes ACCESS EXCLUSIVE locks for its DDL, waits that the connection's
+ * own bound (`lock_timeout`, 60 s by default) turned into a failed start (55P03) whenever a long transaction held a table. Called
+ * just before the migration's lock (`test/migrationBounds.test.mjs` holds that every migration does); a database without the bounds
+ * (a test double) is left as it is. Inside a caller's transaction the raise is the savepoint's, and `transaction` puts the caller's
+ * bounds back after it.
+ * @param {any} database the database whose `transaction` handed out `client` @param {any} client
+ */
+export async function raiseMigrationBounds(database, client) {
+  if (typeof database?.raiseMaintenanceBounds === "function") await database.raiseMaintenanceBounds(client);
+}
+
+/**
+ * The first frame of a stack that is neither this module nor a library: `<file>:<function>`, the call site a timeout is counted
+ * under. Read from the async stack of the wrapper's own catch, so it names the module that asked.
+ * @param {string | undefined} stack @returns {string}
+ */
+export function databaseCallSite(stack) {
+  for (const line of String(stack ?? "").split("\n").slice(1)) {
+    if (/controlPlaneDatabase\.mjs|isolatedFailure\.mjs|node_modules|node:internal|\(native\)/.test(line)) continue;
+    const match = /at (?:async )?(?:(\S+) \()?(?:file:\/\/)?[^()]*?([^/\\()]+\.m?js):\d+(?::\d+)?\)?\s*$/.exec(line.trim());
+    if (match) return `${match[2]}:${match[1] ?? "<anonymous>"}`.slice(0, 80).replace(/[^A-Za-z0-9_.:/-]/g, "_");
+  }
+  return "unknown";
+}
+
+/** Count a lock or statement time-out once, under the site that met it. Never throws. @param {unknown} error */
+export function noteDatabaseTimeout(error) {
+  try {
+    const code = /** @type {any} */ (error)?.code;
+    if ((code !== LOCK_TIMEOUT_SQLSTATE && code !== STATEMENT_TIMEOUT_SQLSTATE) || countedTimeouts.has(/** @type {object} */ (error))) return;
+    countedTimeouts.add(/** @type {object} */ (error));
+    incrementProcessCounter(code === LOCK_TIMEOUT_SQLSTATE ? LOCK_TIMEOUTS : STATEMENT_TIMEOUTS, { site: databaseCallSite(new Error().stack) });
+  } catch { /* counting is best-effort */ }
+}
+
+/** `0` is PostgreSQL's "no bound". @param {number} ms */
+function timeoutSetting(ms) {
+  return `${Math.max(0, Math.trunc(Number(ms) || 0))}ms`;
+}
 const schema = "evimed_control";
 
 const migrationSql = `
@@ -209,6 +268,18 @@ export class ControlPlaneDatabase {
     if (!Number.isSafeInteger(connectionTimeoutMillis) || connectionTimeoutMillis < 100 || connectionTimeoutMillis > 120_000) {
       throw configurationError("database_timeout_invalid", "The PostgreSQL connection timeout is invalid.");
     }
+    const lockTimeoutMs = Number(config.databaseLockTimeoutMs ?? 0);
+    const statementTimeoutMs = Number(config.databaseStatementTimeoutMs ?? 0);
+    for (const [name, value] of /** @type {Array<[string, number]>} */ ([["lock", lockTimeoutMs], ["statement", statementTimeoutMs]])) {
+      if (!Number.isSafeInteger(value) || value < 0 || value > 86_400_000 || (value > 0 && value < 100)) {
+        throw configurationError("database_timeout_invalid", `The PostgreSQL ${name} timeout is invalid.`);
+      }
+    }
+    /** What `raiseMaintenanceBounds` sets for a transaction that needs longer than the connection's own bounds. */
+    this.maintenanceBounds = {
+      lockTimeoutMs: Math.max(0, Math.trunc(Number(config.databaseMaintenanceLockTimeoutMs ?? 600_000) || 0)),
+      statementTimeoutMs: Math.max(0, Math.trunc(Number(config.databaseMaintenanceStatementTimeoutMs ?? 3_600_000) || 0)),
+    };
     const idleInTransactionMs = Number(config.databaseIdleInTransactionMs ?? 0);
     if (!Number.isSafeInteger(idleInTransactionMs) || idleInTransactionMs < 0 || idleInTransactionMs > 3_600_000
       || (idleInTransactionMs > 0 && idleInTransactionMs < 1000)) {
@@ -225,6 +296,9 @@ export class ControlPlaneDatabase {
       // nothing for this long, releasing its locks. Nothing in the application waits that long between two statements of
       // one transaction; a wait on the engine or another service belongs outside the transaction.
       ...(idleInTransactionMs > 0 ? { idle_in_transaction_session_timeout: idleInTransactionMs } : {}),
+      // Startup parameters too (see LOCK_TIMEOUT_SQLSTATE above): no statement waits on a lock, or runs, without a bound.
+      ...(lockTimeoutMs > 0 ? { lock_timeout: lockTimeoutMs } : {}),
+      ...(statementTimeoutMs > 0 ? { statement_timeout: statementTimeoutMs } : {}),
     });
     this.ownsPool = !pool;
     this.ready = null;
@@ -282,6 +356,19 @@ export class ControlPlaneDatabase {
     }
   }
 
+  /**
+   * Raise the connection's lock and statement bounds for the rest of the caller's transaction (`set_config(..., true)` is
+   * `SET LOCAL`): for the work that legitimately takes longer than an ordinary statement — a migration waiting for another
+   * process's migration, a table retirement, a bulk rebuild. Outside a transaction it changes nothing.
+   * @param {any} client a transaction's client @param {{ lockTimeoutMs?: number, statementTimeoutMs?: number }} [bounds]
+   */
+  async raiseMaintenanceBounds(client, bounds = {}) {
+    const lock = bounds.lockTimeoutMs ?? this.maintenanceBounds.lockTimeoutMs;
+    const statement = bounds.statementTimeoutMs ?? this.maintenanceBounds.statementTimeoutMs;
+    await client.query("SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $2, true)",
+      [timeoutSetting(lock), timeoutSetting(statement)]);
+  }
+
   async migrate() {
     if (this.ready) return this.ready;
     // Everything that can fail belongs inside the promise whose rejection clears
@@ -297,6 +384,8 @@ export class ControlPlaneDatabase {
         return await this.withClient(async (client) => {
           try {
             await client.query("BEGIN");
+            // Another process may be migrating: waiting for it is the point, so this transaction has the maintenance bounds.
+            await this.raiseMaintenanceBounds(client);
             await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-science-control-plane-v1'))");
             await client.query(migrationSql);
             await client.query("COMMIT");
@@ -319,7 +408,12 @@ export class ControlPlaneDatabase {
     const scoped = this.transactionScope();
     if (scoped) return this.enqueueScoped(scoped, this.atomicTransactions.getStore() ?? scoped, () => scoped.client.query(text, values));
     await this.migrate();
-    return this.pool.query(text, values);
+    try {
+      return await this.pool.query(text, values);
+    } catch (error) {
+      noteDatabaseTimeout(error);
+      throw error;
+    }
   }
 
   async transaction(operation, { rollbackOnly = false } = {}) {
@@ -393,7 +487,7 @@ export class ControlPlaneDatabase {
           this.transactionOutcomes.delete(client);
         }
       });
-    } catch (error) { failure = { error }; }
+    } catch (error) { noteDatabaseTimeout(error); failure = { error }; }
     // After the client is back in the pool and outside every scope, and
     // before the caller hears the failure: what was done for a transaction
     // that did not commit is undone first.

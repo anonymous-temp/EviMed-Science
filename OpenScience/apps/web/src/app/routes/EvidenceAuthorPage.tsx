@@ -4,6 +4,7 @@ import { EVIDENCE_PRODUCER_KIND_LABELS_ZH, EVIDENCE_PRODUCER_RELATION_LABELS_ZH,
 import { EmptyState } from "@/components/cards/EmptyState";
 import { FrontierBack, evidenceFromState } from "@/components/frontier/FrontierBack";
 import { FrontierSkeleton } from "@/components/frontier/FrontierSkeleton";
+import { FrontierDetailCover } from "@/components/frontier/FrontierDetailCover";
 import { PageShell } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/Button";
 import { FactList, type Fact } from "@/components/ui/FactList";
@@ -29,6 +30,16 @@ const FILTER_FROM = 8;
  * for what it is; a number that is zero is left out. No ranking, no comparison with anyone: the page is one author's own record. An author
  * with nothing published has no page. The way back names the page the reader came from when a link says so (`evidenceFrom`), a card's
  * author link says its card.
+ *
+ * Anatomy: Thematic profile banner, name initial, author facts and selected content collection.
+ * Variants: Evidence cards, owned zones and change history.
+ * States: Loading, unpublished author, retryable failure, empty/filter-empty and content.
+ * Hit area: Shared view/search controls and addressed cards or zones.
+ * Keyboard: Native list links and shared tab/search behavior.
+ * Long content: Names and facts wrap; summaries clamp without concealing destinations.
+ * Theme: Labelled photography and initials, never an invented author portrait.
+ * Responsive: Content collections use one or two columns and a full-width profile.
+ * Verification: EvidenceAuthorPage tests and local route screenshots.
  */
 export function EvidenceAuthorPage() {
   const { authorId = "" } = useParams();
@@ -94,6 +105,11 @@ function EvidenceAuthorContent({ authorId }: { authorId: string }) {
   return (
     <PageShell
       title={author?.author.name ?? "作者"}
+      width="page"
+      eyebrow={author ? <div className="space-y-4">
+        <FrontierDetailCover identity={author.author.id} lane="guideline" variant="profile" />
+        <span aria-hidden="true" className="flex size-14 items-center justify-center rounded-panel bg-category-research-soft text-heading font-semibold text-category-research">{Array.from(author.author.name)[0]}</span>
+      </div> : undefined}
       meta={author?.author.platform ? <Tag>平台出版方</Tag> : undefined}
       back={<FrontierBack to={from?.to} label={from?.label} />}
       // The author's three views and the card search are the page's one row of controls, over what they switch.
@@ -115,7 +131,7 @@ function EvidenceAuthorContent({ authorId }: { authorId: string }) {
       ) : (
         author && (
           <div className="space-y-6">
-            {facts.length > 0 && <FactList rows={facts} />}
+            {facts.length > 0 && <div className="rounded-panel bg-surface p-5"><FactList rows={facts} /></div>}
             {view === "cards" && (
               cards.length === 0 ? (
                 <EmptyState title="暂无已发布的证据卡" />
@@ -123,10 +139,12 @@ function EvidenceAuthorContent({ authorId }: { authorId: string }) {
                 <EmptyState title="没有找到匹配的证据卡" action={<Button variant="secondary" onClick={() => setFilter("")}>显示全部证据卡</Button>} />
               ) : (
                 <>
-                  <List divided label="证据卡">
+                  <List label="证据卡" className="grid items-start gap-4 md:grid-cols-2">
                     {shown.map((card) => (
                       <ListRow
                         key={card.id}
+                        className="rounded-panel bg-surface p-4"
+                        leading={<div className="w-20 shrink-0"><FrontierDetailCover identity={card.id} lane="guideline" variant="profile" className="[&_img]:h-20" /></div>}
                         to={`/app/frontier/zones/${encodeURIComponent(card.zoneId)}/evidence/${encodeURIComponent(card.id)}`}
                         title={card.title}
                         meta={(
@@ -148,10 +166,12 @@ function EvidenceAuthorContent({ authorId }: { authorId: string }) {
               author.zones.length === 0 ? (
                 <EmptyState title="暂无公开的专区" />
               ) : (
-                <List divided label="专区">
+                <List label="专区" className="grid items-start gap-4 md:grid-cols-2">
                   {author.zones.map((zone) => (
                     <ListRow
                       key={zone.id}
+                      className="rounded-panel bg-surface p-4"
+                      leading={<span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-card bg-category-resources-soft text-body font-semibold text-category-resources">{Array.from(zone.title)[0]}</span>}
                       to={`/app/frontier/zones/${encodeURIComponent(zone.id)}`}
                       title={zone.title}
                       meta={[EVIDENCE_ZONE_KIND_LABELS_ZH[zone.kind], zone.evidenceCount > 0 ? `${zone.evidenceCount} 条证据` : "暂无证据", zone.follows > 0 ? `${zone.follows} 人关注` : null].filter(Boolean).join(" · ")}
@@ -161,10 +181,11 @@ function EvidenceAuthorContent({ authorId }: { authorId: string }) {
               )
             )}
             {view === "changes" && (
-              <List divided label="最近变更">
+              <List label="最近变更" className="gap-3">
                 {(author.changes ?? []).map((change, index) => (
                   <ListRow
                     key={change.id ?? index}
+                    className="rounded-panel bg-surface p-4"
                     title={<span className="font-normal text-text-2">{change.summary ?? change.categoryLabel}</span>}
                     meta={change.occurredAt ? evidenceDay(change.occurredAt) : undefined}
                   />

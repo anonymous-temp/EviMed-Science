@@ -184,6 +184,8 @@ class DrugAssessmentCompilerTests(unittest.TestCase):
             "candidateDrugs": ["drug-a", "drug-b"],
             "indication": "observed-indication",
             "selectionDomains": ["effectiveness", "safety"],
+            "scoringRubric": "Hospital formulary rubric with declared scales and weights.",
+            "scoringPolicyVersion": "hospital-policy-1",
             "sourceInventory": [source("evidence-1")],
             "domainAssessments": rows,
         })
@@ -191,6 +193,52 @@ class DrugAssessmentCompilerTests(unittest.TestCase):
         self.assertEqual(result["data"]["ranking"]["topCandidate"], "drug-a")
         self.assertTrue(result["data"]["ranking"]["topRankStableUnderLeaveOneDomainOut"])
         self.assertEqual(result["data"]["rankingWithheldReasons"], [])
+
+    def _scored_selection_rows(self, rule_version="v0"):
+        return [{
+            "candidate": candidate,
+            "domain": "effectiveness",
+            "status": "favorable",
+            "evidenceIds": ["evidence-1"],
+            "rationale": "Observed comparative evidence.",
+            "score": value,
+            "scaleMin": 0,
+            "scaleMax": 10,
+            "direction": "higher_is_better",
+            "weight": 1,
+            "scoreOrigin": "institutional_rubric",
+            "ruleVersion": rule_version,
+        } for candidate, value in (("drug-a", 8), ("drug-b", 6))]
+
+    def test_selection_withholds_ranking_without_a_rubric_but_keeps_the_rest(self):
+        result = self.server.call_tool("drug_selection_evaluation", {
+            "action": "compile",
+            "candidateDrugs": ["drug-a", "drug-b"],
+            "indication": "observed-indication",
+            "selectionDomains": ["effectiveness"],
+            "sourceInventory": [source("evidence-1")],
+            "domainAssessments": self._scored_selection_rows(),
+        })
+        self.assertNotEqual(result["status"], "error")
+        self.assertIsNone(result["data"]["ranking"])
+        reasons = result["data"]["rankingWithheldReasons"]
+        self.assertTrue(any("scoringRubric" in item for item in reasons))
+        self.assertTrue(any("scoringPolicyVersion" in item for item in reasons))
+        self.assertEqual(len(result["data"]["domainAssessments"]), 2)
+
+    def test_selection_withholds_ranking_when_a_row_rule_version_differs_from_the_policy(self):
+        result = self.server.call_tool("drug_selection_evaluation", {
+            "action": "compile",
+            "candidateDrugs": ["drug-a", "drug-b"],
+            "indication": "observed-indication",
+            "selectionDomains": ["effectiveness"],
+            "scoringRubric": "Hospital formulary rubric.",
+            "scoringPolicyVersion": "hospital-policy-2",
+            "sourceInventory": [source("evidence-1")],
+            "domainAssessments": self._scored_selection_rows("v0"),
+        })
+        self.assertIsNone(result["data"]["ranking"])
+        self.assertTrue(any("does not use scoringPolicyVersion" in item for item in result["data"]["rankingWithheldReasons"]))
 
     def test_selection_withholds_economic_ranking_without_context(self):
         rows = []
@@ -350,7 +398,7 @@ class DrugAssessmentCompilerTests(unittest.TestCase):
             "domainAssessments": rows,
         })
         self.assertEqual(result["status"], "warning")
-        self.assertEqual(result["data"]["audit"]["compilerVersion"], "1.4.0")
+        self.assertEqual(result["data"]["audit"]["compilerVersion"], "1.5.0")
 
     def test_off_label_compiles_traceable_evidence_support_by_type(self):
         result = self.server.call_tool("offlabel_evidence_packet", {

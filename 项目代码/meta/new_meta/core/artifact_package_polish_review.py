@@ -828,7 +828,6 @@ def render_manuscript_polish_audit_html(audit: dict) -> str:
         "kept": "保留文本" if zh else "Kept text",
         "reason": "原因" if zh else "Reason",
         "chunk": "片段" if zh else "Chunk",
-        "deterministic_cleanup": "确定性清理" if zh else "Deterministic cleanup",
         "diff": "差异" if zh else "Diff",
         "count_value": "计数/值" if zh else "Count/value",
         "details": "详情" if zh else "Details",
@@ -878,7 +877,7 @@ def render_manuscript_polish_audit_html(audit: dict) -> str:
 {_panel(labels["fact_guard"], _data_table([labels["code"], labels["heading"], labels["review_action"], labels["message"]], issue_rows))}
 {_panel(labels["accepted_edits"], _data_table([labels["heading"], labels["review_action"], labels["original"], labels["candidate"], labels["diff"]], accepted_edit_rows))}
 {_panel(labels["rejected_edits"], _data_table(["ID", labels["code"], labels["heading"], labels["manual_condition"], labels["original"], labels["candidate"], labels["diff"]], rejected_edit_rows))}
-{_panel(labels["skipped_edit_chunks"], _data_table([labels["heading"], labels["chunk"], labels["reason"], labels["deterministic_cleanup"], labels["original"], labels["kept"]], skipped_chunk_rows))}
+{_panel(labels["skipped_edit_chunks"], _data_table([labels["heading"], labels["chunk"], labels["reason"], labels["original"], labels["kept"]], skipped_chunk_rows))}
 {_panel(labels["resolved_style_signals"], _data_table([labels["code"], labels["count_value"], labels["details"]], resolved_style_rows))}
 {_panel(labels["style_signals"], _data_table([labels["code"], labels["count_value"], labels["details"]], style_rows))}
 {_panel(labels["proofreading"], _data_table([labels["proofreading_rule"], labels["proofreading_category"], labels["proofreading_message"], labels["proofreading_suggestion"]], proofreading_rows))}
@@ -1073,7 +1072,6 @@ def _render_manuscript_polish_skipped_chunk_row(item: dict[str, Any], *, languag
         f"<td>{escape(str(item.get('heading') or ''))}</td>"
         f"<td>{escape(chunk_label)}</td>"
         f"<td>{escape(_localized_polish_skip_reason(str(item.get('reason') or ''), language))}</td>"
-        f"<td>{escape(_localized_polish_bool(bool(item.get('deterministic_cleanup_applied')), language))}</td>"
         f"<td><code>{escape(_truncate_review_cell(str(item.get('original_text') or '')))}</code></td>"
         f"<td><code>{escape(_truncate_review_cell(str(item.get('kept_text') or '')))}</code></td>"
         "</tr>"

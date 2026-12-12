@@ -450,7 +450,8 @@ export function geoCardPlan({ claims, producer, authors, reviewers, entityKeys =
     if (claim.validUntil && Date.parse(claim.validUntil) < now.getTime()) { hold(claim, 'claim_expired'); continue }
     if (!text(claim.quote)) { hold(claim, 'no_quote'); continue }
     const status = rulerStatus(claim)
-    if (status !== 'verified') { hold(claim, status === 'quote_not_found' || status === 'no_quote' ? status : 'source_unavailable'); continue }
+    // `number_not_in_quote` is a label on a found quotation, drawn ⚠ by the card; it holds nothing back.
+    if (status !== 'verified' && status !== 'number_not_in_quote') { hold(claim, status === 'quote_not_found' || status === 'no_quote' ? status : 'source_unavailable'); continue }
     const stage = geoClaimJourneyStage(claim.journeyStage)
       ?? (LABEL_SOURCE_KINDS.includes(/** @type {any} */ (claim.sourceKind)) ? DEFAULT_STAGES.label : DEFAULT_STAGES.general)
     const question = text(claim.clinicalQuestion) || `${stage.label}：关键结论`

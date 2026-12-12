@@ -56,14 +56,6 @@ class CognitiveReviewerAgent:
         """
         start_time = time.time()
 
-        # ── 调试指纹：确认当前 system prompt 版本 ──
-        _sp = self._get_system_prompt(language)
-        print(f"  → [CognitiveReviewer·指纹] "
-              f"第零步={'Y' if '第零步' in _sp else 'N'} | "
-              f"防幻觉规则={'Y' if '防幻觉强制规则' in _sp else 'N'} | "
-              f"横断面清单={'Y' if '横断面/文献计量研究专用审查清单' in _sp else 'N'} | "
-              f"时间锚2026={'Y' if '2026年' in _sp else 'N'}")
-
         # Step 1: Extract key content for review
         key_content = self._extract_key_content(document_ir)
 
@@ -94,7 +86,9 @@ class CognitiveReviewerAgent:
             return cognitive_result
 
         except Exception as e:
-            # Return a minimal result on error
+            # The failure is recorded on the result (`error`); no score, weakness or
+            # recommendation is invented, and the scores below are placeholders the
+            # report generator reads as "not assessed".
             return CognitiveReviewResult(
                 novelty_score=5.0,
                 contribution_score=5.0,
@@ -102,21 +96,11 @@ class CognitiveReviewerAgent:
                 clarity_score=5.0,
                 fatal_flaws=[],
                 key_strengths=[],
-                key_weaknesses=[
-                    KeyWeakness(
-                        weakness_type="evaluation_error",
-                        description=f"Cognitive review failed: {str(e)}",
-                        evidence="N/A",
-                        impact="Unable to complete high-level assessment",
-                        severity=0.5
-                    )
-                ],
-                originality_analysis="Unable to complete analysis due to error",
-                contribution_analysis="Unable to complete analysis due to error",
-                suggestions=["Manual review recommended"],
+                key_weaknesses=[],
                 confidence=0.0,
-                overall_recommendation="major_revision",
-                recommendation_rationale="Automated review incomplete"
+                overall_recommendation="",
+                recommendation_rationale="",
+                error=f"{type(e).__name__}: {e}"[:300],
             )
 
     def _get_system_prompt(self, language: str = "en") -> str:
@@ -500,7 +484,7 @@ Provide a comprehensive cognitive review in JSON format:
             is_incremental_work=evaluation.get("is_incremental_work", False),
             is_conclusion_overstated=evaluation.get("is_conclusion_overstated", False),
             has_uncovered_flaws=evaluation.get("has_uncovered_flaws", False),
-            overall_recommendation=evaluation.get("overall_recommendation", "major_revision"),
+            overall_recommendation=evaluation.get("overall_recommendation", ""),
             recommendation_rationale=evaluation.get("recommendation_rationale", "")
         )
 

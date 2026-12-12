@@ -12,6 +12,7 @@
  * and only when they hold nothing.
  */
 import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 const migrations = new WeakMap();
 
@@ -123,6 +124,7 @@ export async function migrateMemorySettings(database) {
   // Memoised, so never inside a caller's transaction scope: a rollback there could undo DDL the memo records as done.
   const outside = (/** @type {() => Promise<any>} */ work) => typeof database.withoutTransactionClient === "function" ? database.withoutTransactionClient(work) : work();
   const attempt = outside(() => database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-memory-v1'))");
     await client.query(sql);
     await refreshVocabularyChecks(client, sql, "evimed_memory");

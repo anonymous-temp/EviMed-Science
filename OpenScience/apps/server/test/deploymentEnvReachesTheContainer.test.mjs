@@ -209,9 +209,6 @@ const operatorLevers = {
   // The frame layer's per-body off switches: the control every body is
   // measured against has to be reachable from .env.
   OPEN_SCIENCE_RUNTIME_UI_FRAME_OFF: ["open-science-web"],
-  // Automatic run titles default on and spend a model call per run; the off
-  // switch has to arrive (2026-09-18).
-  OPEN_SCIENCE_RUN_TITLES_ENABLED: ["open-science-web"],
   // The memory evaluation's control arm is this switch; an ablation whose
   // "off" arm silently recalled would measure nothing (2026-09-18).
   OPEN_SCIENCE_MEMORY_RECALL_ENABLED: ["open-science-web"],
@@ -697,7 +694,9 @@ test("every setting the controller's launch plan reads reaches the controller wh
     for (const key of Object.keys(saved)) delete process.env[key];
     const base = /** @type {Record<string, unknown>} */ (loadConfig({ rootDir: repoRoot }));
     for (const name of names) {
-      for (const value of ["true", "7", "probe-value", "http://probe.invalid/x"]) {
+      // A bounded integer refuses 7 and a time zone refuses a word: "120000" and "UTC" are values those settings take, so a
+      // variable that only accepts a real value is still seen to move what it moves (review R2, 2026-12-11).
+      for (const value of ["true", "7", "probe-value", "http://probe.invalid/x", "120000", "UTC"]) {
         process.env[name] = value;
         let probed;
         try { probed = /** @type {Record<string, unknown>} */ (loadConfig({ rootDir: repoRoot })); } catch { probed = null; }
@@ -1020,4 +1019,75 @@ test('method consolidation controls are documented with the defaults read by con
     assert.equal(example.split(`${key}=${fallback}`).length - 1, 1, key);
     assert.match(config, new RegExp(`"${key}", ${fallback}\\)`), `${key}: documentation and config defaults agree`);
   }
+});
+
+/** Variables a module outside config.mjs reads that no container is handed, and why. */
+const readOutsideConfigNotForAContainer = {
+  // The recorded-gateway harness (`recordedGateway.mjs`): tests and evals replay or record public-source traffic; a deployment never does.
+  OPEN_SCIENCE_GATEWAY_FIXTURES: "test recordings",
+  OPEN_SCIENCE_GATEWAY_RECORD: "test recordings",
+  // A checkout's interpreter for the data plane's helper scripts; the image's python3 is the default.
+  OPEN_SCIENCE_PYTHON: "development",
+};
+
+test("E6-9 every OPEN_SCIENCE_* variable read anywhere under apps/server/src reaches a container, or says why", async () => {
+  // The scan above reads config.mjs and its `*Config.mjs` modules only, and missed a read in a service module:
+  // evimedEvidenceCardsService.mjs read OPEN_SCIENCE_GEO_CONTENT_API_KEY and no compose file passed it (E6 §E #9), so the
+  // key could not be set from .env. The class: a read in any module, and every module config.mjs delegates to.
+  const srcRoot = path.join(repoRoot, "apps/server/src");
+  /** @type {Map<string, Set<string>>} */
+  const read = new Map();
+  const note = (/** @type {string} */ name, /** @type {string} */ file) => { if (!read.has(name)) read.set(name, new Set()); read.get(name)?.add(file); };
+  const strip = (/** @type {string} */ text) => text.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
+  let walked = 0;
+  /** @param {string} directory */
+  const walk = async (directory) => {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const full = path.join(directory, entry.name);
+      if (entry.isDirectory()) { await walk(full); continue; }
+      if (!entry.name.endsWith(".mjs")) continue;
+      walked += 1;
+      const code = strip(await readFile(full, "utf8"));
+      for (const match of code.matchAll(/\b(?:process\.env|env|environment)(?:\?\.|\.|\[["'])(OPEN_SCIENCE_[A-Z0-9_]+)/g)) note(match[1], path.relative(srcRoot, full));
+    }
+  };
+  await walk(srcRoot);
+  // A module config.mjs delegates to reads through a helper (`readInteger("OPEN_SCIENCE_…", env)`): every name it spells is read.
+  const configSource = await readFile(path.join(srcRoot, "config.mjs"), "utf8");
+  const delegates = [...configSource.matchAll(/^import .* from ["']\.\/([A-Za-z0-9]+\.mjs)["'];?$/gm)].map((match) => match[1]);
+  for (const name of delegates) {
+    const code = strip(await readFile(path.join(srcRoot, name), "utf8"));
+    if (!/process\.env/.test(code)) continue;
+    for (const match of code.matchAll(/["'](OPEN_SCIENCE_[A-Z0-9_]+)["']/g)) note(match[1], name);
+  }
+  assert.ok(walked >= 500, `walked ${walked} modules under apps/server/src; the scan did not walk`);
+  assert.ok(delegates.includes("runtimeHostCapacity.mjs") && delegates.includes("patientMatchingConfiguration.mjs"), `config.mjs delegates to ${delegates.length} modules; the derivation did not walk`);
+  assert.ok(read.size >= 300 && read.get("OPEN_SCIENCE_GEO_CONTENT_API_KEY")?.has("evimedEvidenceCardsService.mjs"),
+    `read ${read.size} names; the scan of service modules did not walk`);
+
+  const files = await composeFiles();
+  const dockerfile = await readFile(path.join(deployDir, "Dockerfile"), "utf8");
+  const received = new Set([
+    ...files.flatMap(({ text }) => Object.values(YAML.parse(text, { merge: true })?.services ?? {}).flatMap((service) => Object.keys(service?.environment ?? {}))),
+    ...[...dockerfile.matchAll(/^ENV (OPEN_SCIENCE_[A-Z0-9_]+)=/gm)].map((match) => match[1]),
+  ]);
+  /** @param {string} name */
+  const refused = (name) => {
+    const saved = process.env[name];
+    process.env[name] = "x";
+    try { loadConfig({ rootDir: repoRoot }); return false; }
+    catch (error) { return /is not read any more/.test(String(/** @type {Error} */ (error)?.message)); }
+    finally { if (saved === undefined) delete process.env[name]; else process.env[name] = saved; }
+  };
+  const missing = [...read.keys()].filter((name) => !received.has(name) && !received.has(`${name}_FILE`)).sort();
+  const unexplained = missing.filter((name) => !Object.hasOwn(notForTheContainer, name) && !Object.hasOwn(readOutsideConfigNotForAContainer, name)
+    && !Object.hasOwn(hostSideOnly, name) && !refused(name));
+  assert.deepEqual(unexplained.map((name) => `${name} (${[...(read.get(name) ?? [])].join(", ")})`), [],
+    "a module reads these and no compose file passes them to any service: pass it (the value-less `KEY:` form) and document it in .env.example, or give it a row in readOutsideConfigNotForAContainer");
+  for (const name of Object.keys(readOutsideConfigNotForAContainer)) {
+    assert.ok(read.has(name), `${name} is exempted, and no module reads it any more; drop the row`);
+    assert.ok(missing.includes(name), `${name} reaches a container now; drop the row`);
+  }
+  const example = await readFile(path.join(deployDir, ".env.example"), "utf8");
+  assert.match(example, /^# OPEN_SCIENCE_GEO_CONTENT_API_KEY=$/m, "the evidence-card key is documented where an operator looks");
 });

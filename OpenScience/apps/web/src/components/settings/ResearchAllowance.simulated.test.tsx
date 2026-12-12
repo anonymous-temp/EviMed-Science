@@ -1,3 +1,4 @@
+import { getContentStatus, queryContentStatus } from "@/test/contentStatus";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -115,7 +116,7 @@ describe("额度 on a deployment whose wallet is simulated", () => {
     expect(screen.getByRole("link", { name: "查看充值" })).toBeInTheDocument();
     expect(marks()).toEqual([]);
     expect(screen.queryAllByText(/模拟/)).toEqual([]);
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(queryContentStatus()).not.toBeInTheDocument();
   });
 
   it("says an allowance that cannot be read is unavailable, with no amount to mark and no zero", () => {
@@ -130,7 +131,7 @@ describe("额度 on a deployment whose wallet is simulated", () => {
 describe("the low-allowance prompt", () => {
   it("says a low allowance is running out, marked, with the way to the simulated recharge page", async () => {
     open({ ...simulated, available: 12 });
-    const prompt = screen.getByRole("status");
+    const prompt = getContentStatus();
     expect(prompt).toHaveTextContent("额度即将用完，还剩 12.00 灵豆。");
     expect(within(prompt).getByText(SIMULATED_WALLET_LABEL)).toBeInTheDocument();
     // At the top of the section: before the allowance itself.
@@ -143,7 +144,7 @@ describe("the low-allowance prompt", () => {
 
   it("says an empty allowance is used up", async () => {
     open({ ...simulated, available: 0 });
-    const prompt = screen.getByRole("status");
+    const prompt = getContentStatus();
     expect(prompt).toHaveTextContent("额度已用完，模拟充值后可以继续使用。");
     expect(prompt).not.toHaveTextContent("即将用完");
     expect(within(prompt).getByRole("link", { name: "去模拟充值" })).toHaveAttribute("href", SIMULATED_WALLET_PAGES.recharge);
@@ -152,12 +153,12 @@ describe("the low-allowance prompt", () => {
 
   it("begins at the threshold the server names, and not above it", async () => {
     const at = open({ ...simulated, available: SIMULATED_LOW_CREDITS });
-    expect(screen.getByRole("status")).toHaveTextContent("额度即将用完");
+    expect(queryContentStatus()).toHaveTextContent("额度即将用完");
     await statementRows();
     at.unmount();
     open({ ...simulated, available: SIMULATED_LOW_CREDITS + 1 });
     expect(within(row("可用额度")).getByText("21.00 灵豆")).toBeInTheDocument();
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(queryContentStatus()).not.toBeInTheDocument();
     await statementRows();
   });
 
@@ -169,13 +170,13 @@ describe("the low-allowance prompt", () => {
   ] as [string, WebResearchAllowance][])("is not shown when %s", async (_, allowance) => {
     open(allowance);
     expect(screen.getByText("模拟数据，不涉及真实资金")).toBeInTheDocument();
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(queryContentStatus()).not.toBeInTheDocument();
     await act(async () => {});
   });
 
   it("offers no link when the server named no recharge page", async () => {
     open({ ...simulated, available: 0, commerce: { ...simulated.commerce, rechargeUrl: null } });
-    const prompt = screen.getByRole("status");
+    const prompt = getContentStatus();
     expect(prompt).toHaveTextContent("额度已用完");
     expect(within(prompt).queryByRole("link")).not.toBeInTheDocument();
     await statementRows();

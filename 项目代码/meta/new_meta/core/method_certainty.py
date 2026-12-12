@@ -5,9 +5,12 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import threading
 
+from new_meta.engines.meta_engine import Z_975
 from new_meta.core.result_rob import load_effective_rob_assessments
+from new_meta.core.rob_policy import normalize_rob_judgment
 from new_meta.schemas.method_certainty import (
     CertaintyDomainRating,
     MethodCertaintyAssessment,
@@ -199,15 +202,19 @@ def current_result_risk_of_bias_fingerprint(project, input_result_ids: list[str]
     return _risk_of_bias_fingerprint(completed, input_result_ids)
 
 
-def complete_method_certainty_conservatively(
+def complete_method_certainty_unattended(
     project,
     assessment: MethodCertaintyAssessment | None = None,
 ) -> MethodCertaintyAssessment:
-    """Apply explicit conservative defaults only for requested full-auto runs.
+    """Finish an unattended run's certainty without inventing a judgement.
 
-    Interactive runs still expose the existing domain choices.  This fallback
-    keeps ``--skip-confirm`` non-blocking without silently treating an unknown
-    applicability or reporting-bias domain as having no concern.
+    A domain the code cannot compute (indirectness, a minimal important effect, the
+    context of reporting bias) is recorded as *not assessed* and costs no level: a
+    default downgrade is a rating nobody made, and it moved a delivered certainty by
+    one to two levels in the audited run (audit-1210 W1-4a, D5-10..12). The
+    outcome's certainty is then taken from the domains that were rated only, labelled
+    ``assessed_domains_only`` with the unrated domains listed, so the report can say
+    it is partial. Interactive runs keep presenting the choices.
     """
     current = assessment or build_method_certainty_draft(project)
     if current.status is MethodCertaintyStatus.COMPLETED:
@@ -215,21 +222,15 @@ def complete_method_certainty_conservatively(
     outcomes = []
     for outcome in current.outcomes:
         domains = []
+        unrated = []
         for domain in outcome.domains:
-            if (
-                domain.rating is CertaintyDomainRating.NOT_ASSESSED
-                or domain.requires_human_judgment
-            ):
-                rating = (
-                    CertaintyDomainRating.VERY_SERIOUS
-                    if domain.domain == "risk_of_bias"
-                    else CertaintyDomainRating.SERIOUS
-                )
+            if domain.rating is CertaintyDomainRating.NOT_ASSESSED or domain.requires_human_judgment:
+                unrated.append(domain.domain)
                 domains.append(domain.model_copy(update={
-                    "rating": rating,
+                    "rating": CertaintyDomainRating.NOT_ASSESSED,
                     "rationale": (
-                        "Full-automatic mode used the conservative recommended option because "
-                        "no user confirmation was requested. " + domain.rationale
+                        "Not assessed: an unattended run has no judgement to make this rating, and no "
+                        "downgrade was applied. " + domain.rationale
                     ),
                     "requires_human_judgment": False,
                 }))
@@ -240,15 +241,18 @@ def complete_method_certainty_conservatively(
                 domains,
                 starting_certainty=outcome.starting_certainty,
             ),
+            "certainty_basis": "assessed_domains_only" if unrated else "all_domains",
+            "domains_not_assessed": unrated,
             "domains": domains,
         }))
     completed = current.model_copy(update={
         "status": MethodCertaintyStatus.COMPLETED,
         "outcomes": outcomes,
         "next_actions": [],
-        "adjudicated_by": "automatic:conservative-default",
+        "adjudicated_by": "automatic:not-assessed-no-downgrade",
         "adjudication_reason": (
-            "Full-automatic execution accepted the documented conservative recommendation."
+            "Unattended execution: domains that need a judgement were recorded as not assessed "
+            "without a downgrade; certainty counts the assessed domains only."
         ),
     })
     project.save_json("method_certainty.json", completed, subdir="analysis")
@@ -393,7 +397,8 @@ def _build_rct_certainty(
         _comparative_imprecision_domain(estimate),
         _publication_bias_domain(
             "Trial registration, unavailable results, selective outcome reporting, and small-study "
-            "patterns require contextual assessment."
+            "patterns require contextual assessment.",
+            synthesis,
         ),
     ]
     return _certainty_assessment(
@@ -405,9 +410,50 @@ def _build_rct_certainty(
             "multi-arm handling changes the valid precision calculation but does not bypass the "
             "standard GRADE domains."
         ),
-        outcomes=[_certainty_outcome(estimate, domains, starting_certainty="high")],
+        outcomes=[_certainty_outcome(estimate, domains, starting_certainty="high")]
+        + _additional_outcome_certainty(synthesis),
         action_prefix="randomized evidence",
     )
+
+
+def _additional_outcome_certainty(synthesis) -> list[MethodCertaintyOutcome]:
+    """A certainty row for every other outcome the review synthesized, with the domains code can rate.
+
+    Inconsistency comes from the outcome's own studies; the domains that need the review question or a
+    result-level assessment nobody prepared for this outcome are recorded as not assessed, never defaulted
+    (audit-1210 D5-5, with the unattended rule of W1-4a).
+    """
+    from types import SimpleNamespace
+
+    rows = []
+    for extra in getattr(synthesis, "additional_syntheses", None) or []:
+        if extra.status != "synthesized" or extra.estimate is None:
+            continue
+        evidence = SimpleNamespace(
+            heterogeneity=extra.heterogeneity, n_studies=extra.n_studies,
+            engine_payload={"study_effects": extra.study_effects})
+        domains = [
+            MethodCertaintyDomain(
+                domain="risk_of_bias",
+                rating=CertaintyDomainRating.NOT_ASSESSED,
+                rationale="Result-level risk of bias was assessed for the primary outcome only; none was prepared for this outcome.",
+                requires_human_judgment=True,
+            ),
+            _comparative_inconsistency_domain(evidence),
+            MethodCertaintyDomain(
+                domain="indirectness",
+                rating=CertaintyDomainRating.NOT_ASSESSED,
+                rationale=(
+                    "Population, intervention variant, comparator, outcome definition and follow-up must be "
+                    "compared with the prespecified review question."
+                ),
+                requires_human_judgment=True,
+            ),
+            _comparative_imprecision_domain(extra.estimate),
+            _publication_bias_domain("Reporting bias for this outcome needs contextual assessment.", evidence),
+        ]
+        rows.append(_certainty_outcome(extra.estimate, domains, starting_certainty="high"))
+    return rows
 
 
 def _build_network_certainty(
@@ -635,7 +681,32 @@ def _risk_domain(
     )
 
 
+def _study_effects(synthesis) -> list[tuple[float, float]] | None:
+    """(effect, variance) of each pooled study on the analysis scale (null = 0), when the payload carries them."""
+    payload = synthesis.engine_payload or {}
+    rows: list[tuple[float, float]] = []
+    studies = (payload.get("primary_outcome") or {}).get("studies")
+    if isinstance(studies, list):
+        rows = [(float(s["yi"]), float(s["vi"])) for s in studies if isinstance(s, dict) and s.get("vi")]
+    elif isinstance(payload.get("study_effects"), list):
+        rows = [
+            (float(s["analysis_effect"]), float(s["variance"]))
+            for s in payload["study_effects"]
+            if isinstance(s, dict) and s.get("variance")
+        ]
+    return rows if len(rows) >= 2 else None
+
+
 def _comparative_inconsistency_domain(synthesis) -> MethodCertaintyDomain:
+    """Inconsistency from I-squared, the direction of the study estimates and the overlap of their intervals.
+
+    GRADE (Guyatt et al. 2011, J Clin Epidemiol 64:1294; Cochrane Handbook 14.2.2) asks for
+    widely varying point estimates, poorly overlapping confidence intervals and a large
+    I-squared together; I-squared alone overstates inconsistency when every study points the
+    same way (it grows with precision). The I-squared band (<= 40 / <= 75 / above) is capped at
+    "serious" when all study estimates are on one side of the null, and at "no concern" when,
+    in addition, the 95% intervals of all studies share a common region (audit-1210 D5-13).
+    """
     i_squared = synthesis.heterogeneity.get("i_squared")
     if i_squared is None or synthesis.n_studies < 2:
         return MethodCertaintyDomain(
@@ -653,14 +724,30 @@ def _comparative_inconsistency_domain(synthesis) -> MethodCertaintyDomain:
         if value <= 75.0
         else CertaintyDomainRating.VERY_SERIOUS
     )
+    evidence = {**synthesis.heterogeneity, "n_studies": synthesis.n_studies}
+    note = ""
+    rows = _study_effects(synthesis)
+    if rows is not None and rating is not CertaintyDomainRating.NO_CONCERN:
+        same_direction = all(y > 0 for y, _ in rows) or all(y < 0 for y, _ in rows)
+        common_region = max(y - Z_975 * v ** 0.5 for y, v in rows) <= min(y + Z_975 * v ** 0.5 for y, v in rows)
+        evidence.update({"same_direction": same_direction, "intervals_share_common_region": common_region})
+        if same_direction and common_region:
+            rating, note = CertaintyDomainRating.NO_CONCERN, (
+                " All study estimates point the same way and their intervals overlap, so the I-squared alone "
+                "is not read as inconsistency."
+            )
+        elif same_direction:
+            capped = CertaintyDomainRating.SERIOUS
+            if rating is CertaintyDomainRating.VERY_SERIOUS:
+                rating, note = capped, " All study estimates point the same way, so at most one level."
     return MethodCertaintyDomain(
         domain="inconsistency",
         rating=rating,
         rationale=(
             f"I-squared was {value:.1f}% across {synthesis.n_studies} independent study units; "
-            "the rating reflects statistical inconsistency, with clinical sources described separately."
+            "the rating reflects statistical inconsistency, with clinical sources described separately." + note
         ),
-        evidence={**synthesis.heterogeneity, "n_studies": synthesis.n_studies},
+        evidence=evidence,
     )
 
 
@@ -681,11 +768,36 @@ def _comparative_imprecision_domain(estimate) -> MethodCertaintyDomain:
     )
 
 
-def _publication_bias_domain(rationale: str) -> MethodCertaintyDomain:
+def _publication_bias_domain(rationale: str, synthesis=None) -> MethodCertaintyDomain:
+    """Reporting bias: the Egger test when the pooled outcome has at least ten studies, else not assessed.
+
+    The small-study test is the one part of this domain code can compute (Cochrane Handbook
+    13.3.5.4: funnel-plot tests need ten or more studies); registration, unavailable results and
+    selective reporting still need a reader. A test below p = 0.10 is a signal of small-study
+    effects and costs one level; otherwise the domain stays not assessed or, with a test that did
+    not signal, is reported as no concern *from the test only* (audit-1210 D5-10).
+    """
+    bias = ((synthesis.engine_payload or {}).get("publication_bias") if synthesis is not None else None) or {}
+    egger_p = bias.get("egger_p_value")
+    if synthesis is not None and synthesis.n_studies >= 10 and egger_p is not None and math.isfinite(float(egger_p)):
+        signalled = float(egger_p) < 0.10
+        return MethodCertaintyDomain(
+            domain="publication_bias",
+            rating=CertaintyDomainRating.SERIOUS if signalled else CertaintyDomainRating.NO_CONCERN,
+            rationale=(
+                f"Egger's regression test over {synthesis.n_studies} studies gave p = {float(egger_p):.4f}"
+                + (" (a small-study effect signal). " if signalled else " (no small-study signal). ")
+                + "Registration, unavailable results and selective outcome reporting were not assessed by code."
+            ),
+            evidence={"egger_p_value": float(egger_p), "n_studies": synthesis.n_studies},
+        )
     return MethodCertaintyDomain(
         domain="publication_bias",
         rating=CertaintyDomainRating.NOT_ASSESSED,
-        rationale=rationale,
+        rationale=rationale + (
+            " Fewer than ten studies: a small-study test is not valid."
+            if synthesis is not None and synthesis.n_studies < 10 else ""
+        ),
         requires_human_judgment=True,
     )
 
@@ -1430,12 +1542,19 @@ def save_method_certainty_adjudication(
 
 
 def _risk_of_bias_rating(judgments: list[str], *, required: int) -> CertaintyDomainRating:
-    if len(judgments) != required:
-        return CertaintyDomainRating.NOT_ASSESSED
-    lowered = " ".join(judgments).lower()
-    if "high" in lowered:
+    """Risk-of-bias rating from the result-level overall judgments.
+
+    A result judged high risk is known whether or not the others are assessed yet, so
+    one high judgment rates the domain very serious (the rating can only get worse, never
+    better, with the missing ones); otherwise a missing or unrated judgment leaves it not
+    assessed instead of guessing (audit-1210 W1-1, D5-11).
+    """
+    levels = {normalize_rob_judgment(item) for item in judgments}
+    if "high" in levels:
         return CertaintyDomainRating.VERY_SERIOUS
-    if "some concern" in lowered or "moderate" in lowered:
+    if len(judgments) != required or "unknown" in levels:
+        return CertaintyDomainRating.NOT_ASSESSED
+    if "some_concerns" in levels:
         return CertaintyDomainRating.SERIOUS
     return CertaintyDomainRating.NO_CONCERN
 

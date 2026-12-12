@@ -40,6 +40,7 @@ import { methodSourceIdentifierShapesIn, scopeRunTranscript } from "@evimed/doma
 import { CONVERSATION_SCOPE, learningScopeOf } from "./learningTriggers.mjs";
 import { readRunTranscript } from "./runTranscripts.mjs";
 import { methodSourceAllowsLearning } from './runLearningScope.mjs';
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /** The three runs of two conversations, within ninety days, that make a script recur; the weight of a script worth proposing; what one run may contribute. */
 export const SCRIPT_RUNS = 3;
@@ -281,6 +282,7 @@ const migrations = new WeakMap();
 export async function migrateScriptUses(database) {
   if (migrations.has(database)) return migrations.get(database);
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-script-uses-v1'))");
     await client.query(SQL);
   });

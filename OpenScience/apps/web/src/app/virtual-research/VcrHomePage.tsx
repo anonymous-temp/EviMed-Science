@@ -396,7 +396,8 @@ function StudyRow({ study, to, selected, opening }: { study: VcrStudySummary; to
  */
 function ConversationStudyRow({ study }: { study: VcrConversationStudy }) {
   const tab = study.tabs[0] ?? "overview";
-  const holds = [...new Set(study.tabs.map((key) => (VCR_TAB_LABELS_ZH as Record<string, string>)[key]).filter(Boolean))];
+  // Virtual patients are read on the population tab: one tab, one name.
+  const holds = [...new Set(study.tabs.map((key) => (VCR_TAB_LABELS_ZH as Record<string, string>)[key === "patients" ? "population" : key]).filter(Boolean))];
   return (
     <ListRow
       to={vcrTabPath(study.id, tab)}

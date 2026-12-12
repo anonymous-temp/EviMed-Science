@@ -87,26 +87,13 @@ def test_generic_background_match_rejects_postoperative_but_topic_mismatched_rev
     ) is True
 
 
-def test_pubmed_background_query_uses_fielded_sglt2_heart_failure_terms() -> None:
+def test_pubmed_background_query_is_the_protocols_own_terms_limited_to_guidelines_and_reviews() -> None:
     query = _pubmed_background_query(_protocol())
 
-    assert "SGLT2[Title/Abstract]" in query
-    assert "empagliflozin[Title/Abstract]" in query
-    assert '"heart failure"[Title/Abstract]' in query
-    assert "HFpEF[Title/Abstract]" in query
+    assert query.startswith("(SGLT2 inhibitors Adults with heart failure")
     assert "guideline[Publication Type]" in query
-    assert "Adults with heart failure and left ventricular" not in query
-
-
-def test_pubmed_background_query_recognizes_spelled_out_sglt2_intervention() -> None:
-    protocol = _protocol()
-    protocol.pico.intervention = "Sodium-glucose cotransporter-2 inhibitors"
-
-    query = _pubmed_background_query(protocol)
-
-    assert "SGLT2[Title/Abstract]" in query
-    assert '"heart failure"[Title/Abstract]' in query
-    assert "preserved ejection fraction" in query
+    assert "systematic review[Publication Type]" in query
+    assert "empagliflozin" not in query  # no topic vocabulary is added on the review's behalf
 
 
 def test_background_match_rejects_diabetes_only_review_for_spelled_out_sglt2_hf_protocol() -> None:
@@ -293,12 +280,12 @@ def test_main_adds_evidence_context_references_to_project_and_reference_manager(
     )
 
     saved = project.load_json("evidence_context.json", subdir="search")
-    assert summary["added_references"] == 2
+    # The guideline that never names the protocol's intervention is background for another question.
+    assert summary["added_references"] == 1
     assert saved["references"][0]["citation"] == "[1]"
-    assert saved["references"][1]["citation"] == "[2]"
-    assert "evimed:guide:g1" in ref_manager._id_map
+    assert "evimed:guide:g1" not in ref_manager._id_map
     assert "evimed:paper:p1" in ref_manager._id_map
-    assert ref_manager.to_bibtex().count("@article{") == 2
+    assert ref_manager.to_bibtex().count("@article{") == 1
 
 
 def test_main_filters_population_mismatched_background_references(monkeypatch, tmp_path) -> None:
@@ -311,23 +298,23 @@ def test_main_filters_population_mismatched_background_references(monkeypatch, t
             {
                 "study_id": "evimed:guide:adult",
                 "source_type": "guide",
-                "title": "COVID-19 ICU adult guideline",
+                "title": "Systemic corticosteroids in COVID-19 ICU adult guideline",
                 "summary": "Adult ICU guidance.",
-                "paper": {"title": "COVID-19 ICU adult guideline", "authors": ["Society"], "year": 2021},
+                "paper": {"title": "Systemic corticosteroids in COVID-19 ICU adult guideline", "authors": ["Society"], "year": 2021},
             },
             {
                 "study_id": "evimed:guide:child",
                 "source_type": "guide",
-                "title": "Rapid advice guidelines for management of children with COVID-19",
+                "title": "Systemic corticosteroids: rapid advice guidelines for management of children with COVID-19",
                 "summary": "Pediatric guidance.",
-                "paper": {"title": "Rapid advice guidelines for management of children with COVID-19", "authors": ["Society"], "year": 2021},
+                "paper": {"title": "Systemic corticosteroids: rapid advice guidelines for management of children with COVID-19", "authors": ["Society"], "year": 2021},
             },
             {
                 "study_id": "evimed:guide:pregnancy",
                 "source_type": "guide",
-                "title": "Management considerations for pregnant patients with COVID-19",
+                "title": "Systemic corticosteroids: management considerations for pregnant patients with COVID-19",
                 "summary": "Pregnancy guidance.",
-                "paper": {"title": "Management considerations for pregnant patients with COVID-19", "authors": ["Society"], "year": 2021},
+                "paper": {"title": "Systemic corticosteroids: management considerations for pregnant patients with COVID-19", "authors": ["Society"], "year": 2021},
             },
             {
                 "study_id": "evimed:guide:diabetes",
@@ -445,10 +432,10 @@ def test_main_retries_evimed_with_fallback_query_when_primary_query_has_no_refer
                 {
                     "study_id": "evimed:guide:ssc",
                     "source_type": "guide",
-                    "title": "Surviving Sepsis Campaign COVID-19 ICU guideline",
+                    "title": "Systemic corticosteroids for critically ill adults with COVID-19 ICU guideline",
                     "summary": "Adult ICU guidance.",
                     "paper": {
-                        "title": "Surviving Sepsis Campaign COVID-19 ICU guideline",
+                        "title": "Systemic corticosteroids for critically ill adults with COVID-19 ICU guideline",
                         "authors": ["SCCM"],
                         "journal": "Critical Care Medicine",
                         "year": 2021,
@@ -476,7 +463,7 @@ def test_main_retries_evimed_with_fallback_query_when_primary_query_has_no_refer
 
     assert summary["added_references"] == 1
     assert len(calls) >= 2
-    assert any("surviving sepsis campaign" in call.lower() for call in calls[1:])
+    assert all("guideline" in call.lower() for call in calls[1:])
 
 
 def test_main_uses_pubmed_background_fallback_when_evimed_returns_too_few_references(monkeypatch, tmp_path) -> None:

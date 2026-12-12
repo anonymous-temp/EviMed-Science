@@ -19,7 +19,7 @@
  * prose. Everything else an appraisal contains (whether a bias judgement is
  * right, whether the appraisal is fair to a study the author dislikes) is
  * language and belongs to the model; it lives in
- * `capabilities/evidence-appraisal/SKILL.md`.
+ * `capability-skills/evidence-appraisal/SKILL.md`.
  *
  * ## Severity
  *
@@ -94,6 +94,8 @@
  * the checker rather than the instructions — which is the one way to pass this
  * gate that produces a worse table.
  */
+
+import { quoteIsPresent } from './clinicalEvidence.mjs'
 
 /**
  * @typedef {object} AppraisalIssue
@@ -175,6 +177,15 @@ const CERTAINTY_LADDER = Object.freeze(['very-low', 'low', 'moderate', 'high'])
 const STARTING_CERTAINTY = Object.freeze(['high', 'low'])
 
 /**
+ * The instruments whose own route starts a non-randomized body at high and lets the risk-of-bias domain carry the
+ * downgrade: ROBINS-I (Sterne 2016) and ROBINS-E (Schünemann et al., J Clin Epidemiol 2019;111:105-114), and for a
+ * prognostic body QUIPS (prognostic factors) and PROBAST (prediction models), which GRADE for prognostic questions starts
+ * at high as well (Foroutan et al., J Clin Epidemiol 2020;121:62-70; Iorio et al., BMJ 2015;350:h870). A name format, not a
+ * word about prose. A body appraised that way is not told its start is wrong (W1-18b; F-CAP1).
+ */
+const ROBINS_INSTRUMENT = /^(?:ROBINS[-\s]?[IE]|QUIPS|PROBAST)(?![A-Za-z])/i
+
+/**
  * Identifier formats. Format checks over closed shapes, never over language:
  * whether a DOI is well formed is decidable, whether a study is well chosen is
  * not.
@@ -230,6 +241,16 @@ function fileText(input, path) {
   if (files instanceof Map) return String(files.get(path) ?? '')
   if (isRecord(files)) return String(files[path] ?? '')
   return ''
+}
+
+/**
+ * The preserved source text a path names, or null when the platform handed this check none (the quotation then cannot
+ * be judged either way). @param {any} input @param {string} path @returns {string | null}
+ */
+function sourceText(input, path) {
+  const sources = input?.sourceArtifacts
+  const text = sources instanceof Map ? sources.get(path) : isRecord(sources) ? sources[path] : undefined
+  return typeof text === 'string' && text ? text : null
 }
 
 /**
@@ -342,6 +363,8 @@ export function appraisalTableFindings(input) {
   const designs = []
   /** @type {string[]} */
   const instruments = []
+  /** @type {Map<string, string[]>} */
+  const studyInstruments = new Map()
   let notAppraised = 0
 
   studies.forEach((/** @type {any} */ study, /** @type {number} */ index) => {
@@ -486,7 +509,30 @@ export function appraisalTableFindings(input) {
           { path: 'appraisal-table.json', check: 'appraisal-domain-rating' },
         ))
       }
-      if (instrument) instruments.push(instrument)
+      if (instrument) {
+        instruments.push(instrument)
+        if (id) studyInstruments.set(id, [...(studyInstruments.get(id) ?? []), instrument])
+      }
+      // W1-20b: a reason may carry the passage it rests on (`quote`, with the preserved `artifactPath`); when it does,
+      // the passage is looked up in that source. Optional and advisory — a reason without a quote is not a defect here.
+      const quote = trimmed(cell.quote)
+      if (quote) {
+        const quotedPath = trimmed(cell.artifactPath) || trimmed(study.artifactPath)
+        const text = quotedPath ? sourceText(input, quotedPath) : null
+        if (!quotedPath) {
+          issues.push(advisory(
+            'appraisal_domain_quote_unanchored',
+            `${label} gives a quote for ${domain} but no artifactPath. Name the preserved source the passage is in, so it can be found there.`,
+            { path: 'appraisal-table.json', check: 'appraisal-domain-rating' },
+          ))
+        } else if (text !== null && !quoteIsPresent(text, quote)) {
+          issues.push(advisory(
+            'appraisal_domain_quote_not_found',
+            `${label}: the quote given for ${domain} is not in ${quotedPath}. Quote the passage the rating rests on as the source states it.`,
+            { path: 'appraisal-table.json', check: 'appraisal-domain-rating' },
+          ))
+        }
+      }
     }
   })
 
@@ -619,7 +665,9 @@ export function appraisalTableFindings(input) {
     const memberDesigns = members
       .map((/** @type {string} */ id) => trimmed(byId.get(id)?.design))
       .filter(Boolean)
-    if (memberDesigns.length && start === 'high' && memberDesigns.every((/** @type {string} */ design) => OBSERVATIONAL_DESIGNS.includes(design))) {
+    const everyMemberUsesRobins = members.length > 0
+      && members.every((/** @type {string} */ id) => (studyInstruments.get(id) ?? []).some((name) => ROBINS_INSTRUMENT.test(name)))
+    if (memberDesigns.length && start === 'high' && !everyMemberUsesRobins && memberDesigns.every((/** @type {string} */ design) => OBSERVATIONAL_DESIGNS.includes(design))) {
       issues.push(advisory(
         'appraisal_starting_certainty_high_for_observational',
         `${label} starts at high, but every study in it is observational (${[...new Set(memberDesigns)].join(', ')}). An observational body starts at low, and is raised again only by a named upgrade domain.`,

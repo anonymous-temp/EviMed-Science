@@ -542,16 +542,23 @@ test("onTurnEnd fires only for turn/end and classifies it", () => {
   assert.deepEqual(seen, [["s1", "blocked"]]);
 });
 
-test("the startup probe crashes on a missing gate seam and degrades on a missing enhancement", async () => {
+test("N13: the startup probe names a missing gate seam as a gap, degrades on a missing enhancement, and stops only for the sandbox", async () => {
   __setHarnessModule("@deepseek-ai/dsh-tools", fakeDshTools());
   const healthy = await probeSeams(fakeContext(), { dshVersion: SEAMS.dsh });
   assert.deepEqual(healthy.fatal, []);
   assert.deepEqual(healthy.degraded, []);
+  assert.deepEqual(healthy.gaps, []);
   assert.ok(healthy.checked.includes("pipeline:tools"));
 
-  const noSubagents = fakeContext({ services: { subagents: undefined } });
-  const missing = await probeSeams(noSubagents, { dshVersion: SEAMS.dsh });
-  assert.ok(missing.fatal.some((line) => line.includes("ctx.subagents")));
+  // Every required service the fake can take away (its tool registry and shell are built in), one at a time: a gap that
+  // is said, never a process that does not start.
+  const removable = SEAMS.services.required.filter((name) => name !== "shell" && name !== "tools");
+  assert.ok(removable.length >= 4, "the loop takes services away");
+  for (const key of removable) {
+    const missing = await probeSeams(fakeContext({ services: { [key]: undefined } }), { dshVersion: SEAMS.dsh });
+    assert.ok(missing.gaps.some((line) => line.includes(`ctx.${key}`)), `${key}: ${JSON.stringify(missing)}`);
+    assert.deepEqual(missing.fatal, [], `${key} stops nothing by itself`);
+  }
 
   const noStorage = fakeContext({ services: { storageDomain: undefined } });
   const degraded = await probeSeams(noStorage, { dshVersion: SEAMS.dsh });
@@ -595,13 +602,16 @@ test("a renamed event shows up as a silent seam, not as a passing probe", async 
     event === SEAMS.events.toolObserved ? () => {} : realOn.call(ctx, event, handler)
   ));
   const result = await probeSeams(ctx, { dshVersion: SEAMS.dsh });
-  assert.ok(result.fatal.some((line) => line.includes("seam silent")), JSON.stringify(result));
+  // N13: said, and only what reads the seam is off — the process starts.
+  assert.ok(result.gaps.some((line) => line.includes("seam silent")), JSON.stringify(result));
+  assert.deepEqual(result.fatal, [], "a silent gate seam does not stop the process");
 });
 
-test("a version drift between the image and the manifest is fatal", async () => {
+test("N13: a version drift between the image and the manifest is a gap that is said, not a process that does not start", async () => {
   __setHarnessModule("@deepseek-ai/dsh-tools", fakeDshTools());
   const result = await probeSeams(fakeContext(), { dshVersion: "0.9.9" });
-  assert.ok(result.fatal.some((line) => line.includes("seam-manifest.dsh")));
+  assert.ok(result.gaps.some((line) => line.includes("seam-manifest.dsh")));
+  assert.deepEqual(result.fatal, []);
 });
 
 test("a sandbox that cannot enforce fails a hosted profile closed", async () => {

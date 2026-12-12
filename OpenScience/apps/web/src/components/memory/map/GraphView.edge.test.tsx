@@ -1,3 +1,4 @@
+import { queryContentStatus } from "@/test/contentStatus";
 // 「这条关联不对」: a line pressed on the canvas is read out below it with the one thing the researcher may say about it.
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -44,11 +45,11 @@ describe("a line pressed on the relation view", () => {
     const hide = vi.fn().mockResolvedValue(undefined);
     view(hide);
     await userEvent.click(screen.getByRole("button", { name: "压一条线" }));
-    expect(screen.getByRole("status")).toHaveTextContent("有研究称该药把再入院减半 依据 GOLD 指南");
+    expect(queryContentStatus()).toHaveTextContent("有研究称该药把再入院减半 依据 GOLD 指南");
     await userEvent.click(screen.getByRole("button", { name: "这条关联不对" }));
     expect(hide).toHaveBeenCalledWith(edges[0]);
     // Done: the readout goes, because the line is gone from the map.
-    await vi.waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+    await vi.waitFor(() => expect(queryContentStatus()).not.toBeInTheDocument());
   });
 
   it("can be let go of without saying anything, and a press on a mark opens the mark and lets go too", async () => {
@@ -56,10 +57,10 @@ describe("a line pressed on the relation view", () => {
     const open = view(hide);
     await userEvent.click(screen.getByRole("button", { name: "压一条线" }));
     await userEvent.click(screen.getByRole("button", { name: "知道了" }));
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(queryContentStatus()).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "压一条线" }));
     await userEvent.click(screen.getByRole("button", { name: "压一个标记" }));
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(queryContentStatus()).not.toBeInTheDocument();
     expect(open).toHaveBeenCalledTimes(1);
     expect(hide).not.toHaveBeenCalled();
   });
@@ -67,10 +68,10 @@ describe("a line pressed on the relation view", () => {
   it("says nothing for a line that is structure, or on a page that cannot keep the word", async () => {
     view(vi.fn());
     await userEvent.click(screen.getByRole("button", { name: "压一条结构线" }));
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(queryContentStatus()).not.toBeInTheDocument();
     cleanup();
     view(undefined);
     await userEvent.click(screen.getByRole("button", { name: "压一条线" }));
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(queryContentStatus()).not.toBeInTheDocument();
   });
 });

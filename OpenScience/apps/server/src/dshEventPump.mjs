@@ -34,15 +34,37 @@ import { randomBytes } from "node:crypto";
 import { phaseOfToolCall } from "@evimed/domain";
 
 import { DshMux } from "./dshMux.mjs";
-import { readRuntimeResponseBody, requestRuntime } from "./runtimeManager.mjs";
+import { defineProcessCounter, incrementProcessCounter, noteIsolatedFailure } from "./isolatedFailure.mjs";
+import { growingWaitMs } from "./productJobRetry.mjs";
+import { readRuntimeResponseBody, requestRuntime, runtimeCallDeadline } from "./runtimeManager.mjs";
 import { HttpError } from "./security.mjs";
 
 /** A `$events/result` acknowledgement is a fixed, tiny envelope; anything
  *  larger is not a reply this path should be reading into memory. */
 const MAX_UNARY_REPLY_BYTES = 64 * 1024;
+/** Catalogue and session queries (`session/list`, `session/projections`,
+ *  `session/page`) scale with a project's conversation history, so they share
+ *  the control plane's 12 MiB JSON ceiling (`config.maxJsonBytes`) rather than
+ *  the 64 KiB acknowledgement cap. */
+const MAX_CATALOGUE_REPLY_BYTES = 12 * 1024 * 1024;
+const LARGE_UNARY_METHODS = new Set(["session/list", "session/projections", "session/page"]);
+/** Maximum concurrent session adoptions in one sweep, so a backlog of old
+ *  conversations does not open dozens of simultaneous transcript reads against
+ *  a single runtime container. */
+const ADOPTION_CONCURRENCY = 4;
 
-/** How long to wait before retrying a dropped or refused mux connection. */
+/** How long to wait before retrying a dropped or refused mux connection: the first wait, doubled for each further refusal in a
+ *  row up to `RUNTIME_DOWNLINK_RECONNECT_MAX_MS` (`OPEN_SCIENCE_RUNTIME_DOWNLINK_RECONNECT_MAX_MS`), and back to the first once a
+ *  connection was made. A constant two seconds for ever dialled a runtime that was gone 1,800 times an hour. */
 export const RUNTIME_DOWNLINK_RECONNECT_MS = 2_000;
+export const RUNTIME_DOWNLINK_RECONNECT_MAX_MS = 30_000;
+/** The supervisor's first wait before restarting a pump loop that exited, doubled for each further exit in a row up to the cap
+ *  (`OPEN_SCIENCE_RUNTIME_EVENT_PUMP_RESTART_BASE_MS` / `_MAX_MS`). A loop that ran at least the cap before it exited starts the
+ *  count again. */
+export const EVENT_PUMP_RESTART_BASE_MS = 1_000;
+export const EVENT_PUMP_RESTART_MAX_MS = 60_000;
+const PUMP_RESTARTS = defineProcessCounter("open_science_runtime_event_pump_restarts_total",
+  "Event pump loops the supervisor restarted after they exited, by loop (downlink, adoption).", ["loop"]);
 // How often the kernel is asked which sessions it holds. Fast enough that a
 // person who starts a conversation in the browser application sees it in the
 // ledger while they are still in it; slow enough to be one small call.
@@ -75,6 +97,32 @@ function delay(ms, signal) {
 }
 
 /**
+ * Keep a loop running for as long as `signal` is live (2026-12-11, E2 liveness 5). A loop that returns or throws while the signal
+ * is live is restarted after a wait that grows with the exits in a row — `growingWaitMs(n, { baseMs, capMs: maxMs })` — and starts
+ * again from `baseMs` once a run lasted `maxMs` or longer, so a pump never stays dead and never restarts faster than once per
+ * `baseMs`. Each restart is counted (`onRestart`) and each throw is told (`onExit`).
+ *
+ * @param {{ run: () => Promise<unknown>, signal: AbortSignal, baseMs: number, maxMs: number,
+ *   onRestart?: (restart: { exits: number, waitMs: number, error: unknown }) => void,
+ *   sleep?: (ms: number, signal: AbortSignal) => Promise<void>, now?: () => number }} options
+ * @returns {Promise<void>} settles once the signal is aborted
+ */
+export async function superviseLoop({ run, signal, baseMs, maxMs, onRestart = () => {}, sleep = delay, now = Date.now }) {
+  let exits = 0;
+  while (!signal.aborted) {
+    const started = now();
+    /** @type {unknown} */
+    let error = undefined;
+    try { await run(); } catch (caught) { error = caught; }
+    if (signal.aborted) return;
+    exits = now() - started >= maxMs ? 1 : exits + 1;
+    const waitMs = growingWaitMs(exits - 1, { baseMs, capMs: maxMs });
+    try { onRestart({ exits, waitMs, error }); } catch { /* telling never stops the supervisor */ }
+    await sleep(waitMs, signal);
+  }
+}
+
+/**
  * Opens one multiplexed connection to a runtime's kernel.
  *
  * Separate from the pump so a test can hand in a scripted mux, and so the one
@@ -102,10 +150,16 @@ export async function openRuntimeMux(runtime, { signal }) {
  * @param {{ url: string, socketPath?: string|null, cookie?: string|null, authority?: string|null }} runtime
  * @param {string} method
  * @param {Record<string, any>} payload
- * @param {{ signal?: AbortSignal }} [options]
+ * @param {{ signal?: AbortSignal, maxBytes?: number, timeoutMs?: number | null }} [options] `timeoutMs`: the whole call's deadline,
+ *   request and reply (default `runtimeCallDeadline.defaultMs`, `OPEN_SCIENCE_RUNTIME_CALL_TIMEOUT_MS`; `null` for none). The pump's
+ *   own signal ends only with its connection, so without a deadline a kernel that accepted the request and never answered held the
+ *   caller for ever.
  * @returns {Promise<{ ok: boolean, value?: any, error?: any }>}
  */
 export async function callRuntimeUnary(runtime, method, payload, options = {}) {
+  const timeoutMs = options.timeoutMs === undefined ? runtimeCallDeadline.defaultMs : options.timeoutMs;
+  const deadline = typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : null;
+  const signal = deadline && options.signal ? AbortSignal.any([options.signal, deadline]) : deadline ?? options.signal;
   const target = new URL(`${runtime.url}/api/${method}`);
   const body = Buffer.from(JSON.stringify({
     type: "client-request",
@@ -117,15 +171,31 @@ export async function callRuntimeUnary(runtime, method, payload, options = {}) {
     method: "POST",
     headers: { ...(runtime.cookie ? { cookie: runtime.cookie } : {}), "content-type": "application/json" },
     body,
-    ...(options.signal ? { signal: options.signal } : {}),
+    timeoutMs: null,
+    ...(signal ? { signal } : {}),
   });
   if (response.status < 200 || response.status >= 300) {
     await response.body?.cancel?.().catch(() => {});
     return { ok: false, error: { code: "gateway/internal", message: `Kernel answered HTTP ${response.status} for ${method}.` } };
   }
+  const maxBytes = typeof options.maxBytes === "number" && Number.isFinite(options.maxBytes) && options.maxBytes > 0
+    ? options.maxBytes
+    : LARGE_UNARY_METHODS.has(method)
+      ? MAX_CATALOGUE_REPLY_BYTES
+      : MAX_UNARY_REPLY_BYTES;
+  /** @type {Buffer} */
+  let raw;
+  try {
+    raw = await readRuntimeResponseBody(response.body, maxBytes);
+  } catch (error) {
+    if (error instanceof HttpError && error.code === "runtime_proxy_response_too_large") {
+      return { ok: false, error: { code: "gateway/response_too_large", message: `Kernel reply for ${method} exceeded ${maxBytes} bytes.` } };
+    }
+    throw error;
+  }
   let parsed = null;
   try {
-    parsed = JSON.parse((await readRuntimeResponseBody(response.body, MAX_UNARY_REPLY_BYTES)).toString("utf8"));
+    parsed = JSON.parse(raw.toString("utf8"));
   } catch {
     // A body that is not JSON is not an outcome. Reported as a named failure
     // rather than parsed into `undefined`, which the adapter would map onto a
@@ -168,7 +238,7 @@ export async function callRuntimeUnary(runtime, method, payload, options = {}) {
  */
 export class RuntimeEventPump {
   /**
-   * @param {{ runEvents: import("./runEventStream.mjs").RunEventHub, isDshKernel: boolean, openMux?: typeof openRuntimeMux, callUnary?: typeof callRuntimeUnary, reconnectDelayMs?: number, adoptSession?: (project: any, sessionId: string, summary?: Record<string, any>) => Promise<any>, adoptIntervalMs?: number, onRunActivity?: (project: any, runId: string, activity: { sessionId: string, seq: number, stream?: {attemptId: string, index: number} }) => void, onCompaction?: (project: any, runId: string, record: { seq: number, replaced: number, tokens: number, sessionId: string, child: boolean }) => void, onRunEvent?: (project: any, runId: string, observed: { sessionId: string, child: boolean, replay: boolean, parentSessionId:string|null, branchId:string|null, event: import('@evimed/domain').RunEvent }) => void }} options
+   * @param {{ runEvents: import("./runEventStream.mjs").RunEventHub, isDshKernel: boolean, openMux?: typeof openRuntimeMux, callUnary?: typeof callRuntimeUnary, reconnectDelayMs?: number, reconnectMaxDelayMs?: number, restartBaseMs?: number, restartMaxMs?: number, callTimeoutMs?: number | null, adoptSession?: (project: any, sessionId: string, summary?: Record<string, any>) => Promise<any>, adoptIntervalMs?: number, maxListBytes?: number, onRunActivity?: (project: any, runId: string, activity: { sessionId: string, seq: number, stream?: {attemptId: string, index: number} }) => void, onCompaction?: (project: any, runId: string, record: { seq: number, replaced: number, tokens: number, sessionId: string, child: boolean }) => void, onRunEvent?: (project: any, runId: string, observed: { sessionId: string, child: boolean, replay: boolean, parentSessionId:string|null, branchId:string|null, event: import('@evimed/domain').RunEvent }) => void }} options
    */
   constructor({
     runEvents,
@@ -176,11 +246,17 @@ export class RuntimeEventPump {
     openMux = openRuntimeMux,
     callUnary = callRuntimeUnary,
     reconnectDelayMs = RUNTIME_DOWNLINK_RECONNECT_MS,
+    reconnectMaxDelayMs = RUNTIME_DOWNLINK_RECONNECT_MAX_MS,
+    restartBaseMs = EVENT_PUMP_RESTART_BASE_MS,
+    restartMaxMs = EVENT_PUMP_RESTART_MAX_MS,
+    // The deadline of each unary call this pump makes (`undefined`: `runtimeCallDeadline.defaultMs`, read at call time).
+    callTimeoutMs = undefined,
     // Called with a session the kernel announced that no run owns. Default is
     // to ignore it, which is what this pump did before the runtime's own
     // browser application could create one.
     adoptSession = async () => null,
     adoptIntervalMs = ADOPTION_SWEEP_MS,
+    maxListBytes = MAX_CATALOGUE_REPLY_BYTES,
     onRunActivity = () => {},
     // The kernel is the only thing that knows a compaction happened, and this
     // pump is the only thing that hears the kernel. Nothing recorded it before,
@@ -205,7 +281,12 @@ export class RuntimeEventPump {
     // like a question that was handled.
     this.callUnary = callUnary;
     this.reconnectDelayMs = reconnectDelayMs;
+    this.reconnectMaxDelayMs = Math.max(reconnectDelayMs, reconnectMaxDelayMs);
+    this.restartBaseMs = restartBaseMs;
+    this.restartMaxMs = Math.max(restartBaseMs, restartMaxMs);
+    this.callTimeoutMs = callTimeoutMs;
     this.adoptIntervalMs = adoptIntervalMs;
+    this.maxListBytes = maxListBytes;
     this.onRunActivity = onRunActivity;
     this.onCompaction = onCompaction;
     this.onRunEvent = onRunEvent;
@@ -264,13 +345,20 @@ export class RuntimeEventPump {
     // On the project's own lifetime, not the mux's: a reconnect must not reset
     // the sweep's clock, and the kernel is reachable for `session/list` whether
     // or not the stream happens to be up.
-    this.#adoptUnownedSessions(state, runtime, controller.signal).catch(() => {});
-    this.#run(project, runtime, state, controller.signal).catch(() => {
-      // isolated: evimed_runtime_event_pump_fatal_total — the loop below
-      // isolates every reconnect attempt already; reaching here at all means
-      // it exited some other way, and neither the run's own state stream nor
-      // its request/response calls depend on this pump.
+    //
+    // Supervised, both of them (2026-12-11, E8 X1): a loop that exited used to stay exited — the project stayed in `projects`, so
+    // no later attach could start it again, and the browser's live stream for that project was dead until the process restarted.
+    // Neither the run's own state stream nor its request/response calls depend on this pump, so an exit is counted and the loop
+    // restarted after a bounded, growing wait.
+    const supervise = (/** @type {string} */ loop, /** @type {string} */ fatal, /** @type {() => Promise<unknown>} */ run) => superviseLoop({
+      run, signal: controller.signal, baseMs: this.restartBaseMs, maxMs: this.restartMaxMs,
+      onRestart: ({ error }) => {
+        incrementProcessCounter(PUMP_RESTARTS, { loop });
+        if (error !== undefined) noteIsolatedFailure(fatal, error);
+      },
     });
+    void supervise("adoption", "evimed_runtime_event_pump_adoption_sweep_fatal_total", () => this.#adoptUnownedSessions(state, runtime, controller.signal));
+    void supervise("downlink", "evimed_runtime_event_pump_fatal_total", () => this.#run(project, runtime, state, controller.signal));
   }
 
   /** Current ownership comes from the authenticated pump, never tool arguments.
@@ -394,11 +482,13 @@ export class RuntimeEventPump {
    * @param {AbortSignal} signal
    */
   async #run(project, runtime, state, signal) {
+    let refusals = 0;
     while (!signal.aborted) {
       /** @type {DshMux | null} */
       let mux = null;
       try {
         mux = await this.openMux(runtime, { signal });
+        refusals = 0;
         // The mux carries streams; a unary call is an ordinary HTTP POST to
         // the same runtime. This transport used to refuse `call` outright,
         // which was true while the pump only listened. It answers now — the
@@ -406,7 +496,13 @@ export class RuntimeEventPump {
         // this path — so refusing would have made every approval unanswerable
         // for a reason no message would have named.
         const transport = {
-          call: (method, payload, options) => this.callUnary(runtime, method, payload, options),
+          call: (method, payload, options) => this.callUnary(
+            runtime,
+            method,
+            payload,
+            { ...(this.callTimeoutMs !== undefined ? { timeoutMs: this.callTimeoutMs } : {}), ...options,
+              ...(LARGE_UNARY_METHODS.has(method) ? { maxBytes: this.maxListBytes } : {}) },
+          ),
           stream: (endpoint, args, options) => /** @type {DshMux} */ (mux).open(endpoint, args, options),
         };
         const adapter = new DshRuntimeAdapter(transport);
@@ -442,14 +538,15 @@ export class RuntimeEventPump {
           state.pending.clear();
         }
         if (signal.aborted) return;
-      } catch {
-        // isolated: evimed_runtime_event_pump_reconnect_total — a dropped mux
-        // reconnects; it never fails the run, which does not read through this
-        // pump for anything the request/response path needs.
+      } catch (error) {
+        // A dropped mux reconnects; it never fails the run, which does not read through this pump for anything the
+        // request/response path needs.
+        if (!signal.aborted) noteIsolatedFailure("evimed_runtime_event_pump_reconnect_total", error);
       } finally {
         mux?.close();
       }
-      await delay(this.reconnectDelayMs, signal);
+      await delay(growingWaitMs(refusals, { baseMs: this.reconnectDelayMs, capMs: this.reconnectMaxDelayMs }), signal);
+      refusals += 1;
     }
   }
 
@@ -501,10 +598,9 @@ export class RuntimeEventPump {
               for await (const { event, replay } of adapter.watchSession({ sessionId, signal: controller.signal, address })) {
                 this.#handle(state, sessionId, event, { replay });
               }
-            } catch {
-              // isolated: evimed_runtime_session_follow_failures_total — one
-              // session's stream ending must not take the others with it; the
-              // mux itself dying is what ends the generation.
+            } catch (error) {
+              // One session's stream ending must not take the others with it; the mux itself dying is what ends the generation.
+              if (!controller.signal.aborted) noteIsolatedFailure("evimed_runtime_session_follow_failures_total", error);
             } finally {
               signal.removeEventListener("abort", stop);
               // Deleted only if this controller is still the registered one,
@@ -592,7 +688,14 @@ export class RuntimeEventPump {
     const child = state.childSessions.get(sessionId);
     if (!child?.parentSessionId || state.resolvingModes.has(sessionId) || signal.aborted) return;
     const rounds = Number(child.modeLookups ?? 0);
-    if (rounds >= 3) return; // isolated: evimed_runtime_child_mode_unresolved_total
+    if (rounds >= 3) {
+      // Counted once per child, when it is given up on, not on every reconcile that finds it still unresolved.
+      if (rounds === 3) {
+        state.childSessions.set(sessionId, { ...child, modeLookups: rounds + 1 });
+        noteIsolatedFailure("evimed_runtime_child_mode_unresolved_total");
+      }
+      return;
+    }
     state.childSessions.set(sessionId, { ...child, modeLookups: rounds + 1 });
     state.resolvingModes.add(sessionId);
     const parentSessionId = child.parentSessionId;
@@ -667,17 +770,30 @@ export class RuntimeEventPump {
     while (!signal.aborted) {
       await delay(this.adoptIntervalMs, signal);
       if (signal.aborted) return;
-      const reply = await this.callUnary(runtime, "session/list", { _request: {} }, { signal }).catch(() => null);
+      const reply = await this.callUnary(runtime, "session/list", { _request: {} },
+        { signal, maxBytes: this.maxListBytes, ...(this.callTimeoutMs !== undefined ? { timeoutMs: this.callTimeoutMs } : {}) }).catch(() => null);
       const sessions = sessionListItems(reply?.ok ? reply.value : null);
+      /** @type {Array<{ sessionId: string, summary: Record<string, any> }>} */
+      const candidates = [];
       for (const summary of sessions) {
         if (signal.aborted) return;
         if (summary && typeof summary === "object" && this.#considerChildSession(state, summary)) {
           continue;
         }
         if (summary && typeof summary === "object" && !summary.blank) {
-          this.#adopt(state, String(summary.sessionId ?? ""), summary);
+          const sessionId = String(summary.sessionId ?? summary.id ?? "");
+          if (sessionId) candidates.push({ sessionId, summary });
         }
       }
+      const queue = [...candidates];
+      const workers = Array.from({ length: Math.min(ADOPTION_CONCURRENCY, queue.length) }, async () => {
+        while (!signal.aborted) {
+          const next = queue.shift();
+          if (!next) return;
+          await this.#adopt(state, next.sessionId, next.summary);
+        }
+      });
+      await Promise.all(workers);
     }
   }
 
@@ -778,17 +894,17 @@ export class RuntimeEventPump {
    * @param {PumpProjectState} state @param {string} sessionId @param {any} summary
    */
   #adopt(state, sessionId, summary) {
-    if (!sessionId) return;
-    if (state.childSessions.has(sessionId)) return;
+    if (!sessionId) return Promise.resolve();
+    if (state.childSessions.has(sessionId)) return Promise.resolve();
     // A minted session can later be opened in the native UI. Its committed
     // input's request identity, not who created the session, decides ownership.
     // A subagent's session is already owned by its parent's run; adopting it
     // would file the same work twice. A fork has a parent too and is adopted:
     // see `#considerChildSession`.
-    if (summary?.origin === "subagent") return;
-    const head = summary?.projections?.asOfSeq;
-    if (Number.isSafeInteger(head) && state.adoptionHeads.get(sessionId) === head) return;
-    if (state.adopting.has(sessionId)) return;
+    if (summary?.origin === "subagent") return Promise.resolve();
+    const head = summary?.projections?.asOfSeq ?? summary?.asOfSeq;
+    if (Number.isSafeInteger(head) && state.adoptionHeads.get(sessionId) === head) return Promise.resolve();
+    if (state.adopting.has(sessionId)) return Promise.resolve();
     state.adopting.add(sessionId);
     // Tracked, not fired and forgotten. An adoption writes to the project's
     // ledger, and a pump that closed without waiting for it left a write
@@ -799,14 +915,15 @@ export class RuntimeEventPump {
         if (Number.isSafeInteger(head)) state.adoptionHeads.set(sessionId, head);
         if (run?.id) this.noteRun(state.project, run);
       })
-      .catch(() => {
-        // isolated: evimed_runtime_session_adoption_failed_total
+      .catch((error) => {
+        noteIsolatedFailure("evimed_runtime_session_adoption_failed_total", error);
       })
       .finally(() => {
         state.adopting.delete(sessionId);
         this.inFlightAdoptions.delete(inFlight);
       });
     this.inFlightAdoptions.add(inFlight);
+    return inFlight;
   }
 
   #handleHostFrame(state, adapter, frame) {
@@ -878,13 +995,13 @@ export class RuntimeEventPump {
     // none an error the model reads (`no user-questions answerer accepted the
     // request`) and works from — a turn nobody is watching never waits.
     if (decoded.kind === "question") {
-      // isolated: evimed_runtime_interaction_unrouted_total
+      noteIsolatedFailure("evimed_runtime_interaction_unrouted_total");
       this.#decline(adapter, decoded.eventId);
       return;
     }
     const runId = state.rootSessions.get(decoded.sessionId) ?? state.childSessions.get(decoded.sessionId)?.runId;
     if (!runId) {
-      // isolated: evimed_runtime_interaction_unrouted_total
+      noteIsolatedFailure("evimed_runtime_interaction_unrouted_total");
       this.#decline(adapter, decoded.eventId);
       return;
     }
@@ -903,11 +1020,11 @@ export class RuntimeEventPump {
    * @param {string} eventId
    */
   #decline(adapter, eventId) {
-    adapter.answerHostEvent({ eventId, outcome: { kind: "next" } }).catch(() => {
-      // isolated: evimed_runtime_interaction_decline_failures_total — the
-      // reply races the connection that carried the question, and a decline
-      // that arrives after the mux dropped is refused by a gateway that has
-      // already forgotten the event. Nothing is owed to the caller here.
+    // Bounded like every unary call of this pump (`callTimeoutMs`): the transport adds the deadline.
+    adapter.answerHostEvent({ eventId, outcome: { kind: "next" } }).catch((error) => {
+      // The reply races the connection that carried the question, and a decline that arrives after the mux dropped is refused
+      // by a gateway that has already forgotten the event. Nothing is owed to the caller here.
+      noteIsolatedFailure("evimed_runtime_interaction_decline_failures_total", error);
     });
   }
 
@@ -1027,7 +1144,10 @@ export class RuntimeEventPump {
         state.resync?.();
       }
     }
-    if (!runId) return; // isolated: evimed_runtime_event_pump_unrouted_total
+    if (!runId) {
+      noteIsolatedFailure("evimed_runtime_event_pump_unrouted_total");
+      return;
+    }
     let fresh = false;
     if (!options.replay) {
       if (event.type === "assistant/delta" && event.stream) {
@@ -1047,9 +1167,9 @@ export class RuntimeEventPump {
       this.onRunEvent(state.project, runId, { sessionId, child: fromChild, replay: options.replay === true,
         parentSessionId: fromChild ? state.childSessions.get(sessionId)?.parentSessionId ?? null : lineage?.parentSessionId ?? null,
         branchId: lineage?.branchId ?? null, event: labelled });
-    } catch {
-      // isolated: evimed_runtime_event_pump_progress_feed_failures_total — the
-      // progress aggregate is a reader of this stream, never a reason to stop it.
+    } catch (error) {
+      // The progress aggregate is a reader of this stream, never a reason to stop it.
+      noteIsolatedFailure("evimed_runtime_event_pump_progress_feed_failures_total", error);
     }
     // What reaches a run's stream, and what is only counted. A record with no
     // variant (`unknown`) says nothing a reader can use — the kernel's own
@@ -1070,8 +1190,8 @@ export class RuntimeEventPump {
     if (event.type === "compaction" && !options.replay) {
       try {
         this.onCompaction(state.project, runId, { seq: event.seq, replaced: event.replaced, tokens: event.estimatedTokens, sessionId, child: fromChild });
-      } catch {
-        // isolated: evimed_runtime_event_pump_compaction_record_failed_total
+      } catch (error) {
+        noteIsolatedFailure("evimed_runtime_event_pump_compaction_record_failed_total", error);
       }
     }
     if (event.type === "turn/end") {

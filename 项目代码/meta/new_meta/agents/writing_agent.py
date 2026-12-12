@@ -52,8 +52,6 @@ from new_meta.agents.writing.contracts import (
     ClaimSourceAlignmentReview,
     ClinicalManuscriptReview,
     ClinicalManuscriptReviewIssue,
-    FinalManuscriptReadinessIssue,
-    FinalManuscriptReadinessReview,
     ManuscriptClaimItem,
     ManuscriptClaimMap,
     ManuscriptTitleCandidate,
@@ -64,13 +62,9 @@ from new_meta.agents.writing.contracts import (
     PUBLICATION_CITATION_MECHANICAL_MIN_MARKERS,
     PUBLICATION_CITATION_MIN_SUBSTANTIAL_PARAGRAPH_WORDS,
     PUBLICATION_CITATION_MIN_UNIQUE_REFERENCES,
-    PUBLICATION_DISCUSSION_MAX_PROSE_PARAGRAPHS,
-    PUBLICATION_DISCUSSION_MAX_UNITS_EN,
-    PUBLICATION_DISCUSSION_MAX_UNITS_ZH,
     PUBLICATION_DISCUSSION_MIN_PROSE_PARAGRAPHS,
     PUBLICATION_DISCUSSION_MIN_UNITS_EN,
     PUBLICATION_DISCUSSION_MIN_UNITS_ZH,
-    PUBLICATION_DISCUSSION_TARGET_PROSE_PARAGRAPHS,
     PUBLICATION_INTERPRETIVE_CITED_PARAGRAPH_RATE,
     PUBLICATION_SECTION_CONTEXT_MIN_REFERENCES,
     SemanticGuardAdjudication,
@@ -117,11 +111,9 @@ class WritingAgent(
             )
         if topic:
             system += (
-                f"\n\nSCOPE CONSTRAINT: This review is specifically about: {topic}. "
-                f"Do NOT mention drugs, diseases, or outcomes that are unrelated to this topic. "
-                f"For example, if this review is about {topic.split()[0] if topic.split() else topic}, "
-                f"do NOT discuss drugs for other conditions or unrelated clinical outcomes. "
-                f"Stay strictly within the scope of the research question above."
+                f"\n\nSCOPE: This review is specifically about: {topic}. "
+                f"Stay within the scope of the research question above; mention other drugs, diseases or "
+                f"outcomes only where the sources tie them to this topic."
             )
         if lang == "zh":
             system += (
@@ -491,6 +483,7 @@ class WritingAgent(
         """Generate the complete manuscript."""
         from new_meta.core.evidence_gate import ReportState
         self.log(f"Generating manuscript (narrative_mode={self._narrative_mode})...")
+        self._reset_manuscript_labels()
         extracted_studies = extracted_studies or []
         rob_results = rob_results or []
         prisma_data = prisma_data or {}
@@ -907,36 +900,8 @@ class WritingAgent(
         # Post-write consistency validation
         manuscript = self._validate_consistency(manuscript)
 
-        # 【一】结论确定性措辞修复
-        manuscript = self._enforce_hedged_language(manuscript)
-
-        # 【一b】移除凭空出现的统计软件声明
-        manuscript = self._remove_fabricated_software_claims(manuscript)
-
-        # 【八+九】Narrative 模式约束 + 自动一致性检查
-        if self._narrative_mode:
-            manuscript = self._enforce_narrative_constraints(manuscript)
-
-        # 【新1】禁止跨研究整合（检测测量异质性）
-        manuscript = self._enforce_no_cross_study_synthesis(manuscript, extracted_studies)
-
-        # 【新2】禁止无依据推测性解释
-        manuscript = self._enforce_no_speculation(manuscript)
-
-        # 【新3】统计表达修复（p=0.0→p<0.001，单位缺失标记）
+        # 【新3】统计表达修复（p=0.0→p<0.001）
         manuscript = self._fix_statistical_expressions(manuscript)
-
-        # 【新3b】单位一致性校验（mg/dL vs mmol/L等）
-        manuscript = self._check_unit_consistency(manuscript, extracted_studies)
-
-        # 【新3c】医学合理性校验（体重异常增加、HbA1c方向异常）
-        manuscript = self._check_medical_plausibility(manuscript)
-
-        # 【新4】PICO一致性校验（人群+主要结局）
-        manuscript = self._check_pico_consistency(manuscript, extracted_studies, protocol)
-
-        # 【新4b】RoB工具约束（全RCT时移除NOS引用）
-        manuscript = self._enforce_rob_tool_constraint(manuscript, rob_results)
 
         # 【九】自动一致性检查 — 少量研究降级 + 缺失统计量说明
         manuscript = self._auto_consistency_check(manuscript, extracted_studies, grade_profile, rob_results)
@@ -956,20 +921,11 @@ class WritingAgent(
         # 【新6a】投稿主文语气与讨论压缩（避免流程复盘、重复临床主题）
         manuscript = self._polish_publication_body_language(manuscript)
 
-        # 【新6c】正文引用兜底（正式稿不能只有参考文献列表，没有主文引用）
-        manuscript = self._backfill_publication_inline_citations(manuscript)
+        # Figure references, legends and table notes the pipeline itself writes from the figures it produced.
         manuscript = self._backfill_publication_figure_references(manuscript)
         manuscript = self._backfill_publication_figure_legends(manuscript)
         manuscript = self._backfill_publication_table_notes(manuscript)
-        manuscript = self._cap_dominant_primary_trial_citations_from_references(manuscript)
         manuscript = self._normalize_citation_marker_style(manuscript, lang=self._lang)
-        manuscript = self._repair_covid_contextual_citation_attribution(manuscript)
-        manuscript = self._normalize_citation_marker_style(manuscript, lang=self._lang)
-        manuscript = re.sub(
-            r"(These rows did not affect the selected primary mortality comparisons or the pooled estimate)\s*\[[^\]\n]+\]",
-            r"\1",
-            manuscript,
-        )
         manuscript = self._repair_markdown_image_syntax(manuscript)
 
         # 【十】Report state consistency check
@@ -978,35 +934,20 @@ class WritingAgent(
         # 【新6b】语言统一检查（结构元素）
         manuscript = self._check_language_uniformity(manuscript)
 
-        # 【新7】narrative模式最终约束（强化）
         if self._narrative_mode:
-            manuscript = self._enforce_narrative_final(manuscript)
-
-        # ====== Meta分析专用后处理 ======
-        # 【Meta-1】禁止"做Meta又否定Meta"
-        manuscript = self._fix_meta_contradiction(manuscript)
-
-        # 【Meta-2】效应方向校验
-        manuscript = self._check_effect_direction(manuscript, meta_results)
+            # A pooled-effect template fragment ("RR NR (95% CI NR to NR)") is a
+            # closed token the pipeline itself leaves behind; the studies' sides
+            # of the null are labelled from the fact table (a count, not a verdict).
+            manuscript = self._label_narrative_placeholder_effects(manuscript)
+            self._label_study_direction_agreement()
+        else:
+            self._label_pooled_effect_directions(meta_results)
 
         # 【Meta-4】异常值处理
         manuscript = self._check_outliers(manuscript, extracted_studies)
 
         # 【Meta-5】剂量组处理
         manuscript = self._check_dose_groups(manuscript, extracted_studies)
-
-        # 【Meta-6】发表偏倚限制（<10项研究）
-        manuscript = self._enforce_pub_bias_limit(manuscript, extracted_studies)
-
-        # 【Meta-7】纳入标准一致性
-        manuscript = self._check_inclusion_criteria(manuscript, extracted_studies, protocol)
-
-        # 【Meta-8】注册信息占位符清理
-        manuscript = self._clean_registration_placeholders(manuscript)
-
-        # Narrative mode: enforce title must not contain "Meta分析"
-        if self._narrative_mode:
-            manuscript = self._enforce_narrative_title(manuscript)
 
         # P10: Final consistency check
         rs = getattr(self, '_report_state', None)
@@ -1017,6 +958,7 @@ class WritingAgent(
 
         manuscript, citation_plan_audit = self._apply_claim_map_citations(manuscript, manuscript_facts)
         manuscript = self._normalize_citation_marker_style(manuscript, lang=self._lang)
+        manuscript = self._label_sections_without_citations(manuscript)
         if project:
             project.save_json("final_claim_map_citation_plan.json", citation_plan_audit, subdir="manuscript")
             self._save_citation_contract(project, manuscript_facts)
@@ -1025,6 +967,7 @@ class WritingAgent(
         manuscript = self._backfill_after_fact_repair(manuscript)
         if project:
             project.save_json("manuscript_validation.json", fact_validation, subdir="manuscript")
+            project.save_json("manuscript_labels.json", self._manuscript_label_records(), subdir="manuscript")
         for issue in fact_validation.get("issues", []):
             level = "warning" if issue.get("severity") != "error" else "error"
             self.log(f"MANUSCRIPT FACT CHECK: {issue.get('message')}", level=level)
@@ -1035,11 +978,6 @@ class WritingAgent(
             self._keep_draft_not_ready(validation=fact_validation, project=project,
                                        stage="manuscript validation")
 
-        manuscript = re.sub(
-            r"(These rows did not affect the selected primary mortality comparisons or the pooled estimate)\s*\[[^\]\n]+\]",
-            r"\1",
-            manuscript,
-        )
         manuscript = self._normalize_figure_heading_spacing(manuscript)
         manuscript = self._repair_markdown_image_syntax(manuscript)
         manuscript = remove_near_duplicate_sentences(manuscript)

@@ -85,7 +85,7 @@ export function compositionFacts(root: ParentNode): CompositionFacts {
     toolbars,
     tablists: all("[role=tablist]"),
     stepRails: all("[data-step-rail]"),
-    headerPrimaryActions: header ? [...header.querySelectorAll<HTMLElement>(".bg-accent")] : [],
+    headerPrimaryActions: header ? [...header.querySelectorAll<HTMLElement>('[data-variant="primary"], .bg-accent')] : [],
     clickableTags,
     controlsBelowContent,
   };

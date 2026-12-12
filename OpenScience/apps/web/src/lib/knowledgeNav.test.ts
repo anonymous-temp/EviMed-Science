@@ -44,6 +44,27 @@ describe("the knowledge base's address", () => {
     expect(readerPath("src_abc", { scope: "default", kind: "wiki", q: "", view: "graph", graph: "kg", focus: "x", depth: 3 })).toBe("/app/files/src_abc?scope=default&kind=wiki&view=graph&graph=kg&focus=x&depth=3");
   });
 
+  it("addresses account collections without inheriting a project, document type, search or graph state", () => {
+    const collections = { ...none, view: "collections" } as const;
+    expect(listPath(collections)).toBe("/app/files?view=collections");
+    expect(readListState(params("view=collections"))).toEqual(collections);
+    expect(readListState(params("scope=paper-1&kind=wiki&q=aspirin&view=collections&graph=kg&focus=mark&depth=3&category=drugs&page=4&detail=record&detailRef=signed-reference"))).toEqual(collections);
+    const graph = { scope: "paper-1", kind: "wiki", q: "aspirin", view: "graph", graph: "kg", focus: "mark", depth: 3 } as const;
+    expect(stateForView(graph, "collections")).toEqual(collections);
+    expect(listPath({ ...graph, view: "collections" })).toBe("/app/files?view=collections");
+    expect(viewOf({ ...graph, view: "collections" })).toBe("collections");
+  });
+
+  it("drops collection pagination and detail state when switching to any other knowledge view", () => {
+    // Collection-specific parameters belong to that view and never become a document's search or original-page address.
+    const collections = { scope: "stale-project", kind: "table", q: "stale-search", view: "collections", category: "drugs", page: 4, detail: "record", detailRef: "signed-reference" } as const;
+    expect(listPath(stateForView(collections, "documents"))).toBe("/app/files");
+    expect(listPath(stateForView(collections, "pages"))).toBe("/app/files?kind=wiki");
+    expect(listPath(stateForView(collections, "graph"))).toBe("/app/files?kind=wiki&view=graph");
+    expect(listPath(stateForView(collections, "outputs"))).toBe("/app/files?view=outputs");
+    expect(readerPath("src_abc", stateForView(collections, "documents"))).toBe("/app/files/src_abc");
+  });
+
   it("puts a document at its own address, carrying the list it was opened from and what it shows", () => {
     expect(readerPath("src_abc", none)).toBe("/app/files/src_abc");
     expect(readerPath("src_abc", { scope: null, kind: "literature", q: "共识" }, { tab: "original", page: 5 }))

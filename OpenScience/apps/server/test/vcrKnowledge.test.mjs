@@ -460,7 +460,7 @@ test("the runtime writes a pack through the gateway, and a population may name a
 });
 
 test("the skill's own draft example is a pack the platform accepts at the floor, and the shipped registry loads", async () => {
-  const text = readFileSync(join(root, "capabilities/vcr-protocol/SKILL.md"), "utf8");
+  const text = readFileSync(join(root, "capability-skills/vcr-protocol/SKILL.md"), "utf8");
   const block = /```json vcr:pack_draft\n([\s\S]*?)```/.exec(text)?.[1];
   assert.ok(block, "the protocol skill shows a pack draft");
   const example = JSON.parse(block);

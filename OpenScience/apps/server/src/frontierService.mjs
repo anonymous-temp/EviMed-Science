@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import {
   FRONTIER_ACCESSES, FRONTIER_AGENCY_REGIONS, FRONTIER_APPROVAL_KIND_LABELS_ZH, FRONTIER_EGRESSES, FRONTIER_EVIDENCE_TYPE_LABELS_ZH, FRONTIER_HEALTH_LABELS_ZH, FRONTIER_HOT_WINDOW_HOURS,
   FRONTIER_ITEM_FLAG_LABELS_ZH, FRONTIER_LANES, FRONTIER_LANE_LABELS_ZH, FRONTIER_LAUNCH_TIERS, FRONTIER_SOURCE_TYPE_LABELS_ZH,
+  FRONTIER_PROVINCES, FRONTIER_PROVINCE_LABELS_ZH,
   FRONTIER_SPECIALTIES, FRONTIER_SPECIALTY_LABELS_ZH, FRONTIER_SPECIALTY_RETIRED, FRONTIER_SCORE_TIERS, frontierIsStreamSource, frontierScoreLevel, frontierScoreTier, frontierSourceDisplayName, frontierSpecialtyKey,
 } from "@evimed/domain";
 import { frontierDailyMarkdown, frontierReadingMinutes } from "./frontierDaily.mjs";
@@ -56,11 +57,12 @@ import { FrontierTrack } from "./frontierTrack.mjs";
  *   reader's own state is laid over them by one indexed query per page.
  * - Cursors are keyset positions, never offsets into a shifting list: an
  *   opaque base64url of `{by, view, v, f, t, id}` — the axis, the view, the
- *   content version and a fingerprint of the filters it was minted under. A
- *   cursor whose axis, view, filters or content version no longer match is a
- *   `400 invalid_cursor`, and the client starts again from page one (§7.3):
- *   pagination is not a snapshot, and pretending it is would silently skip or
- *   repeat items.
+ *   content version, filter fingerprint and position in time/id order. A
+ *   cursor whose axis, view or filters no longer match is a `400 invalid_cursor`.
+ *   A chronological timeline continues from its stable key when content advances;
+ *   personal filters and follows remain bound to the reader and their state.
+ *   Published-axis lists and searches still reject another content version. This is a live
+ *   traversal, not a snapshot: items whose positions change may move across it.
  * - Hidden items leave a page after the public page is built, so a page may
  *   be shorter than `limit` while `nextCursor` still says there is more.
  * - Search runs the knowledge base's three legs over published items: the
@@ -331,6 +333,23 @@ export function etagMatches(header, etag) {
   return value.split(",").some((tag) => tag.trim() === "*" || opaque(tag) === opaque(etag));
 }
 
+/** @param {URLSearchParams} params */
+function provinceFilter(params) {
+  const values = params.getAll("province");
+  const province = values[0] || null;
+  if (values.length > 1 || (province && !FRONTIER_PROVINCES.includes(province))) {
+    throw failure(400, "frontier_query_invalid", "The province parameter is invalid.");
+  }
+  return province;
+}
+
+/** Publisher geography is explicit source metadata and applies only to Chinese sources.
+ * @param {string | null | undefined} region @param {string | null | undefined} code */
+function sourceGeography(region, code) {
+  const province = region === "CN" && code && FRONTIER_PROVINCES.includes(code) ? code : null;
+  return { province, provinceLabel: province ? FRONTIER_PROVINCE_LABELS_ZH[province] : null };
+}
+
 /**
  * A list request's parameters, checked and normalized. Unknown parameters are
  * ignored; a known one with a value outside its vocabulary is a 400, never a
@@ -346,6 +365,9 @@ export function normalizeItemsQuery(params, vocabulary) {
   const lane = params.get("lane") || null;
   // A reader's lanes are the eight: `mixed` is a source's, never an item's.
   if (lane && (!FRONTIER_LANES.includes(/** @type {any} */ (lane)) || !Object.hasOwn(vocabulary.lanes, lane))) throw invalid("lane");
+  const genre = params.get("genre") || null;
+  if (genre && !Object.hasOwn(FRONTIER_GENRE_LABELS_ZH, genre)) throw invalid("genre");
+  const province = provinceFilter(params);
   // One or more of the thirty, any of them (2026-10-23); a retired key reads as its successor, or as no filter.
   const specialtyValues = (params.get("specialty") || "").split(",").map((key) => key.trim()).filter(Boolean);
   if (specialtyValues.length > FRONTIER_SPECIALTIES.length) throw invalid("specialty");
@@ -383,7 +405,7 @@ export function normalizeItemsQuery(params, vocabulary) {
   const limitValue = params.get("limit");
   const limit = limitValue == null || limitValue === "" ? DEFAULT_LIMIT : Number(limitValue);
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_LIMIT) throw invalid("limit");
-  // A list is newest first whatever it is asked; `sort` orders a search.
+  // Browsing is chronological; search retains its explicit relevance/time choice.
   const sort = params.get("sort") || "relevance";
   if (!SORTS.includes(sort)) throw invalid("sort");
   const follow = params.get("follow") || null;
@@ -393,10 +415,10 @@ export function normalizeItemsQuery(params, vocabulary) {
   if (channelValue !== "all" && !Object.hasOwn(FRONTIER_CHANNEL_FILTERS, channelValue)) throw invalid("channel");
   const channel = channelValue === "all" ? null : /** @type {keyof typeof FRONTIER_CHANNEL_FILTERS} */ (channelValue);
   return { view, by, lane, specialty, specialties, tag, evidence, industryKind, unread: unreadValue === "1", window, follow, q: rawQuery || null, starred: starredValue === "1",
-    safety: safetyValue === "1", cursor, limit, sort, channel };
+    safety: safetyValue === "1", cursor, limit, sort, channel, province, genre };
 }
 
-/** @typedef {ReturnType<typeof normalizeItemsQuery> & { readerKey?: string,
+/** @typedef {ReturnType<typeof normalizeItemsQuery> & { readerKey?: string, keywordOnly?: boolean,
  * subscriptions?: Awaited<ReturnType<FrontierSubscriptions["read"]>>,
  * zoneId?: string }} ItemsQuery `zoneId` is no parameter of the route: the runtime's search gives it, for a zone it has already resolved. */
 
@@ -404,7 +426,12 @@ export function normalizeItemsQuery(params, vocabulary) {
 const filterPrint = (query) => shortHash(JSON.stringify([query.lane, query.specialty, query.window, query.starred, query.q, query.safety,
   query.q ? query.sort : "relevance", query.follow, query.readerKey ?? null, ...(query.channel ? [query.channel] : []),
   ...(query.tag || query.evidence || query.unread ? [query.tag, query.evidence, query.unread] : []),
-  ...(query.industryKind ? [query.industryKind] : []), ...(query.zoneId ? [query.zoneId] : [])]));
+  ...(query.industryKind ? [query.industryKind] : []), ...(query.zoneId ? [query.zoneId] : []), ...(query.province ? [query.province] : []),
+  ...(query.genre ? [{ genre: query.genre }] : []), ...(query.keywordOnly ? ["keyword"] : []),
+  ...(chronologicalTimeline(query) ? ["timeline-chronological-v2"] : [])]));
+
+/** A non-search timeline has a stable continuation across content versions. @param {ItemsQuery} query */
+const chronologicalTimeline = (query) => !query.q && query.by === "timeline";
 
 /** @param {Record<string, unknown>} value */
 const encodeCursor = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -419,13 +446,19 @@ function decodeCursor(cursor, query, version, search) {
   try {
     value = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
   } catch { throw refused(); }
-  if (!value || typeof value !== "object" || value.by !== query.by || value.view !== query.view || value.v !== version
+  const canContinue = chronologicalTimeline(query) && !search;
+  if (!value || typeof value !== "object" || value.by !== query.by || value.view !== query.view
+    || !Number.isSafeInteger(value.v) || value.v < 0 || value.v > version || (!canContinue && value.v !== version)
     || value.f !== filterPrint(query)) throw refused();
   if (search) {
     if (!Number.isSafeInteger(value.o) || value.o < 1 || value.o > 10_000) throw refused();
     return { offset: value.o };
   }
   if (typeof value.t !== "string" || !Number.isFinite(Date.parse(value.t)) || typeof value.id !== "string" || !/^\d{1,19}$/.test(value.id)) throw refused();
+  if (canContinue && (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value.t)
+    || new Date(value.t).toISOString() !== value.t || BigInt(value.id) < 1n || BigInt(value.id) > 9223372036854775807n
+    || Object.hasOwn(value, "image") || Object.hasOwn(value, "o"))) throw refused();
+  if (Object.hasOwn(value, "image")) throw refused();
   return { t: value.t, id: value.id };
 }
 
@@ -492,6 +525,7 @@ const ITEM_COLUMNS = `i.id, i.public_id, i.title_raw, i.title_zh, i.summary_zh, 
   i.published_at, i.date_precision, i.timeline_at, i.visible_at, i.selected, i.selected_rule, i.safety_alert, i.verification, i.editor_diagnostics,
   i.score_authority, i.score_impact, i.score_novelty, i.score_relevance, i.score_total, i.primary_source_id,
   s.name AS source_name, s.owner_entity AS source_owner, ${FRONTIER_SOURCE_STREAM_COLUMNS}, s.homepage AS source_homepage, s.platform_produced AS source_platform_produced,
+  s.region AS source_region, s.province AS source_province,
   t.open_access, t.enrichment->>'oa_pdf_url' AS oa_pdf_url, t.enrichment - '{${CARD_HIDDEN_ENRICHMENT.join(",")}}'::text[] AS card_enrichment,
   CASE WHEN e.report_count > 1 THEN e.public_id END AS event_public_id, e.title_zh AS event_title,
   (SELECT coalesce(jsonb_agg(jsonb_build_object('sourceId', r.source_id, 'sourceName', r.name, 'ownerEntity', r.owner_entity, 'url', r.url)
@@ -611,7 +645,7 @@ export class FrontierService {
     return migrated;
   }
 
-  /** Whether this account sees the module. @param {{ id?: string }} user */
+  /** Whether this reader sees the module. @param {{ id?: string } | null} user */
   allows(user) { return frontierAudienceAllows(this.config, user); }
 
   /** Whether this account may use the operator routes. @param {{ id?: string }} user */
@@ -650,7 +684,7 @@ export class FrontierService {
     });
   }
 
-  /** @param {any} client @param {string} userId */
+  /** @param {any} client @param {string | null} userId */
   async #versions(client, userId) {
     const result = await client.query(`SELECT (SELECT value FROM evimed_frontier.meta WHERE key=$1) AS content,
       (SELECT state_version FROM evimed_frontier.user_prefs WHERE user_id=$2) AS state`, [FRONTIER_META_KEYS.contentVersion, userId]);
@@ -731,6 +765,7 @@ export class FrontierService {
       // an item is never counted as another institution's report of anything.
       source: { id: row.primary_source_id, name: frontierSourceDisplayName({ id: row.primary_source_id, name: row.source_name, ownerEntity: row.source_owner, access: row.source_access, journal: row.item_journal }),
         homepage: row.source_homepage ?? null, platformProduced: row.source_platform_produced === true,
+        ...sourceGeography(row.source_region, row.source_province),
         // A stream (a PubMed or OpenAlex query) is named by the item's journal, but a follow or a mute acts on the whole stream: such a
         // source is not offered to follow or mute by that name (c3-select's journal names).
         followable: !frontierIsStreamSource({ id: row.primary_source_id, access: row.source_access }) },
@@ -778,7 +813,7 @@ export class FrontierService {
 
   /**
    * The WHERE clause every list and search leg shares.
-   * @param {ItemsQuery} query @param {{ userId: string, search: boolean }} scope @param {any[]} values
+   * @param {ItemsQuery} query @param {{ userId: string | null, search: boolean }} scope @param {any[]} values
    */
   #filters(query, { userId, search }, values) {
     const param = (/** @type {unknown} */ value) => { values.push(value); return `$${values.length}`; };
@@ -793,10 +828,13 @@ export class FrontierService {
     if (subscribed?.selected && !(subscribed.selected.kind === "topic" && search)) {
       where.push(`(${frontierFollowPredicate(subscribed.selected, param)})`);
     }
-    for (const muted of subscribed?.muted ?? []) where.push(`NOT (${frontierFollowPredicate(muted, param)})`);
+    // A personal collection is an explicit request for saved items, including those from a later-muted source.
+    if (!query.starred) for (const muted of subscribed?.muted ?? []) where.push(`NOT (${frontierFollowPredicate(muted, param)})`);
     // Searching the selected view searches everything and marks the selected.
     if (query.view === "selected" && !search) where.push("i.selected");
     if (query.lane) where.push(`i.lane = ${param(query.lane)}`);
+    if (query.genre) where.push(`i.genre = ${param(query.genre)}`);
+    if (query.province) where.push(`s.region = 'CN' AND s.province = ${param(query.province)}`);
     if (query.specialties?.length) where.push(`i.specialties && ${param(query.specialties)}::text[]`);
     if (query.tag) where.push(frontierTagPredicate(param(query.tag)));
     if (query.evidence) where.push(`i.evidence_type = ${param(query.evidence)}`);
@@ -819,8 +857,8 @@ export class FrontierService {
   }
 
   /**
-   * One page of a list: rows by the axis, newest first, from the cursor.
-   * @param {any} client @param {ItemsQuery} query @param {string} userId @param {{ t: string, id: string } | null} position
+   * One page of a list, carrying the entire ordering key across page boundaries.
+   * @param {any} client @param {ItemsQuery} query @param {string | null} userId @param {{ t: string, id: string } | null} position
    */
   async #listPage(client, query, userId, position) {
     /** @type {any[]} */
@@ -840,7 +878,7 @@ export class FrontierService {
 
   /**
    * The fused ranking of a search, best first (at most three legs of fifty).
-   * @param {ItemsQuery} query @param {string} userId
+   * @param {ItemsQuery} query @param {string | null} userId
    * @returns {Promise<{ ids: string[], lexical: string[], mode: "keyword" | "hybrid", legs: Record<string, number>, vectorSkipped?: string }>}
    */
   async #searchRanking(query, userId) {
@@ -873,7 +911,7 @@ export class FrontierService {
     });
     /** @type {string | undefined} */
     let vectorSkipped;
-    if (capabilities.vector && this.embedder?.configured) {
+    if (!query.keywordOnly && capabilities.vector && this.embedder?.configured) {
       try {
         const vector = await this.embedder.embedQuery(q);
         if (!Array.isArray(vector) || vector.length !== this.dimension || !vector.every(Number.isFinite)) {
@@ -928,7 +966,7 @@ export class FrontierService {
    * @returns {Promise<{ ids: string[], mode: "keyword" | "hybrid" }>}
    */
   async #byTime(ranking, query, version, clock) {
-    const key = query.starred || query.unread || query.readerKey ? null : JSON.stringify(["time", query.by, query.lane, query.specialty, query.window, query.q, query.safety, clock, query.readerKey ?? null, query.channel, query.tag, query.evidence, query.industryKind]);
+    const key = query.starred || query.unread || query.readerKey ? null : JSON.stringify(["time", query.by, query.lane, query.specialty, query.window, query.q, query.safety, clock, query.readerKey ?? null, query.channel, query.tag, query.evidence, query.industryKind, query.province, query.genre, query.keywordOnly]);
     const cached = key ? this.#cached(key, version) : null;
     if (cached) return cached;
     const candidates = ranking.lexical.length ? ranking.lexical : ranking.ids;
@@ -944,12 +982,14 @@ export class FrontierService {
    * Rows for these ids, in this order.
    * @param {any} client @param {string[]} ids
    */
-  async #rowsById(client, ids) {
+  async #rowsById(client, ids, publicCards = false) {
     if (!ids.length) return [];
     const rows = (await client.query(`SELECT ${ITEM_COLUMNS} FROM ${ITEM_FROM}
       WHERE i.id = ANY($1::bigint[]) AND i.state = 'published' AND s.enabled`, [ids])).rows;
     const byId = new Map(rows.map((/** @type {any} */ row) => [String(row.id), row]));
-    return ids.map((id) => byId.get(id)).filter(Boolean).map((row) => ({ rowId: String(row.id), item: this.#item(row) }));
+    return ids.map((id) => byId.get(id)).filter(Boolean).map((row) => ({
+      rowId: String(row.id), item: publicCards ? this.#listItem(row) : this.#item(row),
+    }));
   }
 
   /**
@@ -964,13 +1004,18 @@ export class FrontierService {
   }
 
   /**
-   * A list or search page for one reader, or a 304.
+   * A published list or search page for a guest or signed-in reader, or a 304.
    * `zoneId` (the runtime's `frontier_search` with a `zone`) restricts the list to one topic zone's items; the route never sets it.
-   * @param {{ id: string }} user @param {URLSearchParams} params @param {unknown} ifNoneMatch @param {{ zoneId?: string | null }} [options]
+   * @param {{ id: string } | null} user @param {URLSearchParams} params @param {unknown} ifNoneMatch @param {{ zoneId?: string | null }} [options]
    * @returns {Promise<{ status: 200 | 304, etag: string, body?: any }>}
    */
   async listItems(user, params, ifNoneMatch = null, { zoneId = null } = {}) {
     const query = /** @type {ItemsQuery} */ (normalizeItemsQuery(params, this.vocabulary));
+    if (!user && (query.starred || query.unread || query.follow)) {
+      throw failure(401, "unauthorized", "Sign in to filter by stars, unread items or follows.");
+    }
+    const userId = user?.id ?? null;
+    if (!user && query.q) query.keywordOnly = true;
     if (zoneId) query.zoneId = String(zoneId);
     this.counters.lists += 1;
     if (query.tag) {
@@ -979,12 +1024,12 @@ export class FrontierService {
       if (!found) throw failure(404, "frontier_tag_not_found", "This tag does not exist.");
       query.tag = found.tag.slug;
     }
-    const versions = await this.#transaction((client) => this.#versions(client, user.id));
-    query.subscriptions = await this.subscriptions.read(user.id, query.follow);
+    const versions = await this.#transaction((client) => this.#versions(client, userId));
+    if (user) query.subscriptions = await this.subscriptions.read(user.id, query.follow);
     // A zone's list is not shared between readers or kept past a membership change (the model moves items in and out between two
     // content versions): it is read fresh, like a list of the reader's follows.
-    if (query.follow || query.subscriptions.muted.length || query.zoneId) query.readerKey = `${user.id}:${versions.state}`;
-    if (query.subscriptions.selected?.kind === "topic") {
+    if (query.follow || query.subscriptions?.muted.length || query.zoneId || query.starred || query.unread) query.readerKey = `${userId}:${versions.state}`;
+    if (query.subscriptions?.selected?.kind === "topic") {
       query.q = [query.subscriptions.selected.key, query.q].filter(Boolean).join(" ");
     }
     // A window cuts by the clock as well as by content: the tag moves with the
@@ -992,7 +1037,7 @@ export class FrontierService {
     const clock = query.window ? Math.floor(this.now().getTime() / 60_000) : 0;
     // The account is in the digest: two people on one browser must never be
     // handed each other's marks out of its cache by a matching tag.
-    const etag = `W/"${versions.content}.${versions.state}.${shortHash(JSON.stringify([user.id, query, clock]))}"`;
+    const etag = `W/"${versions.content}.${versions.state}.${shortHash(JSON.stringify([userId, query, clock]))}"`;
     if (etagMatches(ifNoneMatch, etag)) {
       this.counters.notModified += 1;
       return { status: 304, etag };
@@ -1012,23 +1057,23 @@ export class FrontierService {
     }
     // Public content is shared by every reader; "only my stars" is not.
     const cacheKey = query.starred || query.unread || query.readerKey ? null : JSON.stringify([search ? "search" : "list", query.view, query.by, query.lane, query.specialty,
-      query.window, query.q, query.safety, query.cursor, query.limit, clock, search ? query.sort : null, query.readerKey ?? null, query.channel, query.tag, query.evidence, query.industryKind]);
+      query.window, query.q, query.safety, query.cursor, query.limit, clock, search ? query.sort : null, query.readerKey ?? null, query.channel, query.tag, query.evidence, query.industryKind, query.province, query.genre, query.keywordOnly]);
     let page = cacheKey ? this.#cached(cacheKey, versions.content) : null;
     if (!page) {
       if (search) {
         // The fused ranking is kept for the next pages of the same search: a
         // second page must not embed the question and run three legs again.
-        const rankingKey = query.starred || query.unread || query.readerKey ? null : JSON.stringify(["ranking", query.by, query.lane, query.specialty, query.window, query.q, query.safety, clock, query.readerKey ?? null, query.channel, query.tag, query.evidence, query.industryKind]);
+        const rankingKey = query.starred || query.unread || query.readerKey ? null : JSON.stringify(["ranking", query.by, query.lane, query.specialty, query.window, query.q, query.safety, clock, query.readerKey ?? null, query.channel, query.tag, query.evidence, query.industryKind, query.province, query.genre, query.keywordOnly]);
         let ranking = rankingKey ? this.#cached(rankingKey, versions.content) : null;
         if (!ranking) {
           this.counters.searches += 1;
-          try { ranking = await this.#searchRanking(query, user.id); }
+          try { ranking = await this.#searchRanking(query, userId); }
           catch (error) { this.counters.searchFailures += 1; throw error; }
           if (rankingKey) this.#remember(rankingKey, versions.content, ranking);
         }
         const ordered = query.sort === "time" ? await this.#byTime(ranking, query, versions.content, clock) : ranking;
         const slice = ordered.ids.slice(offset, offset + query.limit);
-        const items = await this.#transaction((client) => this.#rowsById(client, slice));
+        const items = await this.#transaction((client) => this.#rowsById(client, slice, !user));
         const more = offset + query.limit < ordered.ids.length;
         page = {
           items, mode: ordered.mode,
@@ -1037,15 +1082,15 @@ export class FrontierService {
           next: more ? encodeCursor({ by: query.by, view: query.view, v: versions.content, f: filterPrint(query), o: offset + query.limit }) : null,
         };
       } else {
-        const listed = await this.#transaction((client) => this.#listPage(client, query, user.id, position));
+        const listed = await this.#transaction((client) => this.#listPage(client, query, userId, position));
         page = {
           items: listed.items, mode: "list", related: false,
-          next: listed.next ? encodeCursor({ by: query.by, view: query.view, v: versions.content, f: filterPrint(query), t: listed.next.t, id: listed.next.id }) : null,
+          next: listed.next ? encodeCursor({ by: query.by, view: query.view, v: versions.content, f: filterPrint(query), ...listed.next }) : null,
         };
       }
       if (cacheKey) this.#remember(cacheKey, versions.content, page);
     }
-    const marks = await this.#transaction((client) => this.#overlay(client, user.id, page.items.map((entry) => entry.rowId)));
+    const marks = user ? await this.#transaction((client) => this.#overlay(client, user.id, page.items.map((entry) => entry.rowId))) : new Map();
     const items = page.items
       .map((entry) => ({ ...entry.item, state: marks.get(entry.rowId) ?? { starred: false, hidden: false, read: false } }))
       .filter((item) => query.starred || !item.state.hidden);
@@ -1054,22 +1099,23 @@ export class FrontierService {
     const surface = search ? "search" : query.follow ? "follows" : query.safety ? "safety" : "feed";
     const slot = query.safety ? "must-see" : surface === "feed" && query.view === "selected" ? "editorial" : null;
     const served = items.map((item) => ({ ...item, slot }));
-    const listId = await this.#serve(user, surface, frontierListPolicy(surface, query),
-      served.map((item) => ({ item: item.id, slot, score: item.score })));
+    const listId = user ? await this.#serve(user, surface, frontierListPolicy(surface, query),
+      served.map((item) => ({ item: item.id, slot, score: item.score }))) : null;
     return { status: 200, etag, body: { items: served, nextCursor: page.next, version: String(versions.content), mode: page.mode, related: page.related, listId } };
   }
 
   /**
    * One published item with its abstract and enrichment, or a 404.
-   * @param {{ id: string }} user @param {string} publicId @param {unknown} ifNoneMatch
+   * @param {{ id: string } | null} user @param {string} publicId @param {unknown} ifNoneMatch
    */
   async getItem(user, publicId, ifNoneMatch = null) {
     if (!PUBLIC_ID.test(String(publicId ?? ""))) throw failure(404, "frontier_item_not_found", "No such item.");
     /** @type {string | null} */
     let rowId = null;
     const answer = await this.#transaction(async (client) => {
-      const versions = await this.#versions(client, user.id);
-      const etag = `W/"${versions.content}.${versions.state}.${shortHash(`item:${user.id}:${publicId}`)}"`;
+      const userId = user?.id ?? null;
+      const versions = await this.#versions(client, userId);
+      const etag = `W/"${versions.content}.${versions.state}.${shortHash(JSON.stringify(["item", userId, publicId]))}"`;
       if (etagMatches(ifNoneMatch, etag)) {
         this.counters.notModified += 1;
         return { status: /** @type {const} */ (304), etag };
@@ -1082,9 +1128,9 @@ export class FrontierService {
           (to_jsonb(i)->>'same_event_item_id') AS same_event_item_id
         FROM ${ITEM_FROM} WHERE i.public_id=$1 AND i.state = 'published' AND s.enabled`, [publicId])).rows[0];
       if (!row) throw failure(404, "frontier_item_not_found", "No such item.");
-      const marks = await this.#overlay(client, user.id, [String(row.id)]);
+      const marks = user ? await this.#overlay(client, user.id, [String(row.id)]) : new Map();
       const enrichment = row.enrichment && typeof row.enrichment === "object" ? row.enrichment : {};
-      const card = this.#item(row);
+      const card = user ? this.#item(row) : this.#listItem(row);
       rowId = String(row.id);
       return {
         status: /** @type {const} */ (200), etag,
@@ -1117,7 +1163,7 @@ export class FrontierService {
     if (answer.status === 200 && rowId !== null) {
       /** @type {Array<{ id: string, slug?: string | null, title: string }>} */
       let zones = [];
-      try { zones = this.zonesForItem ? await this.zonesForItem(rowId, user.id) : []; } catch { zones = []; }
+      try { zones = user && this.zonesForItem ? await this.zonesForItem(rowId, user.id) : []; } catch { zones = []; }
       /** @type {any} */ (answer.body).item.zones = zones.slice(0, 3).map((zone) => ({ id: String(zone.id), ...(zone.slug ? { slug: String(zone.slug) } : {}), title: String(zone.title) }));
     }
     return answer;
@@ -1246,11 +1292,12 @@ export class FrontierService {
    * `new` is a source the plugin has just connected — not a problem state —
    * and is counted with the healthy ones; a health word the vocabulary does
    * not know is counted as degraded.
-   * @param {any} client
+   * @param {any} client @param {string | null} [province]
    */
-  async #sourceCounts(client) {
+  async #sourceCounts(client, province = null) {
     const rows = (await client.query(`SELECT plugin_health AS health, enabled, count(*)::integer AS n
-      FROM evimed_frontier.sources WHERE retired_at IS NULL GROUP BY plugin_health, enabled`)).rows;
+      FROM evimed_frontier.sources WHERE retired_at IS NULL${province ? " AND region = 'CN' AND province = $1" : ""}
+      GROUP BY plugin_health, enabled`, province ? [province] : [])).rows;
     const counts = { total: 0, enabled: 0, healthy: 0, degraded: 0, unreadable: 0, drifted: 0, planned: 0 };
     for (const row of rows) {
       const health = Object.hasOwn(this.vocabulary.health, row.health) ? row.health : FRONTIER_FALLBACKS.health;
@@ -1378,18 +1425,21 @@ export class FrontierService {
 
   /**
    * The public sources page: the mirror, never the plugin. Readers see the
-   * sources that are on and not retired; operators see every row.
-   * @param {{ id: string }} user
+   * sources that are on and not retired; operators see every row within scope.
+   * @param {{ id: string }} user @param {URLSearchParams} [params]
    */
-  async sources(user) {
+  async sources(user, params = new URLSearchParams()) {
+    const province = provinceFilter(params);
     const operator = this.isOperator(user);
-    const key = operator ? "operator" : "reader";
+    const key = `${operator ? "operator" : "reader"}:${province ?? ""}`;
     const cached = this.sourcesCache.get(key);
     if (cached && this.now().getTime() - cached.at < this.cacheTtlMs) return cached.value;
     const value = await this.#transaction(async (client) => {
+      const filters = operator ? [] : ["enabled AND retired_at IS NULL"];
+      if (province) filters.push("region = 'CN' AND province = $1");
       const rows = (await client.query(`SELECT id, name, owner_entity, homepage, lane, source_type, access, egress, launch_tier, plugin_health,
-          last_ok_at, last_new_entry_at, entries_7d, selected_30d, enabled, retired_at, mirrored_at
-        FROM evimed_frontier.sources ${operator ? "" : "WHERE enabled AND retired_at IS NULL"} ORDER BY lane, name, id`)).rows;
+          last_ok_at, last_new_entry_at, entries_7d, selected_30d, enabled, retired_at, mirrored_at, region, province
+        FROM evimed_frontier.sources ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""} ORDER BY lane, name, id`, province ? [province] : [])).rows;
       const manifest = (await client.query(`SELECT value FROM evimed_frontier.meta WHERE key=$1`, [FRONTIER_META_KEYS.pluginManifest])).rows[0]?.value;
       const mirrored = (await client.query(`SELECT max(mirrored_at) AS at FROM evimed_frontier.sources`)).rows[0]?.at;
       return {
@@ -1399,7 +1449,7 @@ export class FrontierService {
           contract: manifest?.manifest?.contract?.version ?? null,
           fields: manifest?.manifest?.fields ?? { entry: [], facts: [], enrichment: [] },
         },
-        counts: await this.#sourceCounts(client),
+        counts: await this.#sourceCounts(client, province),
         sources: rows.map((/** @type {any} */ row) => this.#source(row)),
       };
     });
@@ -1428,6 +1478,7 @@ export class FrontierService {
       access: row.access,
       egress: row.egress,
       launchTier: row.launch_tier,
+      ...sourceGeography(row.region, row.province),
       health,
       healthLabel: this.vocabulary.health[health],
       lastOkAt: iso(row.last_ok_at),
@@ -2113,7 +2164,7 @@ export class FrontierService {
     if (!this.weekly) throw failure(404, "not_found", "Frontier route not found.");
     const limit = Number(params.get("limit") || 30);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 60) throw failure(400, "frontier_query_invalid", "Invalid issue limit.");
-    return { weeklies: await this.weekly.list(limit) };
+    return { weeklies: await this.weekly.list(limit, { includePreview: true }) };
   }
   /** @param {{id:string}} user @param {string} week */
   async weeklyIssue(user, week) { return this.issue(user, week, true); }
@@ -2167,7 +2218,7 @@ export class FrontierService {
   async issue(user, day, weekly = false) {
     const producer = weekly ? this.weekly : this.daily;
     if (!producer) throw failure(404, "not_found", "Frontier route not found.");
-    const issue = await producer.read(day);
+    const issue = weekly ? await producer.read(day, { includePreview: true }) : await producer.read(day);
     if (!issue) throw failure(404, weekly ? "frontier_weekly_not_found" : "frontier_daily_not_found", "No issue for that date.");
     const sections = issue.sections.map((/** @type {any} */ section) => ({ lane: String(section?.lane ?? ""), ids: Array.isArray(section?.itemIds) ? section.itemIds.map(String) : [] }));
     // The one part of an issue that is the reader's own: the key updates of the zones they own or follow in this issue's window
@@ -2194,7 +2245,7 @@ export class FrontierService {
       lead: leadItem ? line(leadItem) : null, leadText, safety: safety.map(line),
       sections: shownSections.map((section) => ({ lane: section.lane, rows: section.items.map(line) })), aiMinute: issue.aiMinute,
     };
-    const markdown = weekly ? frontierWeeklyMarkdown({ ...markdownInput, weekStart: issue.weekStart }) : frontierDailyMarkdown(markdownInput);
+    const markdown = weekly ? frontierWeeklyMarkdown({ ...markdownInput, weekStart: issue.weekStart, preview: issue.preview }) : frontierDailyMarkdown(markdownInput);
     // As served, in the order the issue shows them: the lead, the safety alerts (must-see), then the sections (the editor's).
     const leadServed = leadItem ? { ...leadItem, slot: "editorial" } : null;
     const safetyServed = safety.map((/** @type {any} */ item) => ({ ...item, slot: "must-see" }));
@@ -2212,7 +2263,8 @@ export class FrontierService {
         .map((/** @type {any} */ item) => ({ item: item.id, slot: item.slot, score: item.score })));
     return {
       [weekly ? "weekly" : "daily"]: {
-        ...(weekly ? { weekStart: issue.weekStart, weekEnd: issue.weekEnd, previousWeek: issue.previousDay, nextWeek: issue.nextDay } : {}),
+        ...(weekly ? { weekStart: issue.weekStart, weekEnd: issue.weekEnd, previousWeek: issue.previousDay, nextWeek: issue.nextDay,
+          ...(issue.preview ? { preview: true } : {}) } : {}),
         day: issue.day, windowStart: issue.windowStart, windowEnd: issue.windowEnd, generatedAt: issue.generatedAt, listId,
         lead: leadServed ? {
           item: leadServed, text: leadText,
@@ -2319,7 +2371,7 @@ export class FrontierService {
     if (!id || id.length > 120) throw failure(404, "frontier_source_not_found", "No such source.");
     const row = await this.#transaction(async (client) => {
       const updated = (await client.query(`UPDATE evimed_frontier.sources SET enabled=$2 WHERE id=$1
-        RETURNING id, name, owner_entity, homepage, lane, source_type, access, egress, launch_tier, plugin_health, last_ok_at, last_new_entry_at,
+        RETURNING id, name, owner_entity, homepage, lane, source_type, access, egress, launch_tier, plugin_health, region, province, last_ok_at, last_new_entry_at,
           entries_7d, selected_30d, enabled, retired_at`, [id, enabled])).rows[0];
       if (!updated) throw failure(404, "frontier_source_not_found", "No such source.");
       await bumpFrontierVersion(client);

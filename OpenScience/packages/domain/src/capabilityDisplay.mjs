@@ -31,18 +31,6 @@
 import displayTable from './capability-display.json' with { type: 'json' }
 
 /**
- * What `evals/` holds about a capability's real deliveries. `lastStatus` is the
- * acceptance ledger's verdict on the latest one; the run counts and the median
- * duration of the delivered runs are present only when runs were recorded.
- * @typedef {object} CapabilityEvaluation
- * @property {'accepted' | 'failed' | 'not-run'} [lastStatus]
- * @property {string | null} [lastRunAt] `YYYY-MM-DD`
- * @property {number} [runs]
- * @property {number} [delivered]
- * @property {number | null} [typicalMinutes]
- */
-
-/**
  * @typedef {object} CapabilityDisplay
  * @property {string} title
  * @property {string} category
@@ -53,7 +41,6 @@ import displayTable from './capability-display.json' with { type: 'json' }
  * @property {{ min: number, max: number }} estimatedMinutes How long it usually takes.
  * @property {string[]} outputs What the researcher receives, in their words.
  * @property {string[]} knownLimits
- * @property {CapabilityEvaluation} [evaluation]
  */
 
 /**

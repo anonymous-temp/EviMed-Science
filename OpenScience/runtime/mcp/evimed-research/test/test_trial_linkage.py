@@ -1,5 +1,10 @@
+import sys
 import unittest
-import trial_linkage
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import trial_linkage  # noqa: E402
 
 
 class TrialLinkageTest(unittest.TestCase):

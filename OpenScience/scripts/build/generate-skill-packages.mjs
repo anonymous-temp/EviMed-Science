@@ -24,7 +24,7 @@
  * reads. It never decides a state: whether a package can run here is the domain's
  * `skillDependencyReasons` over this table (a label, never a gate), and a fact
  * no source supplies is written as unknown, not guessed. The runtime web image
- * carries neither `deploy/runtime-dsh` nor `capability-skills` nor the community
+ * carries neither `deploy/runtime-dsh` nor the community
  * pack, which is why the reading is done at build time and committed, as
  * `capability-display.json` is.
  *
@@ -258,11 +258,16 @@ export async function collectSkillPackages(root = repoRoot) {
   const office = await readJson(path.join(officeRoot, "inventory.json"));
   const sources = await readJson(path.join(communityRoot, "sources.json"));
   const coreSources = await readJson(path.join(skills, "core", "sources.json"));
-  const capabilityNames = await skillDirectories(path.join(root, "capabilities"));
+  // A capability is `capabilities/<id>/capability.yaml` (its manifest) and `capability-skills/<id>/` (its body, scripts and references, the one
+  // tree the image ships); the package is the second, described by the first.
+  const capabilityNames = [];
+  for (const entry of (await fs.readdir(path.join(root, "capabilities"), { withFileTypes: true })).filter((item) => item.isDirectory()).sort((left, right) => left.name.localeCompare(right.name, "en"))) {
+    if (await fs.stat(path.join(root, "capabilities", entry.name, "capability.yaml")).then(() => true, () => false)) capabilityNames.push(entry.name);
+  }
 
   // Every module a package's own scripts ship, so one script importing its sibling is not a dependency.
   /** @type {Set<string>} */ const localModules = new Set();
-  for (const tree of [skills, path.join(root, "capabilities"), path.join(root, "capability-skills")]) {
+  for (const tree of [skills, path.join(root, "capability-skills")]) {
     for (const entry of await fs.readdir(tree, { recursive: true }).catch(() => [])) if (String(entry).endsWith(".py")) localModules.add(path.basename(String(entry), ".py"));
   }
   const imageModules = new Set(Object.values(image.modules).flat());
@@ -386,10 +391,11 @@ export async function collectSkillPackages(root = repoRoot) {
     await add({ origin: "evimed", name: "open-domain-answer", dir, version: typeof agent?.version === "string" ? agent.version : null, source: { kind: "release" } });
   }
 
-  // capabilities: each is a package (its manifest, its skill body, its scripts); the shared bodies are packages of their own.
+  // capabilities: each is a package (its skill body, its scripts, described by its manifest); the shared bodies are packages of their own.
   for (const name of capabilityNames) {
-    const dir = path.join(root, "capabilities", name);
-    const manifest = parseYaml(await fs.readFile(path.join(dir, "capability.yaml"), "utf8"));
+    const dir = path.join(root, "capability-skills", name);
+    if (!(await fs.stat(path.join(dir, "SKILL.md")).then(() => true, () => false))) throw new Error(`the capability ${name} has no skill body at capability-skills/${name}/SKILL.md`);
+    const manifest = parseYaml(await fs.readFile(path.join(root, "capabilities", name, "capability.yaml"), "utf8"));
     const tools = [...new Set((manifest.tools ?? []).map((/** @type {string} */ tool) => mcpToolBaseName(tool)).filter(Boolean))];
     const display = manifest.display ?? {};
     const operations = (manifest.produces ?? []).map((/** @type {any} */ entry) => ({

@@ -69,6 +69,8 @@ import {
   GEO_ROUND_STATUSES, GEO_SEVERITIES, GEO_SNAPSHOT_STATUSES, GEO_SOURCE_LAYERS, GEO_TIERS, GEO_TOPUP_STATUSES,
 } from "@evimed/domain";
 import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { addConsistencyConstraints, validateConsistencyConstraints } from "./consistencyConstraints.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /** The schema name, written once. */
 export const GEO_SCHEMA = "evimed_geo";
@@ -896,17 +898,23 @@ export async function migrateGeo(database) {
   const cached = migrations.get(database);
   if (cached && (!scoped || committedMigrations.has(database))) return cached;
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-geo-v1'))");
     const ddl = sql();
     await client.query(ddl);
     // A vocabulary word the domain added after this table was created is
     // otherwise refused on every existing database (vocabularyChecks.mjs).
     await refreshVocabularyChecks(client, ddl, GEO_SCHEMA);
+    // The orders' and the ledger's row invariants (consistencyConstraints.mjs, E7 D(2)), NOT VALID here and validated below.
+    await addConsistencyConstraints(client, GEO_SCHEMA);
     return { schema: GEO_SCHEMA, tables: GEO_TABLES };
   });
   // DDL released from a savepoint is still owned by the enclosing transaction.
   // Its rollback must not leave a successful migration cached for the retry.
   if (!scoped) migrations.set(database, attempt);
-  try { const result = await attempt; if (!scoped) committedMigrations.add(database); return result; }
+  let result;
+  try { result = await attempt; if (!scoped) committedMigrations.add(database); }
   catch (error) { if (!scoped) migrations.delete(database); throw error; }
+  if (!scoped) await validateConsistencyConstraints(database, GEO_SCHEMA);
+  return result;
 }

@@ -237,11 +237,14 @@ def test_fit_mgps_prior_returns_snapshot_bound_fitted_prior():
     assert reordered.negative_log_likelihood == pytest.approx(
         fitted.negative_log_likelihood, rel=1e-10
     )
-    assert reordered.prior.alpha1 == pytest.approx(fitted.prior.alpha1, rel=1e-5)
-    assert reordered.prior.beta1 == pytest.approx(fitted.prior.beta1, rel=1e-5)
-    assert reordered.prior.alpha2 == pytest.approx(fitted.prior.alpha2, rel=1e-5)
-    assert reordered.prior.beta2 == pytest.approx(fitted.prior.beta2, rel=1e-5)
-    assert reordered.prior.weight == pytest.approx(fitted.prior.weight, rel=1e-5)
+    # The order of the rows changes the order of the sums, and so where the optimiser stops on a surface that is
+    # flat at its minimum: the likelihood agrees to 1e-10 while a parameter moves in its fifth digit (1.7e-5 on
+    # the Python 3.10 lock the engine image runs, 2026-12-11). The parameters are held to the oracle's tolerance.
+    assert reordered.prior.alpha1 == pytest.approx(fitted.prior.alpha1, rel=1e-4)
+    assert reordered.prior.beta1 == pytest.approx(fitted.prior.beta1, rel=1e-4)
+    assert reordered.prior.alpha2 == pytest.approx(fitted.prior.alpha2, rel=1e-4)
+    assert reordered.prior.beta2 == pytest.approx(fitted.prior.beta2, rel=1e-4)
+    assert reordered.prior.weight == pytest.approx(fitted.prior.weight, rel=1e-4)
 
 
 def test_fit_mgps_prior_validates_the_complete_matrix():

@@ -134,10 +134,12 @@ function ReceivedPanel({ packs, onShare, onImport, onChanged }: {
   const handover = useCapsuleData(readHandover);
   if (packs.length === 0) {
     return (
-      <EmptyState
-        icon={Brain} title="还没有收到胶囊" description="别人分享给你的做法，收下后一键就能启用，不会混进你自己的记忆。"
-        action={<Button variant="secondary" onClick={onImport}>分享与导入</Button>}
-      />
+      <div data-memory-empty-card="">
+        <EmptyState
+          icon={Brain} title="还没有收到胶囊" description="别人分享给你的做法，收下后一键就能启用，不会混进你自己的记忆。"
+          action={<Button variant="secondary" onClick={onImport}>分享与导入</Button>}
+        />
+      </div>
     );
   }
   return <ReceivedTab packs={packs} handover={handover.data} onShare={onShare} onChanged={onChanged} />;
@@ -308,10 +310,12 @@ function MemoryHub() {
   // An empty list says what will be here and gives the one thing to do about it — or, where nothing can be done (a practice is learned,
   // never typed), why there is no button. A search with no hit has the box's own 「清除搜索」 over it, and says only that.
   const empty = (title: string, description: string, action?: { label: string; onPress: (() => void) | undefined }) => (
-    query.trim()
-      ? <EmptyState icon={Brain} title="没有找到" reason="换个关键词试试，或清空搜索框看全部。" />
-      : <EmptyState icon={Brain} title={title} description={action?.onPress ? description : undefined} reason={action?.onPress ? undefined : description}
-        action={action?.onPress ? <Button variant="secondary" onClick={action.onPress}>{action.label}</Button> : undefined} />
+    <div data-memory-empty-card="">
+      {query.trim()
+        ? <EmptyState icon={Brain} title="没有找到" reason="换个关键词试试，或清空搜索框看全部。" />
+        : <EmptyState icon={Brain} title={title} description={action?.onPress ? description : undefined} reason={action?.onPress ? undefined : description}
+          action={action?.onPress ? <Button variant="secondary" onClick={action.onPress}>{action.label}</Button> : undefined} />}
+    </div>
   );
 
   const list = () => {
@@ -327,30 +331,33 @@ function MemoryHub() {
       if (facts.length === 0 && (query.trim() || reviewItems.length === 0)) {
         return waiting ?? empty("还没有关于你的记忆", "你在对话里说过的偏好、背景和写作习惯会出现在这里。", { label: "在对话里说说你自己", onPress: speakAbout(SELF_DRAFT) });
       }
+      const populatedSections = SELF_SECTIONS
+        .map((section) => ({ section, rows: self.filter((fact) => fact.section === section.key) }))
+        .filter((entry) => entry.rows.length > 0);
+      const groupCount = populatedSections.length + (projectFacts.length > 0 ? 1 : 0) + (reviewing ? 1 : 0);
       return (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {waiting}
-          {reviewing}
-          {SELF_SECTIONS.map((section) => {
-            const rows = self.filter((fact) => fact.section === section.key);
-            return rows.length === 0 ? null : (
+          <div data-memory-self-grid={groupCount > 1 ? "multi" : "single"} className={groupCount > 1 ? "grid grid-cols-1 items-start gap-5 lg:grid-cols-2" : "space-y-5"}>
+            {reviewing}
+            {populatedSections.map(({ section, rows }) => (
               <GroupSection key={section.key} title={section.label}>
                 {factRows(rows, `${section.label}`)}
               </GroupSection>
-            );
-          })}
-          {projectFacts.length > 0 && (
-            <GroupSection title="项目记忆">
-              {factRows(projectFacts, "项目记忆", true)}
-            </GroupSection>
-          )}
+            ))}
+            {projectFacts.length > 0 && (
+              <GroupSection title="项目记忆">
+                {factRows(projectFacts, "项目记忆", true)}
+              </GroupSection>
+            )}
+          </div>
         </div>
       );
     }
     if (practices.length === 0) return empty("还没有学到的做法", "做的研究多了，会从中学到做法，出现在这里。");
     return (
       <GroupSection title="所有研究都会用">
-        <List label="所有研究都会用的做法">
+        <List label="所有研究都会用的做法" data-memory-card-grid="">
           {practices.map((item) => <MemoryListRow key={item.key} title={item.title} summary={item.summary} onOpen={() => setOpenKey(item.key)} />)}
         </List>
       </GroupSection>

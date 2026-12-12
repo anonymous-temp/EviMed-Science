@@ -49,52 +49,10 @@ _NON_NUMERIC_EFFECT_SOURCE_TERMS = (
     "rationale and design",
 )
 
-_THERAPEUTIC_AGENT_OR_CLASS_TERMS = (
-    "dapagliflozin",
-    "empagliflozin",
-    "canagliflozin",
-    "ertugliflozin",
-    "sotagliflozin",
-    "sglt2",
-    "sglt-2",
-    "gliflozin",
-    "corticosteroid",
-    "corticosteroids",
-    "dexamethasone",
-    "hydrocortisone",
-    "remdesivir",
-    "tocilizumab",
-    "baricitinib",
-    "semaglutide",
-    "tirzepatide",
-    "liraglutide",
-)
-
 _DRUG_LIKE_TOKEN_PATTERN = re.compile(
-    r"\b[a-z][a-z0-9-]{4,}(?:glutide|flozin|mab|nib|vir|statin|pril|sartan|olol|ciclib)\b",
+    r"\b[a-z][a-z0-9-]{2,}(?:glutide|flozin|mab|nib|vir|statin|pril|sartan|olol|ciclib)\b",
     flags=re.I,
 )
-
-_CLINICAL_CONDITION_TERMS = (
-    "patients",
-    "adults",
-    "heart failure",
-    "preserved ejection fraction",
-    "mildly reduced",
-    "covid",
-    "diabetes",
-    "mortality",
-    "cardiovascular outcomes",
-    "outcomes",
-    "obesity",
-    "kidney disease",
-    "renal",
-    "stroke",
-    "myocardial infarction",
-    "hospitalization",
-    "hospitalisation",
-)
-
 
 def reference_entry_source_types(reference_text: str) -> set[str]:
     """Classify a numbered reference entry into source roles used by audits.
@@ -145,15 +103,6 @@ def _looks_like_clinical_guideline_lower(lower: str) -> bool:
         "clinical practice",
         "management of",
         "treatment",
-        "heart failure",
-        "diabetes",
-        "covid",
-        "surviving sepsis",
-        "aha/acc",
-        "hfsa",
-        "esc",
-        "nice",
-        "who",
     )
     return any(marker in lower for marker in clinical_markers)
 
@@ -163,7 +112,7 @@ def reference_entry_looks_like_numeric_effect_source(reference_text: str) -> boo
 
     Many high-impact trial reports do not put "randomized trial" in the title
     line. For example, NEJM trial titles can be terse drug-in-disease phrases
-    such as "Dapagliflozin in Heart Failure...". This helper keeps explicit
+    such as an INN-stem drug name followed by "in" and a condition. This helper keeps explicit
     registry/trial detection, then adds a conservative high-impact-journal
     heuristic requiring both an intervention/drug-class term and a clinical
     population/outcome term.
@@ -180,10 +129,5 @@ def _looks_like_numeric_effect_source_lower(lower: str) -> bool:
         return True
     if not any(term in lower for term in _TRIAL_REPORT_JOURNAL_TERMS):
         return False
-    has_treatment = (
-        any(term in lower for term in _THERAPEUTIC_AGENT_OR_CLASS_TERMS)
-        or bool(_DRUG_LIKE_TOKEN_PATTERN.search(lower))
-    )
-    if not has_treatment:
-        return False
-    return any(term in lower for term in _CLINICAL_CONDITION_TERMS)
+    has_treatment = bool(_DRUG_LIKE_TOKEN_PATTERN.search(lower))
+    return has_treatment

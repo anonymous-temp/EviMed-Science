@@ -2,6 +2,7 @@ import { canonicalSourceIdentifier } from "@evimed/domain";
 import { HttpError } from "./security.mjs";
 import { retainedSource } from "./evidenceSourceReader.mjs";
 import { migrateEvidenceZones } from "./evidenceZonePersistence.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /**
  * Having the platform read a card's sources (evidence-flywheel review, 2026-10-06).
@@ -51,6 +52,7 @@ const migrations = new WeakMap();
 async function migrateSourceReads(database) {
   if (!migrations.has(database)) {
     migrations.set(database, database.transaction(async (/** @type {any} */ client) => {
+      await raiseMigrationBounds(database, client);
       await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-evidence-source-reads-v1'))");
       await client.query(LEDGER_SQL);
     }).catch((/** @type {unknown} */ error) => { migrations.delete(database); throw error; }));

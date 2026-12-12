@@ -165,6 +165,36 @@ test("account discovery is opt-in and invalid upstream configuration fails close
   } finally { await upstream.close(); }
 });
 
+test("EviMed-only login admits existing accounts and disables the local demo entry", async () => {
+  const upstream = await startTeamEndpoint();
+  upstream.answerWith(({ pathname }) => pathname === "/auth/login" ? { body: { code: 200, token } } : {});
+  try {
+    await withApp(accountOverrides(upstream, {
+      bootstrapUser: "team-demo", bootstrapPassword: "synthetic-retired-demo-password", selfRegistrationEnabled: true,
+    }), async ({ base }) => {
+      const methods = (await (await fetch(`${base}/api/auth/methods`)).json()).data;
+      assert.equal(methods.mode, "evimed");
+      assert.deepEqual(methods.evimed.account, accountPaths);
+      for (const route of ["/api/auth/login", "/api/auth/register"]) {
+        const refused = await post(base, route, { username: "team-demo", password: "synthetic-retired-demo-password" });
+        assert.equal(refused.status, 404);
+        assert.equal((await refused.json()).code, "auth_method_disabled");
+        assert.equal(cookieValue(refused, "os_session"), "");
+      }
+      assert.equal(upstream.requests.length, 0, "local demo credentials never reach EviMed");
+      const login = await post(base, accountPaths.passwordLoginUrl, { username: phone, password });
+      assert.equal(login.status, 200);
+      const cookie = cookieValue(login, "os_session");
+      assert.ok(cookie);
+      const session = (await login.json()).data;
+      assert.match(session.user.id, /^evimed_[a-f0-9]{40}$/);
+      assert.notEqual(session.user.id, "team-demo");
+      const me = (await (await fetch(`${base}/api/me`, { headers: { Cookie: cookie } })).json()).data;
+      assert.equal(me.user.id, session.user.id);
+    });
+  } finally { await upstream.close(); }
+});
+
 test("captcha, SMS, registration and recovery use the team's exact payloads", async () => {
   const upstream = await startTeamEndpoint();
   upstream.answerWith((request) => request.pathname === "/system/captcha/get"
@@ -199,6 +229,27 @@ test("captcha, SMS, registration and recovery use the team's exact payloads", as
       assert.deepEqual(upstream.requests[0].query, { phoneNumber: phone });
       assert.equal(upstream.requests[0].method, "GET");
       assert.equal(upstream.requests[0].token, null);
+    });
+  } finally { await upstream.close(); }
+});
+
+test("a null upstream captcha block position starts the puzzle at zero", async () => {
+  const upstream = await startTeamEndpoint();
+  upstream.answerWith((request) => request.pathname === "/system/captcha/get"
+    ? { body: { code: 200, data: { ...captcha, blockX: null } } }
+    : { body: { code: 200, data: true } });
+  try {
+    await withApp(accountOverrides(upstream), async ({ base }) => {
+      const response = await captchaFor(base, phone);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { data: { ...captcha, blockX: 0 } });
+      const flowCookie = cookieValue(response, "os_evimed_account");
+      assert.ok(flowCookie);
+      const sent = await post(base, accountPaths.sendCodeUrl, { purpose: "login", phone, xcode: "123" }, { Cookie: flowCookie });
+      assert.equal(sent.status, 200);
+      assert.deepEqual(upstream.requests.at(-1).body, { mark: 0, receiver: phone, xcode: "123" });
+      const wrongPhone = await post(base, accountPaths.sendCodeUrl, { purpose: "login", phone: otherPhone, xcode: "123" }, { Cookie: flowCookie });
+      assert.equal(wrongPhone.status, 400);
     });
   } finally { await upstream.close(); }
 });

@@ -57,4 +57,3 @@ test("with the pages on but no database there is nothing to read, so the router 
     assert.doesNotMatch(scrape, /open_science_evidence_public_requests_total/, "a module that is not composed exports nothing");
   });
 });
-

@@ -169,6 +169,7 @@ export {
   REGULATED_CONTRACT_KINDS,
   SAFETY_CLASSES,
   contractKindLabel,
+  isClinicalCapability,
   isClinicalContractKind,
   isContractKind,
   isRegulatedContractKind,
@@ -241,6 +242,8 @@ export {
 export {
   ALL_ERROR_CODES,
   ANALYSIS_ERROR_CODES,
+  ANALYSIS_NOT_RUN_CODE,
+  ANALYSIS_NOT_RUN_REASONS_ZH,
   BALANCE_REFUSAL_CODES,
   CAPSULE_SHARE_ERROR_CODES,
   CONTROL_PLANE_ERROR_CODES,
@@ -280,6 +283,7 @@ export {
   TURN_END_SUB_CODES,
   TURN_END_WIRE_ERROR_CODES,
   TURN_END_WIRE_STATUS_ERROR_CODES,
+  analysisNotRunMessage,
   classifyEvidenceSourceError,
   errorCodeAudience,
   errorCodeMessage,
@@ -289,6 +293,7 @@ export {
   recoverableEvidenceSourceErrorCodes,
   repairableEvidencePackageErrorCodes,
   runOutcomeKind,
+  runStatusWord,
   runtimeStartRecovery,
   terminalEvidenceSourceErrorCodes,
   turnEndErrorCode,
@@ -325,6 +330,14 @@ export {
   SKILL_AUTHORING_LIMITS,
   TOOL_RESULT_PRUNER,
 } from './src/constants.mjs'
+
+// model wire — 4 exports
+export {
+  MODEL_GATEWAY_OVERSIZE_REFUSAL,
+  MODEL_RETRY_POLICY,
+  DEEPSEEK_MODEL_NATIVE_UPDATES,
+  DEEPSEEK_MESSAGES_NATIVE_SHAPES,
+} from './src/modelWire.mjs'
 
 // plan — 3 exports
 export {
@@ -661,7 +674,7 @@ export {
   traceNumber,
 } from './src/numericTraceability.mjs'
 
-// citedSources — 22 exports
+// citedSources — 23 exports
 export {
   EMPTY_SNAPSHOT_MESSAGE,
   EVIDENCE_PUBLIC_BASE_PATHS,
@@ -676,6 +689,7 @@ export {
   citationUrlDefectsByLine,
   citedHttpUrls,
   isPlatformCardAddress,
+  listedNotReadCitationMessage,
   normalizedUrl,
   platformCardCitationMessage,
   platformCardCitations,
@@ -686,6 +700,11 @@ export {
   unretrievedCitationMessage,
   withRetrievedSources,
 } from './src/citedSources.mjs'
+
+// csvRecords — 1 export
+export {
+  csvRecords,
+} from './src/csvRecords.mjs'
 
 // statConsistency — 5 exports
 export {
@@ -1290,7 +1309,7 @@ export {
 // memoryNeverKept — retention texts and the opt-in safety section contract the native engine's
 // type templates and the legacy extraction's instruction both state.
 export { MEMORY_DECIDE_TEXT, MEMORY_NEVER_KEPT_TEXT, MEMORY_SAFETY_NOTES_ANCHOR, MEMORY_SAFETY_NOTES_TEXT } from './src/memoryNeverKept.mjs'
-// frontierVocabulary — 68 exports: the frontier feed's closed vocabularies
+// frontierVocabulary — the frontier feed's closed vocabularies
 // (lane, source type, evidence type, specialty, flag, health, egress, access, and since contract 1.5.0 channel, platform
 // and author role —
 // the enums of the knowledge-source plugin's contract), their Chinese labels,
@@ -1298,6 +1317,8 @@ export { MEMORY_DECIDE_TEXT, MEMORY_NEVER_KEPT_TEXT, MEMORY_SAFETY_NOTES_ANCHOR,
 // evidence type, the authority score, the heat arithmetic the hot list states
 // (with its 「热度怎么算」 text) and the masthead title list.
 export {
+  FRONTIER_PROVINCES,
+  FRONTIER_PROVINCE_LABELS_ZH,
   FRONTIER_ACCESSES,
   FRONTIER_ACCESS_LABELS_ZH,
   FRONTIER_AUTHOR_ROLES,
@@ -1764,6 +1785,7 @@ export {
   computeGvi,
   geoCellRows,
   geoMetricMembers,
+  geoCitationDomain,
   geoCitationHost,
   geoConstant,
   geoMetricDefinition,
@@ -2647,10 +2669,12 @@ export {
   normalizeBinding,
   normalizeCheckReport,
   normalizeDenominators,
+  normalizeSaid,
   normalizeTransformation,
   semanticBasisRank,
   semanticFacts,
   semanticsListing,
+  statementTraceable,
   summarizeSemantics,
 } from './src/dataSemantics.mjs'
 

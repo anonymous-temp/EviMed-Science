@@ -12,7 +12,7 @@ export const FRONTIER_OFF_SENTENCE = "前沿动态还没有在这个工作空间
  */
 export function FrontierOffPage() {
   return (
-    <PageShell title="前沿动态">
+    <PageShell title="前沿动态" titleVariant="compact">
       <EmptyState icon={Newspaper} title={FRONTIER_OFF_SENTENCE} />
     </PageShell>
   );

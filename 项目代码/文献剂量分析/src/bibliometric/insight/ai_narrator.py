@@ -11,6 +11,7 @@ from typing import Optional
 
 import pandas as pd
 
+from bibliometric.analysis.network_analyzer import silhouette_text
 from bibliometric.analysis.statistics import trend_coverage_note
 
 from bibliometric.insight.templates import (
@@ -62,8 +63,45 @@ def generate_ai_narratives(
         logger.info("Using template-based narratives (no LLM API key found)")
     else:
         logger.info("Generated AI-enhanced narratives via LLM")
+        narratives = _check_numbers(narratives, _build_llm_prompt(data_summary, lang=lang), articles, config, lang)
 
     return narratives
+
+
+def _check_numbers(narratives, shown_text, articles, config, lang):
+    """Rewrite out numbers the model was not given, once; record what was found (W3-9)."""
+    from bibliometric.insight.number_check import check_narrative_numbers
+
+    years = [int(a["year"]) for a in articles if str(a.get("year", "")).isdigit()]
+    span = range(min(years), max(years) + 1) if years else None
+
+    def rewrite(sentences: list[str]) -> list[str]:
+        from bibliometric.llm.client import DeepSeekClient
+
+        client = DeepSeekClient.from_config(config) if config else DeepSeekClient()
+        if not client.available:
+            raise RuntimeError("no model available for the rewrite")
+        ask = (
+            "请把下面每个句子改写成不含任何数字的句子，保留原意与语言，不新增事实。"
+            if lang == "zh" else
+            "Rewrite each sentence below so that it contains no numbers, keeping its meaning and language and adding no facts."
+        )
+        answer = client.complete(
+            messages=[{"role": "user", "content": ask + ' Return JSON {"sentences": [...]} with the same count and order.\n'
+                       + json.dumps(sentences, ensure_ascii=False)}],
+            tier="flash", max_tokens=4096, json_mode=True,
+        )
+        return client.parse_json(answer)["sentences"]
+
+    checked, record = check_narrative_numbers(narratives, shown_text, rewrite, extra_integers=span)
+    output = getattr(config, "output_dir", None)
+    if output is not None:
+        data_dir = Path(output) / "data"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        (data_dir / "narrative_number_check.json").write_text(
+            json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    return checked
 
 
 def _search_observation(config) -> dict:
@@ -80,7 +118,7 @@ def _search_observation(config) -> dict:
         value = json.loads(location.read_text(encoding="utf-8"))
         if not isinstance(value, dict):
             raise ValueError("search observation unavailable")
-        fields = ["max_records", "total_found", "retrieved", "total_fetched", "truncated", "esearch_sort", "search_strategy"]
+        fields = ["max_records", "total_found", "retrieved", "total_fetched", "truncated", "esearch_sort", "sampling_rule", "census_total", "fetch_failed_records", "search_strategy"]
         return {field: value[field] for field in fields if field in value}
     except (OSError, ValueError, UnicodeDecodeError):
         logger.warning("Preserved search observation unavailable; narrative coverage remains unknown")
@@ -228,7 +266,7 @@ def _build_data_summary(query, articles, stats, networks, search_observation=Non
             f"  Nodes: {kw_net.get('node_count', 0)}, "
             f"Edges: {kw_net.get('edge_count', 0)}",
             f"  Modularity Q: {q_val:.4f}, "
-            f"Silhouette: {quality.get('silhouette', 0):.4f}",
+            f"Silhouette: {silhouette_text(quality)}",
             f"  Clusters: {quality.get('num_clusters', 0)}",
         ]
         if q_val < 0.1:
@@ -303,7 +341,7 @@ def _build_data_summary(query, articles, stats, networks, search_observation=Non
             "[FRONTIERS DATA]\n"
             + "\n".join(
                 f"  {r.get('topic', '?')}: score={r.get('frontier_score', 0):.3f}, "
-                f"growth={r.get('growth_rate', 0):.2f}, "
+                f"recent_share_ratio={r.get('recent_share_ratio', 0):.2f}, "
                 f"novelty={r.get('novelty_score', 0):.2f}, "
                 f"burst={r.get('burst_score', 0):.1f}"
                 for r in top_fr
@@ -434,12 +472,12 @@ def _build_llm_prompt(data_summary: str, lang: str = "en") -> str:
             '  "conclusion": "1-2段，总结主要发现，向研究者和政策制定者提出具体建议",\n'
             '  "results_trends": "描述选入记录的年度计数及覆盖局限；不能据此推断全领域增长或完整年度产出",\n'
             '  "results_authors": "描述作者产出分布，分析集中/分散模式对领域成熟度和知识领袖涌现的意义",\n'
-            '  "results_institutions": "描述机构产出排名，分析学术/产业/临床机构比例及转化研究管线",\n'
+            '  "results_institutions": "描述机构产出排名，分析机构产出的集中程度（只依据已给出的机构计数）",\n'
             '  "results_journals": "描述期刊分布，分析核心期刊谱揭示的学科定位和受众覆盖",\n'
             '  "results_countries": "描述地理分布，分析国家研究优先级的驱动因素，识别研究公平性差异",\n'
             '  "results_keyword_network": "描述网络指标，分析主题整合/碎片化结构，识别连接子领域的桥接关键词",\n'
             '  "results_clusters": "描述各聚类组成，分析每个聚类代表的研究方向及其相互关联",\n'
-            '  "results_hotspots": "描述爆发词及强度，分析每次爆发可能的临床/科学触发事件，区分持续趋势与短暂峰值",\n'
+            '  "results_hotspots": "描述爆发词、爆发年份与强度，区分持续趋势与短暂峰值（只依据已给出的年份与强度，不推断触发事件）",\n'
             '  "results_frontiers": "描述前沿评分，分析顶级前沿主题的临床/科学意义及其重塑领域格局的潜力",\n'
             '  "results_citation": "描述引用指标，分析分布模式揭示的证据层级及哪类研究驱动领域影响力"\n'
             "}"
@@ -449,7 +487,7 @@ def _build_llm_prompt(data_summary: str, lang: str = "en") -> str:
             "- 学术风格，第三人称，流畅段落（正文不用项目符号）\n"
             "- 每个results_*节：4-8句（描述+洞察）\n"
             "- 总篇幅：约2500-3500字（中文字数）\n"
-            "- 具体数据驱动，每个洞察须溯源至数据中的具体数字\n"
+            "- 具体数据驱动，每个洞察须溯源至数据中的具体数字；只引用数据摘要中出现的数字，不自行计算比例、增长率或占比\n"
             "- 运用领域专业知识解释规律，而非仅描述现象\n"
             "- 仅输出JSON，不加Markdown代码围栏\n\n"
             "数据完整性规则（必须严格遵守）：\n"
@@ -479,12 +517,12 @@ def _build_llm_prompt(data_summary: str, lang: str = "en") -> str:
   "conclusion": "1-2 paragraphs with specific recommendations for researchers and policymakers.",
   "results_trends": "Describe selected-record year counts and coverage limits, not field-wide growth or complete calendar-year output.",
   "results_authors": "Productivity distribution + analysis of concentration pattern and field maturity.",
-  "results_institutions": "Institutional rankings + analysis of academic vs industry mix and translational pipeline.",
+  "results_institutions": "Institutional rankings + analysis of how concentrated output is (from the counts given only).",
   "results_journals": "Journal distribution + analysis of disciplinary identity and audience reach.",
   "results_countries": "Geographic distribution + analysis of national research drivers and equity gaps.",
   "results_keyword_network": "Network metrics + analysis of thematic integration vs fragmentation and bridging concepts.",
   "results_clusters": "Cluster composition + analysis of what each cluster represents as a research program.",
-  "results_hotspots": "Burst terms + analysis of clinical/scientific triggers. Distinguish sustained trends from spikes.",
+  "results_hotspots": "Burst terms with their years and strengths. Distinguish sustained trends from spikes; do not infer triggering events.",
   "results_frontiers": "Frontier scores + analysis of clinical/scientific significance and field-reshaping potential.",
   "results_citation": "Citation metrics + analysis of evidence hierarchy and influence drivers."
 }"""
@@ -493,7 +531,7 @@ def _build_llm_prompt(data_summary: str, lang: str = "en") -> str:
             "- Academic tone, third person, flowing prose (no bullet points in text)\n"
             "- Each results_* section: 4-8 sentences total (description + insight)\n"
             "- Total length: 2500-3500 words\n"
-            "- Be specific and data-grounded — every insight should trace back to a number in the data\n"
+            "- Be specific and data-grounded — every insight should trace back to a number in the data; quote only numbers that appear in the data summary and compute no shares, growth rates or percentages of your own\n"
             "- Use your domain knowledge to explain patterns, not just describe them\n"
             "- Return ONLY the JSON, no markdown fences\n\n"
             "DATA INTEGRITY RULES (must follow exactly):\n"

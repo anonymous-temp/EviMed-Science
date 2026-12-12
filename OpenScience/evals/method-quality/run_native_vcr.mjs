@@ -24,7 +24,7 @@ const {values}=parseArgs({options:Object.fromEntries(['out','dsh','key-file','po
 for(const key of ['out','dsh','key-file','postgres','dump'])if(!values[key])throw new Error(`Required --${key}`);
 const root=path.resolve(values.out);await fs.mkdir(root,{recursive:true,mode:0o700});
 const product=fileURLToPath(new URL('../../',import.meta.url));
-const tracked=execFileSync('git',['ls-files','--cached','--others','--exclude-standard','-z','OpenScience/apps/server/src','OpenScience/packages/domain','OpenScience/evals/method-quality','OpenScience/capabilities/vcr-matching','OpenScience/runtime/mcp/evimed-research/vcr_platform.py'],{cwd:path.dirname(product.replace(/\/$/,'')),encoding:'utf8'}).split('\0').filter(Boolean);
+const tracked=execFileSync('git',['ls-files','--cached','--others','--exclude-standard','-z','OpenScience/apps/server/src','OpenScience/packages/domain','OpenScience/evals/method-quality','OpenScience/capability-skills/vcr-matching','OpenScience/runtime/mcp/evimed-research/vcr_platform.py'],{cwd:path.dirname(product.replace(/\/$/,'')),encoding:'utf8'}).split('\0').filter(Boolean);
 const sourceFiles={};for(const name of tracked)sourceFiles[name]=createHash('sha256').update(await fs.readFile(path.join(product,'..',name))).digest('hex');
 await fs.writeFile(path.join(root,'manifest.json'),JSON.stringify({schema:1,createdAt:new Date().toISOString(),
   sourceCommit:execFileSync('git',['rev-parse','HEAD'],{cwd:product,encoding:'utf8'}).trim(),sourceFiles,

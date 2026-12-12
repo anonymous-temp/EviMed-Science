@@ -138,6 +138,55 @@ test('pending deletion refreshes the trusted transitive managed closure before l
 });
 
 import { RunEventHub } from '../src/runEventStream.mjs';
+test('each streamed event sees fresh deletion state and never passes on an unavailable check', async () => {
+  const f = fixture();
+  const project = { ...f.project, sourceOwnerCreatedAt: 'account-incarnation', sourceProjectCreatedAt: 'project-incarnation' };
+  const event = { agentId: 'a', type: 'delta' };
+  const ledger = f.service.ledger;
+  let checks = 0;
+  ledger.hasProjectFences = async () => { checks++; return f.rows.size > 0; };
+  ledger.deletedIds = async () => [...f.rows.values()].flatMap(r => r.sessionIds);
+  const projectEvent = () => f.service.projectValue(project, '$events', {}, event);
+  assert.deepEqual(await projectEvent(), { forward: true, value: event });
+  f.rows.set('fence', { sessionIds: ['a'] });
+  assert.deepEqual(await projectEvent(), { forward: false });
+  assert.equal(checks, 2);
+  ledger.hasProjectFences = async () => { throw new Error('database unavailable'); };
+  await assert.rejects(projectEvent, /database unavailable/);
+  f.service.rememberFence(project, ['a']);
+  assert.deepEqual(await projectEvent(), { forward: false });
+});
+
+test('only text and reasoning deltas of a bound root follow can use a fresh negative fence check', async () => {
+  const { service, project } = fixture();
+  const current = { ...project, accountCreatedAt: 'account-epoch', projectCreatedAt: 'project-epoch' };
+  const request = { args: { request: { address: { kind: 'session', sessionId: 'a' } } } };
+  const frame = { type: 'assistant-stream', frame: { type: 'chunk', chunk: { type: 'text-delta', text: 'words' } } };
+  let fresh = 0, full = 0;
+  service.ledger.hasProjectFences = async () => { fresh++; return false; };
+  service.ledger.deletedIds = async () => { full++; return []; };
+  for (const [owner, payload, item] of [
+    [project, request, frame],
+    [current, { args: { request: { address: { kind: 'subagent', parentSessionId: 'a', sessionId: 'child' } } } }, frame],
+    [current, {}, frame],
+    [current, request, { type: 'snapshot', records: [] }],
+    [current, request, { type: 'assistant-stream', frame: { type: 'end' } }],
+    [current, request, { type: 'assistant-stream', frame: { type: 'chunk', chunk: { type: 'tool-call' } } }],
+  ]) {
+    assert.deepEqual(await service.projectValue(owner, 'session/follow', payload, item), { forward: true, value: item });
+  }
+  assert.equal(fresh, 0);
+  assert.equal(full, 6);
+  service.ledger.hasProjectFences = async () => { throw new Error('read unavailable'); };
+  await assert.rejects(service.projectValue(current, 'session/follow', request, frame), /read unavailable/);
+  service.ledger.hasProjectFences = async () => null;
+  await service.projectValue(current, 'session/follow', request, frame);
+  assert.equal(full, 7);
+  // A local fence may be learned while the database check is still in flight.
+  service.ledger.hasProjectFences = async () => { service.rememberFence(current, ['a']); return false; };
+  await assert.rejects(service.projectValue(current, 'session/follow', request, frame), { status: 404 });
+});
+
 test('source stream revocation clears replay, closes current readers and suppresses late source events only',()=>{
   const hub=new RunEventHub();let closed=0;const received=[];
   hub.publish('a','run/event',{text:'private A'});hub.channel('a').subscribe({write:value=>received.push(value),close:()=>closed++});

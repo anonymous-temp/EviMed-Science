@@ -12,7 +12,7 @@ import test from 'node:test';
 import { FRAME_VOCABULARY } from '../src/runtimeUiFrame.mjs';
 import { apply, BODY, fieldFocusStylesheet, evimedFontFaces, evimedThemeTokens, THEME_LAYER_SOURCE } from '../src/runtimeUiTheme.mjs';
 import { fakeCtx, fakeTarget, kitFor } from './helpers/frameFakes.mjs';
-import { CJK_PUNCT_FACES } from '@evimed/design-tokens'
+import { CJK_PUNCT_FACES, HOME_COLOR_ROLES, colorRole } from '@evimed/design-tokens'
 import { cjkPunctFontFaceCss } from '@evimed/design-tokens/css'
 import { kernelThemeTokens } from '@evimed/design-tokens/kernel'
 
@@ -119,7 +119,8 @@ test('the layer is well-formed and leaves the neutral brand-primary alone', () =
   const names = Object.keys(tokens);
   assert.ok(names.length >= 50, `only ${names.length} tokens; the table was not read`);
   for (const [name, pair] of Object.entries(tokens)) {
-    assert.match(name, /^--dsw-[a-z0-9-]+$/);
+    if (name.startsWith('--evimed-home-')) assert.ok(Object.hasOwn(HOME_COLOR_ROLES, name.slice('--evimed-'.length)));
+    else assert.match(name, /^(?:--dsw-[a-z0-9-]+|--evimed-category-(?:research|resources|work)-soft)$/);
     // The runtime's own shape check: a { light, dark } pair of strings.
     assert.equal(typeof pair.light, 'string', name);
     assert.equal(typeof pair.dark, 'string', name);
@@ -132,12 +133,18 @@ test('the layer is well-formed and leaves the neutral brand-primary alone', () =
   for (const step of [50, 100, 200, 400, 450, 500]) assert.ok(tokens[`--dsw-static-deepseek-${step}`], `ramp step ${step} is not set`);
   assert.match(value('--dsw-font-family', 'light'), /PingFang SC/);
   assert.match(value('--dsw-font-markdown-base', 'light'), /\* 1\.75\)/);
+  const categories = ['research', 'resources', 'work'];
+  assert.deepEqual(names.filter((name) => name.startsWith('--evimed-category-')).sort(), categories.map((category) => `--evimed-category-${category}-soft`));
+  for (const category of categories) {
+    const role = `category-${category}-soft`;
+    assert.deepEqual(tokens[`--evimed-${role}`], { light: colorRole(role, 'light'), dark: colorRole(role, 'dark') });
+  }
 });
 
 /**
  * The pinned theme runtime's observable contract: one layer per source,
  * stacked by call order, a bare string refused, `theme/change` emitted with the
- * composed snapshot on every change, `setTheme` refusing unknown ids.
+ * composed snapshot on every change, and only built-in preferences persisted.
  * @param {any} ctx
  */
 function themeRuntime(ctx) {
@@ -145,6 +152,8 @@ function themeRuntime(ctx) {
   const layers = new Map();
   let seq = 0;
   const state = { preference: 'system', scheme: /** @type {'light' | 'dark'} */ ('light') };
+  /** @type {Map<string, 'light' | 'dark'>} */
+  const definitions = new Map();
   /** @type {string[]} */
   const writes = [];
   const snapshot = () => {
@@ -153,14 +162,26 @@ function themeRuntime(ctx) {
     for (const layer of [...layers.values()].sort((a, b) => a.seq - b.seq)) {
       for (const [name, modes] of Object.entries(layer.tokens)) composed[name] = modes[state.scheme];
     }
-    return { preference: state.preference, active: { id: state.scheme, colorScheme: state.scheme, tokens: composed } };
+    return { preference: state.preference, active: { id: state.preference === 'system' ? state.scheme : state.preference, colorScheme: state.scheme, tokens: composed } };
   };
   const publish = () => ctx.emit('theme/change', snapshot());
   return {
     layers,
+    definitions,
     writes,
     state,
     publish,
+    /** @param {{ id: string, colorScheme: 'light' | 'dark' }} definition */
+    register({ id, colorScheme }) {
+      if (definitions.has(id) || ['light', 'dark', 'system'].includes(id)) throw new Error(`theme "${id}" is already registered`);
+      definitions.set(id, colorScheme);
+      publish();
+      return () => {
+        definitions.delete(id);
+        if (state.preference === id) { state.preference = 'system'; state.scheme = 'light'; }
+        publish();
+      };
+    },
     /** @param {string} source @param {Record<string, any>} tokens */
     overrideTokens(source, tokens) {
       for (const [name, pair] of Object.entries(tokens)) {
@@ -178,10 +199,12 @@ function themeRuntime(ctx) {
     },
     /** @param {string} id */
     setTheme(id) {
-      if (!['light', 'dark', 'system'].includes(id)) throw new Error(`theme "${id}" is not registered`);
-      writes.push(id);
+      if (id === state.preference) return;
+      const scheme = definitions.get(id);
+      if (!scheme && !['light', 'dark', 'system'].includes(id)) throw new Error(`theme "${id}" is not registered`);
+      if (!scheme) writes.push(id);
       state.preference = id;
-      if (id !== 'system') state.scheme = /** @type {'light' | 'dark'} */ (id);
+      state.scheme = scheme ?? (id === 'dark' ? 'dark' : 'light');
       publish();
     },
   };
@@ -225,7 +248,7 @@ test('a change that arrives without the layer puts it back, a bounded number of 
   assert.ok(ctx.theme.layers.get('someone-else').seq > ctx.theme.layers.get(THEME_LAYER_SOURCE).seq);
 });
 
-test("the shell's light/dark/system choice reaches setTheme, and nothing else does", () => {
+test("the shell's resolved scheme follows light, dark and system without a Host settings write", () => {
   const ctx = fakeCtx();
   ctx.theme = themeRuntime(ctx);
   const target = fakeTarget();
@@ -233,14 +256,20 @@ test("the shell's light/dark/system choice reaches setTheme, and nothing else do
   // A preference the shell sent before the body started is applied at start.
   kit.hub.deliver('theme', { preference: 'dark', resolved: 'dark' });
   apply(ctx, {}, target, undefined, kit);
-  assert.deepEqual(ctx.theme.writes, ['dark']);
+  assert.equal(ctx.theme.state.scheme, 'dark');
   kit.hub.deliver('theme', { preference: 'system', resolved: 'light' });
+  assert.equal(ctx.theme.state.scheme, 'light');
+  kit.hub.deliver('theme', { preference: 'system', resolved: 'dark' });
   kit.hub.deliver('theme', { preference: 'sepia', resolved: 'light' });
+  kit.hub.deliver('theme', { preference: 'dark', resolved: 'unknown' });
   kit.hub.deliver('theme', null);
-  assert.deepEqual(ctx.theme.writes, ['dark', 'system']);
+  assert.equal(ctx.theme.state.scheme, 'dark');
+  assert.equal(ctx.theme.definitions.size, 2);
   ctx.dispose();
   kit.hub.deliver('theme', { preference: 'light', resolved: 'light' });
-  assert.deepEqual(ctx.theme.writes, ['dark', 'system'], 'an unloaded body still followed the shell');
+  assert.equal(ctx.theme.state.preference, 'system');
+  assert.equal(ctx.theme.definitions.size, 0);
+  assert.deepEqual(ctx.theme.writes, []);
 });
 
 test('a refused preference is logged, not thrown into the bridge', () => {

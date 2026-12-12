@@ -146,7 +146,7 @@ describe("a policy, an industry report, a news report", () => {
 });
 
 describe("AI 要点 as a soft panel (owner, 2026-10-27)", () => {
-  it("is one rounded panel on the grey step with no border: each label a caption over its words, the page's one hairline between fields, the quotation last", async () => {
+  it("is one rounded panel on the grey step with no border: each semibold label above its words, the page's one hairline between fields, the quotation last", async () => {
     show(rawBriefedPaper());
     const brief = await screen.findByRole("region", { name: "AI 要点" });
     const panel = brief.querySelector("[data-prose]") as HTMLElement;
@@ -155,9 +155,9 @@ describe("AI 要点 as a soft panel (owner, 2026-10-27)", () => {
     const fields = [...panel.querySelectorAll("dl > div")];
     expect(fields).toHaveLength(3);
     for (const field of fields) {
-      // The label is a caption (12 / 400 in the secondary grey) stacked over its value at the reading size, not a column beside it.
-      expect(field.querySelector("dt")).toHaveClass("text-caption", "text-text-3");
-      expect(field.querySelector("dd")).toHaveClass("text-reading", "text-text", "tabular-nums");
+      // Accented 14 / 600 field labels stay above regular 14 px values in one reading column.
+      expect(field.querySelector("dt")).toHaveClass("text-ui", "font-semibold", "text-accent");
+      expect(field.querySelector("dd")).toHaveClass("text-ui", "leading-relaxed", "text-text", "tabular-nums");
       expect(field.className).not.toMatch(/grid/);
       expect(before(field.querySelector("dt")!, field.querySelector("dd")!)).toBe(true);
     }

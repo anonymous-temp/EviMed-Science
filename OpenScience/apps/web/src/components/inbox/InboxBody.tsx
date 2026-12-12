@@ -3,7 +3,7 @@ import { cn } from "@/lib/cn";
 import { splitNoticeBody } from "@/lib/qualityNotices";
 
 /**
- * A notice's body as a row reads it: one line, or every line once the row is
+ * A notice's body as a row reads it: a two-line preview, or every line once the row is
  * open.
  *
  * Bodies are composed by the server (contract C1). Ones written before
@@ -14,7 +14,7 @@ import { splitNoticeBody } from "@/lib/qualityNotices";
  */
 export function InboxBody({ body, open = false, operator = false, className }: {
   body: string;
-  /** The whole body, line by line, instead of its first line. */
+  /** The whole body, line by line, instead of its preview. */
   open?: boolean;
   operator?: boolean;
   className?: string;
@@ -25,8 +25,8 @@ export function InboxBody({ body, open = false, operator = false, className }: {
   return (
     <div className={cn("text-ui text-text-2", className)}>
       {open
-        ? lines.map((line, index) => <p key={index} className="max-w-measure">{line}</p>)
-        : lines.length > 0 && <p className="truncate">{lines.join(" ")}</p>}
+        ? <div data-inbox-expanded-body="" className="mt-2.5 space-y-2 rounded-card px-4 py-3">{lines.map((line, index) => <p key={index} className="max-w-measure leading-relaxed text-text">{line}</p>)}</div>
+        : lines.length > 0 && <p className="line-clamp-2 break-words leading-relaxed">{lines.join(" ")}</p>}
       {showTechnical && (
         // Above the row's stretched link, so the disclosure opens rather than
         // following the row.

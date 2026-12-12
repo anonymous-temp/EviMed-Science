@@ -65,6 +65,21 @@ def _module_ledger(pipeline, report_written: bool) -> dict:
     strategy = getattr(pipeline, "search_strategy", None) or {}
     modules: dict[str, dict] = {}
 
+    corpus = getattr(pipeline, "corpus", None) or {}
+    if not corpus:
+        modules["corpus"] = _module("skipped", "the search did not record how many records PubMed matched")
+    else:
+        problems = []
+        if corpus["truncated"]:
+            problems.append(
+                f"analysed {corpus['analysed']:,} of {corpus['total_found']:,} records PubMed matched "
+                f"(resource bound {corpus['max_records']:,}; sampling rule {corpus['sampling_rule']}); "
+                "the year trend and every ranking describe the sample"
+            )
+        if corpus["fetch_failed_records"]:
+            problems.append(f"{corpus['fetch_failed_records']:,} records were not obtained (EFetch failed after its retries)")
+        modules["corpus"] = _module("degraded", "; ".join(problems)) if problems else _module("ok")
+
     if strategy.get("fallback_reason"):
         modules["searchStrategy"] = _module(
             "degraded",
@@ -97,10 +112,31 @@ def _module_ledger(pipeline, report_written: bool) -> dict:
         else:
             modules["citationSource"] = _module("ok")
 
+    check = _read_json(Path(getattr(pipeline, "output_dir", "")) / "data" / "narrative_number_check.json") \
+        if getattr(pipeline, "output_dir", None) else None
+    if check is not None:
+        unresolved = len(check.get("unresolved", []))
+        if unresolved:
+            modules["narrativeNumbers"] = _module(
+                "degraded",
+                f"{check['unsupported_sentences']} narrative sentences carried numbers that are not among the data values; "
+                f"{check['rewritten']} were rewritten without them, {unresolved} remain as written",
+            )
+        else:
+            modules["narrativeNumbers"] = _module("ok")
+
     modules["report"] = _module("ok") if report_written else _module(
         "failed", "the pipeline did not create a usable report", fatal=True
     )
     return modules
+
+
+def _read_json(path: Path) -> dict | None:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def _degraded(modules: dict) -> bool:
@@ -112,6 +148,38 @@ def _fatal_step(modules: dict) -> tuple[str, dict] | None:
         if entry.get("fatal"):
             return name, entry
     return None
+
+
+def _no_records(pipeline, topic: str) -> RuntimeError:
+    """A search that found nothing is a named outcome with what was searched.
+
+    Never a missing report, and never a landscape of an empty set.
+    """
+    meta = getattr(pipeline, "search_meta", None) or {}
+    strategy = getattr(pipeline, "search_strategy", None) or {}
+    searched = {
+        "formalQuery": strategy.get("formal_query", ""),
+        "fallbackQuery": strategy.get("fallback_query", ""),
+        "dateFrom": getattr(pipeline, "date_from", ""),
+        "dateTo": getattr(pipeline, "date_to", ""),
+        "totalFound": meta.get("total_found"),
+        "retrieved": meta.get("retrieved"),
+    }
+    if meta.get("total_found"):
+        message = (
+            f"PubMed matched {meta['total_found']:,} records for '{topic}' but none was usable "
+            "after the records were read and cleaned"
+        )
+    else:
+        message = (
+            f"PubMed matched 0 records for '{topic}' (query: {searched['formalQuery'] or topic}"
+            + (f"; the raw topic was also tried: {searched['fallbackQuery']}" if searched["fallbackQuery"] else "")
+            + "); broaden the topic or the date range"
+        )
+    failure = RuntimeError(message)
+    failure.code = "bibliometric_no_records"
+    failure.detail = {"searched": searched}
+    return failure
 
 
 def run(request_path: Path, output_dir: Path) -> int:
@@ -126,8 +194,9 @@ def run(request_path: Path, output_dir: Path) -> int:
         output_language = str(request.get("outputLanguage") or "zh").strip().lower()
         if output_language not in {"zh", "en"}:
             raise ValueError("outputLanguage must be zh or en")
-        max_records = int(request.get("maxRecords") or 1000)
-        if not 20 <= max_records <= 5000:
+        # 0 = the deployment's resource bound (Config.max_records, MAX_RECORDS).
+        max_records = int(request.get("maxRecords") or 0)
+        if max_records and not 20 <= max_records <= 5000:
             raise ValueError("maxRecords must be between 20 and 5000")
 
         from bibliometric.config import load_config
@@ -144,6 +213,8 @@ def run(request_path: Path, output_dir: Path) -> int:
             lang=output_language,
         )
         pipeline.run()
+        if not pipeline.articles:
+            raise _no_records(pipeline, topic)
         report = output_dir / "report.md"
         report_written = report.is_file() and report.stat().st_size >= 100
         modules = _module_ledger(pipeline, report_written)
@@ -162,6 +233,7 @@ def run(request_path: Path, output_dir: Path) -> int:
             "status": "succeeded",
             "topic": topic,
             "records": len(pipeline.articles),
+            "corpus": getattr(pipeline, "corpus", None) or None,
             "report": report.name,
             "modules": modules,
             "degraded": _degraded(modules),
@@ -188,6 +260,8 @@ def run(request_path: Path, output_dir: Path) -> int:
             labels = getattr(error, "labels", None)
             if labels:
                 failure["errorDetail"] = {"unresolvedConcepts": list(labels)}
+            elif getattr(error, "detail", None):
+                failure["errorDetail"] = error.detail
         modules = getattr(error, "modules", None)
         if modules is None and code == "concept_block_unresolved":
             modules = {

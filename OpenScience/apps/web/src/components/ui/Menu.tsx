@@ -1,4 +1,5 @@
-import { useRef, useState, type KeyboardEvent, type ReactElement, type AnchorHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode, type AnchorHTMLAttributes } from "react";
+import { SIDEBAR_PREVIEW_CLOSED } from "@/lib/sidebarLayout";
 import { useHref, useLinkClickHandler } from "react-router";
 import * as Popover from "@radix-ui/react-popover";
 import { Check, Loader2, MoreHorizontal, type LucideIcon } from "lucide-react";
@@ -25,6 +26,8 @@ export interface MenuItem {
   replace?: boolean;
   onSelect: () => void;
   icon?: LucideIcon;
+  /** Noninteractive category marker; hidden from assistive technology beside the label. */
+  marker?: ReactNode;
   /** Red text: deletes or discards something. */
   destructive?: boolean;
   disabled?: boolean;
@@ -70,12 +73,48 @@ export function ActionLink({ to, state, replace, inert, onClick, children, ...pr
     onAuxClick={event => { if (inert) event.preventDefault(); else props.onAuxClick?.(event); }}>{children}</a>;
 }
 
+function MenuRow({ item, single, reserveIcon, onSelect }: {
+  item: MenuItem;
+  single: boolean;
+  reserveIcon: boolean;
+  onSelect: () => void;
+}) {
+  const disabled = item.disabled || item.loading;
+  const selectable = single || item.toggle;
+  const role = item.toggle ? "menuitemcheckbox" : single ? "menuitemradio" : "menuitem";
+  const props = {
+    role,
+    "aria-checked": selectable ? Boolean(item.checked) : undefined,
+    "aria-busy": item.loading || undefined,
+    onClick: onSelect,
+    className: cn(
+      "flex h-control w-full min-w-0 items-center gap-2 rounded px-2 text-left text-ui font-normal outline-none transition-colors duration-fast max-lg:h-11 motion-reduce:transition-none",
+      item.destructive ? "text-danger" : "text-text",
+      disabled ? "cursor-not-allowed opacity-disabled" : "hover:bg-surface-2 focus-visible:bg-surface-2",
+    ),
+  };
+  const leading = item.loading ? <Loader2 size={16} className="animate-spin motion-reduce:animate-none" />
+    : item.icon ? <item.icon size={16} /> : item.marker;
+  const content = <>
+    {reserveIcon && <span aria-hidden="true"
+      className={cn("inline-flex size-4 shrink-0 items-center justify-center", !item.destructive && "text-text-3")}>{leading}</span>}
+    {item.marker && (item.icon || item.loading) && <span aria-hidden="true" className="inline-flex shrink-0 items-center">{item.marker}</span>}
+    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+    {selectable && item.checked && <Check size={16} aria-hidden="true" className="shrink-0 text-accent" />}
+  </>;
+  if (item.to !== undefined) {
+    return <ActionLink {...props} to={item.to} state={item.state} replace={item.replace} inert={disabled}
+      aria-disabled={disabled || undefined}>{content}</ActionLink>;
+  }
+  return <button type="button" {...props} disabled={disabled}>{content}</button>;
+}
+
 /**
  * Component: Menu; owner: H; rules: DS21, DS22.2–DS22.4/AT52–AT54, DESIGN.md component adoption.
  * Anatomy: Caller/default trigger plus portalled grouped menu with checks and separators.
- * Variants: start/end alignment; destructive and disabled items.
+ * Variants: start/end alignment and bottom/right placement; destructive and disabled items; optional decorative category markers.
  * States: Local open state; caller owns selected/disabled facts.
- * Hit area: Trigger geometry is caller-owned; menu rows are h-8.
+ * Hit area: Trigger geometry is caller-owned; links and actions share the control height and centered icon column.
  * Keyboard: Arrow/Home/End traversal, native selection and Escape/focus return.
  * Long content: Item labels truncate; long menus scroll within Radix-reported available height.
  * Theme: Surface/border/text and destructive roles; shared motion policy.
@@ -86,6 +125,8 @@ export function Menu({
   items,
   label,
   align = "end",
+  side = "bottom",
+  overlayOwner,
   children,
   className,
   defaultOpen = false,
@@ -94,13 +135,24 @@ export function Menu({
   /** The trigger's accessible name (and the default trigger's tooltip). */
   label: string;
   align?: "start" | "end";
+  /** Sidebar selectors open beside their trigger; collision handling still keeps the menu in the viewport. */
+  side?: "bottom" | "right";
+  /** A sidebar-owned portal participates in the rail preview's pointer and dismissal boundary. */
+  overlayOwner?: "sidebar";
   children?: ReactElement;
   className?: string;
   /** Open on mount: `LazyMenu`'s stand-in was clicked before this arrived. */
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  useEffect(() => {
+    if (overlayOwner !== "sidebar") return;
+    const close = () => setOpen(false);
+    window.addEventListener(SIDEBAR_PREVIEW_CLOSED, close);
+    return () => window.removeEventListener(SIDEBAR_PREVIEW_CLOSED, close);
+  }, [overlayOwner]);
   const list = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const enabled = () => [...(list.current?.querySelectorAll<HTMLElement>('[role^=menuitem]:not([disabled]):not([aria-disabled="true"])') ?? [])];
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -122,20 +174,30 @@ export function Menu({
 
   const single = items.some((item) => item !== "separator" && !("heading" in item) && !item.toggle && item.checked !== undefined);
 
+  const reserveIcon = items.some(item => item !== "separator" && !("heading" in item) && (item.icon || item.marker || item.loading));
+
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild aria-haspopup="menu">
+      <Popover.Trigger ref={trigger} asChild aria-haspopup="menu">
         {children ?? <IconButton icon={MoreHorizontal} label={label} size="sm" active={open} />}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
+          data-sidebar-overlay={overlayOwner === "sidebar" ? "" : undefined}
           align={align}
-          side="bottom"
+          side={side}
           sideOffset={4}
           collisionPadding={8}
           // The press that dismisses a menu is the menu's alone: a menu opened inside a drawer or a dialog must not hand the same
           // Escape on to it (the layer listens on the document, and Radix's own listener runs first and does not stop it).
           onEscapeKeyDown={(event) => event.stopPropagation()}
+          // A menu selection can open a dialog before the menu unmounts. That
+          // dialog owns focus; restoring the menu trigger would put it behind the scrim.
+          onCloseAutoFocus={event => {
+            const modal = document.activeElement?.closest('[aria-modal="true"]');
+            if (modal && !modal.contains(trigger.current)) event.preventDefault();
+            if (trigger.current?.closest("[inert]")) event.preventDefault();
+          }}
           onOpenAutoFocus={(event) => {
             // The first item takes focus, as in a menu — not the container.
             event.preventDefault();
@@ -145,39 +207,14 @@ export function Menu({
           // is still seen (spec §7.4); drops 4 px as it opens.
           className={cn("z-popover max-h-[var(--radix-popover-content-available-height)] min-w-40 max-w-[var(--radix-popover-content-available-width)] overflow-y-auto animate-menu-in rounded-card border border-border bg-surface p-1 shadow-e2 outline-none", className)}
         >
-          <div ref={list} role="menu" aria-label={label} tabIndex={-1} onKeyDown={onKeyDown} className="flex flex-col outline-none">
+          <div ref={list} role="menu" aria-label={label} tabIndex={-1} onKeyDown={onKeyDown} className="flex flex-col gap-0.5 outline-none">
             {items.map((item, index) => item === "separator" ? (
-              <div key={`separator-${index}`} role="separator" className="my-1 h-px bg-border" />
+              <div key={`separator-${index}`} role="separator" className="mx-2 my-1 h-px rounded-full bg-border" />
             ) : "heading" in item ? (
               <div key={`heading-${index}`} role="presentation" className="px-2 pb-1 pt-2 text-meta text-text-3">{item.heading}</div>
-            ) : item.to !== undefined ? (
-              <ActionLink key={`${item.label}-${index}`} to={item.to} state={item.state} replace={item.replace} inert={item.disabled || item.loading} role={item.toggle ? "menuitemcheckbox" : single ? "menuitemradio" : "menuitem"} aria-checked={item.toggle || single ? Boolean(item.checked) : undefined} aria-disabled={item.disabled || item.loading || undefined} aria-busy={item.loading || undefined}
-                onAuxClick={event => { if (item.disabled || item.loading) event.preventDefault(); }}
-                onClick={event => { if (item.disabled || item.loading) { event.preventDefault(); return; } setOpen(false); item.onSelect(); }}
-                className={cn("flex min-h-8 items-center rounded px-2 text-ui text-text outline-none hover:bg-surface-2 focus-visible:bg-surface-2", item.disabled && "opacity-disabled", item.destructive && "text-danger")}>{item.loading && <Loader2 size={16} aria-hidden="true" className="shrink-0 animate-spin" />}{item.icon && <item.icon size={16} aria-hidden="true" />}{item.label}{(single || item.toggle) && item.checked && <Check size={16} aria-hidden="true" />}</ActionLink>
             ) : (
-              <button
-                key={`${item.label}-${index}`}
-                type="button"
-                role={item.toggle ? "menuitemcheckbox" : single ? "menuitemradio" : "menuitem"}
-                aria-checked={item.toggle || single ? Boolean(item.checked) : undefined}
-                disabled={item.disabled || item.loading}
-                aria-busy={item.loading || undefined}
-                onClick={() => {
-                  setOpen(false);
-                  item.onSelect();
-                }}
-                className={cn(
-                  "flex h-8 w-full items-center gap-2 rounded px-2 text-left text-ui outline-none transition-colors duration-fast",
-                  "hover:bg-surface-2 focus-visible:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-disabled",
-                  item.destructive ? "text-danger" : "text-text",
-                )}
-              >
-                {item.loading && <Loader2 size={16} aria-hidden="true" className="shrink-0 animate-spin" />}
-                {item.icon && <item.icon size={16} className="shrink-0 text-text-3" aria-hidden="true" />}
-                <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                {(single || item.toggle) && item.checked && <Check size={16} className="shrink-0 text-accent" aria-hidden="true" />}
-              </button>
+              <MenuRow key={`${item.label}-${index}`} item={item} single={single} reserveIcon={reserveIcon}
+                onSelect={() => { setOpen(false); item.onSelect(); }} />
             ))}
           </div>
         </Popover.Content>

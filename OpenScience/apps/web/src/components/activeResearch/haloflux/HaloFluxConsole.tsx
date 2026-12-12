@@ -19,7 +19,7 @@ const CALLOUT_TURN_MS = 3600, CALLOUT_FADE_MS = 400;
  * console steps down — first to one pixel per CSS pixel at 24 frames a second, then to a still redrawn on each change and every few
  * seconds while the round runs — so the page around it keeps answering.
  */
-const SLOW_FRAME_MS = 70, VERY_SLOW_FRAME_MS = 250, SAMPLE_FRAMES = 8, SAMPLE_MS = 1500, REDUCED_FPS = 24, STILL_HEARTBEAT_MS = 2500;
+const SLOW_FRAME_MS = 40, VERY_SLOW_FRAME_MS = 250, SAMPLE_FRAMES = 8, SAMPLE_MS = 1500, REDUCED_FPS = 24, PANEL_FRAME_MS = 100, STILL_HEARTBEAT_MS = 2500;
 const MODE_WORD = { think: "推理", call: "操作", wait: "等待" } as const;
 
 /**
@@ -63,15 +63,26 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
     const canvases = val.current && idx.current ? { val: val.current, idx: idx.current } : null;
     const research = host.current;
     let closed = false, visible = true, pending = 0, last = 0, sized = false, resizeTimer = 0, heartbeat = 0;
-    let quality = 0, drawn = 0, lastStill = 0, stillTimer = 0, sampleFrom = 0;
+    let quality = 0, drawn = 0, lastPanel = 0, lastStill = 0, stillTimer = 0, sampleFrom = 0, sizeKey = "", resized = false;
     const intervals: number[] = [];
     const lite = window.matchMedia?.("(pointer: coarse)").matches || window.innerWidth < 760;
     const fail = () => { if (closed) return; closed = true; cancelAnimationFrame(pending); setFailed(true); };
     const size = () => {
       const current = engine.current;
       if (!current || canvas.clientWidth < 20 || canvas.clientHeight < 20) return false;
-      const dpr = quality > 0 ? 1 : Math.min(window.devicePixelRatio || 1, lite ? 1.75 : 2);
-      current.stage.resize(dpr); current.panels?.resize(dpr); sized = true;
+      // The stage dominates the cost at Retina resolution; the smaller
+      // instruments need only one device pixel per CSS pixel.
+      const dpr = quality > 0 ? 1 : Math.min(window.devicePixelRatio || 1, lite ? 1 : 1.5);
+      const dimensions = [canvas, ...Object.values(canvases ?? {})].flatMap(item => {
+        const rect = item.getBoundingClientRect();
+        return [rect.width, rect.height];
+      });
+      const nextKey = [dpr, ...dimensions].join(":");
+      resized = nextKey !== sizeKey;
+      if (resized) {
+        current.stage.resize(dpr); current.panels?.resize(1); sizeKey = nextKey; lastPanel = 0;
+      }
+      sized = true;
       return true;
     };
     const frame = (now: number) => {
@@ -96,7 +107,13 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
         }
         const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
         last = now; drawn = now;
-        current.stage.draw(dt); current.panels?.draw();
+        current.stage.draw(dt);
+        // The instruments have no pointer interaction and can update at ten
+        // frames per second without slowing the stage.
+        if (!lastPanel || now - lastPanel >= PANEL_FRAME_MS) {
+          current.panels?.draw();
+          lastPanel = now;
+        }
       } catch { fail(); return; }
       pending = requestAnimationFrame(frame);
     };
@@ -116,12 +133,11 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
       if (quality > 1 || !moving.current) { still(); return; }
       if (!pending && !closed && moving.current && visible && !document.hidden && sized) pending = requestAnimationFrame(frame);
     };
-    const redraw = () => { if (moving.current && quality < 2) schedule(); else still(); };
-    // A resize rebuilds the stage and clears its canvas: when nothing is moving the art is settled again and drawn at once, so the
-    // canvas is never blank while the stills' throttle waits (the walk of 2026-12-02 photographed that second).
+    const redraw = () => { lastPanel = 0; if (moving.current && quality < 2) schedule(); else still(); };
+    // A resize clears the stage: settle and draw it immediately when still.
     const settle = () => {
       const current = engine.current;
-      if (!current || moving.current) return;
+      if (!current || moving.current || !resized) return;
       for (let i = 0; i < 8; i++) current.stage.draw(0.15);
       lastStill = 0;
     };
@@ -140,7 +156,7 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
         engine.current = { stage, panels, redraw };
         apply(engine.current, research, latest.current, null);
         applied.current = latest.current;
-        // Settle the art once, so a still is never a blank ring: the web and the beams are drawn, the cards are the round's.
+        // Settle the art once, so a still is never a blank ring.
         if (size()) { settle(); redraw(); }
         resize.observe(element); viewport?.observe(element);
       } catch { fail(); }

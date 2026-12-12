@@ -7,7 +7,7 @@
 # child is) and `produces` (which contract validates the result) are
 # required. `tools` uses the model-visible names.
 id: peer-review
-version: 1.0.2
+version: 1.1.1
 title: 论文同行评审
 category: 研究质量
 description: 按研究类型匹配报告规范，对上传论文的方法学、统计学、完整性和证据位置进行审查，并给出可执行的修改建议。
@@ -22,6 +22,7 @@ tools:
 - mcp__evimed__literature_search
 - mcp__evimed__kb_search
 - mcp__evimed__kb_browse
+- mcp__evimed__research_calculate
 produces:
 - contractKind: peer-review-report
   outputs:
@@ -40,6 +41,7 @@ inputs:
   optional:
   - articleType
   - outputLanguage
+  - rubrics
 estimatedMinutes:
 - 20
 - 120
@@ -61,10 +63,9 @@ display:
   - "审查我上传的论文，定位方法学、统计学、报告规范和完整性问题。"
   - "按 CONSORT 审查这篇随机对照试验稿件的报告完整性。"
   materials: "需要先把稿件上传到知识库"
-  estimatedMinutes:
-    min: 20
-    max: 120
   outputs:
   - "审稿意见报告与可执行的修改建议"
   knownLimits:
-  - "按报告规范清单逐项审查；学科前沿与创新性的判断仍需同行专家。"
+  - "稿件必须有可读文字：空文件或没有文字层的扫描件会被退回并说明要上传什么，不会生成审稿意见。"
+  - "按报告规范清单逐项审查，你指定的清单优先，否则按识别出的研究类型选择，报告里会写明用了哪些清单；表格或附件没能解析的部分不会被判为缺失。"
+  - "学科前沿与创新性的判断仍需同行专家；意见是供作者和编辑参考的，不是期刊决定。"

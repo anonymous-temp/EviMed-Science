@@ -1,11 +1,13 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createPortal } from "react-dom";
 import { MemoryRouter } from "react-router";
 import { createRef, useState } from "react";
 import { Pencil } from "lucide-react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { FilterChip, FilterChips, FilterSelect } from "./FilterChips";
 import { Drawer } from "./Drawer";
+import { FormDialog } from "./FormDialog";
 import { IconButton } from "./IconButton";
 import { List, ListHeader, ListRow } from "./ListRow";
 import { Menu } from "./Menu";
@@ -153,6 +155,13 @@ describe("Tabs", () => {
 });
 
 describe("ListRow", () => {
+  it("keeps a ranking ordered while sharing the divided list recipe", () => {
+    render(<List label="排行" ordered divided data-frontier-list="hot"><li>首项</li><li>次项</li></List>);
+    const list = screen.getByRole("list", { name: "排行" });
+    expect(list.tagName).toBe("OL");
+    expect(list).toHaveAttribute("data-frontier-list", "hot");
+    expect(screen.getAllByRole("listitem").map(item => item.textContent)).toEqual(["首项", "次项"]);
+  });
   // 2026-10-27: the mark at a row's end says where its press goes — › here, ↗ out of the section the list is in, an outside address included.
   it("marks a route that leaves the section ↗, as an outside address, and a route that stays › ", () => {
     render(
@@ -410,9 +419,10 @@ describe("ListRow", () => {
     expect(onOpen).toHaveBeenCalledOnce();
   });
 
-  it("draws a divided list's rules straight: its rows drop the corner that bent them", () => {
-    render(<List label="定时研究" divided><ListRow title="一" /><ListRow title="二" /></List>);
-    expect(screen.getByRole("list", { name: "定时研究" })).toHaveClass("divide-y", "[&>li]:rounded-none");
+  it("separates straight dividers from each row's rounded hover ground", () => {
+    render(<List label="定时研究" divided><ListRow title="一" onOpen={() => {}} /><ListRow title="二" onOpen={() => {}} /></List>);
+    expect(screen.getByRole("list", { name: "定时研究" })).toHaveClass("list-row-dividers");
+    for (const row of screen.getAllByRole("listitem")) expect(row).toHaveClass("rounded", "hover:bg-surface-2");
   });
 });
 
@@ -444,6 +454,35 @@ describe("Switch", () => {
 });
 
 describe("Menu", () => {
+  it("leaves focus in a dialog opened by an item and returns to the stable menu trigger after dismissal", async () => {
+    const returnFocusRef = createRef<HTMLButtonElement>();
+    function DownloadMenu() {
+      const [downloading, setDownloading] = useState(false);
+      return <>
+        <Menu label="题录导出" items={[{ label: "PDF", onSelect: () => setDownloading(true) }]}>
+          <button ref={returnFocusRef} type="button">题录导出</button>
+        </Menu>
+        {downloading && createPortal(<FormDialog title="下载进度" returnFocusRef={returnFocusRef} onClose={() => setDownloading(false)}>
+          <p role="status">正在生成题录</p>
+          <button type="button" onClick={() => setDownloading(false)}>完成</button>
+        </FormDialog>, document.body)}
+      </>;
+    }
+    render(<DownloadMenu />);
+    const trigger = screen.getByRole("button", { name: "题录导出" });
+    await userEvent.click(trigger);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "PDF" }));
+    const dialog = await screen.findByRole("dialog", { name: "下载进度" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    // Let the menu's deferred focus cleanup run before checking the new layer's ownership.
+    await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
+    expect(dialog).toHaveFocus();
+    expect(trigger).not.toHaveFocus();
+    await userEvent.click(within(dialog).getByRole("button", { name: "完成" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
   it("opens from the quiet 「⋯」, focuses the first item and runs the chosen one", async () => {
     const onDelete = vi.fn();
     render(<Menu label="更多操作" items={[{ label: "重命名", onSelect: vi.fn() }, "separator", { label: "删除", destructive: true, onSelect: onDelete }]} />);
@@ -467,6 +506,7 @@ describe("Menu inside a layer", () => {
     await screen.findByRole("menu");
     await userEvent.keyboard("{Escape}");
     await vi.waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "更多" })).toHaveFocus();
     expect(onClose).not.toHaveBeenCalled();
     await userEvent.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(1);

@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WebApiError } from "@/lib/apiClient";
 import { CapsuleSharePanel, recipientsOf } from "./CapsuleSharePanel";
 
 const client = vi.hoisted(() => ({
@@ -30,7 +31,7 @@ describe("分享给平台里的人", () => {
     expect(send).toBeDisabled();
     await userEvent.type(screen.getByLabelText("发给平台内的账号"), "Alice Reader, nobody, 另一个人");
     await userEvent.click(send);
-    await waitFor(() => expect(client.deliverCapsule).toHaveBeenCalledWith("cap-1", { recipients: ["Alice Reader", "nobody", "另一个人"] }));
+    await waitFor(() => expect(client.deliverCapsule).toHaveBeenCalledWith("cap-1", { requestId: expect.any(String), recipients: ["Alice Reader", "nobody", "另一个人"] }));
     expect(await screen.findByText("已发给 1 位；其余 2 位没有送达（名字没有对上，或对方不能接收）。")).toBeInTheDocument();
   });
 
@@ -40,14 +41,14 @@ describe("分享给平台里的人", () => {
     const { rerender } = render(<CapsuleSharePanel capsuleId="cap-1" card={{ author: "心内科 王医生" }} />);
     await userEvent.type(screen.getByLabelText("发给平台内的账号"), "Alice Reader");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
-    await waitFor(() => expect(client.deliverCapsule).toHaveBeenCalledWith("cap-1", { recipients: ["Alice Reader"], card: { author: "心内科 王医生" } }));
+    await waitFor(() => expect(client.deliverCapsule).toHaveBeenCalledWith("cap-1", { requestId: expect.any(String), recipients: ["Alice Reader"], card: { author: "心内科 王医生" } }));
     await userEvent.click(screen.getByRole("button", { name: "创建分享链接" }));
     await waitFor(() => expect(client.createShareLink).toHaveBeenCalledWith("cap-1", { card: { author: "心内科 王医生" } }));
     // The signature is the dialog's to change between shares: the next one is made with whatever it holds then.
     rerender(<CapsuleSharePanel capsuleId="cap-1" card={undefined} />);
     await userEvent.type(screen.getByLabelText("发给平台内的账号"), "Bob Reader");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
-    await waitFor(() => expect(client.deliverCapsule).toHaveBeenLastCalledWith("cap-1", { recipients: ["Bob Reader"] }));
+    await waitFor(() => expect(client.deliverCapsule).toHaveBeenLastCalledWith("cap-1", { requestId: expect.any(String), recipients: ["Bob Reader"] }));
     await userEvent.click(screen.getByRole("button", { name: "创建分享链接" }));
     await waitFor(() => expect(client.createShareLink).toHaveBeenLastCalledWith("cap-1"));
   });
@@ -58,7 +59,7 @@ describe("分享给平台里的人", () => {
     await userEvent.type(screen.getByLabelText("发给平台内的账号"), "ghost");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
     expect(await screen.findByText("没有送达任何人：名字没有对上，或对方现在不能接收。")).toBeInTheDocument();
-    client.deliverCapsule.mockRejectedValueOnce(new Error("还没有可以分享的内容。"));
+    client.deliverCapsule.mockRejectedValueOnce(new WebApiError("还没有可以分享的内容。", { status: 409, code: "capsule_export_empty" }));
     await userEvent.type(screen.getByLabelText("发给平台内的账号"), "alice");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("还没有可以分享的内容。");
@@ -104,18 +105,55 @@ describe("分享给平台里的人", () => {
     const { rerender } = render(<CapsuleSharePanel capsuleId="cap-1" excludeEntryIds={["fact:one"]} />);
     await userEvent.type(screen.getByLabelText("发给平台内的账号"), "Alice Reader");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
-    await waitFor(() => expect(client.deliverCapsule).toHaveBeenCalledWith("cap-1", { recipients: ["Alice Reader"], excludeEntryIds: ["fact:one"] }));
+    await waitFor(() => expect(client.deliverCapsule).toHaveBeenCalledWith("cap-1", { requestId: expect.any(String), recipients: ["Alice Reader"], excludeEntryIds: ["fact:one"] }));
     await userEvent.click(screen.getByRole("button", { name: "创建分享链接" }));
     await waitFor(() => expect(client.createShareLink).toHaveBeenCalledWith("cap-1", { excludeEntryIds: ["fact:one"] }));
     rerender(<CapsuleSharePanel capsuleId="cap-1" excludeEntryIds={[]} />);
     await userEvent.type(screen.getByLabelText("发给平台内的账号"), "Bob Reader");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
-    await waitFor(() => expect(client.deliverCapsule).toHaveBeenLastCalledWith("cap-1", { recipients: ["Bob Reader"] }));
+    await waitFor(() => expect(client.deliverCapsule).toHaveBeenLastCalledWith("cap-1", { requestId: expect.any(String), recipients: ["Bob Reader"] }));
   });
 
   it("is not where the method pack is: that is no share between accounts, and works with sharing off", () => {
     render(<CapsuleSharePanel capsuleId="cap-1" />);
     expect(screen.queryByRole("button", { name: "导出做法" })).not.toBeInTheDocument();
+  });
+
+  // UX-share-lists-read-state: a failed read of the sent shares or the live links says so with a retry; it is never drawn as none.
+  it("says a list it could not read, with its retry, and draws nothing only for a list read as empty", async () => {
+    client.listSentDeliveries.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue([
+      { id: "d1", state: "imported", createdAt: "2026-10-05T01:00:00Z", recipient: { name: "Alice Reader" } },
+    ]);
+    client.listShareLinks.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<CapsuleSharePanel capsuleId="cap-1" />);
+    expect(await screen.findByText("暂时读不到发出的分享。")).toBeInTheDocument();
+    expect(screen.getByText("暂时读不到分享链接。")).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: "重试" })[0]);
+    expect(await screen.findByText("发出的分享 1 条")).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: "重试" })[0]);
+    await waitFor(() => expect(screen.queryByText("暂时读不到分享链接。")).not.toBeInTheDocument());
+    expect(screen.queryByText(/分享链接 \d+ 个/)).not.toBeInTheDocument();
+  });
+
+  // UX-capsule-send-request-id: a second press after an answer that never came is the same send, with the same request id; a new
+  // recipient list is a new send.
+  it("sends the same request id again after an unknown outcome, and a new one for a new intent", async () => {
+    client.deliverCapsule.mockRejectedValueOnce(new WebApiError("request_timeout", { status: 0, code: "request_timeout" }))
+      .mockResolvedValue({ delivered: 1, notDelivered: 0, snapshot: null });
+    render(<CapsuleSharePanel capsuleId="cap-1" />);
+    await userEvent.type(screen.getByLabelText("发给平台内的账号"), "Alice");
+    await userEvent.click(screen.getByRole("button", { name: "发送" }));
+    expect(await screen.findByText("没有收到发送的结果；再按“发送”只会发出一次。")).toBeInTheDocument();
+    expect(screen.getByLabelText("发给平台内的账号")).toHaveValue("Alice");
+    await userEvent.click(screen.getByRole("button", { name: "发送" }));
+    await screen.findByText("已发给 1 位。");
+    const [first, second] = client.deliverCapsule.mock.calls.map((call) => call[1].requestId);
+    expect(first).toMatch(/^req_/);
+    expect(second).toBe(first);
+    await userEvent.type(screen.getByLabelText("发给平台内的账号"), "Bob");
+    await userEvent.click(screen.getByRole("button", { name: "发送" }));
+    await waitFor(() => expect(client.deliverCapsule).toHaveBeenCalledTimes(3));
+    expect(client.deliverCapsule.mock.calls[2][1].requestId).not.toBe(first);
   });
 
   it("does nothing without a capsule", () => {
@@ -135,7 +173,7 @@ it("delivery and link use the preview's exact scopes and private digests and res
   render(<CapsuleSharePanel capsuleId="cap-1" scopes={scopes} includePrivateEntries={includePrivateEntries} onShared={onShared}/>);
   await userEvent.type(screen.getByLabelText("发给平台内的账号"),"Alice");
   await userEvent.click(screen.getByRole("button",{name:"发送"}));
-  await waitFor(()=>expect(client.deliverCapsule).toHaveBeenCalledWith("cap-1",{recipients:["Alice"],scopes,includePrivateEntries}));
+  await waitFor(()=>expect(client.deliverCapsule).toHaveBeenCalledWith("cap-1",{requestId: expect.any(String), recipients:["Alice"],scopes,includePrivateEntries}));
   expect(onShared).toHaveBeenCalledTimes(1);
   await userEvent.click(screen.getByRole("button",{name:"创建分享链接"}));
   await waitFor(()=>expect(client.createShareLink).toHaveBeenCalledWith("cap-1",{scopes,includePrivateEntries}));

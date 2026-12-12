@@ -360,11 +360,12 @@ export function toolResultCount(body) {
  * what the reader is watching for.
  *
  * @param {any} block the kernel's call node
- * @param {{ verb: string, subject?: readonly string[], subjectKind?: string }} phrase
+ * @param {{ verb: string, subject?: readonly string[], subjectKind?: string, startVerb?: string, statusVerb?: string }} phrase
  * @param {any} kit
- * @returns {{ label: string, outcome: string | null }}
+ * @param {((jobId: string, startedAt: number | null) => boolean) | null} [laterStatusOf] whether a later status call of this job exists
+ * @returns {{ label: string, outcome: string | null, hidden?: boolean, jobId?: string }}
  */
-export function toolLineView(block, phrase, kit) {
+export function toolLineView(block, phrase, kit, laterStatusOf = null) {
   const call = kit.toolCallState(block);
   const keys = Array.isArray(phrase?.subject) ? phrase.subject : [];
   let subject = '';
@@ -373,7 +374,13 @@ export function toolLineView(block, phrase, kit) {
     const text = phrase.subjectKind === 'host' ? toolSubjectHost(raw) : toolSubjectText(raw);
     if (text) { subject = text; break; }
   }
-  const label = subject ? `${phrase.verb} · ${subject}` : phrase.verb;
+  // A managed job's tools (UX-1, 2026-12-11) are one tool called three ways: `capabilities` is machinery and draws nothing; `start`
+  // and `status` read as what the person is waiting for, in the job's own state — never as a poll that "returned no results".
+  const action = call.args && typeof call.args.action === 'string' ? call.args.action : '';
+  const managedJob = typeof phrase?.startVerb === 'string';
+  if (managedJob && action === 'capabilities') return { label: '', outcome: null, hidden: true };
+  const verb = String(managedJob && action === 'start' ? phrase.startVerb : managedJob && action === 'status' && phrase.statusVerb ? phrase.statusVerb : phrase.verb);
+  const label = subject ? `${verb} · ${subject}` : verb;
   if (call.running) return { label, outcome: '进行中' };
   if (call.stopped) return { label, outcome: '已停止' };
   let body = null;
@@ -381,16 +388,32 @@ export function toolLineView(block, phrase, kit) {
     const parsed = call.text ? JSON.parse(call.text) : null;
     body = parsed && typeof parsed === 'object' ? parsed : null;
   } catch { body = null; }
+  const data = body && body.data && typeof body.data === 'object' ? body.data : null;
+  if (typeof data?.jobStatus === 'string') {
+    const jobId = typeof data.jobId === 'string' ? data.jobId : typeof call.args?.jobId === 'string' ? call.args.jobId : '';
+    // Consecutive status rows of one job collapse into the latest one: an earlier poll of a job a later poll has been asked about
+    // says nothing the later one does not.
+    if (action === 'status' && jobId && typeof laterStatusOf === 'function' && laterStatusOf(jobId, call.startedAt)) return { label, outcome: null, hidden: true };
+    if (data.jobStatus === 'queued') return { label, outcome: '排队中', jobId };
+    if (data.jobStatus === 'running') {
+      const minutes = Number.isFinite(data.elapsedSeconds) && data.elapsedSeconds >= 0 ? Math.floor(data.elapsedSeconds / 60) : null;
+      return { label, outcome: minutes === null ? '进行中' : `进行中 · 已 ${minutes} 分钟`, jobId };
+    }
+    return { label, outcome: data.jobStatus === 'succeeded' ? '已完成' : '未完成', jobId };
+  }
   if (call.isError || body?.status === 'error') return { label, outcome: '未取到' };
-  if (!body) return { label, outcome: '完成' };
+  // A managed job's answer nobody could read says nothing about the job: no tag, never 「完成」 (8: no vacuous truth). Another
+  // tool's unreadable result (the shell's plain text) still says only that the call ended.
+  if (!body) return { label, outcome: managedJob ? null : '完成' };
   // One documented field of one tool, read by name: whether a quotation is in
   // the source it claims. It is the only outcome a reader acts on directly.
-  const found = body.data && typeof body.data === 'object' ? body.data.found : undefined;
+  const found = data ? data.found : undefined;
   if (found === true) return { label, outcome: '原文中有' };
   if (found === false) return { label, outcome: '原文中未找到' };
   const count = toolResultCount(body);
   if (count != null) return { label, outcome: count > 0 ? `${count} 条` : '无结果' };
-  return { label, outcome: body.status === 'warning' ? '无结果' : '完成' };
+  // A warning without a count is not "no results".
+  return { label, outcome: body.status === 'warning' ? null : '完成' };
 }
 
 /**
@@ -539,6 +562,27 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
     return refused ? h(GateRefusalRow, { block }) : null;
   }
 
+  // The newest status call seen per managed job, so earlier polls of it draw nothing (UX-1). A record of what the page has drawn,
+  // not of the run: it is per page and starts empty.
+  const statusRecord = (() => {
+    /** @type {Map<string, number>} */
+    const newest = new Map();
+    /** @type {Set<() => void>} */
+    const listeners = new Set();
+    let version = 0;
+    return {
+      subscribe: (/** @type {() => void} */ listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+      version: () => version,
+      later: (/** @type {string} */ jobId, /** @type {number | null} */ startedAt) => Number.isFinite(startedAt) && (newest.get(jobId) ?? -Infinity) > Number(startedAt),
+      note: (/** @type {string} */ jobId, /** @type {number | null} */ startedAt) => {
+        if (!Number.isFinite(startedAt) || (newest.get(jobId) ?? -Infinity) >= Number(startedAt)) return;
+        newest.set(jobId, Number(startedAt));
+        version += 1;
+        for (const listener of [...listeners]) { try { listener(); } catch { /* a listener must not stop the others */ } }
+      },
+    };
+  })();
+
   /**
    * One research or shell tool's row. Built per tool name at start, so the
    * component identity is stable and the phrase is a closure constant.
@@ -547,8 +591,12 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
   function toolRowFor(phrase) {
     /** @param {{ block: any }} props */
     return function ToolRow({ block }) {
-      const model = modelOf(phrase.verb, () => toolLineView(block, phrase, kit));
+      // Which status call of a job is the latest: each row reads the shared record, so an earlier poll gives way when a later one lands.
+      kit.react.useSyncExternalStore(statusRecord.subscribe, statusRecord.version, statusRecord.version);
+      const model = modelOf(phrase.verb, () => toolLineView(block, phrase, kit, statusRecord.later));
+      kit.react.useLayoutEffect(() => { if (model?.jobId && !model.hidden) statusRecord.note(model.jobId, kit.toolCallState(block).startedAt); });
       if (!model) return h(PlainRow, { label: phrase.verb });
+      if (model.hidden) return null;
       return h('div', { style: step, 'data-evimed-toolview': 'tool' },
         h('span', { style: stepTitle }, model.label),
         model.outcome ? h('span', { style: tag }, model.outcome) : null);

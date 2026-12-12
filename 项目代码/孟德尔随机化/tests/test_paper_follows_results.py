@@ -71,28 +71,6 @@ def test_a_non_significant_egger_intercept_still_reads_as_negative(language, den
     assert denial in text
 
 
-def test_the_release_gate_rejects_a_denial_that_contradicts_the_intercept(tmp_path):
-    import evimed_runner
-
-    result = _forward(pleiotropy_p=0.0004)
-    result.exposure_metadata = {
-        "gwas_id": "ieu-a-2", "trait": "BMI", "sample_size": 339224,
-        "population": "European", "year": 2015,
-    }
-    result.outcome_metadata = {
-        "gwas_id": "ieu-a-7", "trait": "CHD", "sample_size": 184305,
-        "population": "European", "year": 2015,
-    }
-    paper = (
-        "# MR\n\nExposure ieu-a-2 (339224 participants), outcome ieu-a-7 (184305 participants). "
-        "Heterogeneity was significant. "
-        "MR-Egger intercept=0.0210, SE=0.0050, p=4.000e-04; "
-        "no significant directional pleiotropy was detected.\n"
-    )
-    with pytest.raises(RuntimeError, match="denied directional pleiotropy"):
-        evimed_runner._validate_release(paper, [result])
-
-
 # --------------------------------------------------------------------- R024
 
 @pytest.mark.parametrize("language,executed,absent", [

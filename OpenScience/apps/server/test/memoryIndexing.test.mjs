@@ -490,31 +490,165 @@ test("account deletion acquires the shared memory-index lock before any user-row
   assert.deepEqual(calls[0][1], ["memory-index-account:owner"]);
 });
 
-test("rebuild acquires account before capsule and releases both on an early superseded job", async () => {
-  const queries = [];
-  let released = 0;
-  const connection = {
-    async query(sql, values) { queries.push([sql, values]); },
-    release() { released++; },
+/** A database fake that records whether a transaction is open, refuses a dedicated pool connection, and answers by SQL. */
+function rebuildDatabase(rows, { olderClaim = false } = {}) {
+  const state = { inTransaction: false, queries: [] };
+  const answer = (sql, values) => {
+    state.queries.push([sql, values]);
+    if (/pg_advisory_lock|pg_try_advisory_lock/.test(sql)) throw new Error("a session advisory lock was asked for");
+    if (sql.includes("FROM evimed_product.jobs other, evimed_product.jobs mine")) return { rows: olderClaim ? [{ "?column?": 1 }] : [] };
+    return rows(sql, values);
   };
-  const indexing = new MemoryIndexing({
-    database: { pool: { async connect() { return connection; } } },
-    openViking: {},
-    jobs: { async finish() { return { status: "superseded_account_generation" }; } },
+  return {
+    state,
+    database: {
+      async query(sql, values) { return answer(sql, values); },
+      async transaction(operation) {
+        state.inTransaction = true;
+        try { return await operation({ async query(sql, values) { return answer(sql, values); } }); } finally { state.inTransaction = false; }
+      },
+      pool: { async connect() { throw new Error("rebuild must not hold a pooled connection of its own"); } },
+    },
+  };
+}
+
+/** The real client over the fake engine, every call asserting that no database transaction is open while it waits. */
+function guardedEngine(fake, state) {
+  return new Proxy(fake.client, {
+    get(target, name) {
+      const value = Reflect.get(target, name, target);
+      if (typeof value !== "function") return value;
+      return async (...args) => {
+        assert.equal(state.inTransaction, false, `the engine call ${String(name)} ran inside a database transaction`);
+        return value.apply(target, args);
+      };
+    },
   });
-  indexing.snapshot = async () => null;
-  await indexing.rebuild({ userId: "owner", id: "job", leaseToken: "lease", payload: { capsuleId: "capsule-a", accountCreatedAt: generation } });
-  assert.deepEqual(queries.map(([, values]) => values[0]), [
-    "memory-index-account:owner",
-    "memory-index:owner:capsule-a",
-    "memory-index:owner:capsule-a",
-    "memory-index-account:owner",
-  ]);
-  assert.match(queries[0][0], /pg_advisory_lock/);
-  assert.match(queries[1][0], /pg_advisory_lock/);
-  assert.match(queries[2][0], /pg_advisory_unlock/);
-  assert.match(queries[3][0], /pg_advisory_unlock/);
-  assert.equal(released, 1);
+}
+
+test("E2-no-deadlock-2: rebuild holds no database lock or pooled connection across an engine call", async () => {
+  const fake = openVikingFake();
+  const facts = [{ id: "fact-a", revision: 1, payload: { capsuleId: "capsule-a", status: "approved", factKind: "analysis", layer: "knowledge", content: "renal" } }];
+  const rows = (sql) => {
+    if (sql.includes("evimed_control.users")) return { rows: [{ generation }] };
+    if (sql.includes("kind='capsule'")) return { rows: [{ id: "capsule-a", revision: 1, payload: {}, deleted_at: null }] };
+    if (sql.includes("kind='fact'")) return { rows: facts };
+    return { rows: [] };
+  };
+  const { database, state } = rebuildDatabase(rows);
+  const engineCalls = [];
+  const engine = guardedEngine(fake, state);
+  const published = [];
+  const jobs = {
+    async finishWithLease(userId, id, leaseToken, result, operation) {
+      state.inTransaction = true;
+      try { await operation({ async query(sql, values) { published.push(sql); return rows(sql, values); } }); } finally { state.inTransaction = false; }
+      return { status: "succeeded", result };
+    },
+  };
+  const indexing = new MemoryIndexing({ database, openViking: engine, jobs });
+  const outcome = await indexing.rebuild({ userId: "owner", id: "job", leaseToken: "lease", kind: "memory-index", payload: { capsuleId: "capsule-a", accountCreatedAt: generation } });
+  engineCalls.push(...fake.calls);
+  assert.equal(outcome.result.status, "published");
+  assert.ok(engineCalls.some((call) => call.path === "/api/v1/content/write"), "the scan must have seen engine writes");
+  assert.ok(published.some((sql) => sql.includes("INSERT INTO evimed_product.memory_index_state")));
+  assert.equal(state.queries.some(([sql]) => /pg_advisory_lock\(/.test(sql)), false);
+  // The account check after the writes took the deletion lock as a transaction lock, released with its short transaction.
+  assert.ok(state.queries.some(([sql, values]) => /pg_advisory_xact_lock/.test(sql) && values?.[0] === "memory-index-account:owner"));
+});
+
+test("E2-no-deadlock-2: a rebuild that finds an older live claim of the same capsule defers through the job ledger and touches nothing", async () => {
+  const fake = openVikingFake();
+  indexFact(fake, "owner", { capsuleId: "capsule-a", factKind: "analysis", factId: "kept", revision: 1, content: "kept" });
+  const { database } = rebuildDatabase(() => ({ rows: [] }), { olderClaim: true });
+  const failed = [];
+  const jobs = { async fail(...args) { failed.push(args); return { status: "queued" }; } };
+  const indexing = new MemoryIndexing({ database, openViking: fake.client, jobs });
+  const outcome = await indexing.rebuild({ userId: "owner", id: "job", leaseToken: "lease", kind: "memory-index", payload: { capsuleId: "capsule-a", accountCreatedAt: generation } });
+  assert.equal(outcome.status, "deferred");
+  assert.equal(failed.length, 1);
+  assert.equal(failed[0][3].code, "memory_index_rebuild_busy");
+  assert.deepEqual(failed[0][4], { retry: true, refundAttempt: true, delayMs: 5000 }, "a deferral of the ledger: bounded, no attempt spent");
+  assert.equal(fake.calls.length, 0, "the deferred rebuild must not reach the engine");
+  assert.equal(fake.files.size, 1);
+});
+
+test("E2-no-deadlock-2: an account deleted during the engine writes is owed a withdrawal of the capsule, and nothing is published", async () => {
+  const fake = openVikingFake();
+  const facts = [{ id: "fact-a", revision: 1, payload: { capsuleId: "capsule-a", status: "approved", factKind: "analysis", layer: "knowledge", content: "renal" } }];
+  let deleted = false;
+  const rows = (sql) => {
+    if (sql.includes("evimed_control.users")) return { rows: deleted ? [] : [{ generation }] };
+    if (sql.includes("kind='capsule'")) return { rows: [{ id: "capsule-a", revision: 1, payload: {}, deleted_at: null }] };
+    if (sql.includes("kind='fact'")) return { rows: facts };
+    return { rows: [] };
+  };
+  const { database } = rebuildDatabase(rows);
+  // The deletion commits while the writes are in flight: it is the first thing the check after them sees.
+  const withdrawn = [];
+  const withdrawals = { async enqueue(client, userId, uris) { withdrawn.push([userId, uris]); } };
+  const finished = [];
+  const jobs = {
+    async finishWithLease() { throw new Error("nothing may be published for a deleted account"); },
+    async finish(...args) { finished.push(args); return { status: "succeeded" }; },
+  };
+  const indexing = new MemoryIndexing({ database, openViking: fake.client, jobs, withdrawals });
+  // The deletion commits once the engine has been written to and read back.
+  const original = indexing.readback.bind(indexing);
+  indexing.readback = async (snapshot) => { const found = await original(snapshot); deleted = true; return found; };
+  const outcome = await indexing.rebuild({ userId: "owner", id: "job", leaseToken: "lease", kind: "memory-index", payload: { capsuleId: "capsule-a", accountCreatedAt: generation } });
+  assert.equal(outcome.status, "superseded_account_generation");
+  assert.equal(outcome.withdrawn, true);
+  assert.deepEqual(withdrawn, [["owner", [capsuleMemoryRoot("owner", { accountCreatedAt: generation, capsuleId: "capsule-a" })]]]);
+  assert.deepEqual(finished, [["owner", "job", "lease", outcome]], "the job is closed with its reason (R6)");
+});
+
+test("R6 a rebuild whose account went away during the engine writes closes its job with a named status, never leaves it running", async () => {
+  // The job used to be returned from without being finished: it stayed `running` until its lease ran out and was claimed again.
+  // The deletion usually takes the job's row with it (the jobs' user key cascades), so a lease the ledger no longer knows is no
+  // failure here; any other refusal goes to the worker, whose retry finds the account gone before it writes anything.
+  for (const answer of ["closed", "row-gone", "database-down"]) {
+    const fake = openVikingFake();
+    const facts = [{ id: "fact-a", revision: 1, payload: { capsuleId: "capsule-a", status: "approved", factKind: "analysis", layer: "knowledge", content: "renal" } }];
+    let deleted = false;
+    const rows = (sql) => {
+      if (sql.includes("evimed_control.users")) return { rows: deleted ? [] : [{ generation }] };
+      if (sql.includes("kind='capsule'")) return { rows: [{ id: "capsule-a", revision: 1, payload: {}, deleted_at: null }] };
+      if (sql.includes("kind='fact'")) return { rows: facts };
+      return { rows: [] };
+    };
+    const { database } = rebuildDatabase(rows);
+    const finished = [];
+    const failed = [];
+    const jobs = {
+      async claim() { return { id: "job", userId: "owner", leaseToken: "lease", attempts: 1, kind: "memory-index", payload: { capsuleId: "capsule-a", accountCreatedAt: generation } }; },
+      async renew() { return true; },
+      async finishWithLease() { throw new Error("nothing may be published for a deleted account"); },
+      async finish(...args) {
+        finished.push(args);
+        if (answer === "row-gone") throw Object.assign(new Error("lost"), { code: "product_job_lease_lost" });
+        if (answer === "database-down") throw Object.assign(new Error("down"), { code: "ECONNREFUSED" });
+        return { status: "succeeded" };
+      },
+      async fail(...args) { failed.push(args); return { status: "queued" }; },
+    };
+    const indexing = new MemoryIndexing({ database, openViking: fake.client, jobs, withdrawals: { async enqueue() {} } });
+    const original = indexing.readback.bind(indexing);
+    indexing.readback = async (snapshot) => { const found = await original(snapshot); deleted = true; return found; };
+    const worker = new MemoryIndexWorker({ jobs, indexing, pollMs: 60_000, leaseMs: 3_000, reconcileMs: 60_000 });
+    const result = await worker.tick();
+    assert.equal(finished.length, 1, `${answer}: the job was closed, once`);
+    assert.equal(finished[0][3].status, "superseded_account_generation", answer);
+    if (answer === "database-down") {
+      assert.equal(result, null);
+      assert.equal(failed.length, 1, "a refusal that is not a lost lease goes back to the queue");
+      assert.equal(failed[0][4].retry, true);
+    } else {
+      assert.deepEqual(result, { status: "superseded_account_generation", capsuleId: "capsule-a", withdrawn: true }, answer);
+      assert.equal(failed.length, 0, `${answer}: nothing to retry`);
+      assert.equal(worker.status().lastError, null, `${answer}: the worker reports no failure`);
+    }
+  }
 });
 
 test("account deletion refuses a stale generation before taking capsule locks or removing anything", async () => {

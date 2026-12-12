@@ -113,12 +113,12 @@ export function createNativeCapsuleSearch({ service, subscriptions = null, conte
  *     recordRecall: (project: any, runId: string, items: any[]) => Promise<unknown> } | null,
  *   resident?: { forSession: (user: any, project: any, sessionId: string) => Promise<{ text: string, digest: string, blockHash?: string, memories: { id: string, kind?: string, scope?: string }[] } | null>,
  *     attached: (user: any, project: any, sessionId: string, receipt: { digest: string, blockHash?: string, memories: { id: string, kind?: string, scope?: string }[] }) => Promise<unknown> } | null,
- *   contextPolicies?: any, contextItems?: any, sourceBound?: boolean }} dependencies
+ *   contextPolicies?: any, contextItems?: any, sourceBound?: boolean, businessRateLimitsEnabled?: boolean }} dependencies
  *   `resident.forSession` answers the block a conversation is to be handed at its first step, or null when it holds it already (or is not to have one);
  *   `resident.attached` notes that it has been handed. `contextPolicies` says whether the workload's project is a shared GEO project, whose
  *   recall reads only the entries `contextItems` admits and whose notes are refused (`contextOnly`). */
 export function createCapsuleGatewayHandler({ runtimeManager, store, service, sessions = null, nativeRoutes = null, subscriptions = null, clinicalContext = null,
-  sourceBound = false, resident = null, recallLimit = 5, recallMaxLimit = 8, contextPolicies = null, contextItems = null }) {
+  sourceBound = false, resident = null, recallLimit = 5, recallMaxLimit = 8, contextPolicies = null, contextItems = null, businessRateLimitsEnabled = true }) {
   const maxLimit = Math.max(1, Math.min(30, Math.trunc(Number(recallMaxLimit)) || 8));
   const defaultLimit = Math.max(1, Math.min(maxLimit, Math.trunc(Number(recallLimit)) || 5));
   const windows = new Map();
@@ -142,7 +142,7 @@ export function createCapsuleGatewayHandler({ runtimeManager, store, service, se
       const window = windows.get(key) ?? { until: now + 60_000, count: 0 };
       if (!windows.has(key) && windows.size >= 10_000) throw new HttpError(503, "capsule_busy", "Research memory is busy.");
       windows.set(key, window);
-      if (++window.count > 120) throw new HttpError(429, "capsule_rate_limited", "Too many memory operations.");
+      if (businessRateLimitsEnabled && ++window.count > 120) throw new HttpError(429, "capsule_rate_limited", "Too many memory operations.");
       const body = await readJson(req, 64 * 1024);
       const allowed = action === "recall" ? ["query", "factKinds", "since", "scope", "limit"]
         : action === "native-route" ? ["sessionId", "inputs"]

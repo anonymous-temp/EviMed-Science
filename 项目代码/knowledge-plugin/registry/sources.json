@@ -6578,6 +6578,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "GD",
    "config": {
     "url": "https://mpa.gd.gov.cn/xwdt/tzgg/index.html",
     "max_pages": 1,
@@ -21331,8 +21332,8 @@
    "region": "CN",
    "poll_floor_s": 3600,
    "poll_ceiling_s": 21600,
-   "enabled": false,
-   "disabled_reason": "launch_tier_P2",
+   "enabled": true,
+   "disabled_reason": null,
    "category": "ai-media",
    "config": {
     "url": "https://aihot.news/feed.xml",
@@ -23878,6 +23879,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "SH",
    "config": {
     "url": "https://yjj.sh.gov.cn/sjdt/index.html",
     "max_pages": 1,
@@ -23913,6 +23915,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "SH",
    "config": {
     "url": "https://yjj.sh.gov.cn/zx-yp/index.html",
     "max_pages": 1,
@@ -23948,6 +23951,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "BJ",
    "config": {
     "url": "https://yjj.beijing.gov.cn/yjj/zwgk20/yjxw/index.html",
     "max_pages": 1,
@@ -23982,6 +23986,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "BJ",
    "config": {
     "url": "https://yjj.beijing.gov.cn/yjj/zwgk20/gg17/index.html",
     "max_pages": 1,
@@ -24016,6 +24021,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "JS",
    "config": {
     "url": "https://da.jiangsu.gov.cn/col/col84627/index.html",
     "max_pages": 1,
@@ -24053,6 +24059,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "JS",
    "config": {
     "url": "https://da.jiangsu.gov.cn/col/col84602/index.html",
     "max_pages": 1,
@@ -24090,6 +24097,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "ZJ",
    "config": {
     "url": "https://mpa.zj.gov.cn/",
     "max_pages": 1,
@@ -24124,6 +24132,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "ZJ",
    "config": {
     "url": "https://mpa.zj.gov.cn/",
     "max_pages": 1,
@@ -24158,6 +24167,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "SC",
    "config": {
     "url": "https://yjj.sc.gov.cn/scyjj/c103154/gsgg.shtml",
     "max_pages": 1,
@@ -24192,6 +24202,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "SC",
    "config": {
     "url": "https://yjj.sc.gov.cn/scyjj/ypjg4/ypjg.shtml",
     "max_pages": 1,
@@ -24226,6 +24237,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "HA",
    "config": {
     "url": "https://yjj.henan.gov.cn/zwgk/ggtg/",
     "max_pages": 1,
@@ -24260,6 +24272,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "CQ",
    "config": {
     "url": "https://yaojianju.cq.gov.cn/zwxx_217/gggs/",
     "max_pages": 1,
@@ -24294,6 +24307,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "SN",
    "config": {
     "url": "https://mpa.shaanxi.gov.cn/sy/gzdt/sjdt/",
     "max_pages": 1,
@@ -24328,6 +24342,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "SN",
    "config": {
     "url": "https://mpa.shaanxi.gov.cn/jgxx/rcjgxx/",
     "max_pages": 1,
@@ -24362,6 +24377,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "FJ",
    "config": {
     "url": "https://yjj.scjgj.fujian.gov.cn/zwgk/gstg/",
     "max_pages": 1,
@@ -24396,6 +24412,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "HB",
    "config": {
     "url": "https://mpa.hubei.gov.cn/",
     "max_pages": 1,
@@ -24430,6 +24447,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "AH",
    "config": {
     "url": "https://mpa.ah.gov.cn/zwgz/gsgg/index.html",
     "max_pages": 1,
@@ -24464,6 +24482,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "YN",
    "config": {
     "url": "https://mpa.yn.gov.cn/zfxxgk/fdzdgknr/tztb/",
     "max_pages": 1,
@@ -24498,6 +24517,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "XJ",
    "config": {
     "url": "https://mpa.xinjiang.gov.cn/xjyjj/tzgg/list_tywz.shtml",
     "max_pages": 1,
@@ -24533,6 +24553,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "GD",
    "config": {
     "url": "https://mpa.gd.gov.cn/xwdt/sjdt/index.html",
     "max_pages": 1,
@@ -24567,6 +24588,7 @@
    "enabled": true,
    "disabled_reason": null,
    "category": "regulator",
+   "province": "HN",
    "config": {
     "url": "http://mpa.hunan.gov.cn/mpa/zcgg/xxgk_zcgg_25.html",
     "max_pages": 1,
@@ -26150,6 +26172,7058 @@
      "summary": "h4"
     },
     "max_items": 30
+   }
+  },
+  {
+   "id": "cn-bj-mpa-tz",
+   "name": "北京市药品监督管理局 通知",
+   "homepage": "https://yjj.beijing.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "北京市药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "BJ",
+   "config": {
+    "url": "https://yjj.beijing.gov.cn/yjj/zwgk20/tz7/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.beijing.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.list-ul li.easysite-article-li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.article-time"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-bj-mpa-zcwj",
+   "name": "北京市药品监督管理局 政策文件",
+   "homepage": "https://yjj.beijing.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "北京市药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "BJ",
+   "config": {
+    "url": "https://yjj.beijing.gov.cn/yjj/zwgk20/zcwj91/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.beijing.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.list-ul li.easysite-article-li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.article-time"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-bj-mpa-ypzlgg",
+   "name": "北京市药品监督管理局 药品质量公告",
+   "homepage": "https://yjj.beijing.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "北京市药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "BJ",
+   "config": {
+    "url": "https://yjj.beijing.gov.cn/yjj/xxcx/zlgg/yp30/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.beijing.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.list-ul li.easysite-article-li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.article-time"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-sh-mpa-gfxwj",
+   "name": "上海市药品监督管理局 规范性文件",
+   "homepage": "https://yjj.sh.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "上海市药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SH",
+   "config": {
+    "url": "https://yjj.sh.gov.cn/gfxwj/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.sh.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.pageList li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "small.listTime"
+    },
+    "date_format": "%Y.%m.%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-sh-mpa-zh",
+   "name": "上海市药品监督管理局 综合",
+   "homepage": "https://yjj.sh.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "上海市药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SH",
+   "config": {
+    "url": "https://yjj.sh.gov.cn/zh/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.sh.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.pageList li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "small.listTime"
+    },
+    "date_format": "%Y.%m.%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-sh-mpa-hzp",
+   "name": "上海市药品监督管理局 化妆品",
+   "homepage": "https://yjj.sh.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "上海市药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SH",
+   "config": {
+    "url": "https://yjj.sh.gov.cn/zx-hzp/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.sh.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.pageList li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "small.listTime"
+    },
+    "date_format": "%Y.%m.%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-sh-mpa-ylqx",
+   "name": "上海市药品监督管理局 医疗器械",
+   "homepage": "https://yjj.sh.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "上海市药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SH",
+   "config": {
+    "url": "https://yjj.sh.gov.cn/zx-ylqx/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.sh.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.pageList li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "small.listTime"
+    },
+    "date_format": "%Y.%m.%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-js-mpa-zcfg",
+   "name": "江苏省药品监督管理局 政策法规",
+   "homepage": "https://da.jiangsu.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "江苏省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JS",
+   "config": {
+    "url": "https://da.jiangsu.gov.cn/col/col84618/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "da.jiangsu.gov.cn"
+    ],
+    "mode": "script-cdata",
+    "selectors": {
+     "item": "a.bt_link",
+     "title": ".",
+     "link": "@href",
+     "date": "@href"
+    },
+    "date_regex": "/art/(\\d{4}/\\d{1,2}/\\d{1,2})/",
+    "date_format": "%Y/%m/%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-js-mpa-gzwj",
+   "name": "江苏省药品监督管理局 工作文件",
+   "homepage": "https://da.jiangsu.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "江苏省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JS",
+   "config": {
+    "url": "https://da.jiangsu.gov.cn/col/col84617/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "da.jiangsu.gov.cn"
+    ],
+    "mode": "script-cdata",
+    "selectors": {
+     "item": "a.bt_link",
+     "title": ".",
+     "link": "@href",
+     "date": "@href"
+    },
+    "date_regex": "/art/(\\d{4}/\\d{1,2}/\\d{1,2})/",
+    "date_format": "%Y/%m/%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-js-mpa-jcjh",
+   "name": "江苏省药品监督管理局 检查计划",
+   "homepage": "https://da.jiangsu.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "江苏省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JS",
+   "config": {
+    "url": "https://da.jiangsu.gov.cn/col/col91998/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "da.jiangsu.gov.cn"
+    ],
+    "mode": "script-cdata",
+    "selectors": {
+     "item": "a.bt_link",
+     "title": ".",
+     "link": "@href",
+     "date": "@href"
+    },
+    "date_regex": "/art/(\\d{4}/\\d{1,2}/\\d{1,2})/",
+    "date_format": "%Y/%m/%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-fj-mpa-xwdt",
+   "name": "福建省药品监督管理局 新闻动态",
+   "homepage": "https://yjj.scjgj.fujian.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "福建省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "FJ",
+   "config": {
+    "url": "https://yjj.scjgj.fujian.gov.cn/zwgk/xwdt/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.scjgj.fujian.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list_base_date_01 li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-fj-mpa-yjdt",
+   "name": "福建省药品监督管理局 药监动态",
+   "homepage": "https://yjj.scjgj.fujian.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "福建省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "FJ",
+   "config": {
+    "url": "https://yjj.scjgj.fujian.gov.cn/zwgk/xwdt/sjdt1/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.scjgj.fujian.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list_base_date_01 li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-fj-mpa-tzgg",
+   "name": "福建省药品监督管理局 通知公告",
+   "homepage": "https://yjj.scjgj.fujian.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "福建省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "FJ",
+   "config": {
+    "url": "https://yjj.scjgj.fujian.gov.cn/zwgk/gstg/tzgg/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.scjgj.fujian.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list_base_date_01 li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-fj-mpa-gzwj",
+   "name": "福建省药品监督管理局 工作文件",
+   "homepage": "https://yjj.scjgj.fujian.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "福建省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "FJ",
+   "config": {
+    "url": "https://yjj.scjgj.fujian.gov.cn/zwgk/gzwj/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.scjgj.fujian.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list_base_date_01 li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-fj-mpa-flfggz",
+   "name": "福建省药品监督管理局 法律法规规章",
+   "homepage": "https://yjj.scjgj.fujian.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "福建省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "FJ",
+   "config": {
+    "url": "https://yjj.scjgj.fujian.gov.cn/zwgk/flfggz/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.scjgj.fujian.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list_base_date_01 li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-fj-mpa-gfxwj",
+   "name": "福建省药品监督管理局 规范性文件",
+   "homepage": "https://yjj.scjgj.fujian.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "福建省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "FJ",
+   "config": {
+    "url": "https://yjj.scjgj.fujian.gov.cn/zwgk/gfxwj/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.scjgj.fujian.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list_base_date_01 li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-gd-mpa-xwdt",
+   "name": "广东省药品监督管理局 新闻动态",
+   "homepage": "https://mpa.gd.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "广东省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GD",
+   "config": {
+    "url": "https://mpa.gd.gov.cn/xwdt/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.gd.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.infoList li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.time"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-hb-mpa-dt",
+   "name": "湖北省药品监督管理局 省局动态",
+   "homepage": "https://mpa.hubei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "湖北省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HB",
+   "config": {
+    "url": "https://mpa.hubei.gov.cn/bmdt/dtyw/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.hubei.gov.cn"
+    ],
+    "selectors": {
+     "item": "li:has(p.date span.rq)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "p.date"
+    },
+    "date_format": "%m-%d %Y",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-hb-mpa-szdt",
+   "name": "湖北省药品监督管理局 市州动态",
+   "homepage": "https://mpa.hubei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "湖北省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HB",
+   "config": {
+    "url": "https://mpa.hubei.gov.cn/bmdt/szdtnew/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.hubei.gov.cn"
+    ],
+    "selectors": {
+     "item": "li:has(p.date span.rq)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "p.date"
+    },
+    "date_format": "%m-%d %Y",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-hb-mpa-jgtb",
+   "name": "湖北省药品监督管理局 监管通报",
+   "homepage": "https://mpa.hubei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "湖北省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HB",
+   "config": {
+    "url": "https://mpa.hubei.gov.cn/bmdt/jgtb/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.hubei.gov.cn"
+    ],
+    "selectors": {
+     "item": "li:has(p.date span.rq)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "p.date"
+    },
+    "date_format": "%m-%d %Y",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-hb-mpa-zlgg",
+   "name": "湖北省药品监督管理局 质量公告",
+   "homepage": "https://mpa.hubei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "湖北省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HB",
+   "config": {
+    "url": "https://mpa.hubei.gov.cn/bmdt/zlgg/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.hubei.gov.cn"
+    ],
+    "selectors": {
+     "item": "li:has(p.date span.rq)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "p.date"
+    },
+    "date_format": "%m-%d %Y",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-hb-mpa-mtjj",
+   "name": "湖北省药品监督管理局 媒体聚焦",
+   "homepage": "https://mpa.hubei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "湖北省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HB",
+   "config": {
+    "url": "https://mpa.hubei.gov.cn/bmdt/mtjj/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.hubei.gov.cn"
+    ],
+    "selectors": {
+     "item": "li:has(p.date span.rq)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "p.date"
+    },
+    "date_format": "%m-%d %Y",
+    "max_items": 30,
+    "link_hosts": [
+     "mpa.hubei.gov.cn",
+     "mp.weixin.qq.com"
+    ]
+   }
+  },
+  {
+   "id": "cn-sn-mpa-mtbd",
+   "name": "陕西省药品监督管理局 媒体报道",
+   "homepage": "https://mpa.shaanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "陕西省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SN",
+   "config": {
+    "url": "https://mpa.shaanxi.gov.cn/sy/gzdt/mtbd/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.shaanxi.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.cm-news-list li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-sn-mpa-sxdt",
+   "name": "陕西省药品监督管理局 市县动态",
+   "homepage": "https://mpa.shaanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "陕西省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SN",
+   "config": {
+    "url": "https://mpa.shaanxi.gov.cn/sy/gzdt/sxdt/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.shaanxi.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.cm-news-list li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-xj-mpa-ypjgdt",
+   "name": "新疆维吾尔自治区药品监督管理局 药品监管动态",
+   "homepage": "https://mpa.xinjiang.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "新疆维吾尔自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "XJ",
+   "config": {
+    "url": "https://mpa.xinjiang.gov.cn/xjyjj/ypjgdt/list_tyz.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.xinjiang.gov.cn"
+    ],
+    "selectors": {
+     "item": "tr > td.ListColumnClass5",
+     "title": "a",
+     "link": "a@href",
+     "date": "span.listtddate5"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "mpa.xinjiang.gov.cn",
+     "www.nmpa.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-xj-mpa-ypggtg",
+   "name": "新疆维吾尔自治区药品监督管理局 药品公告通告",
+   "homepage": "https://mpa.xinjiang.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "新疆维吾尔自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "XJ",
+   "config": {
+    "url": "https://mpa.xinjiang.gov.cn/xjyjj/ypggtg/list_tyz.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.xinjiang.gov.cn"
+    ],
+    "selectors": {
+     "item": "tr > td.ListColumnClass5",
+     "title": "a",
+     "link": "a@href",
+     "date": "span.listtddate5"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "mpa.xinjiang.gov.cn",
+     "www.mps.gov.cn",
+     "www.nmpa.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-xj-mpa-ylqxjgdt",
+   "name": "新疆维吾尔自治区药品监督管理局 医疗器械监管动态",
+   "homepage": "https://mpa.xinjiang.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "新疆维吾尔自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "XJ",
+   "config": {
+    "url": "https://mpa.xinjiang.gov.cn/xjyjj/ylqxjgdt/list_tyz.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.xinjiang.gov.cn"
+    ],
+    "selectors": {
+     "item": "tr > td.ListColumnClass5",
+     "title": "a",
+     "link": "a@href",
+     "date": "span.listtddate5"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "mpa.xinjiang.gov.cn",
+     "www.nmpa.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-xj-mpa-ylqxggtg",
+   "name": "新疆维吾尔自治区药品监督管理局 医疗器械公告通告",
+   "homepage": "https://mpa.xinjiang.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "新疆维吾尔自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "XJ",
+   "config": {
+    "url": "https://mpa.xinjiang.gov.cn/xjyjj/ylqxggtg/list_tyz.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.xinjiang.gov.cn"
+    ],
+    "selectors": {
+     "item": "tr > td.ListColumnClass5",
+     "title": "a",
+     "link": "a@href",
+     "date": "span.listtddate5"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "mpa.xinjiang.gov.cn",
+     "www.nmpa.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-xj-mpa-hzpjgdt",
+   "name": "新疆维吾尔自治区药品监督管理局 化妆品监管动态",
+   "homepage": "https://mpa.xinjiang.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "新疆维吾尔自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "XJ",
+   "config": {
+    "url": "https://mpa.xinjiang.gov.cn/xjyjj/hzpjgdt/list_tyz.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.xinjiang.gov.cn"
+    ],
+    "selectors": {
+     "item": "tr > td.ListColumnClass5",
+     "title": "a",
+     "link": "a@href",
+     "date": "span.listtddate5"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "mpa.xinjiang.gov.cn",
+     "mp.weixin.qq.com",
+     "www.nifdc.org.cn",
+     "www.nmpa.gov.cn",
+     "www.peopleapp.com"
+    ]
+   }
+  },
+  {
+   "id": "cn-xj-mpa-hzpggtg",
+   "name": "新疆维吾尔自治区药品监督管理局 化妆品公告通告",
+   "homepage": "https://mpa.xinjiang.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "新疆维吾尔自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "XJ",
+   "config": {
+    "url": "https://mpa.xinjiang.gov.cn/xjyjj/hzpggtg/list_tyz.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.xinjiang.gov.cn"
+    ],
+    "selectors": {
+     "item": "tr > td.ListColumnClass5",
+     "title": "a",
+     "link": "a@href",
+     "date": "span.listtddate5"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "mpa.xinjiang.gov.cn",
+     "www.nmpa.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-tj-mpa-gs",
+   "name": "天津市药品监督管理局 公示",
+   "homepage": "https://scjg.tj.gov.cn/tjsscjdglwyh_52651/tjyj/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "天津市药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "TJ",
+   "config": {
+    "url": "https://scjg.tj.gov.cn/tjsscjdglwyh_52651/tjyj/XWDT149660/GS149685/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "scjg.tj.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.news_list > li",
+     "title": "a.point@title",
+     "link": "a.point@href",
+     "date": "span.time"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-tj-mpa-tg",
+   "name": "天津市药品监督管理局 通告",
+   "homepage": "https://scjg.tj.gov.cn/tjsscjdglwyh_52651/tjyj/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "天津市药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "TJ",
+   "config": {
+    "url": "https://scjg.tj.gov.cn/tjsscjdglwyh_52651/tjyj/XWDT149660/TG149685/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "scjg.tj.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.news_list > li",
+     "title": "a.point@title",
+     "link": "a.point@href",
+     "date": "span.time"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-tj-mpa-gzdt",
+   "name": "天津市药品监督管理局 工作动态",
+   "homepage": "https://scjg.tj.gov.cn/tjsscjdglwyh_52651/tjyj/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "天津市药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "TJ",
+   "config": {
+    "url": "https://scjg.tj.gov.cn/tjsscjdglwyh_52651/tjyj/XWDT149660/GZDT149685/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "scjg.tj.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.news_list > li",
+     "title": "a.point@title",
+     "link": "a.point@href",
+     "date": "span.time"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-tj-mpa-tpxw",
+   "name": "天津市药品监督管理局 图片新闻",
+   "homepage": "https://scjg.tj.gov.cn/tjsscjdglwyh_52651/tjyj/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "天津市药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "TJ",
+   "config": {
+    "url": "https://scjg.tj.gov.cn/tjsscjdglwyh_52651/tjyj/XWDT149660/TPXW149685/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "scjg.tj.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.news_list > li",
+     "title": "a.point@title",
+     "link": "a.point@href",
+     "date": "span.time"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-tj-mpa-xzxk-fwsx",
+   "name": "天津市药品监督管理局 行政许可、服务事项",
+   "homepage": "https://scjg.tj.gov.cn/tjsscjdglwyh_52651/tjyj/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "天津市药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "TJ",
+   "config": {
+    "url": "https://scjg.tj.gov.cn/tjsscjdglwyh_52651/tjyj/ZWGK149660/ZFXXGK149668/fdzdgknryjj/XZXKFWSX149668/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "scjg.tj.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.xl-r2-list > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.xl-r2li-s3"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-he-mpa-gwyw",
+   "name": "河北省药品监督管理局 国务要闻",
+   "homepage": "https://yjj.hebei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "河北省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HE",
+   "config": {
+    "url": "https://yjj.hebei.gov.cn/hbpda/xwdt/gwyw/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.hebei.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list > ul > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "yjj.hebei.gov.cn",
+     "www.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-he-mpa-yjyw",
+   "name": "河北省药品监督管理局 药监要闻",
+   "homepage": "https://yjj.hebei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "河北省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HE",
+   "config": {
+    "url": "https://yjj.hebei.gov.cn/hbpda/xwdt/yjyw/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.hebei.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list > ul > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-he-mpa-snyw",
+   "name": "河北省药品监督管理局 省内要闻",
+   "homepage": "https://yjj.hebei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "河北省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HE",
+   "config": {
+    "url": "https://yjj.hebei.gov.cn/hbpda/xwdt/snyw/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.hebei.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list > ul > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "yjj.hebei.gov.cn",
+     "www.hebei.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-he-mpa-zxdt",
+   "name": "河北省药品监督管理局 最新动态",
+   "homepage": "https://yjj.hebei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "河北省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HE",
+   "config": {
+    "url": "https://yjj.hebei.gov.cn/hbpda/xwdt/zxdt/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.hebei.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list > ul > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-sx-mpa-gnyw",
+   "name": "山西省药品监督管理局 国内要闻",
+   "homepage": "https://yjj.shanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山西省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SX",
+   "config": {
+    "url": "https://yjj.shanxi.gov.cn/xwzx/szyw/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.shanxi.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list_flex > a.list-cell",
+     "title": "@title",
+     "link": "@href",
+     "date": "i"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "yjj.shanxi.gov.cn",
+     "www.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sx-mpa-sxyw",
+   "name": "山西省药品监督管理局 山西要闻",
+   "homepage": "https://yjj.shanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山西省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SX",
+   "config": {
+    "url": "https://yjj.shanxi.gov.cn/xwzx/sxyw/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.shanxi.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list_flex > a.list-cell",
+     "title": "@title",
+     "link": "@href",
+     "date": "i"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "yjj.shanxi.gov.cn",
+     "www.shanxi.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sx-mpa-yjxw",
+   "name": "山西省药品监督管理局 药监新闻",
+   "homepage": "https://yjj.shanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山西省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SX",
+   "config": {
+    "url": "https://yjj.shanxi.gov.cn/xwzx/yjxw/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.shanxi.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list_flex > a.list-cell",
+     "title": "@title",
+     "link": "@href",
+     "date": "i"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "yjj.shanxi.gov.cn",
+     "www.nmpa.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sx-mpa-jcdt",
+   "name": "山西省药品监督管理局 基层动态",
+   "homepage": "https://yjj.shanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山西省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SX",
+   "config": {
+    "url": "https://yjj.shanxi.gov.cn/xwzx/jcdt/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.shanxi.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list_flex > a.list-cell",
+     "title": "@title",
+     "link": "@href",
+     "date": "i"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-sx-mpa-wjtz",
+   "name": "山西省药品监督管理局 文件通知",
+   "homepage": "https://yjj.shanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山西省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SX",
+   "config": {
+    "url": "https://yjj.shanxi.gov.cn/xxfb/wjtz/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.shanxi.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list_flex > a.list-cell",
+     "title": "@title",
+     "link": "@href",
+     "date": "i"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "yjj.shanxi.gov.cn",
+     "rst.shanxi.gov.cn",
+     "www.nmpa.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sx-mpa-gsgg",
+   "name": "山西省药品监督管理局 公示公告",
+   "homepage": "https://yjj.shanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山西省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SX",
+   "config": {
+    "url": "https://yjj.shanxi.gov.cn/xxfb/gsgg/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.shanxi.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list_flex > a.list-cell",
+     "title": "@title",
+     "link": "@href",
+     "date": "i"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "yjj.shanxi.gov.cn",
+     "www.nmpa.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sx-mpa-zcjd",
+   "name": "山西省药品监督管理局 政策解读",
+   "homepage": "https://yjj.shanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山西省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SX",
+   "config": {
+    "url": "https://yjj.shanxi.gov.cn/zcjd/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.shanxi.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.list_flex > a.list-cell",
+     "title": "@title",
+     "link": "@href",
+     "date": "i"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "yjj.shanxi.gov.cn",
+     "www.nidc.org.cn",
+     "www.nmpa.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-nm-mpa-yjdt",
+   "name": "内蒙古自治区药品监督管理局 药监动态",
+   "homepage": "https://mpa.nmg.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "内蒙古自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NM",
+   "config": {
+    "url": "http://mpa.nmg.gov.cn/xwzx/yjdt/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.nmg.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul#ulTag > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.date"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-nm-mpa-msdt",
+   "name": "内蒙古自治区药品监督管理局 盟市动态",
+   "homepage": "https://mpa.nmg.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "内蒙古自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NM",
+   "config": {
+    "url": "http://mpa.nmg.gov.cn/xwzx/msdt/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.nmg.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul#ulTag > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.date"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "mpa.nmg.gov.cn",
+     "mp.weixin.qq.com"
+    ]
+   }
+  },
+  {
+   "id": "cn-ln-mpa-gzdt",
+   "name": "辽宁省药品监督管理局 工作动态",
+   "homepage": "https://ypjg.ln.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "辽宁省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "LN",
+   "config": {
+    "url": "https://ypjg.ln.gov.cn/ypjg/jgyw/index.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "ypjg.ln.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.gov_gxlist_box > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.gov_gxlist_time"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-ln-mpa-yjyw",
+   "name": "辽宁省药品监督管理局 药监要闻",
+   "homepage": "https://ypjg.ln.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "辽宁省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "LN",
+   "config": {
+    "url": "https://ypjg.ln.gov.cn/ypjg/yjyw/index.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "ypjg.ln.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.gov_gxlist_box > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.gov_gxlist_time"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "ypjg.ln.gov.cn",
+     "www.nmpa.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-ln-mpa-szyw",
+   "name": "辽宁省药品监督管理局 时政要闻",
+   "homepage": "https://ypjg.ln.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "辽宁省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "LN",
+   "config": {
+    "url": "https://ypjg.ln.gov.cn/ypjg/szyw/index.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "ypjg.ln.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.gov_gxlist_box > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.gov_gxlist_time"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "ypjg.ln.gov.cn",
+     "www.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-ln-mpa-ggtg",
+   "name": "辽宁省药品监督管理局 公告通告",
+   "homepage": "https://ypjg.ln.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "辽宁省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "LN",
+   "config": {
+    "url": "https://ypjg.ln.gov.cn/ypjg/zwfw/ggtg/index.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "ypjg.ln.gov.cn"
+    ],
+    "selectors": {
+     "item": "li:has(> span.c-time)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.c-time"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-jl-mpa-gndt",
+   "name": "吉林省药品监督管理局 国内动态",
+   "homepage": "https://mpa.jl.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "吉林省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JL",
+   "config": {
+    "url": "https://mpa.jl.gov.cn/zxfw_84842/xwlm/gndt/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.jl.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.list.sz_list.allList > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-jl-mpa-sndt",
+   "name": "吉林省药品监督管理局 省内动态",
+   "homepage": "https://mpa.jl.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "吉林省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JL",
+   "config": {
+    "url": "https://mpa.jl.gov.cn/zxfw_84842/xwlm/sndt/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.jl.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.list.sz_list.allList > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-jl-mpa-qtgsgg",
+   "name": "吉林省药品监督管理局 其他公示公告",
+   "homepage": "https://mpa.jl.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "吉林省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JL",
+   "config": {
+    "url": "https://mpa.jl.gov.cn/zxfw_84842/gsgg/qtgsgg/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.jl.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.list.sz_list.allList > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-jl-mpa-ylqxgsgg",
+   "name": "吉林省药品监督管理局 医疗器械公示公告",
+   "homepage": "https://mpa.jl.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "吉林省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JL",
+   "config": {
+    "url": "https://mpa.jl.gov.cn/zxfw_84842/gsgg/pgzg/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.jl.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.list.sz_list.allList > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-hl-mpa-szyw",
+   "name": "黑龙江省药品监督管理局 时政要闻",
+   "homepage": "https://mpa.hlj.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "黑龙江省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HL",
+   "config": {
+    "url": "https://mpa.hlj.gov.cn/mpa/c113534/list.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.hlj.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul#list > li > a",
+     "title": "@title",
+     "link": "@href",
+     "date": "span.date"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "mpa.hlj.gov.cn",
+     "www.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-hl-mpa-snyw",
+   "name": "黑龙江省药品监督管理局 省内要闻",
+   "homepage": "https://mpa.hlj.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "黑龙江省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HL",
+   "config": {
+    "url": "https://mpa.hlj.gov.cn/mpa/c113535/list.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.hlj.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul#list > li > a",
+     "title": "@title",
+     "link": "@href",
+     "date": "span.date"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "mpa.hlj.gov.cn",
+     "www.hlj.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-hl-mpa-dt",
+   "name": "黑龙江省药品监督管理局 省局动态",
+   "homepage": "https://mpa.hlj.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "黑龙江省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HL",
+   "config": {
+    "url": "https://mpa.hlj.gov.cn/mpa/c113536/list.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.hlj.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul#list > li > a",
+     "title": "@title",
+     "link": "@href",
+     "date": "span.date"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-hl-mpa-dsdt",
+   "name": "黑龙江省药品监督管理局 地市动态",
+   "homepage": "https://mpa.hlj.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "黑龙江省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HL",
+   "config": {
+    "url": "https://mpa.hlj.gov.cn/mpa/c113537/list.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.hlj.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul#list > li > a",
+     "title": "@title",
+     "link": "@href",
+     "date": "span.date"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-hl-mpa-gjj",
+   "name": "黑龙江省药品监督管理局 国家局",
+   "homepage": "https://mpa.hlj.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "黑龙江省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HL",
+   "config": {
+    "url": "https://mpa.hlj.gov.cn/mpa/c113540/list.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.hlj.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul#list > li > a",
+     "title": "@title",
+     "link": "@href",
+     "date": "span.date"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "mpa.hlj.gov.cn",
+     "mp.weixin.qq.com",
+     "www.cde.org.cn",
+     "www.nmpa.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-hl-mpa-tzgg",
+   "name": "黑龙江省药品监督管理局 通知公告",
+   "homepage": "https://mpa.hlj.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "黑龙江省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HL",
+   "config": {
+    "url": "https://mpa.hlj.gov.cn/mpa/c113541/list.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.hlj.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul#list > li > a",
+     "title": "@title",
+     "link": "@href",
+     "date": "span.date"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-ah-mpa-zwdt",
+   "name": "安徽省药品监督管理局 政务动态",
+   "homepage": "https://mpa.ah.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "安徽省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "AH",
+   "config": {
+    "url": "https://mpa.ah.gov.cn/zwgz/zwdt/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.ah.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.doc_list > li:has(> span.date)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.date"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-ah-mpa-sxdt",
+   "name": "安徽省药品监督管理局 市县动态",
+   "homepage": "https://mpa.ah.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "安徽省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "AH",
+   "config": {
+    "url": "https://mpa.ah.gov.cn/zwgz/sxdt/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.ah.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.doc_list > li:has(> span.date)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.date"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-ah-mpa-mtsy",
+   "name": "安徽省药品监督管理局 媒体声音",
+   "homepage": "https://mpa.ah.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "安徽省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "AH",
+   "config": {
+    "url": "https://mpa.ah.gov.cn/zwgz/mtsy/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.ah.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.doc_list > li:has(> span.date)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.date"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-ha-mpa-syjj",
+   "name": "河南省药品监督管理局 省药监局",
+   "homepage": "https://yjj.henan.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "河南省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HA",
+   "config": {
+    "url": "https://yjj.henan.gov.cn/xwdt/hnyjdt/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.henan.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.fatherright.fl > ul > li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-hn-mpa-mtlb",
+   "name": "湖南省药品监督管理局 媒体联播",
+   "homepage": "https://mpa.hunan.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "湖南省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HN",
+   "config": {
+    "url": "http://mpa.hunan.gov.cn/mpa/xxgk/gzdt/mtlb/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.hunan.gov.cn"
+    ],
+    "link_hosts": [
+     "mpa.hunan.gov.cn",
+     "tcm.hunan.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.gkmus2-1-title > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-hn-mpa-dt",
+   "name": "湖南省药品监督管理局 省局动态",
+   "homepage": "https://mpa.hunan.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "湖南省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HN",
+   "config": {
+    "url": "http://mpa.hunan.gov.cn/mpa/xxgk/gzdt/sjdt/index.html",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.hunan.gov.cn"
+    ],
+    "link_hosts": [
+     "mpa.hunan.gov.cn",
+     "tcm.hunan.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.gkmus2-1-title > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-cq-mpa-bmdt",
+   "name": "重庆市药品监督管理局 部门动态",
+   "homepage": "https://yaojianju.cq.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "重庆市药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "CQ",
+   "config": {
+    "url": "https://yaojianju.cq.gov.cn/zwxx_217/bmdt/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yaojianju.cq.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.list li:has(a.ell)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "yaojianju.cq.gov.cn",
+     "mp.weixin.qq.com"
+    ]
+   }
+  },
+  {
+   "id": "cn-cq-mpa-zcwj",
+   "name": "重庆市药品监督管理局 政策文件",
+   "homepage": "https://yaojianju.cq.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "重庆市药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "CQ",
+   "config": {
+    "url": "https://yaojianju.cq.gov.cn/zwgk_n2104/zfxxgkml/zcwjn2104/qtwjn2104/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yaojianju.cq.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.list li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-sc-mpa-jcdt",
+   "name": "四川省药品监督管理局 基层动态",
+   "homepage": "https://yjj.sc.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "四川省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SC",
+   "config": {
+    "url": "https://yjj.sc.gov.cn/scyjj/jcjg/jcjg.shtml",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.sc.gov.cn"
+    ],
+    "selectors": {
+     "item": "tr:has(> td.listtddate5)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "td.listtddate5"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-gz-mpa-dt",
+   "name": "贵州省药品监督管理局 省局动态",
+   "homepage": "https://yjj.guizhou.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "贵州省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GZ",
+   "config": {
+    "url": "https://yjj.guizhou.gov.cn/xwdt/sjdt/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.guizhou.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.right-list-box > ul > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-gz-mpa-szdt",
+   "name": "贵州省药品监督管理局 市州动态",
+   "homepage": "https://yjj.guizhou.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "贵州省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GZ",
+   "config": {
+    "url": "https://yjj.guizhou.gov.cn/xwdt/szdt/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.guizhou.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.right-list-box > ul > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-gz-mpa-mtjj",
+   "name": "贵州省药品监督管理局 媒体聚焦",
+   "homepage": "https://yjj.guizhou.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "贵州省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GZ",
+   "config": {
+    "url": "https://yjj.guizhou.gov.cn/xwdt/mtjj/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.guizhou.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.right-list-box > ul > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-gz-mpa-tzgg",
+   "name": "贵州省药品监督管理局 通知公告",
+   "homepage": "https://yjj.guizhou.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "贵州省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GZ",
+   "config": {
+    "url": "https://yjj.guizhou.gov.cn/xwdt/tzgg/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "yjj.guizhou.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.right-list-box > ul > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "yjj.guizhou.gov.cn",
+     "rcrs.gzsrs.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-yn-mpa-yjdt",
+   "name": "云南省药品监督管理局 药监动态",
+   "homepage": "https://mpa.yn.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "云南省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "YN",
+   "config": {
+    "url": "https://mpa.yn.gov.cn/xwzx/yjdt/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.yn.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.layui-field-box > ul.new > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "month_day_descending": true,
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-yn-mpa-gsgg",
+   "name": "云南省药品监督管理局 公示公告",
+   "homepage": "https://mpa.yn.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "云南省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "YN",
+   "config": {
+    "url": "https://mpa.yn.gov.cn/zfxxgk/fdzdgknr/gsgg/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.yn.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.lzy-gov-com-list li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.date"
+    },
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-xz-mpa-qjdt",
+   "name": "西藏自治区药品监督管理局 区局动态",
+   "homepage": "https://mpa.xizang.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "西藏自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "XZ",
+   "config": {
+    "url": "https://mpa.xizang.gov.cn/ypjgyw/qjdt/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.xizang.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.gl-list > div.gl-list-item",
+     "title": "a.nm",
+     "link": "a.nm@href",
+     "date": "div.date"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-xz-mpa-tpxw",
+   "name": "西藏自治区药品监督管理局 图片新闻",
+   "homepage": "https://mpa.xizang.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "西藏自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "XZ",
+   "config": {
+    "url": "https://mpa.xizang.gov.cn/ypjgyw/tpxw/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.xizang.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.gl-list > div.gl-list-item",
+     "title": "a.nm",
+     "link": "a.nm@href",
+     "date": "div.date"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "mpa.xizang.gov.cn",
+     "www.xizang.gov.cn",
+     "www.xzxw.com"
+    ]
+   }
+  },
+  {
+   "id": "cn-xz-mpa-ypgg",
+   "name": "西藏自治区药品监督管理局 药品公告",
+   "homepage": "https://mpa.xizang.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "西藏自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "XZ",
+   "config": {
+    "url": "https://mpa.xizang.gov.cn/zwgk/gsgg/ypgg/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "mpa.xizang.gov.cn"
+    ],
+    "selectors": {
+     "item": "div.gl-list > div.gl-list-item",
+     "title": "a.nm",
+     "link": "a.nm@href",
+     "date": "div.date"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-qh-mpa-snyw",
+   "name": "青海省药品监督管理局 省内要闻",
+   "homepage": "https://ypjgj.qinghai.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "青海省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "QH",
+   "config": {
+    "url": "https://ypjgj.qinghai.gov.cn/Article/ArticlePageYJJ?ParentSectionName=%E6%96%B0%E9%97%BB%E5%8A%A8%E6%80%81&section_id=38E67DC1-37B6-4364-9007-EF1972A735E9&page=1&pagesize=15",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "ypjgj.qinghai.gov.cn"
+    ],
+    "selectors": {
+     "item": "tr:has(> td[width=\"90\"])",
+     "title": "a",
+     "link": "a@href",
+     "date": "td[width=\"90\"]"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-qh-mpa-scjd",
+   "name": "青海省药品监督管理局 市场监督",
+   "homepage": "https://ypjgj.qinghai.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "青海省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "QH",
+   "config": {
+    "url": "https://ypjgj.qinghai.gov.cn/Article/ArticlePageYJJ?ParentSectionName=%E6%96%B0%E9%97%BB%E5%8A%A8%E6%80%81&section_id=5062B7D6-D80F-402C-A9DD-BB98997DE0F8&page=1&pagesize=15",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "ypjgj.qinghai.gov.cn"
+    ],
+    "selectors": {
+     "item": "tr:has(> td[width=\"90\"])",
+     "title": "a",
+     "link": "a@href",
+     "date": "td[width=\"90\"]"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-qh-mpa-gzdt",
+   "name": "青海省药品监督管理局 工作动态",
+   "homepage": "https://ypjgj.qinghai.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "青海省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "QH",
+   "config": {
+    "url": "https://ypjgj.qinghai.gov.cn/Article/ArticlePageYJJ?ParentSectionName=%E6%96%B0%E9%97%BB%E5%8A%A8%E6%80%81&section_id=68FCD3D7-1758-4BE5-BD8A-EC7D4B363929&page=1&pagesize=15",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "ypjgj.qinghai.gov.cn"
+    ],
+    "selectors": {
+     "item": "tr:has(> td[width=\"90\"])",
+     "title": "a",
+     "link": "a@href",
+     "date": "td[width=\"90\"]"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-qh-mpa-gsgg",
+   "name": "青海省药品监督管理局 公示公告",
+   "homepage": "https://ypjgj.qinghai.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "青海省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "QH",
+   "config": {
+    "url": "https://ypjgj.qinghai.gov.cn/Article/ArticlePageYJJ?ParentSectionName=%E6%B3%95%E5%AE%9A%E4%B8%BB%E5%8A%A8%E5%85%AC%E5%BC%80%E5%86%85%E5%AE%B9&section_id=D80B7953-6F82-4BA4-9FF8-C3C4C417D0CD&page=1&pagesize=15",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "ypjgj.qinghai.gov.cn"
+    ],
+    "selectors": {
+     "item": "tr:has(> td[width=\"90\"])",
+     "title": "a",
+     "link": "a@href",
+     "date": "td[width=\"90\"]"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-qh-mpa-yp",
+   "name": "青海省药品监督管理局 药品",
+   "homepage": "https://ypjgj.qinghai.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "青海省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "QH",
+   "config": {
+    "url": "https://ypjgj.qinghai.gov.cn/Article/ArticlePageYJJ?ParentSectionName=%E6%B3%95%E5%AE%9A%E4%B8%BB%E5%8A%A8%E5%85%AC%E5%BC%80%E5%86%85%E5%AE%B9&section_id=393D3286-6C74-4B55-8029-4A2DFB6518DE&page=1&pagesize=15",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "ypjgj.qinghai.gov.cn"
+    ],
+    "selectors": {
+     "item": "tr:has(> td[width=\"90\"])",
+     "title": "a",
+     "link": "a@href",
+     "date": "td[width=\"90\"]"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-qh-mpa-ylqx",
+   "name": "青海省药品监督管理局 医疗器械",
+   "homepage": "https://ypjgj.qinghai.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "青海省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "QH",
+   "config": {
+    "url": "https://ypjgj.qinghai.gov.cn/Article/ArticlePageYJJ?ParentSectionName=%E6%B3%95%E5%AE%9A%E4%B8%BB%E5%8A%A8%E5%85%AC%E5%BC%80%E5%86%85%E5%AE%B9&section_id=9A282F26-D7CA-4B97-B35D-DC0309AFF148&page=1&pagesize=15",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "ypjgj.qinghai.gov.cn"
+    ],
+    "selectors": {
+     "item": "tr:has(> td[width=\"90\"])",
+     "title": "a",
+     "link": "a@href",
+     "date": "td[width=\"90\"]"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-nx-mpa-hydt",
+   "name": "宁夏回族自治区药品监督管理局 行业动态",
+   "homepage": "https://nxyjj.nx.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "宁夏回族自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NX",
+   "config": {
+    "url": "http://nxyjj.nx.gov.cn/xwdt/xydt_37844/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "nxyjj.nx.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.news-ul > li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "nxyjj.nx.gov.cn",
+     "www.nmpa.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-nx-mpa-jgdt",
+   "name": "宁夏回族自治区药品监督管理局 监管动态",
+   "homepage": "https://nxyjj.nx.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "宁夏回族自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NX",
+   "config": {
+    "url": "http://nxyjj.nx.gov.cn/jgdt_37954/jgdt_37955/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "nxyjj.nx.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.news-ul > li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-nx-mpa-mtsy",
+   "name": "宁夏回族自治区药品监督管理局 媒体声音",
+   "homepage": "https://nxyjj.nx.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "宁夏回族自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NX",
+   "config": {
+    "url": "http://nxyjj.nx.gov.cn/mtsy/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "nxyjj.nx.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.newslist > li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span"
+    },
+    "max_items": 30,
+    "link_hosts": [
+     "nxyjj.nx.gov.cn",
+     "www.nxrb.cn",
+     "szb.nxrb.cn",
+     "web2.cmc.ningxiahuangheyun.com",
+     "www.hxsbs.com",
+     "nx.people.com.cn",
+     "web.cmc.nxhhy.cn",
+     "m.chinanews.com",
+     "apicnrapp.cnr.cn",
+     "www.nmpa.gov.cn",
+     "mp.weixin.qq.com"
+    ]
+   }
+  },
+  {
+   "id": "cn-nx-mpa-kpxc",
+   "name": "宁夏回族自治区药品监督管理局 科普宣传",
+   "homepage": "https://nxyjj.nx.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "宁夏回族自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NX",
+   "config": {
+    "url": "http://nxyjj.nx.gov.cn/kpxc_37878/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "nxyjj.nx.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.newslist > li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30,
+    "link_hosts": [
+     "nxyjj.nx.gov.cn",
+     "baijiahao.baidu.com",
+     "m.bjnews.com.cn",
+     "mp.weixin.qq.com"
+    ]
+   }
+  },
+  {
+   "id": "cn-nx-mpa-ggtg",
+   "name": "宁夏回族自治区药品监督管理局 公告通告",
+   "homepage": "https://nxyjj.nx.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "宁夏回族自治区药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NX",
+   "config": {
+    "url": "http://nxyjj.nx.gov.cn/yp/ggtg_37855/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "nxyjj.nx.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.news-ul > li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y-%m-%d",
+    "max_items": 30
+   }
+  },
+  {
+   "id": "cn-bj-nhc-wnxw",
+   "name": "北京市卫生健康委员会 委内新闻",
+   "homepage": "https://wjw.beijing.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "北京市卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "BJ",
+   "config": {
+    "selectors": {
+     "item": "div.weinei_left_con_line",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "div.weinei_left_con_line_date:nth-child(3)"
+    },
+    "url": "https://wjw.beijing.gov.cn/xwzx_20031/wnxw/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.beijing.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-bj-nhc-jcdt",
+   "name": "北京市卫生健康委员会 基层动态",
+   "homepage": "https://wjw.beijing.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "北京市卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "BJ",
+   "config": {
+    "selectors": {
+     "item": "div.weinei_left_con_line",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "div.weinei_left_con_line_date:nth-child(3)"
+    },
+    "url": "https://wjw.beijing.gov.cn/xwzx_20031/jcdt/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.beijing.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-bj-nhc-xwfb",
+   "name": "北京市卫生健康委员会 新闻发布",
+   "homepage": "https://wjw.beijing.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "北京市卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "BJ",
+   "config": {
+    "selectors": {
+     "item": "div.weinei_left_con_line",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "div.weinei_left_con_line_date:nth-child(3)"
+    },
+    "url": "https://wjw.beijing.gov.cn/xwzx_20031/xwfb/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.beijing.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-bj-nhc-mtjj",
+   "name": "北京市卫生健康委员会 媒体聚焦",
+   "homepage": "https://wjw.beijing.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "北京市卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "BJ",
+   "config": {
+    "selectors": {
+     "item": "div.weinei_left_con_line",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "div.weinei_left_con_line_date:nth-child(3)"
+    },
+    "url": "https://wjw.beijing.gov.cn/xwzx_20031/mtjj/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.beijing.gov.cn"
+    ],
+    "link_hosts": [
+     "wjw.beijing.gov.cn",
+     "m.btime.com"
+    ]
+   }
+  },
+  {
+   "id": "cn-bj-nhc-tzgg",
+   "name": "北京市卫生健康委员会 通知公告",
+   "homepage": "https://wjw.beijing.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "北京市卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "BJ",
+   "config": {
+    "selectors": {
+     "item": "div.weinei_left_con_line",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "div.weinei_left_con_line_date:nth-child(3)"
+    },
+    "url": "https://wjw.beijing.gov.cn/zwgk_20040/tzgg/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.beijing.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-tj-nhc-gzdt",
+   "name": "天津市卫生健康委员会 工作动态",
+   "homepage": "https://wsjk.tj.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "天津市卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "TJ",
+   "config": {
+    "selectors": {
+     "item": "div.default_pgContainer > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://wsjk.tj.gov.cn/XWZX6600/YQFKDT1752/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjk.tj.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-tj-nhc-mtbd",
+   "name": "天津市卫生健康委员会 媒体报道",
+   "homepage": "https://wsjk.tj.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "天津市卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "TJ",
+   "config": {
+    "selectors": {
+     "item": "div.default_pgContainer > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://wsjk.tj.gov.cn/XWZX6600/MTBD3030/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjk.tj.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-tj-nhc-gsgg",
+   "name": "天津市卫生健康委员会 公示公告",
+   "homepage": "https://wsjk.tj.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "天津市卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "TJ",
+   "config": {
+    "selectors": {
+     "item": "div.default_pgContainer > li",
+     "title": "a.bt_link@title",
+     "link": "a.bt_link@href",
+     "date": "span.bt_time:nth-child(2)"
+    },
+    "url": "https://wsjk.tj.gov.cn/ZWGK3158/GSGG247/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjk.tj.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-tj-nhc-jkkpzyk",
+   "name": "天津市卫生健康委员会 健康科普资源库",
+   "homepage": "https://wsjk.tj.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "天津市卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "TJ",
+   "config": {
+    "selectors": {
+     "item": "div.default_pgContainer > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://wsjk.tj.gov.cn/JKJY5233/JKDJT3184/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjk.tj.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-tj-nhc-jkzs",
+   "name": "天津市卫生健康委员会 健康知识",
+   "homepage": "https://wsjk.tj.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "天津市卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "TJ",
+   "config": {
+    "selectors": {
+     "item": "div.default_pgContainer > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://wsjk.tj.gov.cn/JKJY5233/JKZS7782/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjk.tj.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sx-nhc-wjyw",
+   "name": "山西省卫生健康委员会 卫健要闻",
+   "homepage": "https://wjw.shanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山西省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SX",
+   "config": {
+    "selectors": {
+     "item": "div.demo-right > ul > li",
+     "title": "a:nth-of-type(2)",
+     "link": "a:nth-of-type(2)@href",
+     "date": "span"
+    },
+    "url": "https://wjw.shanxi.gov.cn/xwzx/wjyw/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.shanxi.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sx-nhc-wzdt",
+   "name": "山西省卫生健康委员会 委直动态",
+   "homepage": "https://wjw.shanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山西省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SX",
+   "config": {
+    "selectors": {
+     "item": "div.demo-right > ul > li",
+     "title": "a:nth-of-type(2)",
+     "link": "a:nth-of-type(2)@href",
+     "date": "span"
+    },
+    "url": "https://wjw.shanxi.gov.cn/xwzx/wzdt/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.shanxi.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sx-nhc-sxdt",
+   "name": "山西省卫生健康委员会 市县动态",
+   "homepage": "https://wjw.shanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山西省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SX",
+   "config": {
+    "selectors": {
+     "item": "div.demo-right > ul > li",
+     "title": "a:nth-of-type(2)",
+     "link": "a:nth-of-type(2)@href",
+     "date": "span"
+    },
+    "url": "https://wjw.shanxi.gov.cn/xwzx/sxdt/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.shanxi.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sx-nhc-gggs",
+   "name": "山西省卫生健康委员会 公告公示",
+   "homepage": "https://wjw.shanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山西省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SX",
+   "config": {
+    "selectors": {
+     "item": "div.demo-right > ul > li",
+     "title": "a:nth-of-type(2)",
+     "link": "a:nth-of-type(2)@href",
+     "date": "span"
+    },
+    "url": "https://wjw.shanxi.gov.cn/zfxxgk/fdzdgknr/gggs/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.shanxi.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-nm-nhc-wjtz",
+   "name": "内蒙古自治区卫生健康委员会 文件通知",
+   "homepage": "https://wjw.nmg.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "内蒙古自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NM",
+   "config": {
+    "selectors": {
+     "item": "tbody > tr",
+     "title": "a",
+     "link": "a@href",
+     "date": "td:nth-child(3)"
+    },
+    "url": "https://wjw.nmg.gov.cn/zfxxgk/fdzzgknr/wjzt/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.nmg.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-nm-nhc-mtbd",
+   "name": "内蒙古自治区卫生健康委员会 媒体报道",
+   "homepage": "https://wjw.nmg.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "内蒙古自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NM",
+   "config": {
+    "selectors": {
+     "item": "ul > li:has(span)",
+     "title": "a.p15.w.hui4@title",
+     "link": "a.p15.w.hui4@href",
+     "date": "span"
+    },
+    "url": "https://wjw.nmg.gov.cn/xwzx/mtbd/tw/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.nmg.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-nm-nhc-gzdt",
+   "name": "内蒙古自治区卫生健康委员会 工作动态",
+   "homepage": "https://wjw.nmg.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "内蒙古自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NM",
+   "config": {
+    "selectors": {
+     "item": "li.m",
+     "title": "a.p15.w.hui4@title",
+     "link": "a.p15.w.hui4@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://wjw.nmg.gov.cn/xwzx/gzdt/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.nmg.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-nm-nhc-jgxx",
+   "name": "内蒙古自治区卫生健康委员会 机关信息",
+   "homepage": "https://wjw.nmg.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "内蒙古自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NM",
+   "config": {
+    "selectors": {
+     "item": "li.m",
+     "title": "a.p15.w.hui4@title",
+     "link": "a.p15.w.hui4@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://wjw.nmg.gov.cn/xwzx/jgxx/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.nmg.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-nm-nhc-qzdt",
+   "name": "内蒙古自治区卫生健康委员会 区直动态",
+   "homepage": "https://wjw.nmg.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "内蒙古自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NM",
+   "config": {
+    "selectors": {
+     "item": "li.m",
+     "title": "a.p15.w.hui4@title",
+     "link": "a.p15.w.hui4@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://wjw.nmg.gov.cn/xwzx/qzdt/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.nmg.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-nm-nhc-msdt",
+   "name": "内蒙古自治区卫生健康委员会 盟市动态",
+   "homepage": "https://wjw.nmg.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "内蒙古自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NM",
+   "config": {
+    "selectors": {
+     "item": "div.g_xwfbli > ul > li",
+     "title": "a.p15.w.hui5@title",
+     "link": "a.p15.w.hui5@href",
+     "date": "span:nth-child(3)"
+    },
+    "url": "https://wjw.nmg.gov.cn/xwzx/msdt/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.nmg.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-ln-nhc-wsjkkx",
+   "name": "辽宁省卫生健康委员会 卫生健康快讯",
+   "homepage": "https://wsjk.ln.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "辽宁省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "LN",
+   "config": {
+    "selectors": {
+     "item": "ul > li:has(span.datetime)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.datetime"
+    },
+    "month_day_descending": true,
+    "url": "https://wsjk.ln.gov.cn/wsjk/index/syxwxx/wsjkkx/9b15e8a7-1.shtml",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjk.ln.gov.cn"
+    ],
+    "link_hosts": [
+     "wsjk.ln.gov.cn",
+     "mp.weixin.qq.com",
+     "wap.lnrbxmt.com"
+    ]
+   }
+  },
+  {
+   "id": "cn-ln-nhc-zwgk",
+   "name": "辽宁省卫生健康委员会 政务公开",
+   "homepage": "https://wsjk.ln.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "辽宁省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "LN",
+   "config": {
+    "selectors": {
+     "item": "ul > li:has(span.datetime)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.datetime"
+    },
+    "month_day_descending": true,
+    "url": "https://wsjk.ln.gov.cn/wsjk/index/syxwxx/zwgk/index.shtml",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjk.ln.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-ln-nhc-sjdwdt",
+   "name": "辽宁省卫生健康委员会 省级单位动态",
+   "homepage": "https://wsjk.ln.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "辽宁省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "LN",
+   "config": {
+    "selectors": {
+     "item": "ul > li:has(span.datetime)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.datetime"
+    },
+    "month_day_descending": true,
+    "url": "https://wsjk.ln.gov.cn/wsjk/index/syxwxx/sjdwdt/index.shtml",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjk.ln.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-ln-nhc-dfxx",
+   "name": "辽宁省卫生健康委员会 地方信息",
+   "homepage": "https://wsjk.ln.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "辽宁省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "LN",
+   "config": {
+    "selectors": {
+     "item": "ul > li:has(span.datetime)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.datetime"
+    },
+    "month_day_descending": true,
+    "url": "https://wsjk.ln.gov.cn/wsjk/index/syxwxx/dfxx/index.shtml",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjk.ln.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-jl-nhc-xwzx",
+   "name": "吉林省卫生健康委员会 新闻中心",
+   "homepage": "https://wsjkw.jl.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "吉林省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JL",
+   "config": {
+    "selectors": {
+     "item": "div.xxl.xl",
+     "title": "a",
+     "link": "a@href",
+     "date": "span"
+    },
+    "url": "https://wsjkw.jl.gov.cn/xwzx/xwzx/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.jl.gov.cn"
+    ],
+    "link_hosts": [
+     "wsjkw.jl.gov.cn",
+     "mp.weixin.qq.com",
+     "www.jl.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-jl-nhc-gsgg",
+   "name": "吉林省卫生健康委员会 公示公告",
+   "homepage": "https://wsjkw.jl.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "吉林省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JL",
+   "config": {
+    "selectors": {
+     "item": "div.xxl.xl",
+     "title": "a",
+     "link": "a@href",
+     "date": "span"
+    },
+    "url": "https://wsjkw.jl.gov.cn/gsgg/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.jl.gov.cn"
+    ],
+    "link_hosts": [
+     "wsjkw.jl.gov.cn",
+     "hrss.jl.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-hl-nhc-gzdt",
+   "name": "黑龙江省卫生健康委员会 工作动态",
+   "homepage": "https://wsjkw.hlj.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "黑龙江省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HL",
+   "config": {
+    "selectors": {
+     "item": "ul#list > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.date:nth-child(2)"
+    },
+    "url": "http://wsjkw.hlj.gov.cn/wsjkw/c109060/list.shtml",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.hlj.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-hl-nhc-tzgg",
+   "name": "黑龙江省卫生健康委员会 通知公告",
+   "homepage": "https://wsjkw.hlj.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "黑龙江省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HL",
+   "config": {
+    "selectors": {
+     "item": "ul#list > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.date:nth-child(2)"
+    },
+    "url": "http://wsjkw.hlj.gov.cn/wsjkw/c109065/list.shtml",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.hlj.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sh-nhc-gzdt",
+   "name": "上海市卫生健康委员会 工作动态",
+   "homepage": "https://wsjkw.sh.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "上海市卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SH",
+   "config": {
+    "selectors": {
+     "item": "ul.uli16.nowrapli.list-date.trout-region-list > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.time:nth-child(2)"
+    },
+    "url": "https://wsjkw.sh.gov.cn/gzdt1/index.html",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.sh.gov.cn"
+    ],
+    "link_hosts": [
+     "wsjkw.sh.gov.cn",
+     "mp.weixin.qq.com"
+    ]
+   }
+  },
+  {
+   "id": "cn-sh-nhc-hzjl",
+   "name": "上海市卫生健康委员会 合作交流",
+   "homepage": "https://wsjkw.sh.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "上海市卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SH",
+   "config": {
+    "selectors": {
+     "item": "ul.uli16.nowrapli.list-date.trout-region-list > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.time:nth-child(2)"
+    },
+    "url": "https://wsjkw.sh.gov.cn/hzjl/index.html",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.sh.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sh-nhc-zxgkzfxx",
+   "name": "上海市卫生健康委员会 最新公开政府信息",
+   "homepage": "https://wsjkw.sh.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "上海市卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SH",
+   "config": {
+    "selectors": {
+     "item": "ul.uli16.nowrapli.list-date > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.time:nth-child(2)"
+    },
+    "url": "https://wsjkw.sh.gov.cn/zxgkzfxx/index.html",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.sh.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sh-nhc-zcjd",
+   "name": "上海市卫生健康委员会 政策解读",
+   "homepage": "https://wsjkw.sh.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "上海市卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SH",
+   "config": {
+    "selectors": {
+     "item": "ul.uli16.nowrapli.list-date.co-time-cont.border.trout-region-list > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.time:nth-child(2)"
+    },
+    "url": "https://wsjkw.sh.gov.cn/zcjd/index.html",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.sh.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-hb-nhc-dtyw",
+   "name": "湖北省卫生健康委员会 动态要闻",
+   "homepage": "https://wjw.hubei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "湖北省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HB",
+   "config": {
+    "selectors": {
+     "item": "ul#share > li:has(a.w85)",
+     "title": "a.w85@title",
+     "link": "a.w85@href",
+     "date": "a.w85 p"
+    },
+    "date_regex": "时间[：:]\\s*(\\d{4}-\\d{1,2}-\\d{1,2})",
+    "url": "https://wjw.hubei.gov.cn/bmdt/dtyw/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.hubei.gov.cn"
+    ],
+    "link_hosts": [
+     "wjw.hubei.gov.cn",
+     "tousu.www.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-hb-nhc-ywdt",
+   "name": "湖北省卫生健康委员会 业务动态",
+   "homepage": "https://wjw.hubei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "湖北省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HB",
+   "config": {
+    "selectors": {
+     "item": "ul#share > li:has(a.w85)",
+     "title": "a.w85@title",
+     "link": "a.w85@href",
+     "date": "a.w85 p"
+    },
+    "date_regex": "时间[：:]\\s*(\\d{4}-\\d{1,2}-\\d{1,2})",
+    "url": "https://wjw.hubei.gov.cn/bmdt/ywdt/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.hubei.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-hb-nhc-mtjj",
+   "name": "湖北省卫生健康委员会 媒体聚焦",
+   "homepage": "https://wjw.hubei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "湖北省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HB",
+   "config": {
+    "selectors": {
+     "item": "ul#share > li:has(a.w85)",
+     "title": "a.w85@title",
+     "link": "a.w85@href",
+     "date": "a.w85 p"
+    },
+    "date_regex": "时间[：:]\\s*(\\d{4}-\\d{1,2}-\\d{1,2})",
+    "url": "https://wjw.hubei.gov.cn/bmdt/mtjj/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.hubei.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-js-nhc-yzyg",
+   "name": "江苏省卫生健康委员会 医政医管",
+   "homepage": "https://wjw.jiangsu.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "江苏省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JS",
+   "config": {
+    "selectors": {
+     "item": "li.clear",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.time.bt-right:nth-child(2)"
+    },
+    "mode": "script-cdata",
+    "url": "https://wjw.jiangsu.gov.cn/col/col7270/index.html",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.jiangsu.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-js-nhc-gggs",
+   "name": "江苏省卫生健康委员会 公告公示",
+   "homepage": "https://wjw.jiangsu.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "江苏省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JS",
+   "config": {
+    "selectors": {
+     "item": "li.fdzdgknr-lb",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span:nth-child(2)"
+    },
+    "mode": "script-cdata",
+    "url": "https://wjw.jiangsu.gov.cn/col/col49511/index.html",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.jiangsu.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-ah-nhc-gzdt",
+   "name": "安徽省卫生健康委员会 工作动态",
+   "homepage": "https://wjw.ah.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "安徽省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "AH",
+   "config": {
+    "selectors": {
+     "item": "ul.doc_list > li:has(span.date)",
+     "title": "a.left@title",
+     "link": "a.left@href",
+     "date": "span.date"
+    },
+    "url": "https://wjw.ah.gov.cn/xwzx/gzdt/index.html",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.ah.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-fj-nhc-wsjkyw",
+   "name": "福建省卫生健康委员会 卫生健康要闻",
+   "homepage": "https://wjw.fujian.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "福建省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "FJ",
+   "config": {
+    "selectors": {
+     "item": "ul.nyncgl-box-list > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.bf-pass"
+    },
+    "max_items": 20,
+    "url": "https://wjw.fujian.gov.cn/xxgk/gzdt/wsjsyw/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "wjw.fujian.gov.cn"
+    ],
+    "link_hosts": [
+     "wjw.fujian.gov.cn",
+     "mp.weixin.qq.com"
+    ]
+   }
+  },
+  {
+   "id": "cn-fj-nhc-gsgg",
+   "name": "福建省卫生健康委员会 公示公告",
+   "homepage": "https://wjw.fujian.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "福建省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "FJ",
+   "config": {
+    "selectors": {
+     "item": "div.gl_list > ul > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "url": "http://wjw.fujian.gov.cn/xxgk/gsgg/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.fujian.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-fj-nhc-zcwj-jd",
+   "name": "福建省卫生健康委员会 福建省卫健委政策文件解读",
+   "homepage": "https://wjw.fujian.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "福建省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "FJ",
+   "config": {
+    "selectors": {
+     "item": "ul.nyncgl-box-list > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span.bf-pass"
+    },
+    "max_items": 20,
+    "url": "http://wjw.fujian.gov.cn/xxgk/fgwj/zcjd/bmzcjd/",
+    "max_pages": 1,
+    "allowed_hosts": [
+     "wjw.fujian.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sd-nhc-zcjd",
+   "name": "山东省卫生健康委员会 政策解读",
+   "homepage": "https://wsjkw.shandong.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山东省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SD",
+   "config": {
+    "selectors": {
+     "item": "p.xinwlit",
+     "title": "a",
+     "link": "a@href",
+     "date": "span"
+    },
+    "url": "http://wsjkw.shandong.gov.cn/zwgk/zcjd/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.shandong.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-ha-nhc-jkyw",
+   "name": "河南省卫生健康委员会 健康要闻",
+   "homepage": "https://wsjkw.henan.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "河南省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HA",
+   "config": {
+    "selectors": {
+     "item": "ul.list-group.listmain > li.list-group-item",
+     "title": "a",
+     "link": "a@href",
+     "date": "."
+    },
+    "url": "https://wsjkw.henan.gov.cn/zwdt/jkyw/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.henan.gov.cn"
+    ],
+    "link_hosts": [
+     "wsjkw.henan.gov.cn",
+     "mp.weixin.qq.com",
+     "www.henan.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-ha-nhc-jkkp",
+   "name": "河南省卫生健康委员会 健康科普",
+   "homepage": "https://wsjkw.henan.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "河南省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HA",
+   "config": {
+    "selectors": {
+     "item": "ul.jkcs > li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span.date:nth-child(2)"
+    },
+    "month_day_descending": true,
+    "url": "https://wsjkw.henan.gov.cn/jkkp/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.henan.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-ha-nhc-tzgg",
+   "name": "河南省卫生健康委员会 通知公告",
+   "homepage": "https://wsjkw.henan.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "河南省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HA",
+   "config": {
+    "selectors": {
+     "item": "ul.list-group.listmain > li.list-group-item",
+     "title": "a",
+     "link": "a@href",
+     "date": "."
+    },
+    "url": "https://wsjkw.henan.gov.cn/zwdt/zxfb/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.henan.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-hn-nhc-tzgg",
+   "name": "湖南省卫生健康委员会 通知公告",
+   "homepage": "https://wjw.hunan.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "湖南省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HN",
+   "config": {
+    "selectors": {
+     "item": "tbody.table_list_st > tr",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "td:nth-child(3)"
+    },
+    "url": "http://wjw.hunan.gov.cn/wjw/xxgk/tzgg/index.html",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.hunan.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-gd-nhc-gzdt",
+   "name": "广东省卫生健康委员会 工作动态",
+   "homepage": "https://wsjkw.gd.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "广东省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GD",
+   "config": {
+    "selectors": {
+     "item": "ul > li:has(span)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "url": "https://wsjkw.gd.gov.cn/zwyw_gzdt/index.html",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.gd.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-gd-nhc-zcjd",
+   "name": "广东省卫生健康委员会 政策解读",
+   "homepage": "https://wsjkw.gd.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "广东省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GD",
+   "config": {
+    "selectors": {
+     "item": "ul > li:has(span)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "url": "https://wsjkw.gd.gov.cn/hdjl_zcjd/index.html",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.gd.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-cq-nhc-zyhd",
+   "name": "重庆市卫生健康委员会 重要活动",
+   "homepage": "https://wsjkw.cq.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "重庆市卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "CQ",
+   "config": {
+    "selectors": {
+     "item": "ul.gl-list > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://wsjkw.cq.gov.cn/zwxx/bmdt/zyhd/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.cq.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sc-nhc-gzdt",
+   "name": "四川省卫生健康委员会 工作动态",
+   "homepage": "https://wsjkw.sc.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "四川省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SC",
+   "config": {
+    "selectors": {
+     "item": "ul.news-list > li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://wsjkw.sc.gov.cn/scwsjkw/gzdt/tygl.shtml",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.sc.gov.cn"
+    ],
+    "link_hosts": [
+     "wsjkw.sc.gov.cn",
+     "mp.weixin.qq.com"
+    ]
+   }
+  },
+  {
+   "id": "cn-gz-nhc-gzdt",
+   "name": "贵州省卫生健康委员会 工作动态",
+   "homepage": "https://wjw.guizhou.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "贵州省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GZ",
+   "config": {
+    "selectors": {
+     "item": "ul.NewsList > li:has(span)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "url": "https://wjw.guizhou.gov.cn/xwzx/gzdt/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.guizhou.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-gz-nhc-jkkpzl",
+   "name": "贵州省卫生健康委员会 健康科普专栏",
+   "homepage": "https://wjw.guizhou.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "贵州省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GZ",
+   "config": {
+    "selectors": {
+     "item": "ul.NewsList > li:has(span)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "url": "https://wjw.guizhou.gov.cn/ztzl_500663/jkkpzl/index.html",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.guizhou.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-gz-nhc-zcjd",
+   "name": "贵州省卫生健康委员会 政策解读",
+   "homepage": "https://wjw.guizhou.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "贵州省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GZ",
+   "config": {
+    "selectors": {
+     "item": "ul.NewsList > li:has(span)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "url": "https://wjw.guizhou.gov.cn/zwgk/jcxxgk/zcjd/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.guizhou.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-yn-nhc-gzdt",
+   "name": "云南省卫生健康委员会 工作动态",
+   "homepage": "https://ynswsjkw.yn.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "云南省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "YN",
+   "config": {
+    "selectors": {
+     "item": "ul.list-ul > li",
+     "title": "span a:nth-of-type(2)",
+     "link": "span a:nth-of-type(2)@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://ynswsjkw.yn.gov.cn/ywdt/gzdt/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "ynswsjkw.yn.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-yn-nhc-gsgg",
+   "name": "云南省卫生健康委员会 公示公告",
+   "homepage": "https://ynswsjkw.yn.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "云南省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "YN",
+   "config": {
+    "selectors": {
+     "item": "ul.list-ul > li",
+     "title": "span a:nth-of-type(2)",
+     "link": "span a:nth-of-type(2)@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://ynswsjkw.yn.gov.cn/gsgg/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "ynswsjkw.yn.gov.cn"
+    ],
+    "link_hosts": [
+     "ynswsjkw.yn.gov.cn",
+     "nync.yn.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-yn-nhc-zcjd",
+   "name": "云南省卫生健康委员会 政策解读",
+   "homepage": "https://ynswsjkw.yn.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "云南省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "YN",
+   "config": {
+    "selectors": {
+     "item": "ul.ullist > li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span.docreltime:nth-child(3)"
+    },
+    "url": "https://ynswsjkw.yn.gov.cn/zwgk/zcwj/zcjd/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "ynswsjkw.yn.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sn-nhc-wjyw",
+   "name": "陕西省卫生健康委员会 卫健要闻",
+   "homepage": "https://sxwjw.shaanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "陕西省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SN",
+   "config": {
+    "selectors": {
+     "item": "li.clearfix",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://sxwjw.shaanxi.gov.cn/sy/wjyw/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "sxwjw.shaanxi.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sn-nhc-tzgg",
+   "name": "陕西省卫生健康委员会 通知公告",
+   "homepage": "https://sxwjw.shaanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "陕西省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SN",
+   "config": {
+    "selectors": {
+     "item": "li.clearfix",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://sxwjw.shaanxi.gov.cn/sy/tzgg/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "sxwjw.shaanxi.gov.cn"
+    ],
+    "link_hosts": [
+     "sxwjw.shaanxi.gov.cn",
+     "www.shaanxi.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sn-nhc-swjkwj",
+   "name": "陕西省卫生健康委员会 省卫生健康委文件",
+   "homepage": "https://sxwjw.shaanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "陕西省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SN",
+   "config": {
+    "selectors": {
+     "item": "ul.cm-news-list > li",
+     "title": "a.f-otw@title",
+     "link": "a.f-otw@href",
+     "date": "span.span_time:nth-child(2)"
+    },
+    "url": "https://sxwjw.shaanxi.gov.cn/zfxxgk/fdzdgknr/zcwj/wjwwj/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "sxwjw.shaanxi.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-sn-nhc-zcjd",
+   "name": "陕西省卫生健康委员会 政策解读",
+   "homepage": "https://sxwjw.shaanxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "陕西省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SN",
+   "config": {
+    "selectors": {
+     "item": "ul.cm-news-list > li",
+     "title": "a.f-otw@title",
+     "link": "a.f-otw@href",
+     "date": "span.span_time:nth-child(2)"
+    },
+    "url": "https://sxwjw.shaanxi.gov.cn/zfxxgk/zcjd/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "sxwjw.shaanxi.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-qh-nhc-wjxx",
+   "name": "青海省卫生健康委员会 卫健信息",
+   "homepage": "https://wsjkw.qinghai.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "青海省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "QH",
+   "config": {
+    "selectors": {
+     "item": "li.clearfix",
+     "title": "a",
+     "link": "a@href",
+     "date": "span.rt:nth-child(2)"
+    },
+    "url": "https://wsjkw.qinghai.gov.cn/zwxx/wjxw/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.qinghai.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-qh-nhc-tzgg",
+   "name": "青海省卫生健康委员会 通知公告",
+   "homepage": "https://wsjkw.qinghai.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "青海省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "QH",
+   "config": {
+    "selectors": {
+     "item": "li.clearfix",
+     "title": "a",
+     "link": "a@href",
+     "date": "span.rt:nth-child(2)"
+    },
+    "url": "https://wsjkw.qinghai.gov.cn/tzgg_0/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.qinghai.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-qh-nhc-zcjd",
+   "name": "青海省卫生健康委员会 政策解读",
+   "homepage": "https://wsjkw.qinghai.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "青海省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "QH",
+   "config": {
+    "selectors": {
+     "item": "li.clearfix",
+     "title": "a",
+     "link": "a@href",
+     "date": "b:nth-child(2)"
+    },
+    "url": "https://wsjkw.qinghai.gov.cn/zwgk/zcjd/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.qinghai.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-nx-nhc-gzdt",
+   "name": "宁夏回族自治区卫生健康委员会 工作动态",
+   "homepage": "https://wsjkw.nx.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "宁夏回族自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NX",
+   "config": {
+    "selectors": {
+     "item": "ul.gl-list-l.nx-bor2 > li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://wsjkw.nx.gov.cn/xwzx_279/gzdt_46361/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.nx.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-nx-nhc-zcfg",
+   "name": "宁夏回族自治区卫生健康委员会 政策法规",
+   "homepage": "https://wsjkw.nx.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "宁夏回族自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NX",
+   "config": {
+    "selectors": {
+     "item": "ul > li:has(b)",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "b"
+    },
+    "url": "https://wsjkw.nx.gov.cn/zfxxgk_279/zcfg/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.nx.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-nx-nhc-jcdt",
+   "name": "宁夏回族自治区卫生健康委员会 基层动态",
+   "homepage": "https://wsjkw.nx.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "宁夏回族自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "NX",
+   "config": {
+    "selectors": {
+     "item": "ul.gl-list-l.nx-bor2 > li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://wsjkw.nx.gov.cn/xwzx_279/sxdt/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.nx.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-xj-nhc-tztg",
+   "name": "新疆维吾尔自治区卫生健康委员会 通知通告",
+   "homepage": "https://wjw.xinjiang.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "新疆维吾尔自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "XJ",
+   "config": {
+    "selectors": {
+     "item": "dl > dd",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span:nth-child(2)"
+    },
+    "url": "https://wjw.xinjiang.gov.cn/hfpc/tzgg/zfxxgk_gknrz.shtml",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wjw.xinjiang.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-bt-nhc-gzdt",
+   "name": "新疆生产建设兵团卫生健康委员会 工作动态",
+   "homepage": "https://wsj.xjbt.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "新疆生产建设兵团卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "BT",
+   "config": {
+    "selectors": {
+     "item": "div.article",
+     "title": "a",
+     "link": "a@href",
+     "date": "div.time.pull-right:nth-child(2)"
+    },
+    "url": "http://wsj.xjbt.gov.cn/xxgk/gzdt/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsj.xjbt.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-bt-nhc-zcfg",
+   "name": "新疆生产建设兵团卫生健康委员会 政策法规",
+   "homepage": "https://wsj.xjbt.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "新疆生产建设兵团卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "BT",
+   "config": {
+    "selectors": {
+     "item": "div.article",
+     "title": "a",
+     "link": "a@href",
+     "date": "div.time.pull-right:nth-child(2)"
+    },
+    "url": "https://wsj.xjbt.gov.cn/xxgk/zcfg/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsj.xjbt.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-bt-nhc-tzgg",
+   "name": "新疆生产建设兵团卫生健康委员会 通知公告",
+   "homepage": "https://wsj.xjbt.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "新疆生产建设兵团卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "BT",
+   "config": {
+    "selectors": {
+     "item": "div.article",
+     "title": "a",
+     "link": "a@href",
+     "date": "div.time.pull-right:nth-child(2)"
+    },
+    "url": "https://wsj.xjbt.gov.cn/xxgk/tzgg/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsj.xjbt.gov.cn"
+    ]
+   }
+  },
+  {
+   "id": "cn-he-nhc-gzdt",
+   "name": "河北省卫生健康委员会 工作动态",
+   "homepage": "https://wsjkw.hebei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "browser",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "河北省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HE",
+   "config": {
+    "url": "https://wsjkw.hebei.gov.cn/gzdt/index.jhtml",
+    "browser_engine": "playwright",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.hebei.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.er-list li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span"
+    }
+   }
+  },
+  {
+   "id": "cn-he-nhc-sxdt",
+   "name": "河北省卫生健康委员会 市县动态",
+   "homepage": "https://wsjkw.hebei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "browser",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "河北省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HE",
+   "config": {
+    "url": "https://wsjkw.hebei.gov.cn/sxdt/index.jhtml",
+    "browser_engine": "playwright",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.hebei.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.er-list li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span"
+    }
+   }
+  },
+  {
+   "id": "cn-he-nhc-tzgg",
+   "name": "河北省卫生健康委员会 通知公告",
+   "homepage": "https://wsjkw.hebei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "browser",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "河北省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HE",
+   "config": {
+    "url": "https://wsjkw.hebei.gov.cn/tzgg/index.jhtml",
+    "browser_engine": "playwright",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.hebei.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.er-list li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span"
+    }
+   }
+  },
+  {
+   "id": "cn-he-nhc-xwfb",
+   "name": "河北省卫生健康委员会 新闻发布",
+   "homepage": "https://wsjkw.hebei.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "browser",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "河北省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HE",
+   "config": {
+    "url": "https://wsjkw.hebei.gov.cn/xwfb/index.jhtml",
+    "browser_engine": "playwright",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.hebei.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.er-list li",
+     "title": "a",
+     "link": "a@href",
+     "date": "span"
+    }
+   }
+  },
+  {
+   "id": "cn-gx-nhc-tzgg",
+   "name": "广西壮族自治区卫生健康委员会 通知公告",
+   "homepage": "https://wsjkw.gxzf.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "广西壮族自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GX",
+   "config": {
+    "url": "https://wsjkw.gxzf.gov.cn/xwdt_49370/tzgg/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.gxzf.gov.cn"
+    ],
+    "selectors": {
+     "item": "#morelist ul.more-list li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "random_user_agent": true
+   }
+  },
+  {
+   "id": "cn-gx-nhc-zzq",
+   "name": "广西壮族自治区卫生健康委员会 自治区",
+   "homepage": "https://wsjkw.gxzf.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "广西壮族自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GX",
+   "config": {
+    "url": "https://wsjkw.gxzf.gov.cn/xwdt_49370/xwdtzzq/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.gxzf.gov.cn"
+    ],
+    "selectors": {
+     "item": "#morelist ul.more-list li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "random_user_agent": true
+   }
+  },
+  {
+   "id": "cn-gx-nhc-zs",
+   "name": "广西壮族自治区卫生健康委员会 直属",
+   "homepage": "https://wsjkw.gxzf.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "广西壮族自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GX",
+   "config": {
+    "url": "https://wsjkw.gxzf.gov.cn/xwdt_49370/xwdtzs/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.gxzf.gov.cn"
+    ],
+    "selectors": {
+     "item": "#morelist ul.more-list li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "random_user_agent": true
+   }
+  },
+  {
+   "id": "cn-gx-nhc-gs",
+   "name": "广西壮族自治区卫生健康委员会 各市",
+   "homepage": "https://wsjkw.gxzf.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "广西壮族自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GX",
+   "config": {
+    "url": "https://wsjkw.gxzf.gov.cn/xwdt_49370/gs/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.gxzf.gov.cn"
+    ],
+    "selectors": {
+     "item": "#morelist ul.more-list li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "random_user_agent": true
+   }
+  },
+  {
+   "id": "cn-gx-nhc-gx",
+   "name": "广西壮族自治区卫生健康委员会 各县",
+   "homepage": "https://wsjkw.gxzf.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "广西壮族自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GX",
+   "config": {
+    "url": "https://wsjkw.gxzf.gov.cn/xwdt_49370/gx/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.gxzf.gov.cn"
+    ],
+    "selectors": {
+     "item": "#morelist ul.more-list li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "random_user_agent": true
+   }
+  },
+  {
+   "id": "cn-hi-nhc-tzgg",
+   "name": "海南省卫生健康委员会 通知公告",
+   "homepage": "https://wst.hainan.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "海南省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HI",
+   "config": {
+    "url": "https://wst.hainan.gov.cn/swjw/ywdt/tzgg/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wst.hainan.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.flfg_03888 li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "random_user_agent": true
+   }
+  },
+  {
+   "id": "cn-hi-nhc-zwdt",
+   "name": "海南省卫生健康委员会 政务动态",
+   "homepage": "https://wst.hainan.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "海南省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HI",
+   "config": {
+    "url": "https://wst.hainan.gov.cn/swjw/ywdt/zwdt/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wst.hainan.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.flfg_03888 li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "random_user_agent": true
+   }
+  },
+  {
+   "id": "cn-gx-nhc-jkkp",
+   "name": "广西壮族自治区卫生健康委员会 健康科普",
+   "homepage": "https://wsjkw.gxzf.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "广西壮族自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GX",
+   "config": {
+    "url": "https://wsjkw.gxzf.gov.cn/ggfw_49562/zsyd/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.gxzf.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.txt-list li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "random_user_agent": true
+   }
+  },
+  {
+   "id": "cn-gx-nhc-jcws",
+   "name": "广西壮族自治区卫生健康委员会 基层卫生",
+   "homepage": "https://wsjkw.gxzf.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "广西壮族自治区卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "GX",
+   "config": {
+    "url": "https://wsjkw.gxzf.gov.cn/xxgk_49493/fdzdgk/wsjszh/jcws_49606/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.gxzf.gov.cn"
+    ],
+    "selectors": {
+     "item": "#morelist ul.more-list li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "random_user_agent": true
+   }
+  },
+  {
+   "id": "cn-hi-nhc-jkcjyjy",
+   "name": "海南省卫生健康委员会 健康促进与健康教育",
+   "homepage": "https://wst.hainan.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "海南省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "HI",
+   "config": {
+    "url": "https://wst.hainan.gov.cn/jkcbw/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wst.hainan.gov.cn"
+    ],
+    "selectors": {
+     "item": ".ty-lb li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "em"
+    },
+    "random_user_agent": true
+   }
+  },
+  {
+   "id": "cn-sd-nhc-gzdt",
+   "name": "山东省卫生健康委员会 工作动态",
+   "homepage": "https://wsjkw.shandong.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山东省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SD",
+   "config": {
+    "url": "http://wsjkw.shandong.gov.cn/ywdt/wndt/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.shandong.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.news-list span.newstxt",
+     "title": "a",
+     "link": "a@href",
+     "date_next": "span.date"
+    },
+    "date_format": "%Y-%m-%d"
+   }
+  },
+  {
+   "id": "cn-sd-nhc-tzwj",
+   "name": "山东省卫生健康委员会 通知文件",
+   "homepage": "https://wsjkw.shandong.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山东省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SD",
+   "config": {
+    "url": "http://wsjkw.shandong.gov.cn/zwgk/fdzdgknr/tzwj/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.shandong.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.news-list span.newstxt",
+     "title": "a",
+     "link": "a@href",
+     "date_next": "span.date"
+    },
+    "date_format": "%Y-%m-%d"
+   }
+  },
+  {
+   "id": "cn-sd-nhc-jkkp",
+   "name": "山东省卫生健康委员会 健康科普",
+   "homepage": "https://wsjkw.shandong.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "html-list",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山东省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SD",
+   "config": {
+    "url": "http://wsjkw.shandong.gov.cn/ztzl/rdzt/myjk/",
+    "max_pages": 1,
+    "max_items": 30,
+    "allowed_hosts": [
+     "wsjkw.shandong.gov.cn"
+    ],
+    "selectors": {
+     "item": "ul.news-list span.newstxt",
+     "title": "a",
+     "link": "a@href",
+     "date_next": "span.date"
+    },
+    "date_format": "%Y-%m-%d"
+   }
+  },
+  {
+   "id": "cn-jx-nhc-gzdt",
+   "name": "江西省卫生健康委员会 工作动态",
+   "homepage": "https://hc.jiangxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "json-api",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "江西省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JX",
+   "config": {
+    "family": "mapped",
+    "url": "http://hc.jiangxi.gov.cn/queryList",
+    "method": "POST",
+    "body_type": "form",
+    "data": {
+     "current": 1,
+     "pageSize": 15,
+     "webSiteCode[]": "jxswsjkwyh",
+     "channelId[]": "813445566116663296"
+    },
+    "max_pages": 1,
+    "max_items": 15,
+    "allowed_hosts": [
+     "jiangxi.gov.cn"
+    ],
+    "date_format": "%Y-%m-%d %H:%M",
+    "timezone": "Asia/Shanghai",
+    "field_mapping": {
+     "item_lst": "data,results",
+     "id": "id",
+     "title": "source,title",
+     "published_time": "source,pubDate",
+     "summary": "source,summary",
+     "detail_url": [
+      "source,redirectUrl",
+      "source,redirectLink",
+      "source,redirect_url",
+      "source,urls,pc"
+     ]
+    }
+   }
+  },
+  {
+   "id": "cn-jx-nhc-tzgg",
+   "name": "江西省卫生健康委员会 通知公告",
+   "homepage": "https://hc.jiangxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "json-api",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "江西省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JX",
+   "config": {
+    "family": "mapped",
+    "url": "http://hc.jiangxi.gov.cn/queryList",
+    "method": "POST",
+    "body_type": "form",
+    "data": {
+     "current": 1,
+     "pageSize": 15,
+     "webSiteCode[]": "jxswsjkwyh",
+     "channelId[]": "813445579253223424"
+    },
+    "max_pages": 1,
+    "max_items": 15,
+    "allowed_hosts": [
+     "jiangxi.gov.cn"
+    ],
+    "date_format": "%Y-%m-%d %H:%M",
+    "timezone": "Asia/Shanghai",
+    "field_mapping": {
+     "item_lst": "data,results",
+     "id": "id",
+     "title": "source,title",
+     "published_time": "source,pubDate",
+     "summary": "source,summary",
+     "detail_url": [
+      "source,redirectUrl",
+      "source,redirectLink",
+      "source,redirect_url",
+      "source,urls,pc"
+     ]
+    }
+   }
+  },
+  {
+   "id": "cn-jx-nhc-jkyw",
+   "name": "江西省卫生健康委员会 健康要闻",
+   "homepage": "https://hc.jiangxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "json-api",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "江西省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JX",
+   "config": {
+    "family": "mapped",
+    "url": "http://hc.jiangxi.gov.cn/queryList",
+    "method": "POST",
+    "body_type": "form",
+    "data": {
+     "current": 1,
+     "pageSize": 15,
+     "webSiteCode[]": "jxswsjkwyh",
+     "channelId[]": "813445572705914880"
+    },
+    "max_pages": 1,
+    "max_items": 15,
+    "allowed_hosts": [
+     "jiangxi.gov.cn"
+    ],
+    "date_format": "%Y-%m-%d %H:%M",
+    "timezone": "Asia/Shanghai",
+    "field_mapping": {
+     "item_lst": "data,results",
+     "id": "id",
+     "title": "source,title",
+     "published_time": "source,pubDate",
+     "summary": "source,summary",
+     "detail_url": [
+      "source,redirectUrl",
+      "source,redirectLink",
+      "source,redirect_url",
+      "source,urls,pc"
+     ]
+    }
+   }
+  },
+  {
+   "id": "cn-jx-nhc-mtbd",
+   "name": "江西省卫生健康委员会 媒体报道",
+   "homepage": "https://hc.jiangxi.gov.cn/",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "json-api",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "江西省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JX",
+   "config": {
+    "family": "mapped",
+    "url": "http://hc.jiangxi.gov.cn/queryList",
+    "method": "POST",
+    "body_type": "form",
+    "data": {
+     "current": 1,
+     "pageSize": 15,
+     "webSiteCode[]": "jxswsjkwyh",
+     "channelId[]": "813445569606324224"
+    },
+    "max_pages": 1,
+    "max_items": 15,
+    "allowed_hosts": [
+     "jiangxi.gov.cn"
+    ],
+    "date_format": "%Y-%m-%d %H:%M",
+    "timezone": "Asia/Shanghai",
+    "field_mapping": {
+     "item_lst": "data,results",
+     "id": "id",
+     "title": "source,title",
+     "published_time": "source,pubDate",
+     "summary": "source,summary",
+     "detail_url": [
+      "source,redirectUrl",
+      "source,redirectLink",
+      "source,redirect_url",
+      "source,urls,pc"
+     ]
+    }
+   }
+  },
+  {
+   "id": "cn-jx-mpa-gzdt",
+   "name": "江西省药品监督管理局 工作动态",
+   "homepage": "https://mpa.jiangxi.gov.cn/jxsypjdglj/col/col35104/index.html",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "json-api",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "江西省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JX",
+   "config": {
+    "max_pages": 1,
+    "max_items": 15,
+    "allowed_hosts": [
+     "mpa.jiangxi.gov.cn"
+    ],
+    "timezone": "Asia/Shanghai",
+    "family": "mapped",
+    "url": "http://mpa.jiangxi.gov.cn/queryList",
+    "method": "POST",
+    "body_type": "form",
+    "data": {
+     "current": 1,
+     "pageSize": 15,
+     "webSiteCode[]": "jxsypjdglj",
+     "channelCode[]": "col35104"
+    },
+    "field_mapping": {
+     "item_lst": "data,results",
+     "id": "id",
+     "title": "source,title",
+     "published_time": "source,pubDate",
+     "detail_url": [
+      "source,redirectUrl",
+      "source,redirectLink",
+      "source,redirect_url",
+      "source,urls,pc"
+     ]
+    },
+    "date_format": "%Y-%m-%d %H:%M"
+   }
+  },
+  {
+   "id": "cn-jx-mpa-mtbd",
+   "name": "江西省药品监督管理局 媒体报道",
+   "homepage": "https://mpa.jiangxi.gov.cn/jxsypjdglj/col/col35105/index.html",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "json-api",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "江西省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JX",
+   "config": {
+    "max_pages": 1,
+    "max_items": 15,
+    "allowed_hosts": [
+     "mpa.jiangxi.gov.cn",
+     "www.jxyhys.com",
+     "dj.jxnews.com.cn",
+     "bk.cnpharm.com",
+     "www.jx.xinhuanet.com",
+     "fenxiang.cnpharm.com",
+     "epaper.jxxw.com.cn"
+    ],
+    "timezone": "Asia/Shanghai",
+    "family": "mapped",
+    "url": "http://mpa.jiangxi.gov.cn/queryList",
+    "method": "POST",
+    "body_type": "form",
+    "data": {
+     "current": 1,
+     "pageSize": 15,
+     "webSiteCode[]": "jxsypjdglj",
+     "channelCode[]": "col35105"
+    },
+    "field_mapping": {
+     "item_lst": "data,results",
+     "id": "id",
+     "title": "source,title",
+     "published_time": "source,pubDate",
+     "detail_url": [
+      "source,redirectUrl",
+      "source,redirectLink",
+      "source,redirect_url",
+      "source,urls,pc"
+     ]
+    },
+    "date_format": "%Y-%m-%d %H:%M"
+   }
+  },
+  {
+   "id": "cn-jx-mpa-gsgg",
+   "name": "江西省药品监督管理局 公示公告",
+   "homepage": "https://mpa.jiangxi.gov.cn/jxsypjdglj/col/col35115/index.html",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "json-api",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "江西省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "JX",
+   "config": {
+    "max_pages": 1,
+    "max_items": 15,
+    "allowed_hosts": [
+     "mpa.jiangxi.gov.cn"
+    ],
+    "timezone": "Asia/Shanghai",
+    "family": "mapped",
+    "url": "http://mpa.jiangxi.gov.cn/queryList",
+    "method": "POST",
+    "body_type": "form",
+    "data": {
+     "current": 1,
+     "pageSize": 15,
+     "webSiteCode[]": "jxsypjdglj",
+     "channelCode[]": "col35115"
+    },
+    "field_mapping": {
+     "item_lst": "data,results",
+     "id": "id",
+     "title": "source,title",
+     "published_time": "source,pubDate",
+     "detail_url": [
+      "source,redirectUrl",
+      "source,redirectLink",
+      "source,redirect_url",
+      "source,urls,pc"
+     ]
+    },
+    "date_format": "%Y-%m-%d %H:%M"
+   }
+  },
+  {
+   "id": "cn-sd-mpa-gzdt",
+   "name": "山东省药品监督管理局 工作动态",
+   "homepage": "http://mpa.shandong.gov.cn/col/col101683/index.html",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "json-api",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "山东省药品监督管理局",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "SD",
+   "config": {
+    "max_pages": 1,
+    "max_items": 15,
+    "allowed_hosts": [
+     "mpa.shandong.gov.cn"
+    ],
+    "timezone": "Asia/Shanghai",
+    "family": "mapped",
+    "url": "http://mpa.shandong.gov.cn/api-gateway/jpaas-publish-server/front/page/build/unit?parseType=bulidstatic&webId=s1412&tplSetId=uDM5IX1D0wqgdLmhxIOpg&pageType=column&tagId=%E6%A0%8F%E7%9B%AElist&editType=null&pageId=s1101683",
+    "html_field": "data.html",
+    "link_base": "http://mpa.shandong.gov.cn/col/col101683/index.html",
+    "selectors": {
+     "item": ".page-content li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    }
+   }
+  },
+  {
+   "id": "cn-zj-nhc-gzdt",
+   "name": "浙江省卫生健康委员会 工作动态",
+   "homepage": "https://wsjkw.zj.gov.cn/col/col1663145/index.html",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "json-api",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "浙江省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "ZJ",
+   "config": {
+    "max_pages": 1,
+    "max_items": 15,
+    "allowed_hosts": [
+     "wsjkw.zj.gov.cn"
+    ],
+    "timezone": "Asia/Shanghai",
+    "family": "mapped",
+    "url": "https://wsjkw.zj.gov.cn/api-gateway/jpaas-publish-server/front/page/build/unit?parseType=bulidstatic&webId=1855&tplSetId=ZVCGeuevPb8hqjUdWoxn1&pageType=column&tagId=%E5%BD%93%E5%89%8D%E6%A0%8F%E7%9B%AE_list&editType=null&pageId=1663145",
+    "html_field": "data.html",
+    "link_base": "https://wsjkw.zj.gov.cn/col/col1663145/index.html",
+    "selectors": {
+     "item": ".page-content li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y.%m.%d"
+   }
+  },
+  {
+   "id": "cn-zj-nhc-gfxwj",
+   "name": "浙江省卫生健康委员会 规范性文件",
+   "homepage": "https://wsjkw.zj.gov.cn/col/col1229055217/index.html",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "json-api",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "浙江省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "ZJ",
+   "config": {
+    "max_pages": 1,
+    "max_items": 15,
+    "allowed_hosts": [
+     "wsjkw.zj.gov.cn"
+    ],
+    "timezone": "Asia/Shanghai",
+    "family": "mapped",
+    "url": "https://wsjkw.zj.gov.cn/api-gateway/jpaas-publish-server/front/page/build/unit?parseType=bulidstatic&webId=1855&tplSetId=ZVCGeuevPb8hqjUdWoxn1&pageType=column&tagId=%E5%BD%93%E5%89%8D%E6%A0%8F%E7%9B%AE_list&editType=null&pageId=1229055217",
+    "html_field": "data.html",
+    "link_base": "https://wsjkw.zj.gov.cn/col/col1229055217/index.html",
+    "selectors": {
+     "item": ".page-content li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y.%m.%d"
+   }
+  },
+  {
+   "id": "cn-zj-nhc-zcjd",
+   "name": "浙江省卫生健康委员会 政策解读",
+   "homepage": "https://wsjkw.zj.gov.cn/col/col1229055223/index.html",
+   "lane": "regulatory",
+   "source_type": "regulator",
+   "access": "json-api",
+   "egress": "direct",
+   "authority": 5,
+   "safety_feed": false,
+   "owner_entity": "浙江省卫生健康委员会",
+   "launch_tier": "P0",
+   "language": "zh",
+   "region": "CN",
+   "poll_floor_s": 3600,
+   "poll_ceiling_s": 21600,
+   "enabled": true,
+   "disabled_reason": null,
+   "category": "regulator",
+   "province": "ZJ",
+   "config": {
+    "max_pages": 1,
+    "max_items": 15,
+    "allowed_hosts": [
+     "wsjkw.zj.gov.cn"
+    ],
+    "timezone": "Asia/Shanghai",
+    "family": "mapped",
+    "url": "https://wsjkw.zj.gov.cn/api-gateway/jpaas-publish-server/front/page/build/unit?parseType=bulidstatic&webId=1855&tplSetId=ZVCGeuevPb8hqjUdWoxn1&pageType=column&tagId=%E5%BD%93%E5%89%8D%E6%A0%8F%E7%9B%AE_list&editType=null&pageId=1229055223",
+    "html_field": "data.html",
+    "link_base": "https://wsjkw.zj.gov.cn/col/col1229055223/index.html",
+    "selectors": {
+     "item": ".page-content li",
+     "title": "a@title",
+     "link": "a@href",
+     "date": "span"
+    },
+    "date_format": "%Y.%m.%d"
    }
   }
  ],

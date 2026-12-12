@@ -40,13 +40,14 @@ export function normalizeRunEstimate(value) {
 
 /**
  * How long a run routed to `agent` should take, in minutes: the capability's
- * own display estimate, else its manifest's, else the fallback table.
+ * manifest estimate (the one range a capability has; its card shows the same
+ * numbers), else the fallback table.
  * @param {Record<string, any> | null | undefined} agent a registry entry
  * @returns {{ min: number, max: number } | null}
  */
 export function runEstimate(agent) {
   if (!agent) return null;
-  const declared = normalizeRunEstimate(agent.display?.estimatedMinutes) ?? normalizeRunEstimate(agent.estimatedMinutes);
+  const declared = normalizeRunEstimate(agent.estimatedMinutes);
   if (declared) return declared;
   if (agent.id === answerAgentId) return { ...RUN_ESTIMATE_FALLBACKS.answer };
   // Several contracts in one capability is a plan of several deliverables.

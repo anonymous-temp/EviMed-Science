@@ -208,11 +208,12 @@ const FORWARDED = ["click", "dblclick", "datazoom", "mouseover", "mouseout"] as 
  * `on` forwards the chart's events to the page (a mark clicked, the time window moved). The handlers are read when an event
  * arrives, not when the chart is built, so a handler that changes with the page's state never rebuilds the chart. `chart`, when
  * given, holds the live instance for the page to dispatch actions to (highlighting the marks a search matched); it is null
- * wherever nothing is painted.
+ * wherever nothing is painted. A caller rendering provider-owned options can supply `onError`: initialization, option and
+ * resize failures then dispose this chart and return to that caller's local data alternative instead of escaping the reader.
  */
 export function useEChart(
   option: EChartsCoreOption | null,
-  { decal = false, on, chart: instance }: { decal?: boolean; on?: ChartEvents; chart?: React.MutableRefObject<echarts.ECharts | null> } = {},
+  { decal = false, on, chart: instance, onError }: { decal?: boolean; on?: ChartEvents; chart?: React.MutableRefObject<echarts.ECharts | null>; onError?(error: unknown): void } = {},
 ): React.RefObject<HTMLDivElement | null> {
   const host = useRef<HTMLDivElement | null>(null);
   const scheme = useColorScheme();
@@ -220,24 +221,33 @@ export function useEChart(
   const patterned = useContrastSetting() || decal;
   const handlers = useRef<ChartEvents | undefined>(on);
   handlers.current = on;
+  const failure = useRef(onError); failure.current = onError;
   useEffect(() => {
     const node = host.current;
     if (!node || !option || !canPaintChart()) return undefined;
     registerCharts();
-    const chart = echarts.init(node, scheme === "dark" ? CHART_THEMES.dark : CHART_THEMES.light, { renderer: "canvas" });
-    chart.setOption(decalOption(motionOption(option, reduced), patterned));
-    for (const name of FORWARDED) chart.on(name, (...args: unknown[]) => { handlers.current?.[name]?.(args[0]); });
-    if (instance) instance.current = chart;
-    const resize = () => chart.resize();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
-    observer?.observe(node);
-    window.addEventListener("resize", resize);
-    return () => {
+    let chart: echarts.ECharts | null = null, observer: ResizeObserver | null = null, disposed = false;
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
       observer?.disconnect();
       window.removeEventListener("resize", resize);
-      if (instance) instance.current = null;
-      chart.dispose();
+      if (instance && instance.current === chart) instance.current = null;
+      // A partially initialized chart may also fail to dispose; it must not hide the original failure.
+      try { chart?.dispose(); } catch { /* Best effort cleanup after a rendering failure. */ }
     };
+    const failed = (error: unknown) => { dispose(); if (failure.current) failure.current(error); else throw error; };
+    const resize = () => { if (disposed) return; try { chart?.resize(); } catch (error) { failed(error); } };
+    try {
+      chart = echarts.init(node, scheme === "dark" ? CHART_THEMES.dark : CHART_THEMES.light, { renderer: "canvas" });
+      chart.setOption(decalOption(motionOption(option, reduced), patterned));
+      for (const name of FORWARDED) chart.on(name, (...args: unknown[]) => { handlers.current?.[name]?.(args[0]); });
+      if (instance) instance.current = chart;
+      observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
+      observer?.observe(node);
+      window.addEventListener("resize", resize);
+    } catch (error) { failed(error); return undefined; }
+    return dispose;
   }, [option, scheme, reduced, patterned, instance]);
   return host;
 }

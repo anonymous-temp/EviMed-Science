@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import re
 
-from new_meta.core.project import Project
 
 
 class GradeTablesMixin:
@@ -199,24 +198,6 @@ class GradeTablesMixin:
             if rendered:
                 return rendered
         rationale = str((domain or {}).get("rationale") or "NR")
-        # Preserve the clinically specific wording used by cached legacy COVID-19
-        # artifacts without leaking it into general-topic manuscripts.
-        legacy_covid_mortality = bool(
-            domain_name == "indirectness"
-            and rating in {"serious", "very serious"}
-            and re.search(r"\ball-cause mortality\b.*\b28\s*-?\s*days?\b", outcome_name, flags=re.I)
-            and re.search(r"Rule-based P/I/C/O directness check", rationale, flags=re.I)
-        )
-        if legacy_covid_mortality:
-            if zh:
-                return (
-                    "间接性主要来自危重症亚组提取、治疗方案与背景治疗差异，以及死亡率时间窗不完全一致；"
-                    "这些因素限制了合并估计向具体患者场景的外推。"
-                )
-            return (
-                "Indirectness reflected differences in critical-care subgroup extraction, treatment and background-care "
-                "definitions, and mortality windows; these differences limit applicability to specific patient settings."
-            )
         if zh:
             return GradeTablesMixin._zh_grade_rationale(rationale, domain_name=domain_name, rating=rating)
         return GradeTablesMixin._polish_grade_rationale(rationale, domain_name=domain_name, rating=rating)
@@ -620,248 +601,17 @@ class GradeTablesMixin:
             return "未见严重GRADE领域问题"
         return "、".join(downgraded)
 
-    def _fallback_source_audit_table(self, rows: list[dict]) -> str:
-        lines = [
-            "| Trial | Row ID | Display source | Original source | Provenance tier | Source excerpt | Confidence |",
-            "|---|---|---|---|---|---|---|",
-        ]
-        for row in rows:
-            quote = self._fallback_source_quote(row)
-            original_source = (
-                row.get("source_location_original")
-                or row.get("source_location_raw")
-                or row.get("benchmark_source_location")
-                or row.get("source_location")
-                or ""
-            )
-            tier = self._fallback_source_tier_label(row)
-            lines.append(
-                "| "
-                + " | ".join([
-                    self._md_cell(self._fallback_trial_label(row)),
-                    self._md_cell(self._fallback_row_id(row)),
-                    self._md_cell(self._fallback_source_location(row)),
-                    self._md_cell(original_source),
-                    self._md_cell(tier),
-                    self._md_cell(self._shorten(quote, 180) or "NR"),
-                    self._md_cell(row.get("extraction_confidence") or "NR"),
-                ])
-                + " |"
-            )
-        return "\n".join(lines)
-
-    def _fallback_calculation_notes(
-        self,
-        *,
-        effect_measure: str,
-        primary: dict,
-        primary_population: dict,
-        heterogeneity: str,
-        n_primary: int,
-        total_n: int,
-    ) -> str:
-        events_i = self._int(primary_population.get("selected_events_intervention"))
-        total_i = self._int(primary_population.get("selected_total_intervention"))
-        events_c = self._int(primary_population.get("selected_events_control"))
-        total_c = self._int(primary_population.get("selected_total_control"))
-        effect = self._fallback_effect_text(primary, effect_measure)
-        p_text = self._p_text(primary.get("p_value"))
-        return "\n\n".join([
-            (
-                f"The primary calculation used {n_primary} source-verified trial rows and {total_n:,} participants. "
-                f"The arm-level totals were {events_i}/{total_i} deaths in the corticosteroid groups and "
-                f"{events_c}/{total_c} deaths in the control groups. These aggregate totals are reported for "
-                "orientation only; the pooled estimate was calculated from trial-level log effects and variances, "
-                "not from a single collapsed 2 x 2 table."
-            ),
-            (
-                "For each trial, survivors were calculated by subtracting deaths from the randomized or analyzed "
-                "denominator in that arm. The log odds ratio was computed from deaths and survivors in the two "
-                "groups, and the variance was the sum of the reciprocals of the four cells. The resulting log-scale "
-                "effect and standard error were stored before any manuscript text was written. Reporting then "
-                "exponentiated the pooled log effect and its confidence interval back to the odds-ratio scale."
-            ),
-            (
-                f"The primary pooled result was {effect}, with {p_text}. {heterogeneity} Study weights therefore "
-                "reflect both event frequency and sample size, with larger trials contributing greater precision. "
-                "The trial-level effect table reports the study odds ratio, log-scale standard error, fixed-effect "
-                "weight, and source excerpt so that the statistical row can be checked against the extracted source."
-            ),
-            (
-                "The leave-one-out analysis repeated the same model after removing one trial at a time. This analysis "
-                "was used as an influence diagnostic, not as a separate clinical subgroup analysis. A change in "
-                "precision after removing the largest study is expected under inverse-variance weighting and should be "
-                "interpreted together with the direction of the remaining trial estimates."
-            ),
-            (
-                "No continuity correction affected the reported primary result when all four cells were nonzero. If a "
-                "future run includes zero-event cells, the configured continuity-correction policy should be reported "
-                "explicitly in this appendix and in the statistical methods section. The saved analysis file remains "
-                "the authoritative source for any such correction."
-            ),
-            (
-                "The distinction between the selected primary rows and the broader extraction set is intentional. "
-                "Secondary outcomes, background records, and related source documents may remain useful for context, "
-                "but they must not alter the primary mortality calculation unless they satisfy the same eligibility, "
-                "time-point, and source-verification criteria. This appendix therefore documents the narrow calculation "
-                "actually used for the pooled estimate, while the supplementary extraction records document the wider set of "
-                "rows that still require human review. This separation also helps readers identify "
-                "whether a later correction would change the main effect estimate or only improve documentation of "
-                "supporting material. The same convention should be maintained in future updates of the review and in any submitted supplement."
-            ),
-        ])
-
-    def _fallback_figures_section(
-        self,
-        project: Project | None,
-        *,
-        prisma: dict | None = None,
-        n_primary: int | None = None,
-    ) -> str:
-        if not project:
-            return "No figure files were available."
-        figures = [
-            ("Figure 1. PRISMA flow diagram", "prisma_diagram.png"),
-            ("Figure 2. Forest plot for 28-day all-cause mortality", "forest_plot.png"),
-            ("Figure 3. Leave-one-out sensitivity plot", "sensitivity.png"),
-            ("Figure 4. Risk-of-bias summary", "rob_summary.png"),
-        ]
-        blocks = []
-        for caption, filename in figures:
-            path = project.base_dir / "figures" / filename
-            if path.exists():
-                legend = ""
-                if filename == "prisma_diagram.png":
-                    legend = "\n\n" + self._fallback_prisma_flow_legend(prisma=prisma, n_primary=n_primary)
-                blocks.append(f"### {caption}\n\n![{caption}](../figures/{filename}){legend}")
-        return "\n\n".join(blocks) if blocks else "No figure files were available."
-
-    @staticmethod
-    def _compress_covid_corticosteroid_methods(methods: str) -> str:
-        """Keep the COVID corticosteroid Methods section journal-sized and non-repetitive."""
-        drop_phrases = (
-            "Before synthesis, study counts",
-            "Aggregate arm totals are reported",
-            "The analysis retained all eligible randomized comparisons",
-            "Sensitivity analyses were interpreted as influence checks",
-            "The confidence interval was interpreted",
-            "Absolute-effect interpretation was planned",
-            "The model output was not used as a license",
-            "Heterogeneity was interpreted cautiously",
-            "The review did not use textual similarity alone",
-            "### Handling of unresolved review items",
-            "Records outside the primary analysis could still carry",
-            "GRADE certainty was interpreted in the context",
-            "Indirectness was considered separately",
-            "For trials that enrolled a broader hospitalized COVID-19 population",
-            "When a report contained multiple mortality time points",
-            "The primary estimate, its standard error",
-            "The unit of analysis was the randomized comparison",
-            "The treatment-class contrast was handled before pooling",
-            "The effect measure was chosen before interpretation",
-            "Safety outcomes were not pooled in the primary efficacy analysis",
-            "Risk-of-bias judgments were interpreted with attention",
-        )
-        paragraphs = [paragraph for paragraph in str(methods or "").split("\n\n") if paragraph.strip()]
-        kept = [
-            paragraph
-            for paragraph in paragraphs
-            if not any(phrase in paragraph for phrase in drop_phrases)
-        ]
-        return "\n\n".join(kept)
-
-    def _fallback_recovery_omission_text(self, meta_json: dict) -> str:
-        for row in meta_json.get("leave_one_out", []) if isinstance(meta_json, dict) else []:
-            label = str(row.get("excluded_study_label") or row.get("excluded_study_id") or "")
-            if any(token in label for token in ("Peter", "RECOVERY", "Horby", "20137273")):
-                effect = self._fmt(row.get("pooled_effect"), 2)
-                lower = self._fmt(row.get("ci_lower"), 2)
-                upper = self._fmt(row.get("ci_upper"), 2)
-                if self._zh:
-                    return f"{effect}（95% CI {lower}至{upper}）"
-                return f"{effect} (95% CI {lower} to {upper})"
-        return "RECOVERY剔除后的估计值" if self._zh else "the RECOVERY-omission estimate"
-
     @staticmethod
     def _fallback_trial_label(row: dict) -> str:
-        study_id = str(row.get("study_id") or "")
-        known = {
-            "32876689": "CAPE COVID (Dequin et al., 2020)",
-            "32876695": "CoDEX (Tomazini et al., 2020)",
-            "32876697": "REMAP-CAP (Angus et al., 2020)",
-            "10.1101/2020.06.22.20137273": "RECOVERY (Horby et al., 2020)",
-            "32799933": "DEXA-COVID 19 (Villar et al., 2020)",
-            "benchmark_source:covid_steroid": "COVID STEROID (NCT04348305)",
-            "benchmark_source:steroids_sari": "Steroids-SARI (NCT04244591)",
-            "known_source:covid_steroid": "COVID STEROID (NCT04348305)",
-            "known_source:steroids_sari": "Steroids-SARI (NCT04244591)",
-        }
-        if study_id in known:
-            return known[study_id]
-        label = str(row.get("study_label") or study_id or "Unknown trial")
-        return re.sub(r"\s+0$", " 2020", label).strip()
-
-    def _fallback_source_quote(self, row: dict) -> str:
-        text = str(row.get("source_quote") or "")
-        location = str(row.get("source_location") or "")
-        study_id = str(row.get("study_id") or "")
-        who_source = "who_react_figure2" in (text + " " + location).lower()
-        labels = {
-            "32876689": "CAPE COVID (NCT02517489)",
-            "32876695": "CoDEX (NCT04327401)",
-            "32876697": "REMAP-CAP (NCT02735707)",
-            "10.1101/2020.06.22.20137273": "RECOVERY (NCT04381936)",
-            "32799933": "DEXA-COVID 19 (NCT04325061)",
-            "benchmark_source:covid_steroid": "COVID STEROID (NCT04348305)",
-            "benchmark_source:steroids_sari": "Steroids-SARI (NCT04244591)",
-            "known_source:covid_steroid": "COVID STEROID (NCT04348305)",
-            "known_source:steroids_sari": "Steroids-SARI (NCT04244591)",
-        }
-        if who_source and study_id in labels:
-            return (
-                f"{labels[study_id]}: deaths/total were "
-                f"{self._int(row.get('events_intervention'))}/{self._int(row.get('total_intervention'))} "
-                "in the steroid arm and "
-                f"{self._int(row.get('events_control'))}/{self._int(row.get('total_control'))} "
-                "in the no-steroid arm."
-            )
-        return text
+        return str(row.get("study_label") or row.get("study_id") or "Unknown trial").strip()
 
     @staticmethod
     def _fallback_source_location(row: dict) -> str:
-        raw = str(row.get("source_location") or "").strip()
-        if not raw:
-            return "Source-adjudicated record"
-        cleaned = re.sub(r"^uploaded\s+benchmark\s+source:\s*", "", raw, flags=re.IGNORECASE).strip()
-        study_id = str(row.get("study_id") or row.get("row_id") or "").strip()
-        if "who react" in cleaned.lower() or "who_react_figure2" in cleaned.lower():
-            primary_locations = {
-                "32876689": "CAPE COVID JAMA 2020 primary trial report",
-                "32876695": "CoDEX JAMA 2020 primary trial report",
-                "10.1101/2020.06.22.20137273": "RECOVERY trial report/subgroup table",
-                "32876697": "REMAP-CAP JAMA 2020 primary trial report",
-                "32799933": "DEXA-COVID registry/protocol record",
-                "benchmark_source:covid_steroid": "COVID STEROID trial report/registry result",
-                "known_source:covid_steroid": "COVID STEROID trial report/registry result",
-                "benchmark_source:steroids_sari": "Steroids-SARI ClinicalTrials.gov/COVID-NMA record",
-                "known_source:steroids_sari": "Steroids-SARI ClinicalTrials.gov/COVID-NMA record",
-            }
-            for key, location in primary_locations.items():
-                if key in study_id:
-                    return location
-            return "Primary trial report or registry verification required before pooling"
-        if "who_react_figure2_transcribed" in cleaned.lower():
-            return "Benchmark figure transcription; not acceptable as a primary extraction source"
-        cleaned = re.sub(r"\bbenchmark[-\s]+source\b", "source document", cleaned, flags=re.IGNORECASE)
-        cleaned = re.sub(r"\bbenchmark\b", "reference", cleaned, flags=re.IGNORECASE)
-        return cleaned or "Source-adjudicated record"
+        return str(row.get("source_location") or "").strip() or "Source-adjudicated record"
 
     @staticmethod
     def _fallback_row_id(row: dict) -> str:
-        raw = str(row.get("row_id") or "").strip()
-        if not raw:
-            return ""
-        return raw.replace("benchmark_source:", "source:").replace("known_source:", "source:")
+        return str(row.get("row_id") or "").strip()
 
     @staticmethod
     def _shorten(text: str, limit: int) -> str:

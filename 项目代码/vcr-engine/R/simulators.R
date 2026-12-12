@@ -52,6 +52,22 @@ vcr_check_sided <- function(sided) {
   as.integer(s)
 }
 
+#' The sign that turns a difference (treatment minus control) into a benefit: +1 when a higher value is better, -1 when a lower one is
+#' (a mortality or event rate, a blood pressure, an HbA1c). A one-sided superiority test rejects for a positive ORIENTED statistic, so a
+#' scenario in which the treatment lowers a harmful outcome is tested on the lower tail (E1-1). The engine's default is "higher_better",
+#' the convention every function here had before a direction could be stated. A two-sided test has no direction, and a non-inferiority
+#' test carries its direction in the sign of `null`; both are left as they were (see `vcr_orientation`).
+vcr_direction_sign <- function(direction = "higher_better") {
+  if (identical(direction, "lower_better")) -1 else if (identical(direction, "higher_better") || is.null(direction)) 1
+  else vcr_abort("scenario_value_invalid", "scenario.hypothesis.direction", "The direction is higher_better or lower_better.")
+}
+
+#' The orientation of one test: the sign applied to (estimate - null). A non-inferiority `null` fixes it (a positive null, "lower is better",
+#' is tested on the lower tail); a two-sided test with a zero null is symmetric and takes +1; only a one-sided superiority test reads `direction`.
+vcr_orientation <- function(null, sided, direction) {
+  if (null != 0) (if (null > 0) -1 else 1) else if (sided == 1) vcr_direction_sign(direction) else 1
+}
+
 # --- continuous ------------------------------------------------------------
 
 #' Y = b0 + b1 * X + delta * Z + e. `rho` is the target correlation between
@@ -81,14 +97,15 @@ vcr_sim_continuous <- function(n_treat, n_control, delta, sd = 1, rho = 0,
 #' `null` (T1) is the difference the null hypothesis states: 0, or minus the margin of a non-inferiority test, which rejects on the upper
 #' tail only (a margin has no lower tail), or PLUS the margin when a lower value is better, which rejects on the lower tail only. The
 #' statistic is oriented either way: positive favours the treatment against the margin.
-vcr_analyse_ttest <- function(data, alpha = 0.025, sided = 1, null = 0) {
+vcr_analyse_ttest <- function(data, alpha = 0.025, sided = 1, null = 0, direction = "higher_better") {
   sided <- vcr_check_sided(sided)
+  orient <- vcr_orientation(null, sided, direction)
   y1 <- data$y[data$arm == 1L]; y0 <- data$y[data$arm == 0L]
   n1 <- length(y1); n0 <- length(y0)
   est <- mean(y1) - mean(y0)
   sp2 <- ((n1 - 1) * var(y1) + (n0 - 1) * var(y0)) / (n1 + n0 - 2)
   se <- sqrt(sp2 * (1 / n1 + 1 / n0))
-  tstat <- (if (null > 0) null - est else est - null) / se
+  tstat <- orient * (est - null) / se
   df <- n1 + n0 - 2
   p <- if (sided == 1 || null != 0) pt(tstat, df, lower.tail = FALSE) else 2 * pt(-abs(tstat), df)
   crit <- qt(1 - alpha / sided, df)
@@ -99,14 +116,15 @@ vcr_analyse_ttest <- function(data, alpha = 0.025, sided = 1, null = 0) {
 
 #' ANCOVA adjusting for the baseline covariate. This is the estimator PROCOVA
 #' uses, with the prognostic score in place of `x`.
-vcr_analyse_ancova <- function(data, alpha = 0.025, sided = 1, covariates = "x") {
+vcr_analyse_ancova <- function(data, alpha = 0.025, sided = 1, covariates = "x", direction = "higher_better") {
   sided <- vcr_check_sided(sided)
+  orient <- vcr_orientation(0, sided, direction)
   form <- vcr_model_formula("y", covariates, fixed = "arm")
   fit <- stats::lm(form, data = data)
   co <- summary(fit)$coefficients
   est <- co["arm", "Estimate"]; se <- co["arm", "Std. Error"]
   df <- fit$df.residual
-  tstat <- est / se
+  tstat <- orient * est / se
   p <- if (sided == 1) pt(tstat, df, lower.tail = FALSE) else 2 * pt(-abs(tstat), df)
   crit <- qt(1 - alpha / sided, df)
   c(estimate = est, se = se, statistic = tstat, p = p,
@@ -164,8 +182,9 @@ vcr_binary_treatment_rate <- function(p_control, p_treat = NULL, risk_difference
 #' sample-size formula is derived from).
 #' `null` (T1): minus the margin of a non-inferiority test (plus the margin when a lower rate is better), whose standard error under the null
 #' is Farrington & Manning's, from the rates restricted to that difference (`vcr_fm_restricted`); one-sided, as `vcr_analyse_ttest`.
-vcr_analyse_risk_difference <- function(data, alpha = 0.025, sided = 1, null = 0) {
+vcr_analyse_risk_difference <- function(data, alpha = 0.025, sided = 1, null = 0, direction = "higher_better") {
   sided <- vcr_check_sided(sided)
+  orient <- vcr_orientation(null, sided, direction)
   y1 <- data$y[data$arm == 1L]; y0 <- data$y[data$arm == 0L]
   n1 <- length(y1); n0 <- length(y0)
   p1 <- mean(y1); p0 <- mean(y0)
@@ -174,12 +193,12 @@ vcr_analyse_risk_difference <- function(data, alpha = 0.025, sided = 1, null = 0
   if (null != 0) {
     tilde <- vcr_fm_restricted(p1, p0, n1, n0, null)
     se0 <- sqrt(tilde[["treat"]] * (1 - tilde[["treat"]]) / n1 + tilde[["control"]] * (1 - tilde[["control"]]) / n0)
-    away <- if (null > 0) null - est else est - null     # a positive null (a lower rate is better) is tested on the lower tail
+    away <- orient * (est - null)     # a positive null (a lower rate is better) is tested on the lower tail
     z <- if (se0 > 0) away / se0 else if (away > 0) Inf else 0
   } else {
     pbar <- (sum(y1) + sum(y0)) / (n1 + n0)
     se0 <- sqrt(pbar * (1 - pbar) * (1 / n1 + 1 / n0))
-    z <- if (se0 > 0) est / se0 else 0
+    z <- if (se0 > 0) orient * est / se0 else 0
   }
   p <- if (sided == 1 || null != 0) pnorm(z, lower.tail = FALSE) else 2 * pnorm(-abs(z))
   crit <- qnorm(1 - alpha / sided)
@@ -188,13 +207,14 @@ vcr_analyse_risk_difference <- function(data, alpha = 0.025, sided = 1, null = 0
     ci_low = est - crit * se, ci_high = est + crit * se)
 }
 
-vcr_analyse_logistic <- function(data, alpha = 0.025, sided = 1, covariates = character()) {
+vcr_analyse_logistic <- function(data, alpha = 0.025, sided = 1, covariates = character(), direction = "higher_better") {
   sided <- vcr_check_sided(sided)
+  orient <- vcr_orientation(0, sided, direction)
   form <- vcr_model_formula("y", covariates, fixed = "arm")
   fit <- suppressWarnings(stats::glm(form, data = data, family = stats::binomial()))
   co <- summary(fit)$coefficients
   est <- co["arm", "Estimate"]; se <- co["arm", "Std. Error"]
-  z <- est / se
+  z <- orient * est / se
   p <- if (sided == 1) pnorm(z, lower.tail = FALSE) else 2 * pnorm(-abs(z))
   crit <- qnorm(1 - alpha / sided)
   c(estimate = est, se = se, statistic = z, p = p,

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
-import { FRONTIER_ENRICHMENT_KEYS, FRONTIER_HOT_BOARDS } from "@evimed/domain";
+import { FRONTIER_ENRICHMENT_KEYS, FRONTIER_HOT_BOARDS, FRONTIER_PROVINCES } from "@evimed/domain";
 import { HttpError } from "./security.mjs";
 
 /**
@@ -346,6 +346,7 @@ export function validateSource(raw) {
       launch_tier: text(value.launch_tier, 16) ?? null,
       language: text(value.language, 35) ?? null,
       region: text(value.region, 35) ?? null,
+      province: value.region === "CN" && FRONTIER_PROVINCES.includes(value.province) ? value.province : null,
       enabled: value.enabled !== false,
       retired_at: isoTime(value.retired_at),
       health: text(value.health, 40) ?? null,
@@ -745,13 +746,14 @@ export class KnowledgePluginClient {
   }
 
   /**
-   * The whole registry, following `next_cursor` to its end. Rows that fail the
-   * shape check are counted in `skipped`; a caller that retires sources missing
-   * from the list must not do so when anything was skipped.
-   * @param {{ cursor?: string | null, limit?: number, includeRetired?: boolean }} [options]
+   * The registry, following `next_cursor` to its end. A province lookup keeps
+   * the same scope on every page. Only an unfiltered, complete listing is
+   * authoritative for retiring missing sources. Malformed rows go in `skipped`.
+   * @param {{ cursor?: string | null, limit?: number, includeRetired?: boolean, province?: string | null }} [options]
    */
-  async sources({ cursor = null, limit = SOURCE_PAGE_LIMIT, includeRetired = true } = {}) {
+  async sources({ cursor = null, limit = SOURCE_PAGE_LIMIT, includeRetired = true, province = null } = {}) {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) throw new TypeError("The source page limit is invalid.");
+    if (province !== null && !FRONTIER_PROVINCES.includes(province)) throw new TypeError("The source province is invalid.");
     /** @type {Record<string, any>[]} */
     const sources = [];
     /** @type {{ reason: string }[]} */
@@ -763,7 +765,8 @@ export class KnowledgePluginClient {
         throw pluginError(502, "knowledge_plugin_response_invalid", "The plugin's source listing did not end.");
       }
       const body = await this.#request("GET", "/v1/sources", { query: {
-        limit: String(limit), include_retired: includeRetired ? "true" : "false", ...(next ? { cursor: next } : {}),
+        limit: String(limit), include_retired: includeRetired ? "true" : "false",
+        ...(province ? { province } : {}), ...(next ? { cursor: next } : {}),
       } });
       if (!isObject(body) || !Array.isArray(body.sources)) {
         throw pluginError(502, "knowledge_plugin_response_invalid", "The plugin's source page is not a list.");
@@ -771,6 +774,9 @@ export class KnowledgePluginClient {
       for (const raw of body.sources) {
         const checked = validateSource(raw);
         if (!checked.ok) { skipped.push({ reason: checked.reason }); continue; }
+        // Older plugin instances may ignore the query parameter. A source
+        // with missing, invalid or different geography is outside the scope.
+        if (province && checked.source.province !== province) continue;
         if (seen.has(checked.source.id)) continue;
         seen.add(checked.source.id);
         sources.push(checked.source);

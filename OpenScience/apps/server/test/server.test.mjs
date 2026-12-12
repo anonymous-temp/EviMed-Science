@@ -2602,6 +2602,59 @@ test("API requests are rate limited per client address", async () => {
   );
 });
 
+test("disabling business limits exempts verified sessions and commands but retains anonymous admission and CSRF", async () => {
+  await withAuthApp(async ({ base }) => {
+    const account = await login(base);
+    assert.equal(account.res.status, 200);
+    for (let i = 0; i < 4; i++) {
+      assert.equal((await fetch(`${base}/api/me`, { headers: account.auth })).status, 200);
+      assert.equal((await commandWithHeaders(base, "list_dir", {}, account.auth)).res.status, 200);
+    }
+    assert.equal((await commandWithHeaders(base, "list_dir", {}, { Cookie: account.cookie })).res.status, 403);
+
+    assert.equal((await fetch(`${base}/api/me`)).status, 401);
+    const forged = account.cookie.replace(/=.*/, "=sess_invalid");
+    assert.equal((await fetch(`${base}/api/me`, { headers: { Cookie: forged } })).status, 401);
+    const limited = await fetch(`${base}/api/commands`, { headers: { Cookie: forged } });
+    assert.equal(limited.status, 429);
+    assert.equal((await limited.json()).code, "rate_limited");
+    assert.equal((await fetch(`${base}/api/me`, { headers: account.auth })).status, 200);
+    for (const item of ["/api/ops/metrics", "/api/data-analysis/v1", "/api/agent-memory/v1/status"]) {
+      assert.equal((await fetch(`${base}${item}`, { headers: account.auth })).status, 429, item);
+    }
+    assert.equal((await fetch(`${base}/api/auth/logout`, { method: "POST", headers: account.auth })).status, 200);
+    assert.equal((await fetch(`${base}/api/me`, { headers: account.auth })).status, 429);
+  }, { businessRateLimitsEnabled: false, rateLimitMaxRequests: 3, commandRateLimitMaxRequests: 1 });
+});
+
+test("only the public frontier item GET aliases skip anonymous business read limits", async () => {
+  await withAuthApp(async ({ base }) => {
+    const paths = ["/api/frontier/items", "/api/frontier/items/one", "/api-dsh/api/frontier/items/", "/api-dsh/api/frontier/items/two"];
+    assert.equal((await fetch(`${base}/api/me`)).status, 401);
+    // An unconfigured feed still refuses by its own capability policy, even after the IP budget is gone.
+    for (const item of paths) {
+      const read = await fetch(`${base}${item}`);
+      assert.equal(read.status, 404, item);
+      assert.equal((await read.json()).code, "frontier_not_enabled", item);
+    }
+    for (const [method, item] of [["GET", "/api/frontier/prefs"], ["GET", "/api/frontier/items/one/extra"], ["POST", "/api/frontier/items/one"], ["HEAD", "/api/frontier/items"]]) {
+      assert.equal((await fetch(`${base}${item}`, { method })).status, 429, `${method} ${item}`);
+    }
+  }, { businessRateLimitsEnabled: false, rateLimitMaxRequests: 1, frontierEnabled: false });
+});
+
+test("disabling business limits keeps the shared login and SMS budget even with a valid session", async () => {
+  await withAuthApp(async ({ base }) => {
+    const account = await login(base);
+    assert.equal(account.res.status, 200);
+    const limited = await fetch(`${base}/api/auth/evimed/send-code`, {
+      method: "POST", headers: account.auth,
+    });
+    assert.equal(limited.status, 429);
+    assert.equal((await limited.json()).code, "auth_rate_limited");
+  }, { businessRateLimitsEnabled: false, authRateLimitMaxRequests: 1 });
+});
+
 test("trusted proxy rate limits validated forwarded clients independently", async () => {
   await withApp(
     async ({ base }) => {
@@ -2618,6 +2671,38 @@ test("trusted proxy rate limits validated forwarded clients independently", asyn
       assert.equal((await invalid.json()).code, "rate_limited");
     },
     { trustProxy: true, rateLimitMaxRequests: 1, rateLimitWindowMs: 60_000 },
+  );
+});
+
+test("a caller cannot pick its own rate-limit bucket through an appended forwarded chain", async () => {
+  // nginx's $proxy_add_x_forwarded_for keeps whatever the browser sent and
+  // appends the address it saw; only that last hop is the proxy's word.
+  await withApp(
+    async ({ base }) => {
+      const request = (forwarded) =>
+        fetch(`${base}/api/commands`, { headers: { "X-Forwarded-For": forwarded } });
+
+      assert.equal((await request("198.51.100.1, 203.0.113.20")).status, 200);
+      const spoofed = await request("198.51.100.2, 203.0.113.20");
+      assert.equal(spoofed.status, 429);
+      assert.equal((await spoofed.json()).code, "rate_limited");
+      assert.equal((await request("198.51.100.1, 203.0.113.21")).status, 200);
+    },
+    { trustProxy: true, rateLimitMaxRequests: 1, rateLimitWindowMs: 60_000 },
+  );
+});
+
+test("a two-proxy chain uses its trusted boundary and refuses a short chain", async () => {
+  await withApp(
+    async ({ base }) => {
+      const request = (forwarded) => fetch(`${base}/api/commands`, { headers: { "X-Forwarded-For": forwarded } });
+      assert.equal((await request("198.51.100.1, 203.0.113.20, 192.0.2.1")).status, 200);
+      assert.equal((await request("198.51.100.2, 203.0.113.20, 192.0.2.1")).status, 429);
+      assert.equal((await request("203.0.113.21, 192.0.2.1")).status, 200);
+      assert.equal((await request("198.51.100.3")).status, 200);
+      assert.equal((await request("198.51.100.4")).status, 429);
+    },
+    { trustProxy: true, trustedProxyHops: 2, rateLimitMaxRequests: 1, rateLimitWindowMs: 60_000 },
   );
 });
 
@@ -5894,6 +5979,11 @@ test("workspace changes stop the running hosted runtime so it restarts on the ne
     const user = await app.store.devUser();
     const project = await app.store.defaultProject(user);
     assert.equal(project.activeWorkspace, "session_2026");
+    // The prompt is sent in the run's own task, after the dispatch was answered (R-PERF A1).
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      if ((await app.agentRuns.list(project)).some((run) => run.dispatchStatus === "accepted")) break;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
     assert.match(
       await readFile(path.join(project.workspaceDir, "mock-agent-artifact.md"), "utf8"),
       /Mock agent artifact/,
@@ -5928,23 +6018,32 @@ test("a run dispatched while every runtime slot is taken waits for one instead o
     await bind("ses-wait");
     const waited = await dispatch("ses-wait", "wait-1");
     assert.ok([200, 202].includes(waited.status), `dispatch returned ${waited.status} ${await waited.clone().text()}`);
-    assert.equal(refusals, 2, "two refusals were waited out");
     const user = await app.store.devUser();
     const project = await app.store.defaultProject(user);
-    const runs = await app.agentRuns.list(project);
-    assert.equal(runs.length, 1);
-    assert.notEqual(runs[0].status, "failed", "the run the person asked for is the one that started");
+    // The wait for a slot is the run's own task since R-PERF A1: the dispatch is answered first, then the run starts.
+    const settled = async (/** @type {string} */ dispatchId, /** @type {(run: any) => boolean} */ done) => {
+      for (let attempt = 0; attempt < 400; attempt += 1) {
+        const found = (await app.agentRuns.list(project)).find((run) => run.dispatchId === dispatchId);
+        if (found && done(found)) return found;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assert.fail(`${dispatchId} never settled`);
+    };
+    const started = await settled("wait-1", (run) => run.dispatchStatus !== "dispatching");
+    assert.equal(refusals, 2, "two refusals were waited out");
+    assert.notEqual(started.status, "failed", "the run the person asked for is the one that started");
+    assert.equal((await app.agentRuns.list(project)).length, 1);
 
-    // Past its allowance the refusal is the full house, with a time to ask again, and no run is left behind: it was
-    // refused before one was reserved.
+    // Past its allowance the refusal is the full house: the dispatch was answered, so the run is settled failed with that code
+    // (and the person told), where it used to be a 429 with no run behind it.
     app.config.runtimeStartWaitMs = 0;
     app.runtimeManager.start = async () => { throw full(); };
     await bind("ses-full");
     const refused = await dispatch("ses-full", "wait-2");
-    assert.equal(refused.status, 429);
-    assert.equal((await refused.json()).code, "runtime_capacity_full");
-    assert.ok(Number(refused.headers.get("retry-after")) >= 1);
-    assert.equal((await app.agentRuns.list(project)).some((run) => run.dispatchId === "wait-2"), false);
+    assert.equal(refused.status, 202);
+    const failed = await settled("wait-2", (run) => run.status !== "running");
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.errorCode, "runtime_capacity_full");
   }, { runtimeStartWaitMs: 5_000 });
 });
 
@@ -6791,4 +6890,28 @@ test("the composed app answers the plugins page's inventory in the platform's ow
     assert.deepEqual(legacy.groups, data.groups);
     assert.deepEqual(legacy.engines, []);
   });
+});
+
+
+test('workspace upload returns server ownership ID and preserves upload on ledger failure', async () => {
+  const calls = [];
+  let fail = false;
+  const uploadOwnership = { recordWorkspace: async (project, upload) => {
+    calls.push({ user: project.userId, project: project.id, ...upload });
+    if (fail) throw Object.assign(new Error('database unavailable'), { code: 'ledger_down' });
+    return 'upload_trusted';
+  }, record: async () => {} };
+  await withApp(async ({ base }) => {
+    const send = () => fetch(`${base}/api/files/upload`, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: 'inputs/report.txt', data: 'data', fileId: 'client-forged', userId: 'attacker' }) });
+    let response = await send(); assert.equal(response.status, 200);
+    let data = (await response.json()).data;
+    assert.equal(data.path, 'inputs/report.txt'); assert.equal(data.fileId, 'upload_trusted');
+    assert.ok(calls[0].user); assert.notEqual(calls[0].user, 'attacker'); assert.equal(calls[0].project, 'default');
+    fail = true; response = await send(); assert.equal(response.status, 200); data = (await response.json()).data;
+    assert.equal(data.path, 'inputs/report.txt'); assert.equal(data.fileId, undefined);
+    assert.equal(data.ownershipWarning.code, 'upload_ownership_unavailable');
+    const file = await command(base, 'read_artifact', { path: 'inputs/report.txt' });
+    assert.equal(file.res.status, 200); assert.equal(file.json.data.data, 'data');
+  }, { uploadOwnership });
 });

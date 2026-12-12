@@ -1,5 +1,4 @@
-import type { ReactNode } from "react";
-import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,7 +17,7 @@ const prefs = vi.hoisted(() => ({ fetchFrontierPrefs: vi.fn(), saveFrontierPrefs
 vi.mock("@/lib/frontierPrefs", () => prefs);
 
 const topic = { id: "7", kind: "topic", key: "obesity", label: "肥胖研究", muted: false } as const;
-const state = (overrides: Partial<FollowingState> = {}): FollowingState => ({ loading: false, error: null, topics: [], zones: [], canCreateZone: true, cards: [], answered: true, retry: () => {}, ...overrides });
+const state = (overrides: Partial<FollowingState> = {}): FollowingState => ({ loading: false, error: null, topics: [], zones: [], canCreateZone: true, cards: [], answered: true, zonesFailed: false, cardsFailed: false, retry: () => {}, ...overrides });
 const zone = topicZone({ id: "ez_1", title: "房颤抗凝", counts: { week: 4, month: 9, all: 30 } });
 const answer = { role: "physician", specialties: ["oncology"], interests: ["hcc"], interestTags: [{ slug: "hcc", name: "肝细胞癌" }], onboardedAt: "2026-10-25T00:00:00Z", skippedAt: null };
 
@@ -60,7 +59,7 @@ describe("the list of follows", () => {
     expect(within(nav).getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual(["专科", "标签", "主题", "我的专区与关注的专区"]);
   });
 
-  it("shows no number for a follow the server does not count, and opens 管理关注 from its foot", async () => {
+  it("shows no number for an uncounted follow and opens 管理关注 from its top actions", async () => {
     const onManage = vi.fn();
     const onPick = vi.fn();
     list(state({ topics: [topic] }), { kind: "foryou" }, onManage, onPick);
@@ -87,7 +86,7 @@ describe("the typed follows in the list (c3-watch; a new one is a zone of one's 
     expect(within(nav).getByRole("link", { name: /GLP-1 和胰腺炎/ })).toHaveAttribute("href", "/app/frontier?view=following&follow=21");
   });
 
-  it("puts 「新建专区」 under the two fixed entries, where the typed input was, and hands the press on", async () => {
+  it("keeps 「新建专区」 beside the fixed follow views and hands the press on", async () => {
     const onCreateZone = vi.fn();
     render(<MemoryRouter><FollowList state={state({ topics: [topic] })} choice={{ kind: "foryou" }} hrefFor={href} onManage={vi.fn()} onCreateZone={onCreateZone} /></MemoryRouter>);
     expect(screen.queryByRole("textbox", { name: "关注一个药物、试验或问题" })).not.toBeInTheDocument();
@@ -107,9 +106,9 @@ describe("the typed follows in the list (c3-watch; a new one is a zone of one's 
 });
 
 describe("the view", () => {
-  const show = (current: FollowingState, choice: FollowChoice = { kind: "all" }, { onAdd = vi.fn(), onAnswered = vi.fn(), list = null as ReactNode } = {}) => render(
+  const show = (current: FollowingState, choice: FollowChoice = { kind: "all" }, { onAdd = vi.fn(), onAnswered = vi.fn() } = {}) => render(
     <MemoryRouter>
-      <FollowingView state={current} choice={choice} list={list} forYou={<p>与我相关的动态</p>} feed={<p>关注的动态</p>} onAdd={onAdd} onAnswered={onAnswered} />
+      <FollowingView state={current} choice={choice} forYou={<p>与我相关的动态</p>} feed={<p>关注的动态</p>} onAdd={onAdd} onAnswered={onAnswered} />
     </MemoryRouter>,
   );
 
@@ -154,19 +153,13 @@ describe("the view", () => {
     third.unmount();
     show(state({ zones: [zone] }), { kind: "zone", id: "gone" });
     expect(screen.getByText("这个专区已不在关注里")).toBeInTheDocument();
-  });
-
-  it("puts the list in a column beside the entry when the page gives one", () => {
-    show(state({ topics: [topic] }), { kind: "all" }, { list: <nav aria-label="我的关注" /> });
-    const nav = screen.getByRole("navigation", { name: "我的关注" });
-    expect(nav.parentElement).toHaveClass("sticky");
-    expect(nav.compareDocumentPosition(screen.getByText("关注的动态")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("link", { name: "查看关注的专区" })).toHaveAttribute("href", "/app/frontier?view=zones&scope=mine");
   });
 
   it("is a skeleton while reading, and an error with 「重试」 where it could not read", async () => {
     const retry = vi.fn();
     const { container, unmount } = show(state({ loading: true }));
-    await waitFor(() => expect(container.querySelector(".animate-pulse")).not.toBeNull());
+    await waitFor(() => expect(container.querySelector("[data-frontier-skeleton]")).not.toBeNull());
     expect(screen.queryByText("添加关注")).not.toBeInTheDocument();
     unmount();
     show(state({ error: "暂时读不到。", retry }));
@@ -187,6 +180,33 @@ describe("the onboarding answer as the first follows", () => {
   it("makes none for an answer that was let go of", async () => {
     await followAnswers(undefined, []);
     expect(client.addFrontierFollow).not.toHaveBeenCalled();
+  });
+});
+
+describe("UX-following-read-state", () => {
+  const view = (current: FollowingState) => render(<MemoryRouter><FollowingView state={current} choice={{ kind: "all" }} forYou={null} feed={<p>feed</p>} onAdd={vi.fn()} onAnswered={vi.fn()} /></MemoryRouter>);
+
+  it("keeps the follows when the zone directory cannot be read, and says the zones were not read rather than none", async () => {
+    directory.fetchZoneDirectory.mockRejectedValueOnce(new Error("offline"));
+    const { result } = renderHook(() => useFollowing(true));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBeNull();
+    expect(result.current.topics.map((follow) => follow.label)).toEqual(["肥胖研究"]);
+    expect(result.current.zonesFailed).toBe(true);
+  });
+
+  it("never draws the empty 「关注…」 state when the zones were not read; says so with its retry", () => {
+    view(state({ zonesFailed: true }));
+    expect(screen.getByText("暂时读不到你的专区。")).toBeInTheDocument();
+    expect(screen.queryByText(/它们的新动态会汇总在这里/)).not.toBeInTheDocument();
+    cleanup();
+    view(state());
+    expect(screen.getByText(/它们的新动态会汇总在这里/)).toBeInTheDocument();
+  });
+
+  it("says the followed zones' cards were not read, beside the zones", () => {
+    view(state({ zones: [zone], cardsFailed: true }));
+    expect(screen.getByText("暂时读不到专区的新卡片。")).toBeInTheDocument();
   });
 });
 
@@ -230,6 +250,7 @@ describe("reading what the reader follows", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.error).toBeNull();
     expect(result.current.zones).toEqual([zone]);
+    expect(result.current.cardsFailed).toBe(true);
     unmount();
     client.listFrontierFollows.mockRejectedValue(new WebApiError("down", { status: 502 }));
     const failed = renderHook(() => useFollowing(true));

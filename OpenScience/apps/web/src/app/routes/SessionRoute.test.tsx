@@ -66,4 +66,15 @@ describe("ordinary conversations associated with GEO", () => {
     });
     expect(screen.getByTestId("location")).toHaveTextContent("/app/chat/ses_own");
   });
+  it("does not redirect scheduled-tasks navigation to the GEO workspace route", async () => {
+    const navMod = await import("@/lib/runtimeUiNavigation");
+    const marker = navMod.prepareRuntimeUiIntent({ ...navMod.newRuntimeUiIntent(), projectId: "p-own", panel: "schedules" });
+    mocks.association.mockReturnValue({ id: "geo_own" });
+    render(<MemoryRouter initialEntries={[{ pathname: "/app/chat", search: "?project=p-own", state: { conversationProjectId: "p-own", runtimeUiIntent: marker } }]}>
+      <SessionRoute /><Location />
+    </MemoryRouter>);
+    await act(async () => {});
+    expect(mocks.getProject).not.toHaveBeenCalled();
+    expect(JSON.parse(screen.getByTestId("location").textContent ?? "{}")).toMatchObject({ path: "/app/chat", search: "?project=p-own" });
+  });
 });

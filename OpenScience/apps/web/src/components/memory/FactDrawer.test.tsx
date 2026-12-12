@@ -210,6 +210,30 @@ describe("one memory, opened from its row", () => {
     await waitFor(() => expect(client.undoMemoryRecord).toHaveBeenCalledWith("mem_1", 2));
   });
 
+  // UX-memory-forget-optimistic: the drawer closes before the server answers; a refusal says so and keeps the line, an answer that
+  // never came is not called a failure.
+  it("closes before the server answers, says a refusal with the way back, and never calls a timeout a failure", async () => {
+    let finish!: (value: unknown) => void;
+    client.archiveMemoryRecord.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const first = open(fact());
+    await userEvent.click(screen.getByRole("button", { name: "忘记" }));
+    expect(first.onClose).toHaveBeenCalled();
+    expect(toasts.success).not.toHaveBeenCalled();
+    finish({ id: "mem_1", version: 2 });
+    await waitFor(() => expect(toasts.success.mock.calls.at(-1)?.[0]).toBe("已忘记"));
+    cleanup();
+    const { WebApiError } = await vi.importActual<typeof import("@/lib/apiClient")>("@/lib/apiClient");
+    client.archiveMemoryRecord.mockRejectedValueOnce(new WebApiError("refused", { status: 403, code: "forbidden" }));
+    open(fact());
+    await userEvent.click(screen.getByRole("button", { name: "忘记" }));
+    await waitFor(() => expect(String(toasts.error.mock.calls.at(-1)?.[0])).toMatch(/^没能忘记/));
+    cleanup();
+    client.archiveMemoryRecord.mockRejectedValueOnce(new WebApiError("request_timeout", { status: 0, code: "request_timeout" }));
+    open(fact());
+    await userEvent.click(screen.getByRole("button", { name: "忘记" }));
+    await waitFor(() => expect(String(toasts.error.mock.calls.at(-1)?.[0])).toMatch(/^没有收到忘记的结果/));
+  });
+
   it("「编辑」 changes it in place, in the drawer", async () => {
     api.updateStructuredMemory.mockImplementation(async (value: object, update: object) => ({ ...value, ...update }));
     open(fact());

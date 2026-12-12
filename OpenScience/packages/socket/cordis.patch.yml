@@ -17,9 +17,10 @@
     # The native module registry discovers client metadata only from package roots.
     - id: evimed-runtime-ui
       name: '@evimed/dsh-socket'
-    # Startup self-check. Gate-level seams missing, an overridden row that did
-    # not take, or a sandbox that cannot enforce all crash the process here,
-    # before a run can be accepted and quietly under-protected.
+    # Startup self-check. A sandbox that cannot enforce stops the process here,
+    # before a run can be accepted unconfined. A gate seam missing or silent,
+    # or a kernel the seams were not recorded for, turns off what reads it and
+    # is said on every run (N13) -- it no longer stops every conversation.
     - id: evimed-skill-catalogue
       name: '@evimed/dsh-socket/plugins/skill-catalogue'
     - id: evimed-plugin-probe

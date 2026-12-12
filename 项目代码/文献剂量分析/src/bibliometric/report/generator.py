@@ -438,10 +438,10 @@ def _methods(ctx):
         lines.append("### 2.5 分析框架\n")
         lines.append("- **描述性统计：** 年度发文趋势、高产贡献者（作者、机构、期刊、国家）")
         lines.append("- **共现分析：** 关键词、作者、机构、国家共现矩阵（最小频次阈值筛选）")
-        lines.append("- **网络分析：** NetworkX构建图谱，Louvain社区检测（Blondel et al., 2008），中心性指标包括度中心性、中介中心性（共现强度倒数加权）和接近中心性")
-        lines.append("- **聚类质量：** 模块度Q（Newman, 2006）和平均轮廓系数评估聚类效果")
-        lines.append("- **爆发词检测：** Kleinberg自动机爆发检测算法（Kleinberg, 2003），识别频率突增的关键词")
-        lines.append("- **前沿识别：** 综合评分（近期增长率35%、爆发强度25%、新颖性25%、网络中心性15%），各指标最小-最大归一化；新颖性定义为关键词首次出现时间在研究期内的相对位置（最近出现得分最高）")
+        lines.append("- **网络分析：** NetworkX构建图谱，Louvain社区检测（Blondel et al., 2008；随机种子固定为0），中心性指标包括度中心性、中介中心性（共现强度倒数加权）和接近中心性")
+        lines.append("- **聚类质量：** 模块度Q（Newman, 2006）和平均轮廓系数评估聚类效果（轮廓系数基于节点共现向量的 1−余弦相似度距离，Rousseeuw, 1987）")
+        lines.append("- **爆发词检测：** Kleinberg自动机爆发检测算法（Kleinberg, 2003），逐年（含零记录年份）识别频率突增的关键词；爆发强度为爆发区间内相对基线状态节省的代价之和")
+        lines.append("- **前沿识别：** 综合评分（近期占比比35%（关键词近期占比÷全部文献近期占比）、爆发强度25%、新颖性25%、网络中心性15%），各指标最小-最大归一化；新颖性定义为关键词首次出现时间在研究期内的相对位置（最近出现得分最高）")
         lines.append("- **文献计量定律：** 采用对数线性回归（log-log OLS）验证三项定律：①洛特卡定律——以作者发文量分布拟合幂律，指数≈2.0且R²>0.8视为符合；②布拉德福定律——将期刊按发文量降序排列并划分为三个等文献量区，计算区间期刊数比值（布拉德福乘数）；③齐普夫定律——以关键词频率-排名对数回归，指数≈1.0且R²>0.8视为符合（Lotka, 1926; Bradford, 1934; Zipf, 1949）\n")
     else:
         lines = [
@@ -532,22 +532,23 @@ def _methods(ctx):
         )
         lines.append(
             "- **Network analysis:** NetworkX graph construction with Louvain community "
-            "detection (Blondel et al., 2008). Centrality metrics include degree, "
+            "detection (Blondel et al., 2008; random seed fixed at 0). Centrality metrics include degree, "
             "betweenness (with inverted weights for co-occurrence strength), and "
             "closeness centrality"
         )
         lines.append(
             "- **Cluster quality:** Modularity Q (Newman, 2006) and mean silhouette "
-            "score for partition evaluation"
+            "score (Rousseeuw, 1987) for partition evaluation, on the distance 1 - cosine "
+            "similarity of the nodes' weighted co-occurrence profiles"
         )
         lines.append(
             "- **Burst detection:** Kleinberg's automaton-based burst detection "
-            "(Kleinberg, 2003) with Viterbi-like forward pass for identifying "
-            "keywords with sudden frequency increases"
+            "(Kleinberg, 2003) over every calendar year (zero-record years included); "
+            "burst strength is the summed cost saved by the burst state over the baseline state"
         )
         lines.append(
-            "- **Frontier identification:** Composite scoring based on recent growth "
-            "rate (35%), burst score (25%), novelty (25%), and network centrality (15%), "
+            "- **Frontier identification:** Composite scoring based on the recent-share "
+            "ratio (35%; a keyword's recent share over the corpus's recent share), burst score (25%), novelty (25%), and network centrality (15%), "
             "with min-max normalization across all candidates. "
             "Novelty is defined as the proportion of a keyword's first appearance "
             "relative to the study period: keywords first appearing in the most recent "

@@ -1,6 +1,7 @@
 import { ChevronLeft } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { cn } from "@/lib/cn";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { INLINE_ACTION } from "./frontierText";
 
 /**
@@ -56,5 +57,24 @@ export function FrontierBack({ historyBack = false, trail = [], to = "/app/front
         </span>
       ))}
     </nav>
+  );
+}
+
+/** Compact icon-only back trigger for stuck full-width reading bars, keeping the exact same return destination. */
+export function FrontierBackIcon({ historyBack = false, to = "/app/frontier", label = "前沿动态" }: { historyBack?: boolean; to?: string; label?: string }) {
+  const navigate = useNavigate();
+  const title = `返回${label}`;
+  return (
+    <Tooltip content={title} kind="label">
+      <Link
+        to={to}
+        aria-label={title}
+        data-frontier-back-icon=""
+        onClick={historyBack ? (event) => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); navigate(-1); } : undefined}
+        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-2 outline-none transition-colors duration-fast hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      >
+        <ChevronLeft size={16} aria-hidden="true" />
+      </Link>
+    </Tooltip>
   );
 }

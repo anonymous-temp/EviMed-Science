@@ -82,7 +82,7 @@ async def apply(collector, pool, clock, *, days: int = DEFAULT_DAYS, limit: int 
             async with pool.connection() as conn:
                 async with conn.transaction():
                     await lock_seq(conn)        # before any row lock: the order every stream write takes
-                    await save_text_result(conn, row, result, now)
+                    await save_text_result(conn, row, result, now, redeliver_media=False)
                     revision = await redeliver(conn, row["entry_id"], now)
             line.update(outcome="recovered", revision=revision, chars=len(result.body_text or ""))
         elif result.status == "unavailable":

@@ -24,6 +24,9 @@ const handler = createDataSemanticsGateway({
   runtimeManager: { assertActiveModelGatewayToken: (token) => { if (token !== "runtime-token-for-tests") throw new Error("no"); return { userId: "owner", projectId: "p1" }; } },
   store: { userById: async (id) => ({ id }), requireProject: async (_user, id) => ({ id }) },
   service,
+  // What the researcher typed in project p1, as the run ledger records it: a conversation's researcher_confirmed holds only for these
+  // words (E7 C-07).
+  agentRuns: { list: async () => [{ id: "r1", question: "我补充两点：这一列的单位是 mmol/L", steers: [{ text: "systolic_bp 就是以前的 sbp，单位 mmHg，没变" }], automated: false }] },
 });
 const server = createServer(async (req, res) => {
   if (req.url === "/__ledger") {

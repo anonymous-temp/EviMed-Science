@@ -2,6 +2,9 @@
 
 import json
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from new_meta import config
 from new_meta.core.agent_base import BaseAgent
 from new_meta.core.method_planning import (
     ProtocolInputRequired, method_catalogue, normalize_protocol_method_fields,
@@ -78,6 +81,17 @@ class _ScopeDiagnostics:
         if self.omitted:
             data["scope_check_attempts_omitted"] = self.omitted
         return error
+
+
+class _BatchOutcome:
+    """What one scope-check batch found, kept apart until the batches are merged in batch order."""
+
+    def __init__(self):
+        self.records = []      # (diagnostic record, keyword arguments of _ScopeDiagnostics.add)
+        self.responses = []    # provider records, in the order the batch observed them
+        self.fields = []
+        self.origins = {}
+        self.failure = None    # ("call", exception) or ("unverified", message)
 
 
 #: Canonical effect measures a primary outcome of each type can be pooled on.
@@ -263,7 +277,13 @@ class ResearchPlanner(BaseAgent):
                 "Independent scope assessment is incomplete or unanchored: " + message,
                 code="protocol_scope_unverified", protocol=protocol))
 
-        for offset in range(0, len(inventory), SCOPE_BATCH_SIZE):
+        def check_batch(offset, stop):
+            """One batch's two attempts. Everything it would add to the shared evidence is
+            returned in ``outcome`` and merged in batch order, so the receipt, the diagnostics and
+            the error raised are the ones the batches run one after another would have produced."""
+            outcome = _BatchOutcome()
+            if stop.is_set():
+                return outcome
             batch = dict(inventory[offset:offset + SCOPE_BATCH_SIZE])
             batch_number = offset // SCOPE_BATCH_SIZE + 1
             original_prompt = planner_prompts.SCOPE_CHECK_PROMPT.format(
@@ -284,7 +304,7 @@ class ResearchPlanner(BaseAgent):
                     origin = {"batch": batch_number, "attempt": attempt, "provider_response_ordinal": ordinal}
                     provider_record = {**origin, "finish_reason": finish_reason,
                                        "raw_content": content, "raw_sha256": digest(content)}
-                    responses.append(provider_record)
+                    outcome.responses.append(provider_record)
                     record = {**origin, "finish_reason": finish_reason, "expected_fields": list(batch),
                               "topic_sha256": topic_hash, "protocol_sha256": snapshot_hash,
                               "catalogue_version": catalogue["version"], "catalogue_sha256": catalogue_hash}
@@ -331,8 +351,9 @@ class ResearchPlanner(BaseAgent):
                     finally:
                         record["validation"] = reason or {"code": "scope_batch_verified"}
                         record["source_metadata"] = evaluated.source_metadata if evaluated is not None else []
-                        diagnostics.add(record, raw_content=content, reference_response=payload,
-                                        resolved_assessment=evaluated.resolved if evaluated is not None else _UNOBSERVED)
+                        outcome.records.append((record, {
+                            "raw_content": content, "reference_response": payload,
+                            "resolved_assessment": evaluated.resolved if evaluated is not None else _UNOBSERVED}))
 
                 try:
                     response = self.llm.structured_output(
@@ -340,33 +361,53 @@ class ResearchPlanner(BaseAgent):
                          {"role": "user", "content": prompt}],
                         ProtocolScopeReferenceEnvelope, max_tokens=16384,
                         source_faithful=True, on_raw_response=observe)
-                except LLMOutputError as exc:
-                    message = diagnostics.attempts[-1].get("validation", {}).get("message") if diagnostics.attempts else None
-                    raise unverified(message or "An actual provider response could not be observed or verified.") from exc
-                except ValueError as exc:
-                    if isinstance(exc, ValidationError) or isinstance(exc.__cause__, (ValidationError, json.JSONDecodeError)):
-                        raise unverified("The observed source response did not have the required envelope.") from exc
-                    raise diagnostics.attach(exc)
                 except Exception as exc:
-                    raise diagnostics.attach(exc)
+                    outcome.failure = ("call", exc)
+                    return outcome
                 if not state["count"] or "provider_record" not in state:
-                    diagnostics.add({"batch": batch_number, "attempt": attempt, "topic_sha256": topic_hash,
-                        "protocol_sha256": snapshot_hash, "validation": {"code": "scope_response_unobserved"}})
-                    raise unverified("No actual provider response was observed.")
+                    outcome.records.append(({"batch": batch_number, "attempt": attempt, "topic_sha256": topic_hash,
+                        "protocol_sha256": snapshot_hash, "validation": {"code": "scope_response_unobserved"}}, {}))
+                    outcome.failure = ("unverified", "No actual provider response was observed.")
+                    return outcome
                 payload = response.model_dump(mode="json") if hasattr(response, "model_dump") else response
                 if digest(payload) != digest(state["provider_record"].get("response")):
-                    raise unverified("The returned envelope differs from the actual observed response.")
+                    outcome.failure = ("unverified", "The returned envelope differs from the actual observed response.")
+                    return outcome
                 reason = state["reason"]
                 if reason is None:
-                    verified.extend(state["composed"].fields)
-                    field_origins.update(state["origins"])
-                    break
+                    outcome.fields = list(state["composed"].fields)
+                    outcome.origins = dict(state["origins"])
+                    return outcome
                 if attempt == 2:
-                    raise unverified(reason["message"])
+                    outcome.failure = ("unverified", reason["message"])
+                    return outcome
                 prompt = original_prompt + "\n\nChecker validation feedback:\n" + json.dumps(reason, ensure_ascii=False)
                 prompt += ("\nReassess only this batch using the SAME full question and protocol above. "
                            "Correct the response format or source_id; preserve honest mismatch or uncertain judgments. "
                            "Do not change the proposed protocol or infer that validation requires a match.")
+            return outcome
+
+        # The batches are independent (each composes only its own fields), so they run together under the
+        # client's request cap and are merged in batch order: the first failing batch in that order decides
+        # the error, exactly as when they ran one after another; batches not yet started are skipped then.
+        # PLANNER_WORKERS=1 runs them one after another, call for call as before.
+        offsets = list(range(0, len(inventory), SCOPE_BATCH_SIZE))
+        stop = threading.Event()
+        workers = max(1, min(config.PLANNER_WORKERS, len(offsets) or 1))
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            if workers == 1:
+                outcomes = (check_batch(offset, stop) for offset in offsets)
+            else:
+                outcomes = (future.result() for future in [executor.submit(check_batch, offset, stop) for offset in offsets])
+            for outcome in outcomes:
+                for record, extra in outcome.records:
+                    diagnostics.add(record, **extra)
+                responses.extend(outcome.responses)
+                if outcome.failure is not None:
+                    stop.set()
+                    self._raise_scope_failure(outcome.failure, diagnostics, protocol, unverified)
+                verified.extend(outcome.fields)
+                field_origins.update(outcome.origins)
         try:
             if protocol_hash(protocol) != snapshot_hash:
                 raise ValueError("Protocol changed during independent scope assessment")
@@ -381,6 +422,20 @@ class ResearchPlanner(BaseAgent):
             raise diagnostics.attach(exc)
         except (ValidationError, ValueError, TypeError) as exc:
             raise unverified(str(exc)) from exc
+
+    @staticmethod
+    def _raise_scope_failure(failure, diagnostics, protocol, unverified):
+        """Raise what a failed scope batch stands for, once its evidence is in ``diagnostics``."""
+        kind, detail = failure
+        if kind == "unverified":
+            raise unverified(detail)
+        if isinstance(detail, LLMOutputError):
+            message = diagnostics.attempts[-1].get("validation", {}).get("message") if diagnostics.attempts else None
+            raise unverified(message or "An actual provider response could not be observed or verified.") from detail
+        if isinstance(detail, ValueError):
+            if isinstance(detail, ValidationError) or isinstance(detail.__cause__, (ValidationError, json.JSONDecodeError)):
+                raise unverified("The observed source response did not have the required envelope.") from detail
+        raise diagnostics.attach(detail)
 
     def refine(self, current_protocol: ResearchProtocol, user_input: str, *, original_question: str = "") -> ResearchProtocol:
         """Refinement cannot replace the original objective; changed objectives restart."""
@@ -399,105 +454,16 @@ class ResearchPlanner(BaseAgent):
 
     @staticmethod
     def _apply_effect_measure_rules(protocol: ResearchProtocol, question: str = "") -> None:
-        """Use deterministic endpoint semantics for effect-measure choice.
+        """Resolve a combined effect-measure token ("MD_RR") to the primary outcome's part.
 
-        LLM planning can default composite cardiovascular endpoints to RR even
-        when source trials report time-to-event hazard ratios. Keep ordinary
-        binary mortality endpoints untouched, but force HR for explicit
-        time-to-event/survival wording and HF cardiovascular death/hospitalization
-        composites where the published benchmark source effect is HR.
+        The choice of measure is the planner model's (the field's description
+        tells it when a hazard ratio is the measure); this closed-vocabulary step
+        only splits a token that names two measures by the declared primary
+        outcome type. Nothing is inferred from the wording of the question.
         """
-        if ResearchPlanner._endpoint_prefers_hr(protocol, question):
-            protocol.effect_measure = "HR"
-            return
         resolved = _primary_measure_from_composite(protocol.effect_measure, protocol.primary_outcome_type)
         if resolved is not None:
             protocol.effect_measure = resolved
-
-    @staticmethod
-    def _apply_language_scope_rules(protocol: ResearchProtocol, question: str = "") -> None:
-        """Do not let the planner invent a publication-language exclusion."""
-        text = str(question or "").casefold()
-        explicit_markers = (
-            "english language",
-            "english-language",
-            "in english",
-            "chinese language",
-            "chinese-language",
-            "in chinese",
-            "英文文献",
-            "英语文献",
-            "中文文献",
-            "中文发表",
-            "限英文",
-            "限中文",
-        )
-        if not any(marker in text for marker in explicit_markers):
-            protocol.language = "No language restriction"
-
-    @staticmethod
-    def _endpoint_prefers_hr(protocol: ResearchProtocol, question: str = "") -> bool:
-        text = " ".join([
-            question or "",
-            protocol.research_question or "",
-            protocol.pico.outcome_primary or "",
-            " ".join(protocol.pico.outcomes_secondary or []),
-        ]).lower()
-        explicit_time_to_event = (
-            "time-to-event",
-            "time to event",
-            "time-to-first",
-            "time to first",
-            "time until",
-            "hazard ratio",
-            "hazard ratios",
-            "survival",
-            "overall survival",
-            "progression-free survival",
-            "event-free survival",
-            "disease-free survival",
-        )
-        if any(marker in text for marker in explicit_time_to_event):
-            return True
-
-        death_terms = ("cardiovascular death", "cv death", "death from cardiovascular")
-        hf_event_terms = (
-            "hospitalization for heart failure",
-            "hospitalisation for heart failure",
-            "heart failure hospitalization",
-            "heart failure hospitalisation",
-            "worsening heart failure",
-            "first hospitalization",
-            "first hospitalisation",
-        )
-        if any(term in text for term in death_terms) and any(term in text for term in hf_event_terms):
-            return True
-        return False
-
-    def get_advice(self, stage: str, count: int, protocol: ResearchProtocol) -> str:
-        """Generate LLM-powered advice when results are few at a pipeline checkpoint."""
-        stage_labels = {
-            "search": "literature search (PubMed)",
-            "ta_screening": "title/abstract screening",
-            "ft_screening": "full-text screening",
-        }
-        stage_label = stage_labels.get(stage, stage)
-        prompt = (
-            f"You are a meta-analysis methodologist. A systematic review pipeline "
-            f"just completed the {stage_label} stage and found only {count} result(s).\n\n"
-            f"Research question: {protocol.research_question}\n"
-            f"Population: {protocol.pico.population}\n"
-            f"Intervention: {protocol.pico.intervention}\n"
-            f"Comparator: {protocol.pico.comparator}\n"
-            f"Primary outcome: {protocol.pico.outcome_primary}\n"
-            f"Study design: {protocol.study_design}\n"
-            f"Inclusion criteria: {'; '.join(protocol.inclusion_criteria)}\n"
-            f"Exclusion criteria: {'; '.join(protocol.exclusion_criteria)}\n\n"
-            f"Briefly analyze why results may be few and suggest 2-3 concrete actions "
-            f"the researcher could take to improve the yield (e.g., broaden population, "
-            f"add synonym terms, relax study design criteria). Be concise (3-5 sentences)."
-        )
-        return self.call_llm(prompt, max_tokens=512)
 
     @staticmethod
     def display_protocol(protocol: ResearchProtocol) -> str:

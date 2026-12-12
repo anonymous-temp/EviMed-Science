@@ -2,6 +2,7 @@ import { openVikingUserId, researchMemoryRoots } from "./openVikingClient.mjs";
 import { migrateMemorySettings } from "./memorySettingsPersistence.mjs";
 import { migrateProductStore } from "./productPersistence.mjs";
 import { recordLegacyRetirement } from "./memoryMetrics.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /**
  * What is left of the legacy memory engine in a database and in the engine's index, taken away once at start.
@@ -65,6 +66,7 @@ export async function retireLegacyMemory({ database, withdrawals = null, report 
     await migrateProductStore(database);
     if (withdrawals) await withdrawals.migrate();
     await database.transaction(async (/** @type {any} */ client) => {
+      await raiseMigrationBounds(database, client);
       await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-memory-legacy-retirement-v1'))");
 
       // 1. The tables, and the column that said which engine an account was on.

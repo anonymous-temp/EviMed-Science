@@ -10,7 +10,8 @@ describe("project plugin API", () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => String(url).endsWith("/me") ? json({ csrfToken: "csrf-test" }) : json({ plugins: [], items: [] }));
     const client = await import("./apiClient");
     client.setWebProjectId("other-project");
-    const signal = new AbortController().signal;
+    const controller = new AbortController();
+    const signal = controller.signal;
     expect(await client.listWebPlugins("alpha", signal)).toEqual([]);
     await client.saveWebPlugin("alpha", "dsh-cite", { expectedRevision: 0, enabled: false, settings: { timeoutMs: 4000 } }, signal);
     expect(await client.listWebPluginRevisions("alpha", "dsh-cite", signal)).toEqual([]);
@@ -29,10 +30,13 @@ describe("project plugin API", () => {
     expect(calls.map(([, init]) => init?.method)).toEqual(["GET", "PUT", "GET", "POST", "POST", "DELETE"]);
     for (const [, init] of calls) {
       expect(new Headers(init?.headers).get("X-Open-Science-Project")).toBe("alpha");
-      expect(init?.signal).toBe(signal);
+      // The request carries the caller's cancellation: it ends when the caller's signal does (the deadline composes with it, UX-7).
+      expect(init?.signal?.aborted).toBe(false);
       expect(init?.credentials).toBe("include");
       if (init?.method !== "GET") expect(new Headers(init?.headers).get("X-Open-Science-CSRF")).toBe("csrf-test");
     }
+    controller.abort();
+    for (const [, init] of calls) expect(init?.signal?.aborted).toBe(true);
     expect(calls.map(([, init]) => init?.body)).toEqual([undefined, JSON.stringify({ expectedRevision: 0, enabled: false, settings: { timeoutMs: 4000 } }), undefined, JSON.stringify({ expectedRevision: 1, targetRevision: 0 }), "{}", JSON.stringify({ expectedRevision: 2 })]);
   });
 

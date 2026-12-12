@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "bibliometric-analysis",
-  "version": "sha256:df9f256da2f2a86ca1bcf5dc3ad5b947217fbb065789e5f0422d010d16e3dd39",
+  "version": "sha256:2415072d7038110b6dcd759d75e994d949c7f5f691abe74e0d4db5b1e2551871",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 26,
@@ -475,7 +475,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 45,
-            "description": "Only for action=status polling. Omit on start and capabilities; start returns the jobId without waiting."
+            "description": "Only for action=status polling. Omit on start and capabilities; start returns the jobId without waiting. The call returns as soon as the job ends or its reported stage changes, or after this many seconds; the result's data.waited says which, and data.elapsedSeconds and data.progress show where the job is."
           },
           "dateFrom": {
             "type": "string",

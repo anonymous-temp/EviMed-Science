@@ -9,10 +9,12 @@ import { expectComposed } from "@/test/expectComposed";
 import { useToastStore } from "@/lib/toast";
 import { Toaster } from "@/components/ui/Toaster";
 import { FrontierArticlePage } from "./FrontierArticlePage";
+import { FrontierCollections } from "@/components/sources/FrontierCollections";
 const client = vi.hoisted(() => ({
   useFrontierFeature: vi.fn(), fetchFrontierItem: vi.fn(), fetchFrontierAbstractZh: vi.fn(), markFrontierItemRead: vi.fn(),
   starFrontierItem: vi.fn(), unstarFrontierItem: vi.fn(), hideFrontierItem: vi.fn(), unhideFrontierItem: vi.fn(), addFrontierFollow: vi.fn(),
   listFrontierFollows: vi.fn(), removeFrontierFollow: vi.fn(),
+  listFrontierItems: vi.fn(),
 }));
 vi.mock("@/lib/frontierClient", async (original) => ({ ...(await original<typeof import("@/lib/frontierClient")>()), ...client }));
 const detail = (raw: Record<string, unknown>) => parseFrontierItemDetail(raw)!;
@@ -33,7 +35,7 @@ function wide() {
     addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
   }) as unknown as MediaQueryList);
 }
-/** The band's one row from 1024 px: the switch 「速读 | 正文」 and nothing else (owner, 2026-10-31); only an item with a switch has one. */
+/** The band's one row at every width: 「速读 | 正文」; only an item with a switch has one. */
 const toolbarOf = () => screen.getByRole("group", { name: "阅读视图" });
 /** The title row's controls from 1024 px: ☆, ⋯ and 深入研究. */
 const headerOf = () => document.querySelector("[data-page-header]") as HTMLElement;
@@ -84,8 +86,8 @@ describe("a journal article", () => {
     // switch alone. The original title stays under the title, and the toolbar comes after it.
     expectComposed(document.body, { tablists: 1, stepRail: false, toolbar: true });
     const header = headerOf();
-    expect(within(header).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["收藏", "更多操作", "让 AI 深入研究"]);
-    expect(within(header).getByRole("button", { name: "让 AI 深入研究" })).toHaveClass("bg-accent");
+    expect(within(header).getAllByRole("button")).toEqual(["收藏", "更多操作", "让 AI 深入研究"].map(name => within(header).getByRole("button", { name })));
+    expect(within(header).getByRole("button", { name: "让 AI 深入研究" })).toHaveAttribute("data-variant", "primary");
     expect(within(header).queryAllByRole("link")).toEqual([]);
     const originalTitle = screen.getByText("Oral PCSK9 Inhibition and Cardiovascular Outcomes");
     expect(header.compareDocumentPosition(originalTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -260,9 +262,9 @@ describe("an X post with every block", () => {
     const actions = within(header).getByRole("group", { name: "文章操作" });
     // In the row's own order: ☆, ⋯, then the primary. No link in it: the post's own link is at the foot.
     expect(within(actions).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["收藏", "更多操作"]);
-    expect(within(header).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["收藏", "更多操作", "让 AI 深入研究"]);
+    expect(within(header).getAllByRole("button")).toEqual(["收藏", "更多操作", "让 AI 深入研究"].map(name => within(header).getByRole("button", { name })));
     expect(within(header).queryByRole("link")).not.toBeInTheDocument();
-    expect(within(header).getByRole("button", { name: "让 AI 深入研究" })).toHaveClass("bg-accent");
+    expect(within(header).getByRole("button", { name: "让 AI 深入研究" })).toHaveAttribute("data-variant", "primary");
     expect(screen.queryByRole("group", { name: "阅读视图" })).not.toBeInTheDocument();
     // The right column is the column beside the page, from the back row down, and starts at 推荐理由; the actions are not in it.
     const blocks = within(rail).getAllByRole("region").map((region) => region.getAttribute("aria-label")
@@ -397,7 +399,8 @@ describe("an X post with every block", () => {
     await waitFor(() => expect(star).toHaveAttribute("aria-pressed", "true"));
     await userEvent.click(screen.getByRole("button", { name: "更多操作" }));
     const entries = (await screen.findAllByRole("menuitem")).map((entry) => entry.textContent);
-    expect(entries).toEqual(expect.arrayContaining(["以此新建专区", "复制为 Markdown", "不感兴趣", "关注 Arena.ai"]));
+    expect(entries).toEqual(expect.arrayContaining(["复制为 Markdown", "不感兴趣", "关注 Arena.ai"]));
+    expect(entries).not.toContain("以此新建专区"); // This reader has no confirmed publisher grant.
     expect(entries).not.toContain("深入研究");
     await userEvent.click(screen.getByRole("menuitem", { name: "关注 Arena.ai" }));
     expect(client.addFrontierFollow).toHaveBeenCalledWith({ kind: "source", key: "x-arena", label: "Arena.ai", muted: false });
@@ -485,11 +488,11 @@ describe("不感兴趣 on a phone's reading page (c2-hide)", () => {
 describe("an open-access paper with its whole text", () => {
   beforeEach(() => { client.fetchFrontierItem.mockResolvedValue(detail(rawOpenAccessPaper())); });
 
-  it("sets the 速读 as the lead, at 18 in one 640 px measure, with no text on the AI view", async () => {
+  it("sets the 速读 as the lead, at the shared prose size in one 640 px measure, with no text on the AI view", async () => {
     show("/app/frontier/items/oa-paper-1");
     const lead = await screen.findByRole("region", { name: "速读" });
     const leadText = within(lead).getByText(/口服 PCSK9 抑制剂使主要心血管事件风险降低 18%/);
-    expect(leadText).toHaveClass("text-reading-lg", "max-w-measure-body");
+    expect(leadText).toHaveClass("text-ui", "leading-relaxed", "max-w-measure-body");
     expect(leadText).not.toHaveClass("xl:text-reading-xl");
     // The text is the other view's: nothing of it, and nothing that opens its parts, on this one.
     expect(screen.queryByRole("region", { name: /^全文/ })).not.toBeInTheDocument();
@@ -497,10 +500,10 @@ describe("an open-access paper with its whole text", () => {
     expect(screen.queryByRole("button", { name: "展开全文" })).not.toBeInTheDocument();
   });
 
-  it("sets the text on its view at 16 and, from 1280 px, 18, one measure with the AI blocks, and leaves the AI blocks out", async () => {
+  it("sets compact text at every width, one measure with the AI blocks, and leaves the AI blocks out", async () => {
     show("/app/frontier/items/oa-paper-1?view=text");
     const text = await screen.findByRole("region", { name: "全文 · AI 翻译" });
-    expect(text.querySelector("[data-prose]")).toHaveClass("text-reading", "xl:text-reading-lg", "space-y-5", "max-w-measure-body");
+    expect(text.querySelector("[data-prose]")).toHaveClass("text-ui", "leading-relaxed", "space-y-5", "max-w-measure-body");
     expect(screen.queryByRole("region", { name: "速读" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "AI 要点" })).not.toBeInTheDocument();
   });
@@ -645,7 +648,8 @@ describe("an item whose blocks the server could not fill", () => {
     expect(await screen.findByRole("heading", { name: "Original source headline", level: 1 })).toBeInTheDocument();
     // Nothing about the checking: no number that did not match, no check not finished, no cause at all.
     expect(document.body).not.toHaveTextContent(/未能|暂不展示|尚未完成|暂缺|暂未|保留原标题|核对|editor-test/);
-    expect(document.querySelector("[data-note]")).toBeNull();
+    // The source-only state offers its original link inside an actionable note.
+    expect(document.querySelector("[data-note]")).toContainElement(originalOf());
     const source = originalOf();
     expect(source).toHaveAttribute("target", "_blank");
     expect(source).toHaveAttribute("href", "https://www.nejm.org/doi/full/10.1056/example");
@@ -692,6 +696,32 @@ describe("an item whose blocks the server could not fill", () => {
 });
 
 describe("the page's states and its way back", () => {
+  it("returns from a saved article to the knowledge collection after changing reading views", async () => {
+    client.listFrontierItems.mockResolvedValue({ items: [frontierItemDetail({ id: "item-1" })], nextCursor: null, restarted: false });
+    client.fetchFrontierItem.mockResolvedValue(detail(rawPolicy({ id: "item-1" })));
+    render(<MemoryRouter initialEntries={["/app/files?view=collections&category=frontier"]}><Routes>
+      <Route path="/app/files" element={<><FrontierCollections enabled /><Where /></>} />
+      <Route path="/app/frontier/items/:itemId" element={<FrontierArticlePage />} />
+    </Routes></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("link", { name: "口服 PCSK9 抑制剂降低主要心血管事件" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "正文" }));
+    const back = within(screen.getByRole("navigation", { name: "返回" })).getByRole("link", { name: "知识库收藏" });
+    expect(back).toHaveAttribute("href", "/app/files?view=collections&category=frontier");
+    await userEvent.click(back);
+    expect(screen.getByTestId("where")).toHaveTextContent("/app/files?view=collections&category=frontier");
+    expect(await screen.findByRole("link", { name: "口服 PCSK9 抑制剂降低主要心血管事件" })).toBeInTheDocument();
+  });
+
+  it("returns to the collection address even when the article is the first history entry", async () => {
+    render(<MemoryRouter initialEntries={[{ pathname: "/app/frontier/items/item-1", state: { evidenceFrom: { to: "/app/files?view=collections&category=frontier", label: "知识库收藏" } } }]}><Routes>
+      <Route path="/app/files" element={<Where />} />
+      <Route path="/app/frontier/items/:itemId" element={<FrontierArticlePage />} />
+    </Routes></MemoryRouter>);
+    await screen.findByRole("region", { name: "速读" });
+    await userEvent.click(within(screen.getByRole("navigation", { name: "返回" })).getByRole("link", { name: "知识库收藏" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/app/files?view=collections&category=frontier");
+  });
+
   it("offers retry for a failed direct read", async () => {
     client.fetchFrontierItem.mockRejectedValueOnce(new Error("offline"));
     show();
@@ -927,7 +957,7 @@ describe("the AI view and the text view", () => {
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "阅读视图" })).not.toBeInTheDocument();
     expect(client.fetchFrontierAbstractZh).not.toHaveBeenCalled();
-    expect(within(headerOf()).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["收藏", "更多操作", "让 AI 深入研究"]);
+    expect(within(headerOf()).getAllByRole("button")).toEqual(["收藏", "更多操作", "让 AI 深入研究"].map(name => within(headerOf()).getByRole("button", { name })));
     expect(originalOf()).toBeInTheDocument();
   });
 
@@ -1148,7 +1178,7 @@ describe("the switch is the band's one row (owner, 2026-10-31)", () => {
     show("/app/frontier/items/whole-1");
     await screen.findByRole("article", { name: "正文" });
     const header = headerOf();
-    expect(within(header).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["收藏", "更多操作", "让 AI 深入研究"]);
+    expect(within(header).getAllByRole("button")).toEqual(["收藏", "更多操作", "让 AI 深入研究"].map(name => within(header).getByRole("button", { name })));
     await userEvent.click(within(header).getByRole("button", { name: "更多操作" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "不感兴趣" }));
     expect(await screen.findByRole("menu", { name: "不感兴趣的原因" })).toBeInTheDocument();
@@ -1210,15 +1240,18 @@ describe("出处 in the right column", () => {
   });
 });
 
-describe("the narrow bar's switch", () => {
-  it("is 「摘要」 / 「正文」 / 「全文」 beside 收藏, 深入研究 and ⋯, with no way to the original, reads 「速读」 while the text is open, and switches the view", async () => {
+describe("the narrow page's top view tabs", () => {
+  it("keeps the view tabs above the article and only actions in the bottom bar, while retaining address and reading behavior", async () => {
     client.fetchFrontierItem.mockResolvedValue(whole());
     show("/app/frontier/items/whole-1");
     const bar = await screen.findByRole("navigation", { name: "阅读工具" });
-    expect(toolsOf(bar)).toEqual(["收藏", "正文", "深入研究", "更多"]);
+    expect(toolsOf(bar)).toEqual(["收藏", "深入研究", "更多"]);
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
-    const tool = within(bar).getByRole("button", { name: "正文" });
-    expect(tool).not.toHaveAttribute("aria-pressed");
+    const tool = optionOf("正文");
+    const article = screen.getByRole("article", { name: "正文" });
+    expect(toolbarOf().compareDocumentPosition(article) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByRole("tablist")).toHaveLength(1);
+    expect(isOn(optionOf("速读"))).toBe(true);
     expect(screen.getByRole("region", { name: "速读" })).toBeInTheDocument();
     // The original is the link at the foot of the article, in both views, once.
     expect(originalOf()).toHaveAttribute("href", "https://www.nhsa.gov.cn/art/1.html");
@@ -1226,24 +1259,24 @@ describe("the narrow bar's switch", () => {
     await userEvent.click(tool);
     expect(await screen.findByRole("heading", { name: "正文" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "速读" })).not.toBeInTheDocument();
-    expect(toolsOf(bar)).toEqual(["收藏", "速读", "深入研究", "更多"]);
-    expect(within(bar).getByRole("button", { name: "速读" })).not.toHaveAttribute("aria-pressed");
+    expect(toolsOf(bar)).toEqual(["收藏", "深入研究", "更多"]);
+    expect(isOn(optionOf("正文"))).toBe(true);
     expect(screen.getByTestId("where")).toHaveTextContent("/app/frontier/items/whole-1?view=text");
     expect(screen.getAllByRole("link", { name: "阅读原文" })).toHaveLength(1);
 
-    await userEvent.click(within(bar).getByRole("button", { name: "速读" }));
+    await userEvent.click(optionOf("速读"));
     expect(await screen.findByRole("region", { name: "速读" })).toBeInTheDocument();
-    expect(toolsOf(bar)[1]).toBe("正文");
+    expect(isOn(optionOf("速读"))).toBe(true);
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/app\/frontier\/items\/whole-1$/);
   });
 
   it("is named for what the text is: 摘要 for an abstract, 全文 for an open-access paper's own text", async () => {
     show("/app/frontier/items/item-1");
-    expect(toolsOf(await screen.findByRole("navigation", { name: "阅读工具" }))[1]).toBe("摘要");
+    expect(await screen.findByRole("tab", { name: "摘要" })).toBeInTheDocument();
     cleanup();
     client.fetchFrontierItem.mockResolvedValue(detail(rawOpenAccessPaper()));
     show("/app/frontier/items/oa-paper-1");
-    expect(toolsOf(await screen.findByRole("navigation", { name: "阅读工具" }))[1]).toBe("全文");
+    expect(await screen.findByRole("tab", { name: "全文" })).toBeInTheDocument();
   });
 
   it("is not there for a post, for an item with nothing written, or for an item with no text: three tools", async () => {

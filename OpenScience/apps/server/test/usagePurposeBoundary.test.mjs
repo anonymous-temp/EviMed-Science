@@ -21,7 +21,7 @@ const FORGED = ["evolution_free_1", "evolution_paper_0123456789abcdef", "methode
 
 test("a run the dispatch route records is the kernel's whatever dispatch id or flags its caller sends", async () => {
   const dataDir = await mkdtemp(path.join(tmpdir(), "os-purpose-boundary-"));
-  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, runTitlesEnabled: false });
+  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true });
   const address = await app.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${address.port}`;
   const headers = { "X-Open-Science-Project": "default", "Content-Type": "application/json" };
@@ -71,7 +71,7 @@ test("a run the dispatch route records is the kernel's whatever dispatch id or f
 test("an account cannot name a project into the evolution module's own class; an operator can, as the paper-gold harness does", async () => {
   for (const [operatorUsers, expected] of [[[], 409], [["dev"], 200]]) {
     const dataDir = await mkdtemp(path.join(tmpdir(), "os-evolution-project-id-"));
-    const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, runTitlesEnabled: false, operatorUsers });
+    const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, operatorUsers });
     const address = await app.listen(0, "127.0.0.1");
     const base = `http://127.0.0.1:${address.port}`;
     const headers = { "Content-Type": "application/json" };
