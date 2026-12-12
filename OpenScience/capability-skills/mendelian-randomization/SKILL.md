@@ -13,12 +13,12 @@ exposure and outcome, and distinguish forward from bidirectional analysis.
 
 ## Show results as they come
 
-This work takes many minutes; the person sees its shape and its first findings early, not only at the end.
+This work takes many minutes. The person sees early what is under way and gets each sound result as soon as it exists; the full deliverable still arrives at the end. A form, length or file type the person asked for overrides these defaults.
 
-1. Open with a short step list (`todo_write`, five to eight steps in the person's language) and tick each step off as it finishes.
-2. As soon as there is something worth reading — what is already known about the question, the first sources read — say it in a few plain sentences, and say that it is a first look and the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
-3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply.
-4. The full result replaces the first look; where they differ, say what changed.
+1. When the work has several stages the person would want to follow, track them with `todo_write`: as many steps as the work actually has, each ticked off as it finishes.
+2. Once there is something sourced to say — what is already known about the question, the first sources read — give a first look in a few plain sentences and say that the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. With nothing sourced yet, say what is under way instead of writing one. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
+3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply. A file already handed over is rewritten only when its inputs or the request changed.
+4. The full result replaces the first look; where they differ, say what changed, without repeating what did not.
 
 ## Execute the managed analysis
 
@@ -37,8 +37,7 @@ claim results the managed worker did not compute.
 3. Read the result with `action=status`, that `jobId` and `waitSeconds=45`. The
    call returns as soon as the job's state changes, so there is nothing to poll
    on a timer; call again only when one has returned with the job still running.
-   The card allows up to 150 minutes, so at most ⌈150 × 60 / 45⌉ calls are ever
-   useful: stop at a terminal state, or when `updatedAt` has not moved for 10
+   The engine's own wall clock ends a job that overruns, so keep no call count of your own: stop at a terminal state, or when `updatedAt` has not moved for 10
    minutes, and write down the state you saw.
 4. **A source that cannot be reached ends the run's attempts on it.** When an
    answer names `mr_open_source_unavailable` for a host, do not start another job
@@ -51,6 +50,34 @@ claim results the managed worker did not compute.
 5. Do not invent SNPs, instrument counts, F statistics, effect estimates,
    heterogeneity, pleiotropy, Steiger direction, or sensitivity results. Those
    values come from the deterministic MR engines and their files.
+
+## Settle the pair before reading any estimate
+
+The design questions an MR answer rests on are decided per side, from what a
+tool or the catalogue returned, and stated before the results:
+
+- **Readable source.** Each side is a resolved accession or local file that a
+  tool answer showed; a study never resolved, or a harmonised file never
+  downloaded, is "not established", and is not recommended as available.
+- **Ancestry and sample.** State each side's ancestry and sample size as its
+  source gives them, never a header that generalises one side to both. Unequal
+  ancestry between exposure and outcome is a design limit of the pair, named as
+  such, not only a limit on generalisation.
+- **Scale.** Exposure unit and outcome scale (continuous, log odds) as the
+  sources document them; see Scientific scale below.
+- **Overlap.** Name the cohorts each paper reports and any shared between them.
+  Do not cite a biobank or consortium as overlapping unless both sides' papers
+  list it.
+- **The three instrumental-variable assumptions** (relevance, independence,
+  exclusion restriction) each get the check that bears on it, what that check
+  showed, and what it cannot show. With no estimate, name the check that was
+  planned and what it would have needed.
+
+Counts about the run itself (attempts, sources tried, refusals) are counted from
+the run record, and the summary uses the same count as the table. Remedies the
+person cannot carry out (renewing a platform credential, restoring a download
+route) are not presented as their next step; give theirs: other studies, two
+local files, or a later retry.
 
 ## What the report says about the estimate
 

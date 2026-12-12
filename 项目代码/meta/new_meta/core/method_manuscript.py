@@ -772,6 +772,13 @@ def _contrast_table(payload: dict, *, zh: bool) -> str:
     return title + header + "\n" + "\n".join(lines) + "\n\n"
 
 
+_UNPOOLED_REASON_ZH = {
+    "no_study_reported": "纳入研究均未报告此预设结局的可提取结果",
+    "too_few_studies": "仅 1 项纳入研究报告，合并至少需要 2 项独立研究",
+    "no_eligible_analysis_set": "{n} 项纳入研究报告了此结局，但其结果未构成可合并的分析集",
+}
+
+
 def _additional_outcomes_table(envelope, *, zh: bool) -> str:
     """The review's other outcomes beside the primary: pooled estimate, or why none was computed (D5-5)."""
     rows = list(getattr(envelope, "additional_syntheses", None) or [])
@@ -790,7 +797,10 @@ def _additional_outcomes_table(envelope, *, zh: bool) -> str:
             note = ""
         else:
             effect = "—"
-            note = ("未合并：" if zh else "Not pooled: ") + item.reason
+            localized = _UNPOOLED_REASON_ZH.get(getattr(item, "reason_code", ""), "") if zh else ""
+            if localized and item.reason_code == "no_eligible_analysis_set":
+                localized = localized.format(n=item.n_studies)
+            note = ("未合并：" if zh else "Not pooled: ") + (localized or item.reason)
         lines.append(
             f"| {item.outcome_label} | {item.timepoint or '—'} | {item.n_studies} | {effect} | {note} |"
         )

@@ -152,6 +152,7 @@ import { createCalculationReceiptReader } from "./evidenceCalculationReceipts.mj
 import { createPredictionRegistry, predictionRegistryMetricFamilies } from "./predictionRegistry.mjs";
 import { evidenceCardMetricFamilies } from "./evidenceCardMetrics.mjs";
 import { assertNotPlatformAccount, isPlatformAccount } from "./platformAccount.mjs";
+import { withDeadline, retryWithBackoff } from "./deadline.mjs";
 import { loadAgentRegistry } from "./agentRegistry.mjs";
 import { AgentRunStore, readRunStateProjection, readDeliveryReceipt,runHistory } from "./agentRuns.mjs";
 import { PreStopTranscripts, collectRunTranscripts, persistRunTranscript, pruneRunTranscripts, readRunTranscript, runsToReadBeforeStop } from "./runTranscripts.mjs";
@@ -1198,7 +1199,12 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   // the person's account for their own data). Not `internalFor`: an analysis's runs are the person's, charged and counted like any other.
   const hiddenFor = (/** @type {unknown} */ userId, /** @type {unknown} */ projectId) => internalFor(userId, projectId) || isDataAnalysisProject(String(projectId));
   const managedBrowser = overrides.managedBrowserService ?? createManagedBrowserService(config);
-  const agentRegistry = loadAgentRegistry({ packageDirs: config.agentPackageDirs, capabilityDirs: config.capabilityDirs, capabilitySkillsDir: config.capabilitySkillsDir });
+  // All consumers must see the same validated generation. Retry transient reads
+  // before admission, never replace an invalid policy with a display fallback.
+  const agentRegistry = retryWithBackoff(
+    () => withDeadline(() => loadAgentRegistry({ packageDirs: config.agentPackageDirs, capabilityDirs: config.capabilityDirs, capabilitySkillsDir: config.capabilitySkillsDir }), 15_000, "registry_deadline"),
+    { retryable: (error) => error instanceof Error && "code" in error && ["EIO", "EMFILE", "ENFILE", "ESTALE", "registry_deadline"].includes(String(error.code)) },
+  );
   const store = createStore(config, { databasePool: overrides.databasePool });
   const productDatabase = "database" in store ? store.database : null;
   // One sign-in, one token, one permission policy and one audit trail for the

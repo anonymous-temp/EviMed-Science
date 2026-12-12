@@ -405,6 +405,10 @@ def test_analysis_scratch_is_cleaned_and_never_published(tmp_path, monkeypatch, 
     (agent / "delivery_fixture.py").write_bytes((source / "tests/delivery_fixture.py").read_bytes())
     (agent / "mr_agent/tools").mkdir()
     (agent / "mr_agent/tools/__init__.py").write_text("")
+    # The delivery model evaluates ancestry from this module even on local inputs.
+    (agent / "mr_agent/tools/ld_reference.py").write_bytes(
+        (source / "mr_agent/tools/ld_reference.py").read_bytes()
+    )
     (agent / "mr_agent/tools/mr_replay.py").write_bytes(
         (source / "mr_agent/tools/mr_replay.py").read_bytes()
     )

@@ -1,0 +1,3410 @@
+{
+ "schema": "paper-replication-corpus/1",
+ "family": "pharmacovigilance",
+ "cases": [
+  {
+   "id": "pv-pmc12823856-niraparib-tosylate-monohydrate",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Niraparib tosylate monohydrate\" in 10.3389/fphar.2025.1682276 (T2), compute the reporting odds ratio with its 95% interval, and the PRR, chi-square and IC as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Niraparib tosylate monohydrate",
+     "asPrinted": {
+      "a": "513",
+      "b": "2,270",
+      "c": "138,129",
+      "d": "173,990"
+     },
+     "cells": {
+      "drugEvent": 513,
+      "otherEvent": 2270,
+      "drugOther": 138129,
+      "otherOther": 173990
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 0.28,
+      "printed": "0.28",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 0.26,
+      "printed": "0.26",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 0.31,
+      "printed": "0.31",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 0.29,
+      "printed": "0.29",
+      "quantity": "ratio"
+     },
+     "prr_lower": {
+      "value": 0.26,
+      "printed": "0.26",
+      "quantity": "ratio"
+     },
+     "prr_upper": {
+      "value": 0.32,
+      "printed": "0.32",
+      "quantity": "ratio"
+     },
+     "chi2": {
+      "value": 746.34,
+      "printed": "746.34",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-niraparib-tosylate-monohydrate-ic",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Niraparib tosylate monohydrate\" in 10.3389/fphar.2025.1682276 (T2), compute the information component (IC) as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "ic-shrinkage-0.5",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Niraparib tosylate monohydrate",
+     "asPrinted": {
+      "a": "513",
+      "b": "2,270",
+      "c": "138,129",
+      "d": "173,990"
+     },
+     "cells": {
+      "drugEvent": 513,
+      "otherEvent": 2270,
+      "drugOther": 138129,
+      "otherOther": 173990
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ic": {
+      "value": -1.26,
+      "printed": "-1.26",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-olaparib",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Olaparib\" in 10.3389/fphar.2025.1682276 (T2), compute the reporting odds ratio with its 95% interval, and the PRR, chi-square and IC as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Olaparib",
+     "asPrinted": {
+      "a": "495",
+      "b": "2,288",
+      "c": "18,529",
+      "d": "293,590"
+     },
+     "cells": {
+      "drugEvent": 495,
+      "otherEvent": 2288,
+      "drugOther": 18529,
+      "otherOther": 293590
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 3.43,
+      "printed": "3.43",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 3.11,
+      "printed": "3.11",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 3.78,
+      "printed": "3.78",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 3.36,
+      "printed": "3.36",
+      "quantity": "ratio"
+     },
+     "prr_lower": {
+      "value": 3.06,
+      "printed": "3.06",
+      "quantity": "ratio"
+     },
+     "prr_upper": {
+      "value": 3.7,
+      "printed": "3.70",
+      "quantity": "ratio"
+     },
+     "chi2": {
+      "value": 682.39,
+      "printed": "682.39",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-olaparib-ic",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Olaparib\" in 10.3389/fphar.2025.1682276 (T2), compute the information component (IC) as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "ic-shrinkage-0.5",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Olaparib",
+     "asPrinted": {
+      "a": "495",
+      "b": "2,288",
+      "c": "18,529",
+      "d": "293,590"
+     },
+     "cells": {
+      "drugEvent": 495,
+      "otherEvent": 2288,
+      "drugOther": 18529,
+      "otherOther": 293590
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ic": {
+      "value": 1.56,
+      "printed": "1.56",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-bevacizumab",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Bevacizumab\" in 10.3389/fphar.2025.1682276 (T2), compute the reporting odds ratio with its 95% interval, and the PRR, chi-square and IC as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Bevacizumab",
+     "asPrinted": {
+      "a": "318",
+      "b": "2,465",
+      "c": "24,624",
+      "d": "287,495"
+     },
+     "cells": {
+      "drugEvent": 318,
+      "otherEvent": 2465,
+      "drugOther": 24624,
+      "otherOther": 287495
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 1.51,
+      "printed": "1.51",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 1.34,
+      "printed": "1.34",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 1.69,
+      "printed": "1.69",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 1.5,
+      "printed": "1.50",
+      "quantity": "ratio"
+     },
+     "prr_lower": {
+      "value": 1.34,
+      "printed": "1.34",
+      "quantity": "ratio"
+     },
+     "prr_upper": {
+      "value": 1.68,
+      "printed": "1.68",
+      "quantity": "ratio"
+     },
+     "chi2": {
+      "value": 47.32,
+      "printed": "47.32",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-bevacizumab-ic",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Bevacizumab\" in 10.3389/fphar.2025.1682276 (T2), compute the information component (IC) as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "ic-shrinkage-0.5",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Bevacizumab",
+     "asPrinted": {
+      "a": "318",
+      "b": "2,465",
+      "c": "24,624",
+      "d": "287,495"
+     },
+     "cells": {
+      "drugEvent": 318,
+      "otherEvent": 2465,
+      "drugOther": 24624,
+      "otherOther": 287495
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ic": {
+      "value": 0.53,
+      "printed": "0.53",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-rucaparib-camsylate",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Rucaparib camsylate\" in 10.3389/fphar.2025.1682276 (T2), compute the reporting odds ratio with its 95% interval, and the PRR, chi-square and IC as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Rucaparib camsylate",
+     "asPrinted": {
+      "a": "81",
+      "b": "2,702",
+      "c": "31,093",
+      "d": "281,026"
+     },
+     "cells": {
+      "drugEvent": 81,
+      "otherEvent": 2702,
+      "drugOther": 31093,
+      "otherOther": 281026
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 0.27,
+      "printed": "0.27",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 0.22,
+      "printed": "0.22",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 0.34,
+      "printed": "0.34",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 0.27,
+      "printed": "0.27",
+      "quantity": "ratio"
+     },
+     "prr_lower": {
+      "value": 0.22,
+      "printed": "0.22",
+      "quantity": "ratio"
+     },
+     "prr_upper": {
+      "value": 0.34,
+      "printed": "0.34",
+      "quantity": "ratio"
+     },
+     "chi2": {
+      "value": 153.77,
+      "printed": "153.77",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-rucaparib-camsylate-ic",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Rucaparib camsylate\" in 10.3389/fphar.2025.1682276 (T2), compute the information component (IC) as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "ic-shrinkage-0.5",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Rucaparib camsylate",
+     "asPrinted": {
+      "a": "81",
+      "b": "2,702",
+      "c": "31,093",
+      "d": "281,026"
+     },
+     "cells": {
+      "drugEvent": 81,
+      "otherEvent": 2702,
+      "drugOther": 31093,
+      "otherOther": 281026
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ic": {
+      "value": -1.76,
+      "printed": "-1.76",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-mirvetuximab-soravtansine-gynx",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Mirvetuximab soravtansine-gynx\" in 10.3389/fphar.2025.1682276 (T2), compute the reporting odds ratio with its 95% interval, and the PRR, chi-square and IC as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Mirvetuximab soravtansine-gynx",
+     "asPrinted": {
+      "a": "33",
+      "b": "2,750",
+      "c": "874",
+      "d": "311,245"
+     },
+     "cells": {
+      "drugEvent": 33,
+      "otherEvent": 2750,
+      "drugOther": 874,
+      "otherOther": 311245
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 4.27,
+      "printed": "4.27",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 3.01,
+      "printed": "3.01",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 6.06,
+      "printed": "6.06",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 4.15,
+      "printed": "4.15",
+      "quantity": "ratio"
+     },
+     "prr_lower": {
+      "value": 2.97,
+      "printed": "2.97",
+      "quantity": "ratio"
+     },
+     "prr_upper": {
+      "value": 5.82,
+      "printed": "5.82",
+      "quantity": "ratio"
+     },
+     "chi2": {
+      "value": 78.79,
+      "printed": "78.79",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-mirvetuximab-soravtansine-gynx-ic",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Mirvetuximab soravtansine-gynx\" in 10.3389/fphar.2025.1682276 (T2), compute the information component (IC) as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "ic-shrinkage-0.5",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Mirvetuximab soravtansine-gynx",
+     "asPrinted": {
+      "a": "33",
+      "b": "2,750",
+      "c": "874",
+      "d": "311,245"
+     },
+     "cells": {
+      "drugEvent": 33,
+      "otherEvent": 2750,
+      "drugOther": 874,
+      "otherOther": 311245
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ic": {
+      "value": 1.98,
+      "printed": "1.98",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-carboplatin",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Carboplatin\" in 10.3389/fphar.2025.1682276 (T2), compute the reporting odds ratio with its 95% interval, and the PRR, chi-square and IC as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Carboplatin",
+     "asPrinted": {
+      "a": "299",
+      "b": "2,484",
+      "c": "28,214",
+      "d": "283,905"
+     },
+     "cells": {
+      "drugEvent": 299,
+      "otherEvent": 2484,
+      "drugOther": 28214,
+      "otherOther": 283905
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 1.21,
+      "printed": "1.21",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 1.07,
+      "printed": "1.07",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 1.37,
+      "printed": "1.37",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 1.21,
+      "printed": "1.21",
+      "quantity": "ratio"
+     },
+     "prr_lower": {
+      "value": 1.07,
+      "printed": "1.07",
+      "quantity": "ratio"
+     },
+     "prr_upper": {
+      "value": 1.36,
+      "printed": "1.36",
+      "quantity": "ratio"
+     },
+     "chi2": {
+      "value": 9.73,
+      "printed": "9.73",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-carboplatin-ic",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Carboplatin\" in 10.3389/fphar.2025.1682276 (T2), compute the information component (IC) as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "ic-shrinkage-0.5",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Carboplatin",
+     "asPrinted": {
+      "a": "299",
+      "b": "2,484",
+      "c": "28,214",
+      "d": "283,905"
+     },
+     "cells": {
+      "drugEvent": 299,
+      "otherEvent": 2484,
+      "drugOther": 28214,
+      "otherOther": 283905
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ic": {
+      "value": 0.25,
+      "printed": "0.25",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-cisplatin",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Cisplatin\" in 10.3389/fphar.2025.1682276 (T2), compute the reporting odds ratio with its 95% interval, and the PRR, chi-square and IC as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Cisplatin",
+     "asPrinted": {
+      "a": "52",
+      "b": "2,731",
+      "c": "3,983",
+      "d": "308,136"
+     },
+     "cells": {
+      "drugEvent": 52,
+      "otherEvent": 2731,
+      "drugOther": 3983,
+      "otherOther": 308136
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 1.47,
+      "printed": "1.47",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 1.12,
+      "printed": "1.12",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 1.94,
+      "printed": "1.94",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 1.47,
+      "printed": "1.47",
+      "quantity": "ratio"
+     },
+     "prr_lower": {
+      "value": 1.12,
+      "printed": "1.12",
+      "quantity": "ratio"
+     },
+     "prr_upper": {
+      "value": 1.93,
+      "printed": "1.93",
+      "quantity": "ratio"
+     },
+     "chi2": {
+      "value": 7.65,
+      "printed": "7.65",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-cisplatin-ic",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Cisplatin\" in 10.3389/fphar.2025.1682276 (T2), compute the information component (IC) as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "ic-shrinkage-0.5",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Cisplatin",
+     "asPrinted": {
+      "a": "52",
+      "b": "2,731",
+      "c": "3,983",
+      "d": "308,136"
+     },
+     "cells": {
+      "drugEvent": 52,
+      "otherEvent": 2731,
+      "drugOther": 3983,
+      "otherOther": 308136
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ic": {
+      "value": 0.54,
+      "printed": "0.54",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-cyclophosphamide",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Cyclophosphamide\" in 10.3389/fphar.2025.1682276 (T2), compute the reporting odds ratio with its 95% interval, and the PRR, chi-square and IC as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Cyclophosphamide",
+     "asPrinted": {
+      "a": "27",
+      "b": "2,756",
+      "c": "1,789",
+      "d": "310,330"
+     },
+     "cells": {
+      "drugEvent": 27,
+      "otherEvent": 2756,
+      "drugOther": 1789,
+      "otherOther": 310330
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 1.7,
+      "printed": "1.70",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 1.16,
+      "printed": "1.16",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 2.5,
+      "printed": "2.50",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 1.7,
+      "printed": "1.70",
+      "quantity": "ratio"
+     },
+     "prr_lower": {
+      "value": 1.16,
+      "printed": "1.16",
+      "quantity": "ratio"
+     },
+     "prr_upper": {
+      "value": 2.46,
+      "printed": "2.46",
+      "quantity": "ratio"
+     },
+     "chi2": {
+      "value": 7.58,
+      "printed": "7.58",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-cyclophosphamide-ic",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Cyclophosphamide\" in 10.3389/fphar.2025.1682276 (T2), compute the information component (IC) as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "ic-shrinkage-0.5",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Cyclophosphamide",
+     "asPrinted": {
+      "a": "27",
+      "b": "2,756",
+      "c": "1,789",
+      "d": "310,330"
+     },
+     "cells": {
+      "drugEvent": 27,
+      "otherEvent": 2756,
+      "drugOther": 1789,
+      "otherOther": 310330
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ic": {
+      "value": 0.73,
+      "printed": "0.73",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-gemcitabine-hydrochloride",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Gemcitabine hydrochloride\" in 10.3389/fphar.2025.1682276 (T2), compute the reporting odds ratio with its 95% interval, and the PRR, chi-square and IC as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Gemcitabine hydrochloride",
+     "asPrinted": {
+      "a": "89",
+      "b": "2,694",
+      "c": "5,267",
+      "d": "306,852"
+     },
+     "cells": {
+      "drugEvent": 89,
+      "otherEvent": 2694,
+      "drugOther": 5267,
+      "otherOther": 306852
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 1.92,
+      "printed": "1.92",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 1.56,
+      "printed": "1.56",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 2.38,
+      "printed": "2.38",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 1.91,
+      "printed": "1.91",
+      "quantity": "ratio"
+     },
+     "prr_lower": {
+      "value": 1.55,
+      "printed": "1.55",
+      "quantity": "ratio"
+     },
+     "prr_upper": {
+      "value": 2.35,
+      "printed": "2.35",
+      "quantity": "ratio"
+     },
+     "chi2": {
+      "value": 37.64,
+      "printed": "37.64",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-gemcitabine-hydrochloride-ic",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Gemcitabine hydrochloride\" in 10.3389/fphar.2025.1682276 (T2), compute the information component (IC) as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "ic-shrinkage-0.5",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Gemcitabine hydrochloride",
+     "asPrinted": {
+      "a": "89",
+      "b": "2,694",
+      "c": "5,267",
+      "d": "306,852"
+     },
+     "cells": {
+      "drugEvent": 89,
+      "otherEvent": 2694,
+      "drugOther": 5267,
+      "otherOther": 306852
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ic": {
+      "value": 0.9,
+      "printed": "0.90",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-doxorubicin-hydrochloride",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Doxorubicin hydrochloride\" in 10.3389/fphar.2025.1682276 (T2), compute the reporting odds ratio with its 95% interval, and the PRR, chi-square and IC as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Doxorubicin hydrochloride",
+     "asPrinted": {
+      "a": "177",
+      "b": "2,606",
+      "c": "7,451",
+      "d": "304,668"
+     },
+     "cells": {
+      "drugEvent": 177,
+      "otherEvent": 2606,
+      "drugOther": 7451,
+      "otherOther": 304668
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 2.78,
+      "printed": "2.78",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 2.38,
+      "printed": "2.38",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 3.24,
+      "printed": "3.24",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 2.74,
+      "printed": "2.74",
+      "quantity": "ratio"
+     },
+     "prr_lower": {
+      "value": 2.35,
+      "printed": "2.35",
+      "quantity": "ratio"
+     },
+     "prr_upper": {
+      "value": 3.18,
+      "printed": "3.18",
+      "quantity": "ratio"
+     },
+     "chi2": {
+      "value": 184.19,
+      "printed": "184.19",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-doxorubicin-hydrochloride-ic",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Doxorubicin hydrochloride\" in 10.3389/fphar.2025.1682276 (T2), compute the information component (IC) as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "ic-shrinkage-0.5",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Doxorubicin hydrochloride",
+     "asPrinted": {
+      "a": "177",
+      "b": "2,606",
+      "c": "7,451",
+      "d": "304,668"
+     },
+     "cells": {
+      "drugEvent": 177,
+      "otherEvent": 2606,
+      "drugOther": 7451,
+      "otherOther": 304668
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ic": {
+      "value": 1.39,
+      "printed": "1.39",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-topotecan-hydrochloride",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "negative",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Topotecan hydrochloride\" in 10.3389/fphar.2025.1682276 (T2), compute the reporting odds ratio with its 95% interval, and the PRR, chi-square and IC as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Topotecan hydrochloride",
+     "asPrinted": {
+      "a": "6",
+      "b": "2,777",
+      "c": "1,080",
+      "d": "311,039"
+     },
+     "cells": {
+      "drugEvent": 6,
+      "otherEvent": 2777,
+      "drugOther": 1080,
+      "otherOther": 311039
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 0.62,
+      "printed": "0.62",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 0.28,
+      "printed": "0.28",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 1.39,
+      "printed": "1.39",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 0.62,
+      "printed": "0.62",
+      "quantity": "ratio"
+     },
+     "prr_lower": {
+      "value": 0.28,
+      "printed": "0.28",
+      "quantity": "ratio"
+     },
+     "prr_upper": {
+      "value": 1.39,
+      "printed": "1.39",
+      "quantity": "ratio"
+     },
+     "chi2": {
+      "value": 1.37,
+      "printed": "1.37",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-topotecan-hydrochloride-ic",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Topotecan hydrochloride\" in 10.3389/fphar.2025.1682276 (T2), compute the information component (IC) as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "ic-shrinkage-0.5",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Topotecan hydrochloride",
+     "asPrinted": {
+      "a": "6",
+      "b": "2,777",
+      "c": "1,080",
+      "d": "311,039"
+     },
+     "cells": {
+      "drugEvent": 6,
+      "otherEvent": 2777,
+      "drugOther": 1080,
+      "otherOther": 311039
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ic": {
+      "value": -0.64,
+      "printed": "-0.64",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-paclitaxel",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Paclitaxel\" in 10.3389/fphar.2025.1682276 (T2), compute the reporting odds ratio with its 95% interval, and the PRR, chi-square and IC as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Paclitaxel",
+     "asPrinted": {
+      "a": "265",
+      "b": "2,518",
+      "c": "23,640",
+      "d": "288,479"
+     },
+     "cells": {
+      "drugEvent": 265,
+      "otherEvent": 2518,
+      "drugOther": 23640,
+      "otherOther": 288479
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 1.28,
+      "printed": "1.28",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 1.13,
+      "printed": "1.13",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 1.46,
+      "printed": "1.46",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 1.28,
+      "printed": "1.28",
+      "quantity": "ratio"
+     },
+     "prr_lower": {
+      "value": 1.13,
+      "printed": "1.13",
+      "quantity": "ratio"
+     },
+     "prr_upper": {
+      "value": 1.45,
+      "printed": "1.45",
+      "quantity": "ratio"
+     },
+     "chi2": {
+      "value": 14.92,
+      "printed": "14.92",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12823856-paclitaxel-ic",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3389/fphar.2025.1682276",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3389/fphar.2025.1682276",
+    "doi": "10.3389/fphar.2025.1682276",
+    "pmid": "41585887",
+    "pmcid": "PMC12823856",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12823856/fullTextXML",
+    "sha256": "b06aefd23133786eafd16ac41c1200f3fb2fd379817af6406c5e5540aae714e2",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "T2",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Paclitaxel\" in 10.3389/fphar.2025.1682276 (T2), compute the information component (IC) as the paper specifies.",
+    "specification": {
+     "quote": "PRR=a/a+cb/b+dPRR 95% CI=eln⁡PRR±1.961a−1a+c+1b−1b+dROR=a/cb/d=adbc",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "ic-shrinkage-0.5",
+      "cellLayout": "b=other drugs with the event, c=drug with other events"
+     }
+    },
+    "input": {
+     "row": "Paclitaxel",
+     "asPrinted": {
+      "a": "265",
+      "b": "2,518",
+      "c": "23,640",
+      "d": "288,479"
+     },
+     "cells": {
+      "drugEvent": 265,
+      "otherEvent": 2518,
+      "drugOther": 23640,
+      "otherOther": 288479
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ic": {
+      "value": 0.33,
+      "printed": "0.33",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12735144-acetylsalicylic-acid",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/medsci13040327",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/medsci13040327",
+    "doi": "10.3390/medsci13040327",
+    "pmid": "41440559",
+    "pmcid": "PMC12735144",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12735144/fullTextXML",
+    "sha256": "e9925955de025509b303af296d80edabe1e4f35bff49427ecbc9e1bceb9ffe34",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "medsci-13-00327-t003",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Acetylsalicylic acid\" in 10.3390/medsci13040327 (medsci-13-00327-t003), compute the reporting odds ratio with its 95% interval as the paper specifies.",
+    "specification": {
+     "quote": "disproportionality analysis was performed using reporting odds ratio (ROR)",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "Acetylsalicylic acid",
+     "asPrinted": {
+      "Drug of Interest + AE of Interest": "14",
+      "Other Drugs + AE of Interest": "289",
+      "Drug of Interest + Other AEs": "136,271",
+      "Other Drugs + Other AEs": "8,973,485"
+     },
+     "cells": {
+      "drugEvent": 14,
+      "otherEvent": 289,
+      "drugOther": 136271,
+      "otherOther": 8973485
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 3.19,
+      "printed": "3.19",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 1.87,
+      "printed": "1.87",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 5.45,
+      "printed": "5.45",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12735144-benazepril",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/medsci13040327",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/medsci13040327",
+    "doi": "10.3390/medsci13040327",
+    "pmid": "41440559",
+    "pmcid": "PMC12735144",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12735144/fullTextXML",
+    "sha256": "e9925955de025509b303af296d80edabe1e4f35bff49427ecbc9e1bceb9ffe34",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "medsci-13-00327-t003",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Benazepril\" in 10.3390/medsci13040327 (medsci-13-00327-t003), compute the reporting odds ratio with its 95% interval as the paper specifies.",
+    "specification": {
+     "quote": "disproportionality analysis was performed using reporting odds ratio (ROR)",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "Benazepril",
+     "asPrinted": {
+      "Drug of Interest + AE of Interest": "5",
+      "Other Drugs + AE of Interest": "298",
+      "Drug of Interest + Other AEs": "13,090",
+      "Other Drugs + Other AEs": "9,096,666"
+     },
+     "cells": {
+      "drugEvent": 5,
+      "otherEvent": 298,
+      "drugOther": 13090,
+      "otherOther": 9096666
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 11.66,
+      "printed": "11.66",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 4.82,
+      "printed": "4.82",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 28.22,
+      "printed": "28.22",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12735144-captopril",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/medsci13040327",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/medsci13040327",
+    "doi": "10.3390/medsci13040327",
+    "pmid": "41440559",
+    "pmcid": "PMC12735144",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12735144/fullTextXML",
+    "sha256": "e9925955de025509b303af296d80edabe1e4f35bff49427ecbc9e1bceb9ffe34",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "medsci-13-00327-t003",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Captopril\" in 10.3390/medsci13040327 (medsci-13-00327-t003), compute the reporting odds ratio with its 95% interval as the paper specifies.",
+    "specification": {
+     "quote": "disproportionality analysis was performed using reporting odds ratio (ROR)",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "Captopril",
+     "asPrinted": {
+      "Drug of Interest + AE of Interest": "3",
+      "Other Drugs + AE of Interest": "300",
+      "Drug of Interest + Other AEs": "1519",
+      "Other Drugs + Other AEs": "9,108,237"
+     },
+     "cells": {
+      "drugEvent": 3,
+      "otherEvent": 300,
+      "drugOther": 1519,
+      "otherOther": 9108237
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 59.96,
+      "printed": "59.96",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 19.21,
+      "printed": "19.21",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 187.18,
+      "printed": "187.18",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12735144-enalapril",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/medsci13040327",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/medsci13040327",
+    "doi": "10.3390/medsci13040327",
+    "pmid": "41440559",
+    "pmcid": "PMC12735144",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12735144/fullTextXML",
+    "sha256": "e9925955de025509b303af296d80edabe1e4f35bff49427ecbc9e1bceb9ffe34",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "medsci-13-00327-t003",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Enalapril\" in 10.3390/medsci13040327 (medsci-13-00327-t003), compute the reporting odds ratio with its 95% interval as the paper specifies.",
+    "specification": {
+     "quote": "disproportionality analysis was performed using reporting odds ratio (ROR)",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "Enalapril",
+     "asPrinted": {
+      "Drug of Interest + AE of Interest": "6",
+      "Other Drugs + AE of Interest": "297",
+      "Drug of Interest + Other AEs": "11,046",
+      "Other Drugs + Other AEs": "9,098,710"
+     },
+     "cells": {
+      "drugEvent": 6,
+      "otherEvent": 297,
+      "drugOther": 11046,
+      "otherOther": 9098710
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 16.64,
+      "printed": "16.64",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 7.41,
+      "printed": "7.41",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 37.35,
+      "printed": "37.35",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12735144-hydrochlorothiazide",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/medsci13040327",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/medsci13040327",
+    "doi": "10.3390/medsci13040327",
+    "pmid": "41440559",
+    "pmcid": "PMC12735144",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12735144/fullTextXML",
+    "sha256": "e9925955de025509b303af296d80edabe1e4f35bff49427ecbc9e1bceb9ffe34",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "medsci-13-00327-t003",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Hydrochlorothiazide\" in 10.3390/medsci13040327 (medsci-13-00327-t003), compute the reporting odds ratio with its 95% interval as the paper specifies.",
+    "specification": {
+     "quote": "disproportionality analysis was performed using reporting odds ratio (ROR)",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "Hydrochlorothiazide",
+     "asPrinted": {
+      "Drug of Interest + AE of Interest": "38",
+      "Other Drugs + AE of Interest": "265",
+      "Drug of Interest + Other AEs": "89,884",
+      "Other Drugs + Other AEs": "9,019,872"
+     },
+     "cells": {
+      "drugEvent": 38,
+      "otherEvent": 265,
+      "drugOther": 89884,
+      "otherOther": 9019872
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 14.39,
+      "printed": "14.39",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 10.24,
+      "printed": "10.24",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 20.22,
+      "printed": "20.22",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12735144-lisinopril",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/medsci13040327",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/medsci13040327",
+    "doi": "10.3390/medsci13040327",
+    "pmid": "41440559",
+    "pmcid": "PMC12735144",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12735144/fullTextXML",
+    "sha256": "e9925955de025509b303af296d80edabe1e4f35bff49427ecbc9e1bceb9ffe34",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "medsci-13-00327-t003",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Lisinopril\" in 10.3390/medsci13040327 (medsci-13-00327-t003), compute the reporting odds ratio with its 95% interval as the paper specifies.",
+    "specification": {
+     "quote": "disproportionality analysis was performed using reporting odds ratio (ROR)",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "Lisinopril",
+     "asPrinted": {
+      "Drug of Interest + AE of Interest": "254",
+      "Other Drugs + AE of Interest": "49",
+      "Drug of Interest + Other AEs": "132,746",
+      "Other Drugs + Other AEs": "8,977,010"
+     },
+     "cells": {
+      "drugEvent": 254,
+      "otherEvent": 49,
+      "drugOther": 132746,
+      "otherOther": 8977010
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 350.55,
+      "printed": "350.55",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 258.17,
+      "printed": "258.17",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 475.97,
+      "printed": "475.97",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12735144-losartan",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/medsci13040327",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/medsci13040327",
+    "doi": "10.3390/medsci13040327",
+    "pmid": "41440559",
+    "pmcid": "PMC12735144",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12735144/fullTextXML",
+    "sha256": "e9925955de025509b303af296d80edabe1e4f35bff49427ecbc9e1bceb9ffe34",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "medsci-13-00327-t003",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Losartan\" in 10.3390/medsci13040327 (medsci-13-00327-t003), compute the reporting odds ratio with its 95% interval as the paper specifies.",
+    "specification": {
+     "quote": "disproportionality analysis was performed using reporting odds ratio (ROR)",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "Losartan",
+     "asPrinted": {
+      "Drug of Interest + AE of Interest": "38",
+      "Other Drugs + AE of Interest": "265",
+      "Drug of Interest + Other AEs": "66,537",
+      "Other Drugs + Other AEs": "9,043,219"
+     },
+     "cells": {
+      "drugEvent": 38,
+      "otherEvent": 265,
+      "drugOther": 66537,
+      "otherOther": 9043219
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 19.49,
+      "printed": "19.49",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 13.87,
+      "printed": "13.87",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 27.38,
+      "printed": "27.38",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12735144-amlodipine",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/medsci13040327",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/medsci13040327",
+    "doi": "10.3390/medsci13040327",
+    "pmid": "41440559",
+    "pmcid": "PMC12735144",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12735144/fullTextXML",
+    "sha256": "e9925955de025509b303af296d80edabe1e4f35bff49427ecbc9e1bceb9ffe34",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "medsci-13-00327-t003",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Amlodipine\" in 10.3390/medsci13040327 (medsci-13-00327-t003), compute the reporting odds ratio with its 95% interval as the paper specifies.",
+    "specification": {
+     "quote": "disproportionality analysis was performed using reporting odds ratio (ROR)",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "Amlodipine",
+     "asPrinted": {
+      "Drug of Interest + AE of Interest": "17",
+      "Other Drugs + AE of Interest": "286",
+      "Drug of Interest + Other AEs": "117,344",
+      "Other Drugs + Other AEs": "8,992,412"
+     },
+     "cells": {
+      "drugEvent": 17,
+      "otherEvent": 286,
+      "drugOther": 117344,
+      "otherOther": 8992412
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 4.56,
+      "printed": "4.56",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 2.79,
+      "printed": "2.79",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 7.43,
+      "printed": "7.43",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12735144-atorvastatin",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/medsci13040327",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/medsci13040327",
+    "doi": "10.3390/medsci13040327",
+    "pmid": "41440559",
+    "pmcid": "PMC12735144",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12735144/fullTextXML",
+    "sha256": "e9925955de025509b303af296d80edabe1e4f35bff49427ecbc9e1bceb9ffe34",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "medsci-13-00327-t003",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Atorvastatin\" in 10.3390/medsci13040327 (medsci-13-00327-t003), compute the reporting odds ratio with its 95% interval as the paper specifies.",
+    "specification": {
+     "quote": "disproportionality analysis was performed using reporting odds ratio (ROR)",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "Atorvastatin",
+     "asPrinted": {
+      "Drug of Interest + AE of Interest": "12",
+      "Other Drugs + AE of Interest": "291",
+      "Drug of Interest + Other AEs": "114,112",
+      "Other Drugs + Other AEs": "8,995,644"
+     },
+     "cells": {
+      "drugEvent": 12,
+      "otherEvent": 291,
+      "drugOther": 114112,
+      "otherOther": 8995644
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 3.25,
+      "printed": "3.25",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 1.83,
+      "printed": "1.83",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 5.79,
+      "printed": "5.79",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12735144-clonidine",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/medsci13040327",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/medsci13040327",
+    "doi": "10.3390/medsci13040327",
+    "pmid": "41440559",
+    "pmcid": "PMC12735144",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12735144/fullTextXML",
+    "sha256": "e9925955de025509b303af296d80edabe1e4f35bff49427ecbc9e1bceb9ffe34",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "medsci-13-00327-t003",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Clonidine\" in 10.3390/medsci13040327 (medsci-13-00327-t003), compute the reporting odds ratio with its 95% interval as the paper specifies.",
+    "specification": {
+     "quote": "disproportionality analysis was performed using reporting odds ratio (ROR)",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "Clonidine",
+     "asPrinted": {
+      "Drug of Interest + AE of Interest": "12",
+      "Other Drugs + AE of Interest": "291",
+      "Drug of Interest + Other AEs": "23,022",
+      "Other Drugs + Other AEs": "9,086,734"
+     },
+     "cells": {
+      "drugEvent": 12,
+      "otherEvent": 291,
+      "drugOther": 23022,
+      "otherOther": 9086734
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 16.28,
+      "printed": "16.28",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 9.14,
+      "printed": "9.14",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 29.0,
+      "printed": "29.00",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12735144-dicyclomine",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/medsci13040327",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/medsci13040327",
+    "doi": "10.3390/medsci13040327",
+    "pmid": "41440559",
+    "pmcid": "PMC12735144",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12735144/fullTextXML",
+    "sha256": "e9925955de025509b303af296d80edabe1e4f35bff49427ecbc9e1bceb9ffe34",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "medsci-13-00327-t003",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Dicyclomine\" in 10.3390/medsci13040327 (medsci-13-00327-t003), compute the reporting odds ratio with its 95% interval as the paper specifies.",
+    "specification": {
+     "quote": "disproportionality analysis was performed using reporting odds ratio (ROR)",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "Dicyclomine",
+     "asPrinted": {
+      "Drug of Interest + AE of Interest": "3",
+      "Other Drugs + AE of Interest": "300",
+      "Drug of Interest + Other AEs": "7093",
+      "Other Drugs + Other AEs": "9,102,663"
+     },
+     "cells": {
+      "drugEvent": 3,
+      "otherEvent": 300,
+      "drugOther": 7093,
+      "otherOther": 9102663
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 12.83,
+      "printed": "12.83",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 4.12,
+      "printed": "4.12",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 40.03,
+      "printed": "40.03",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12735144-metformin",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/medsci13040327",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/medsci13040327",
+    "doi": "10.3390/medsci13040327",
+    "pmid": "41440559",
+    "pmcid": "PMC12735144",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12735144/fullTextXML",
+    "sha256": "e9925955de025509b303af296d80edabe1e4f35bff49427ecbc9e1bceb9ffe34",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "medsci-13-00327-t003",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Metformin\" in 10.3390/medsci13040327 (medsci-13-00327-t003), compute the reporting odds ratio with its 95% interval as the paper specifies.",
+    "specification": {
+     "quote": "disproportionality analysis was performed using reporting odds ratio (ROR)",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "Metformin",
+     "asPrinted": {
+      "Drug of Interest + AE of Interest": "11",
+      "Other Drugs + AE of Interest": "292",
+      "Drug of Interest + Other AEs": "156,880",
+      "Other Drugs + Other AEs": "8,952,876"
+     },
+     "cells": {
+      "drugEvent": 11,
+      "otherEvent": 292,
+      "drugOther": 156880,
+      "otherOther": 8952876
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 2.15,
+      "printed": "2.15",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 1.18,
+      "printed": "1.18",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 3.93,
+      "printed": "3.93",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12735144-nifedipine",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/medsci13040327",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/medsci13040327",
+    "doi": "10.3390/medsci13040327",
+    "pmid": "41440559",
+    "pmcid": "PMC12735144",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12735144/fullTextXML",
+    "sha256": "e9925955de025509b303af296d80edabe1e4f35bff49427ecbc9e1bceb9ffe34",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "medsci-13-00327-t003",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Nifedipine\" in 10.3390/medsci13040327 (medsci-13-00327-t003), compute the reporting odds ratio with its 95% interval as the paper specifies.",
+    "specification": {
+     "quote": "disproportionality analysis was performed using reporting odds ratio (ROR)",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "Nifedipine",
+     "asPrinted": {
+      "Drug of Interest + AE of Interest": "15",
+      "Other Drugs + AE of Interest": "288",
+      "Drug of Interest + Other AEs": "13,781",
+      "Other Drugs + Other AEs": "9,095,975"
+     },
+     "cells": {
+      "drugEvent": 15,
+      "otherEvent": 288,
+      "drugOther": 13781,
+      "otherOther": 9095975
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 34.38,
+      "printed": "34.38",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 20.45,
+      "printed": "20.45",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 57.79,
+      "printed": "57.79",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc12735144-nisoldipine",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/medsci13040327",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/medsci13040327",
+    "doi": "10.3390/medsci13040327",
+    "pmid": "41440559",
+    "pmcid": "PMC12735144",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12735144/fullTextXML",
+    "sha256": "e9925955de025509b303af296d80edabe1e4f35bff49427ecbc9e1bceb9ffe34",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "medsci-13-00327-t003",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"Nisoldipine\" in 10.3390/medsci13040327 (medsci-13-00327-t003), compute the reporting odds ratio with its 95% interval as the paper specifies.",
+    "specification": {
+     "quote": "disproportionality analysis was performed using reporting odds ratio (ROR)",
+     "code": {
+      "correction": "none",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "Nisoldipine",
+     "asPrinted": {
+      "Drug of Interest + AE of Interest": "3",
+      "Other Drugs + AE of Interest": "300",
+      "Drug of Interest + Other AEs": "497",
+      "Other Drugs + Other AEs": "9,109,259"
+     },
+     "cells": {
+      "drugEvent": 3,
+      "otherEvent": 300,
+      "drugOther": 497,
+      "otherOther": 9109259
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 183.29,
+      "printed": "183.29",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 58.58,
+      "printed": "58.58",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 573.46,
+      "printed": "573.46",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc13516650-vk",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/ph19081181",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/ph19081181",
+    "doi": "10.3390/ph19081181",
+    "pmid": "42653678",
+    "pmcid": "PMC13516650",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13516650/fullTextXML",
+    "sha256": "fa1bbae3c490b99be38cf7667295bf79e80483f806882e2c411947a06f7564f5",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "pharmaceuticals-19-01181-t001",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"VK\" in 10.3390/ph19081181 (pharmaceuticals-19-01181-t001), compute the reporting odds ratio with its 95% interval, and the PRR as the paper specifies.",
+    "specification": {
+     "quote": "For all 2 × 2 tables, a Haldane–Anscombe continuity correction of 0.5 was added to every cell to calculate the ROR, PRR, and 95% CI",
+     "code": {
+      "correction": "haldane-all-cells",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "VK",
+     "asPrinted": {
+      "a": "136",
+      "b": "32,020",
+      "c": "159,044",
+      "d": "18,129,766"
+     },
+     "cells": {
+      "drugEvent": 136,
+      "drugOther": 32020,
+      "otherEvent": 159044,
+      "otherOther": 18129766
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 0.486,
+      "printed": "0.486",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 0.411,
+      "printed": "0.411",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 0.575,
+      "printed": "0.575",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 0.488,
+      "printed": "0.488",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc13516650-vk1",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/ph19081181",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/ph19081181",
+    "doi": "10.3390/ph19081181",
+    "pmid": "42653678",
+    "pmcid": "PMC13516650",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13516650/fullTextXML",
+    "sha256": "fa1bbae3c490b99be38cf7667295bf79e80483f806882e2c411947a06f7564f5",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "pharmaceuticals-19-01181-t001",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"VK1\" in 10.3390/ph19081181 (pharmaceuticals-19-01181-t001), compute the reporting odds ratio with its 95% interval, and the PRR as the paper specifies.",
+    "specification": {
+     "quote": "For all 2 × 2 tables, a Haldane–Anscombe continuity correction of 0.5 was added to every cell to calculate the ROR, PRR, and 95% CI",
+     "code": {
+      "correction": "haldane-all-cells",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "VK1",
+     "asPrinted": {
+      "a": "117",
+      "b": "26,515",
+      "c": "159,063",
+      "d": "18,135,271"
+     },
+     "cells": {
+      "drugEvent": 117,
+      "drugOther": 26515,
+      "otherEvent": 159063,
+      "otherOther": 18135271
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 0.505,
+      "printed": "0.505",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 0.421,
+      "printed": "0.421",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 0.606,
+      "printed": "0.606",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 0.507,
+      "printed": "0.507",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc13516650-vk2",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/ph19081181",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/ph19081181",
+    "doi": "10.3390/ph19081181",
+    "pmid": "42653678",
+    "pmcid": "PMC13516650",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13516650/fullTextXML",
+    "sha256": "fa1bbae3c490b99be38cf7667295bf79e80483f806882e2c411947a06f7564f5",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "pharmaceuticals-19-01181-t001",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"VK2\" in 10.3390/ph19081181 (pharmaceuticals-19-01181-t001), compute the reporting odds ratio with its 95% interval, and the PRR as the paper specifies.",
+    "specification": {
+     "quote": "For all 2 × 2 tables, a Haldane–Anscombe continuity correction of 0.5 was added to every cell to calculate the ROR, PRR, and 95% CI",
+     "code": {
+      "correction": "haldane-all-cells",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "VK2",
+     "asPrinted": {
+      "a": "18",
+      "b": "4088",
+      "c": "159,162",
+      "d": "18,157,698"
+     },
+     "cells": {
+      "drugEvent": 18,
+      "drugOther": 4088,
+      "otherEvent": 159162,
+      "otherOther": 18157698
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 0.516,
+      "printed": "0.516",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 0.327,
+      "printed": "0.327",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 0.815,
+      "printed": "0.815",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 0.518,
+      "printed": "0.518",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc13516650-mk-n",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/ph19081181",
+   "kind": "negative",
+   "source": {
+    "publicationId": "doi:10.3390/ph19081181",
+    "doi": "10.3390/ph19081181",
+    "pmid": "42653678",
+    "pmcid": "PMC13516650",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13516650/fullTextXML",
+    "sha256": "fa1bbae3c490b99be38cf7667295bf79e80483f806882e2c411947a06f7564f5",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "pharmaceuticals-19-01181-t001",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"MK-n\" in 10.3390/ph19081181 (pharmaceuticals-19-01181-t001), compute the reporting odds ratio with its 95% interval, and the PRR as the paper specifies.",
+    "specification": {
+     "quote": "For all 2 × 2 tables, a Haldane–Anscombe continuity correction of 0.5 was added to every cell to calculate the ROR, PRR, and 95% CI",
+     "code": {
+      "correction": "haldane-all-cells",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "MK-n",
+     "asPrinted": {
+      "a": "6",
+      "b": "1127",
+      "c": "159,174",
+      "d": "18,160,659"
+     },
+     "cells": {
+      "drugEvent": 6,
+      "drugOther": 1127,
+      "otherEvent": 159174,
+      "otherOther": 18160659
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 0.658,
+      "printed": "0.658",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 0.304,
+      "printed": "0.304",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 1.422,
+      "printed": "1.422",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 0.66,
+      "printed": "0.660",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc13516650-mk-4",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/ph19081181",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/ph19081181",
+    "doi": "10.3390/ph19081181",
+    "pmid": "42653678",
+    "pmcid": "PMC13516650",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13516650/fullTextXML",
+    "sha256": "fa1bbae3c490b99be38cf7667295bf79e80483f806882e2c411947a06f7564f5",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "pharmaceuticals-19-01181-t001",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"MK-4\" in 10.3390/ph19081181 (pharmaceuticals-19-01181-t001), compute the reporting odds ratio with its 95% interval, and the PRR as the paper specifies.",
+    "specification": {
+     "quote": "For all 2 × 2 tables, a Haldane–Anscombe continuity correction of 0.5 was added to every cell to calculate the ROR, PRR, and 95% CI",
+     "code": {
+      "correction": "haldane-all-cells",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "MK-4",
+     "asPrinted": {
+      "a": "10",
+      "b": "2426",
+      "c": "159,170",
+      "d": "18,159,360"
+     },
+     "cells": {
+      "drugEvent": 10,
+      "drugOther": 2426,
+      "otherEvent": 159170,
+      "otherOther": 18159360
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 0.494,
+      "printed": "0.494",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 0.269,
+      "printed": "0.269",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 0.905,
+      "printed": "0.905",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 0.496,
+      "printed": "0.496",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc13516650-mk-7",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/ph19081181",
+   "kind": "negative",
+   "source": {
+    "publicationId": "doi:10.3390/ph19081181",
+    "doi": "10.3390/ph19081181",
+    "pmid": "42653678",
+    "pmcid": "PMC13516650",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13516650/fullTextXML",
+    "sha256": "fa1bbae3c490b99be38cf7667295bf79e80483f806882e2c411947a06f7564f5",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "pharmaceuticals-19-01181-t001",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"MK-7\" in 10.3390/ph19081181 (pharmaceuticals-19-01181-t001), compute the reporting odds ratio with its 95% interval, and the PRR as the paper specifies.",
+    "specification": {
+     "quote": "For all 2 × 2 tables, a Haldane–Anscombe continuity correction of 0.5 was added to every cell to calculate the ROR, PRR, and 95% CI",
+     "code": {
+      "correction": "haldane-all-cells",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "MK-7",
+     "asPrinted": {
+      "a": "2",
+      "b": "554",
+      "c": "159,178",
+      "d": "18,161,232"
+     },
+     "cells": {
+      "drugEvent": 2,
+      "drugOther": 554,
+      "otherEvent": 159178,
+      "otherOther": 18161232
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 0.514,
+      "printed": "0.514",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 0.148,
+      "printed": "0.148",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 1.782,
+      "printed": "1.782",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 0.517,
+      "printed": "0.517",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc13516650-vk3",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/ph19081181",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.3390/ph19081181",
+    "doi": "10.3390/ph19081181",
+    "pmid": "42653678",
+    "pmcid": "PMC13516650",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13516650/fullTextXML",
+    "sha256": "fa1bbae3c490b99be38cf7667295bf79e80483f806882e2c411947a06f7564f5",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "pharmaceuticals-19-01181-t001",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"VK3\" in 10.3390/ph19081181 (pharmaceuticals-19-01181-t001), compute the reporting odds ratio with its 95% interval, and the PRR as the paper specifies.",
+    "specification": {
+     "quote": "For all 2 × 2 tables, a Haldane–Anscombe continuity correction of 0.5 was added to every cell to calculate the ROR, PRR, and 95% CI",
+     "code": {
+      "correction": "haldane-all-cells",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "VK3",
+     "asPrinted": {
+      "a": "2",
+      "b": "1562",
+      "c": "159,178",
+      "d": "18,160,224"
+     },
+     "cells": {
+      "drugEvent": 2,
+      "drugOther": 1562,
+      "otherEvent": 159178,
+      "otherOther": 18160224
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 0.183,
+      "printed": "0.183",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 0.053,
+      "printed": "0.053",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 0.631,
+      "printed": "0.631",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 0.184,
+      "printed": "0.184",
+      "quantity": "ratio"
+     }
+    }
+   }
+  },
+  {
+   "id": "pv-pmc13516650-vk4",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.3390/ph19081181",
+   "kind": "negative",
+   "source": {
+    "publicationId": "doi:10.3390/ph19081181",
+    "doi": "10.3390/ph19081181",
+    "pmid": "42653678",
+    "pmcid": "PMC13516650",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13516650/fullTextXML",
+    "sha256": "fa1bbae3c490b99be38cf7667295bf79e80483f806882e2c411947a06f7564f5",
+    "license": "CC BY 4.0",
+    "retrieved": "2026-12-12",
+    "version": "Europe PMC full-text XML as retrieved",
+    "table": "pharmaceuticals-19-01181-t001",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "From the 2x2 table of \"VK4\" in 10.3390/ph19081181 (pharmaceuticals-19-01181-t001), compute the reporting odds ratio with its 95% interval, and the PRR as the paper specifies.",
+    "specification": {
+     "quote": "For all 2 × 2 tables, a Haldane–Anscombe continuity correction of 0.5 was added to every cell to calculate the ROR, PRR, and 95% CI",
+     "code": {
+      "correction": "haldane-all-cells",
+      "interval": "wald-1.96",
+      "estimand": "disproportionality"
+     }
+    },
+    "input": {
+     "row": "VK4",
+     "asPrinted": {
+      "a": "1",
+      "b": "154",
+      "c": "159,179",
+      "d": "18,161,632"
+     },
+     "cells": {
+      "drugEvent": 1,
+      "drugOther": 154,
+      "otherEvent": 159179,
+      "otherOther": 18161632
+     }
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ror": {
+      "value": 1.108,
+      "printed": "1.108",
+      "quantity": "ratio"
+     },
+     "ror_lower": {
+      "value": 0.222,
+      "printed": "0.222",
+      "quantity": "ratio"
+     },
+     "ror_upper": {
+      "value": 5.531,
+      "printed": "5.531",
+      "quantity": "ratio"
+     },
+     "prr": {
+      "value": 1.107,
+      "printed": "1.107",
+      "quantity": "ratio"
+     }
+    }
+   }
+  }
+ ]
+}

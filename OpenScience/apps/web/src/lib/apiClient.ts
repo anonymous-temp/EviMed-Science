@@ -866,6 +866,14 @@ export interface WebAgentRun {
   /** The evidence card this conversation was started from (「用这张卡继续研究」). */
   originCardId?: string | null;
   /** How many of the report's claims were checked against a preserved source. */
+  research?: {
+    execution: "computed" | "partial" | "not_run" | "incomplete" | "unknown" | "unrecorded";
+    completion: "complete" | "partial" | "none";
+    verification: "clean" | "unverified" | "unchecked" | "not_reached";
+    delivery: "delivered" | "partial" | "none";
+    usefulFiles: number;
+  };
+  firstUsefulFileAt?: string;
   claimSummary?: { total: number; verified: number; unverified: number } | null;
   progress?: WebRunProgress | null;
   /** The finer code under `errorCode`, when the ledger recorded one. */

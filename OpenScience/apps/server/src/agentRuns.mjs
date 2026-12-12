@@ -126,7 +126,8 @@ import {
   unretrievedCitationMessage,
 } from "@evimed/domain";
 import { recordPlatformContentCited } from "./evidenceCitationMetrics.mjs";
-import { engineRunNotRun } from "./engineRunRecord.mjs";
+import { engineRunRecords, isRunRecordPath, worstEngineRecord } from "./engineRunRecord.mjs";
+import { firstUsefulFile, normalizeStoredResearchOutcome, researchOutcome } from "./runResearchOutcome.mjs";
 import { DeadlineError, withDeadline } from "./deadline.mjs";
 import { normalizePagesRead } from "./webReadPages.mjs";
 import { noteIsolatedFailure } from "./isolatedFailure.mjs";
@@ -194,6 +195,8 @@ const maxLedgerPrefixBytes = 16 * 1024 * 1024;
 // whole list to the run; a reader needs the shape of the problem, not 300 lines.
 const maxDeliverableIssues = 40;
 const maxArtifacts = 64;
+/** The largest engine run record read at a run's end (`#researchFacts`). A run record is a few kilobytes; a larger file is no record. */
+const ENGINE_RECORD_MAX_BYTES = 1024 * 1024;
 const maxObservedChildSessions = 64;
 
 // Which rule picked the agent: `matched:adr-analysis`, `matched:named:peer-review`
@@ -989,7 +992,7 @@ function foldEvents(events, prefix = new Map(), finalize = true) {
         const restored = { ...current };
         const base = current[terminalBase];
         for (const key of ["deliverables", "progress", "claimSummary", "canceledBy", "errorSubCode", "errorDetail", "connectorNeeds",
-          "presentedFiles", "outputFiles"]) {
+          "presentedFiles", "outputFiles", "research", "firstUsefulFileAt", "firstUsefulFile"]) {
           if (Object.hasOwn(base, key)) restored[key] = base[key]; else delete restored[key];
         }
         // An unchecked admission can arrive after the first terminal. Restoring
@@ -1056,6 +1059,10 @@ function foldEvents(events, prefix = new Map(), finalize = true) {
         // Absent on a run that owed a capability's files, and on every run recorded before it existed — which the read
         // side classifies by the registry as it always did.
         ...(Array.isArray(event.outputFiles) && event.outputFiles.length ? { outputFiles: normalizeStoredArtifacts(event.outputFiles) } : {}),
+        // What the run came to as research (`runResearchOutcome.mjs`), and when a reader first held a useful file. Absent on every
+        // run recorded before they existed and on a run that left no such fact; a shape this build does not know reads as absent.
+        ...(normalizeStoredResearchOutcome(event.research) ? { research: normalizeStoredResearchOutcome(event.research) } : {}),
+        ...(storedFirstUsefulFile(event) ?? {}),
         // A judgement can land either side of the delivery decision, so both
         // orders must fold to the same run. An admission already on the record
         // survives a terminal event that says nothing; a terminal finding
@@ -1362,6 +1369,18 @@ function normalizeClaimSummary(value) {
   const total = read(value.total);
   if (!total) return undefined;
   return { total, verified: Math.min(total, read(value.verified)), unverified: Math.min(total, read(value.unverified)) };
+}
+
+/**
+ * When a reader first held a useful file, from the ledger's `finished` event (`firstUsefulFile`): both fields or neither, a
+ * readable instant and a workspace path; anything else reads as not recorded.
+ * @param {Record<string, any>} event @returns {{ firstUsefulFileAt: string, firstUsefulFile: string } | null}
+ */
+function storedFirstUsefulFile(event) {
+  const at = typeof event?.firstUsefulFileAt === "string" ? Date.parse(event.firstUsefulFileAt) : NaN;
+  let file = null;
+  try { file = typeof event?.firstUsefulFile === "string" ? normalizeWorkspaceRelativePath(event.firstUsefulFile, "artifact path") : null; } catch { file = null; }
+  return Number.isFinite(at) && file ? { firstUsefulFileAt: new Date(at).toISOString(), firstUsefulFile: file } : null;
 }
 
 /**
@@ -2681,8 +2700,7 @@ function artifactCandidates(message, runtimeWorkspaceRoot) {
 function presentedCandidates(message, runtimeWorkspaceRoot) {
   const candidates = [];
   for (const part of message?.parts ?? []) {
-    if (part?.type !== "tool" || part.tool !== "present" || toolPartOutcome(part, false) !== "succeeded" || part.state?.error
-      || socketToolResult(part.state?.output)?.ok === false || parsedToolResult(part)?.ok === false) continue;
+    if (!isSuccessfulPresent(part)) continue;
     const files = part.state?.input?.files;
     for (const file of Array.isArray(files) ? files : []) {
       const candidate = workspaceRelativeCandidate(typeof file === "string" ? file : file?.path, runtimeWorkspaceRoot);
@@ -2690,6 +2708,36 @@ function presentedCandidates(message, runtimeWorkspaceRoot) {
     }
   }
   return [...new Set(candidates)].slice(0, maxArtifacts).sort();
+}
+
+/** A `present` call that handed its files over. @param {any} part */
+function isSuccessfulPresent(part) {
+  return part?.type === "tool" && part.tool === "present" && toolPartOutcome(part, false) === "succeeded" && !part.state?.error
+    && socketToolResult(part.state?.output)?.ok !== false && parsedToolResult(part)?.ok !== false;
+}
+
+/**
+ * When each file was first handed over with `present` (epoch ms): the call's own completion time, or its message's when the
+ * call carries none. What `firstUsefulFile` reads as the moment a reader held the file.
+ * @param {readonly any[]} messages @param {string} runtimeWorkspaceRoot
+ * @returns {Record<string, number>}
+ */
+export function presentedTimes(messages, runtimeWorkspaceRoot) {
+  /** @type {Record<string, number>} */
+  const times = {};
+  for (const message of messages ?? []) {
+    for (const part of message?.parts ?? []) {
+      if (!isSuccessfulPresent(part)) continue;
+      const ms = [part.state?.completedAt, message?.info?.time?.completed, message?.info?.time?.created].map(Number).find((value) => Number.isFinite(value) && value > 0);
+      if (ms === undefined) continue;
+      const files = part.state?.input?.files;
+      for (const file of Array.isArray(files) ? files : []) {
+        const candidate = workspaceRelativeCandidate(typeof file === "string" ? file : file?.path, runtimeWorkspaceRoot);
+        if (candidate && (!(candidate in times) || ms < times[candidate])) times[candidate] = ms;
+      }
+    }
+  }
+  return times;
 }
 
 /**
@@ -3044,6 +3092,7 @@ function assistantProse(messages) {
  *   qualityNotices?: StoredNotice[],
  *   answered?: boolean,
  *   engineNotRun?: { path: string, code: string },
+ *   engineState?: { path: string, state: string, code: string | null },
  * }} SpecialistCompletionVerdict
  *
  * `qualityIssues` are the strings the repair loop hands back to the run,
@@ -3131,8 +3180,8 @@ async function requiredSpecialistArtifacts(
       + `交付物按它们各自的契约核验，不按「${run.effectiveAgentId}」的必需文件判定。`;
     return { artifacts: [], errorCode: null, qualityNotices: [runNotice("run_other_capability_delivered", sentence, { detail: sentence })] };
   }
-  /** @type {{ path: string, code: string }[]} */
-  const engineNotRun = [];
+  /** What the capability's own engine records say, collected by the outcome below (`engineRunRecords`). @type {{ path: string, state: any, code: string | null }[]} */
+  const engineRecords = [];
   const outcome = await specialistCompletionOutcome(
     project,
     run,
@@ -3143,9 +3192,15 @@ async function requiredSpecialistArtifacts(
     briefText,
     skippedChecks,
     excludedDeliverableIds,
-    engineNotRun,
+    engineRecords,
   );
-  if (engineNotRun.length > 0) outcome.engineNotRun = engineNotRun[0];
+  // The worst state any record states is the run's (`worstEngineRecord`): a record that says nothing was analysed, or that the
+  // engine had not finished, labels the run whatever another record says.
+  const engineState = worstEngineRecord(engineRecords);
+  if (engineState) outcome.engineState = engineState;
+  if (engineState && (engineState.state === "not_run" || engineState.state === "incomplete") && engineState.code) {
+    outcome.engineNotRun = { path: engineState.path, code: engineState.code };
+  }
   // A turn asked in the conversation window that started no delivery — no
   // plan, no delegation, no submission — and left none of the capability's
   // outputs is an answer, whatever the classifier guessed the question was.
@@ -3302,7 +3357,7 @@ async function specialistCompletionOutcome(
   briefText,
   skippedChecks = [],
   excludedDeliverableIds = new Set(),
-  engineNotRun = [],
+  engineRecords = [],
 ) {
   if (!run.effectiveAgentId) return { artifacts: [], errorCode: null };
   const registry = await agentRegistry;
@@ -3491,8 +3546,7 @@ async function specialistCompletionOutcome(
   }
   // What the capability's own record of its engine says about whether anything was analysed (D4-5 / D5-1): a label on the run,
   // read from the record's machine fields. The package is delivered whatever it says.
-  const notRun = engineRunNotRun(agent.outputs, files);
-  if (notRun) engineNotRun.push(notRun);
+  engineRecords.push(...engineRunRecords(agent.outputs, files));
   if (skillGap) {
     return { artifacts, errorCode: "specialist_required_skill_missing", qualityDegradable: true, qualityUnverified: true, qualityIssues: [skillGap] };
   }
@@ -5430,6 +5484,7 @@ export class AgentRunStore {
         'sessionId','mode','agentId','agentVersion','runtimeAgent','effectiveAgentId','effectiveAgentVersion','effectiveRuntimeAgent','effectiveRouteReason',
         'model','accountCreatedAt','automated','kernelRequestIds','requestIds','nativeTurn','kind','messages','toolCalls','lastProgressAt',
         'artifacts','unverifiedArtifacts','outputFiles','presentedFiles','errorCode','errorSubCode','canceledBy','verification','usage',
+        'research','firstUsefulFileAt','firstUsefulFile',
         'transcriptSha256','inventorySha256','deleted']);
       // A prior deletion is an irreversible fence, including between segment rewrites.
       // Keep its flag and timestamp while stripping all source-only notice text.
@@ -6965,6 +7020,18 @@ export class AgentRunStore {
       const started = Date.parse(current?.startedAt ?? "");
       const excluded = current ? foreignDeliverableIds(current, runs) : new Set();
       const recovered = await writtenDeliverableFiles(project, Number.isFinite(started) ? started : null, null, excluded).catch(() => []);
+      // A capability's declared outputs at the workspace root, the layout its required-file check also accepts: a run stopped with its
+      // report written there kept nothing on the record before (2026-12-12 review). Only what this run wrote, by the same second of
+      // slack the freshness rule allows.
+      if (current?.effectiveAgentId && Number.isFinite(started)) {
+        try {
+          const declared = (await this.agentRegistry)?.get?.(current.effectiveAgentId)?.outputs;
+          const names = Array.isArray(declared) ? declared.map((/** @type {any} */ output) => String(output?.path ?? "")).filter(Boolean) : [];
+          for (const file of await fileSizes(project, names)) {
+            if (file.mtimeMs + 1_000 >= started && !recovered.includes(file.path)) recovered.push(file.path);
+          }
+        } catch { /* isolated: the deliverable directories above are still recovered */ }
+      }
       if (recovered.length > 0) {
         normalized.unverifiedArtifacts = normalizeArtifacts(recovered);
         const notice = (normalized.status === "canceled" ? "运行已取消。" : "") + UNVERIFIED_DELIVERY_NOTICE;
@@ -7025,6 +7092,12 @@ export class AgentRunStore {
     // record the run cannot be described in is still a finished run.
     const facts = await this.finalRunFacts(project, runId, normalized).catch(() => null);
     if (facts?.tracker && facts.progress) this.publishProgress(project, runId, facts.tracker, facts.progress, { force: true });
+    // What the run came to as research and when a reader first held a useful file (`runResearchOutcome.mjs`). Isolated: a run
+    // whose files cannot be read is still a finished run, recorded without these two facts rather than with guessed ones.
+    const research = await this.#researchFacts(project, runId, normalized, terminal).catch((error) => {
+      noteIsolatedFailure("evimed_run_research_outcome_failures_total", error);
+      return null;
+    });
     const outcome = await withProjectStorageMutation(project, async () => {
       const { events, prefix } = await this.readLedger(project);
       const runs = foldEvents(events, prefix?.runs);
@@ -7044,6 +7117,8 @@ export class AgentRunStore {
         ...(facts?.deliverables?.length ? { deliverables: facts.deliverables } : {}),
         ...(facts?.claimSummary ? { claimSummary: facts.claimSummary } : {}),
         ...(facts?.snapshot ? { snapshot: facts.snapshot } : {}),
+        ...(research?.research ? { research: research.research } : {}),
+        ...(research?.first ? { firstUsefulFileAt: research.first.at, firstUsefulFile: research.first.path } : {}),
       };
       await this.writeLedger(project, event);
       countTerminalNotices(event.qualityNotices);
@@ -7116,6 +7191,61 @@ export class AgentRunStore {
       }
     }
     return { run: result, transitioned: outcome.transitioned };
+  }
+
+  /**
+   * The research outcome of a run about to be finished, and its first useful file (`runResearchOutcome.mjs`).
+   *
+   * Read from what is on disk at the end, in the same funnel every terminal path passes: a stop, a failure and a success alike, so
+   * a run that timed out with half its package written says so as `partial`, and one that wrote nothing says `none`. The engine
+   * state comes from the caller when it already read the records (`requiredSpecialistArtifacts`), and otherwise from the
+   * capability's declared `work` records among the run's own files.
+   * @param {any} project @param {string} runId @param {Record<string, any>} normalized @param {Record<string, any>} terminal
+   * @returns {Promise<{ research: import('./runResearchOutcome.mjs').ResearchOutcome | null, first: { path: string, at: string } | null } | null>}
+   */
+  async #researchFacts(project, runId, normalized, terminal) {
+    const current = (await this.list(project)).find((item) => item.id === runId);
+    if (!current || current.status !== "running") return null;
+    const registry = await Promise.resolve(this.agentRegistry).catch(() => null);
+    const described = this.withArtifactKinds({ ...current, ...normalized }, registry);
+    const kinds = /** @type {Record<string, string>} */ (described.artifactKinds ?? {});
+    const roles = /** @type {Record<string, string>} */ (described.artifactRoles ?? {});
+    const handed = new Set([...(normalized.presentedFiles ?? []), ...(normalized.outputFiles ?? [])]);
+    // Useful: a file the run handed over or named as its output, or a deliverable of its contract that is not its own work record.
+    const useful = (/** @type {string} */ file) => handed.has(file) || (kinds[file] === "deliverable" && roles[file] !== "work");
+    const paths = [...new Set([...normalized.artifacts, ...normalized.unverifiedArtifacts, ...(normalized.outputFiles ?? []), ...(normalized.presentedFiles ?? [])])];
+    const files = await fileSizes(project, paths);
+    const startedMs = Date.parse(current.startedAt);
+    const endMs = current.nativeTurn && terminal.finishedAt ? Date.parse(String(terminal.finishedAt)) : this.now().getTime();
+    const presentedAt = new Map(Object.entries(terminal.presentedAt && typeof terminal.presentedAt === "object" ? terminal.presentedAt : {})
+      .filter(([, ms]) => Number.isFinite(ms)).map(([file, ms]) => [file, Number(ms)]));
+    const first = firstUsefulFile({ files, useful, presentedAt, startedMs, endMs });
+    const usefulFiles = files.filter((file) => file.size > 0 && useful(file.path)).length;
+    let engine = terminal.engineState && typeof terminal.engineState === "object" ? terminal.engineState : null;
+    const capability = current.effectiveAgentId ?? null;
+    const agent = capability ? registry?.get?.(capability, { products: deliveryProducts(current) }) : null;
+    // A conversation can succeed with a reply alone. Its file clock still
+    // applies, but a missing research package says nothing about that reply.
+    if (!engine && !agent?.completionChecks?.includes("requiredOutputsExist")) return { research: null, first };
+    const outputs = agent?.outputs;
+    if (!engine && Array.isArray(outputs)) {
+      /** @type {Map<string, string>} */
+      const texts = new Map();
+      const records = outputs.filter((/** @type {any} */ output) => output?.role === "work" && String(output?.path ?? "").endsWith(".json"));
+      for (const file of files) {
+        if (file.size > ENGINE_RECORD_MAX_BYTES || !records.some((/** @type {any} */ output) => file.path === output.path || file.path.endsWith(`/${output.path}`))) continue;
+        const text = await readTextFileNoFollow(project.workspaceDir, path.join(project.workspaceDir, file.path), "").catch(() => "");
+        if (text) texts.set(file.path, text);
+      }
+      engine = worstEngineRecord(engineRunRecords(outputs, texts));
+      if (!engine && normalized.status === "succeeded" && records.some((/** @type {any} */ row) => row.required && isRunRecordPath(row.path))) {
+        engine = { state: "unknown", code: "missing_execution_record" };
+      }
+    }
+    const research = capability || engine
+      ? researchOutcome({ status: normalized.status, verification: normalized.verification, engine, usefulFiles })
+      : null;
+    return { research, first };
   }
 
   /**
@@ -7505,6 +7635,8 @@ export class AgentRunStore {
     // The capability's own record says its engine did not analyse anything (`engineRecordNotRun`): the run is labelled so below.
     /** @type {{ path: string, code: string } | null} */
     let engineNotRun = null;
+    /** The worst state the capability's engine records state (`worstEngineRecord`), for the run's research outcome. @type {{ path: string, state: string, code: string | null } | null} */
+    let engineState = null;
     if (terminal.status === "succeeded" && run.effectiveAgentId) {
       let completion;
       try {
@@ -7552,6 +7684,7 @@ export class AgentRunStore {
       artifacts = [...new Set([...artifacts, ...completion.artifacts])].sort();
       answeredTurn = completion.answered === true;
       engineNotRun = completion.engineNotRun ?? null;
+      engineState = completion.engineState ?? null;
       serverGateClean = !completion.errorCode && !completion.qualityUnchecked
         && (await this.agentRegistry)?.get?.(run.effectiveAgentId)?.completionChecks?.includes("evidenceClaimsTraceable") === true;
       if (completion.errorCode) {
@@ -8063,9 +8196,14 @@ export class AgentRunStore {
       terminal.errorCode = ANALYSIS_NOT_RUN_CODE;
       terminal.errorSubCode = engineNotRun.code;
     }
+    let handedOverAt = {};
+    try { handedOverAt = presentedTimes(allRunAssistants, runtimeWorkspaceRoot); } catch { /* isolated: the first useful file is then read from the files alone */ }
     return this.finishInternal(project, run.id, { ...terminal,
       // Said to the funnel so it does not look twice: it reads the workspace itself for the paths that did not.
       ordinaryChecked: terminal.status === "succeeded",
+      // For the run's research outcome (`#researchFacts`): when each file was handed over, and what the engine records said.
+      presentedAt: handedOverAt,
+      ...(engineState ? { engineState } : {}),
       artifacts: outputs.files.length ? [...new Set([...artifacts, ...outputs.files])].sort().slice(0, maxArtifacts) : artifacts,
       ...(outputs.notices.length ? { qualityNotices: [...(terminal.qualityNotices ?? []), ...outputs.notices] } : {}),
       ...(outputs.presented.length ? { presentedFiles: outputs.presented } : {}),

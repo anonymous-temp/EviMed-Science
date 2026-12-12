@@ -645,6 +645,20 @@ class AdapterTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"EVIMED_ADAPTER_TIMEOUT_SECONDS": "15", "EVIMED_ADAPTER_TIMEOUT_SECONDS_ADR_SIGNAL_ANALYSIS": "30"}):
             self.assertEqual(self.server._adapter_timeout_seconds({}, "adr_signal_analysis"), 30)
 
+    def test_drug_safety_publishes_an_optional_bounded_indication(self):
+        definition = next(
+            tool for tool in self.server.TOOL_DEFINITIONS if tool["name"] == "drug_safety_analysis"
+        )
+        schema = definition["inputSchema"]
+        self.assertEqual(schema["properties"]["indication"]["maxLength"], 200)
+        self.assertNotIn("indication", schema.get("required", ()))
+        result = self.server.call_tool(
+            "drug_safety_analysis",
+            {"action": "start", "drug": "darolutamide", "indication": "x" * 201},
+        )
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(result["error"]["code"], "invalid_input")
+
     def test_managed_status_rejects_waits_that_compete_with_mcp_deadline(self):
         result = self.server.call_tool(
             "drug_safety_analysis",

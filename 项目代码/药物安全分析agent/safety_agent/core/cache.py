@@ -48,6 +48,11 @@ class TwoLevelCache:
         return h.hexdigest()
 
     @property
+    def ttl_seconds(self) -> float:
+        """The default time-to-live of an entry stored without its own."""
+        return self._ttl
+
+    @property
     def enabled(self) -> bool:
         return self._ttl > 0
 

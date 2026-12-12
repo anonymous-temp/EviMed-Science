@@ -1,0 +1,24 @@
+{
+ "schema": "paper-replication-method-card/1",
+ "id": "statistics-test-as-specified",
+ "family": "statistics",
+ "statement": "Run the test the source names: within-subject pairs for a paired t-test, the pooled variance for Student's t, Welch otherwise; tables of counts through the contingency method; regressions as named.",
+ "author": "operator-transcribed from development sources (not model-learnt)",
+ "learnedFrom": ["doi:10.1093/biomet/6.1.1", "book:fisher-1935-design-of-experiments", "doi:10.1136/bmj.291.6496.630", "doi:10.1080/01621459.1967.10482947"],
+ "evidence": [
+  {"researchFamily": "doi:10.1093/biomet/6.1.1", "text": "Paired t-test"},
+  {"researchFamily": "doi:10.1093/biomet/6.1.1", "text": "var.equal = TRUE"},
+  {"researchFamily": "doi:10.1093/biomet/6.1.1", "text": "Welch two-sample t-test"},
+  {"researchFamily": "book:fisher-1935-design-of-experiments", "text": "Fisher's exact test"},
+  {"researchFamily": "doi:10.1136/bmj.291.6496.630", "text": "logistic regression"},
+  {"researchFamily": "doi:10.1080/01621459.1967.10482947", "text": "ordinary least squares"}
+ ],
+ "rules": [
+  {"when": {"test": "paired"}, "call": {"test": "paired"}},
+  {"when": {"test": "student"}, "call": {"test": "student"}},
+  {"when": {"test": "welch"}, "call": {"test": "welch"}},
+  {"when": {"table": "2x2"}, "call": {}},
+  {"when": {"model": "logistic"}, "call": {}},
+  {"when": {"model": "ols"}, "call": {}}
+ ]
+}

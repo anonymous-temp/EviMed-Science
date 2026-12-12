@@ -104,6 +104,7 @@ def _create_app() -> FastAPI:
             "status": "ok" if ready else "degraded",
             "ready": ready,
             "tools": sorted(ENDPOINTS.values()),
+            "evidenceConfigured": public_sources.evimed_evidence_configured(),
             # Reported, never required: a deployment that has not shipped the
             # label index still serves every other workflow, and label search
             # falls back to the public connectors.

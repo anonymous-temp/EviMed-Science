@@ -366,6 +366,29 @@ class SpecialistJobContractTests(unittest.TestCase):
         self.assertEqual(environment["OPENFDA_BASE_URL"], "https://api.fda.gov")
         self.assertNotIn("UNRELATED", environment)
 
+    def test_drug_safety_job_carries_an_indication_only_when_one_is_requested(self):
+        self.install_fake_specialist("drug_safety_analysis")
+        with mock.patch.object(self.jobs.subprocess, "Popen", return_value=mock.Mock()):
+            stratified = self.jobs.call("drug_safety_analysis", {
+                "action": "start", "drug": "darolutamide", "indication": "prostate cancer",
+            })
+            plain = self.jobs.call("drug_safety_analysis", {"action": "start", "drug": "darolutamide"})
+        jobs_dir = self.workspace / "drug-safety-runs" / ".jobs"
+        for result, expected in (
+            (stratified, {"drug": "darolutamide", "indication": "prostate cancer"}),
+            (plain, {"drug": "darolutamide"}),
+        ):
+            self.assertEqual(result["status"], "warning")
+            state = json.loads((jobs_dir / (result["data"]["jobId"] + ".json")).read_text(encoding="utf-8"))
+            self.assertEqual(state["request"], expected)
+        for invalid in ("", "   ", "x" * 201, ["prostate cancer"]):
+            with self.subTest(indication=invalid):
+                result = self.jobs.call("drug_safety_analysis", {
+                    "action": "start", "drug": "darolutamide", "indication": invalid,
+                })
+                self.assertEqual(result["status"], "error")
+                self.assertEqual(result["error"]["code"], "specialist_input_invalid")
+
     def test_managed_model_environment_emits_fixed_gateway_reasoning_policy(self):
         os.environ["EVIMED_MODEL_GATEWAY_POLICY"] = "disabled"
         environment = self.jobs._model_environment()

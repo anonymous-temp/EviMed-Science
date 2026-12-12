@@ -396,3 +396,11 @@ test('UX-15: stopping says it is stopping, says how it ended, and a silence is a
     window.close();
   }
 });
+
+test('the research file title separates partial delivery from the first file time', () => {
+  const f = column();
+  f.kit.hub.deliver('run-state', { ...DELIVERED, partialResearch: true, firstFileSeconds: 12 });
+  const html = renderStatic(f.answerRow().component, answerProps().props);
+  assert.match(html, /部分完成，以下文件可用 · 首个文件用时 12 秒/);
+  assert.match(html, /data-evimed-files="run-1"/);
+});

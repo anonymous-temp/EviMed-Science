@@ -226,7 +226,8 @@ SOURCE_INVENTORY = {
 LABEL_COMPARISONS = {
     "type": "array",
     "minItems": 1,
-    "maxItems": 7,
+    "maxItems": 42,
+    "description": "One row per label axis and label read. Several versions, products or jurisdictions of one axis may each have a row: only rows of the target jurisdiction decide the classification, and disagreeing versions are reported as a conflict.",
     "items": object_schema(
         {
             "dimension": {"type": "string", "enum": list(drug_assessment.LABEL_DIMENSIONS)},
@@ -234,6 +235,11 @@ LABEL_COMPARISONS = {
             "jurisdiction": SHORT_STRING,
             "product": SHORT_STRING,
             "labelVersion": SHORT_STRING,
+            "labelCoverage": {
+                "type": "string",
+                "enum": ["complete", "partial", "not_retrieved"],
+                "description": "Whether the label sections this axis rests on were read in full. A mismatch counts only when complete; partial (missing pages or sections) or an unstated coverage leaves it unconfirmed, and not_retrieved supports no match or mismatch.",
+            },
             "evidenceIds": EVIDENCE_IDS,
             "rationale": LONG_STRING,
         },
@@ -264,10 +270,28 @@ COMPARISON_BASIS = object_schema(
             "enum": ["direct", "indirect", "not_applicable"],
             "description": "direct = candidates compared with each other in one study; indirect = each against its own comparator in separate studies; not_applicable = a label or product fact.",
         },
-        "comparableGroup": {**SHORT_STRING, "description": "Optional: rows you judge to rest on the same comparator and endpoint share one group id."},
+        "population": {**SHORT_STRING, "description": "The population the result was measured in (for a comparison; not needed for a label or product fact)."},
+        "timeWindow": {**SHORT_STRING, "description": "The follow-up or time point the endpoint was measured at (for a comparison)."},
+        "studyId": {**SHORT_STRING, "description": "For direct comparisons, the same trial identifier from a shared cited study on all candidate rows."},
+        "comparableGroup": {**SHORT_STRING, "description": "Optional grouping label. It never makes rows comparable by itself: rows are ordered only when comparator, endpoint, population and time window agree, word for word or through a sourced conceptMappings entry."},
     },
     ("comparator", "endpoint", "directness"),
 )
+CONCEPT_MAPPINGS = {
+    "type": "array",
+    "maxItems": 50,
+    "description": "Sourced statements that different wordings of a comparison-basis field name one concept (for example 'VKA' and 'warfarin', or two names of one endpoint definition). Without one, only identical wordings are treated as the same.",
+    "items": object_schema(
+        {
+            "field": {"type": "string", "enum": ["comparator", "endpoint", "population", "timeWindow"]},
+            "concept": SHORT_STRING,
+            "terms": {"type": "array", "minItems": 1, "maxItems": 10, "items": SHORT_STRING},
+            "evidenceIds": {**EVIDENCE_IDS, "minItems": 1},
+            "rationale": LONG_STRING,
+        },
+        ("field", "concept", "terms", "evidenceIds", "rationale"),
+    ),
+}
 
 
 def rubric_domains(enum):
@@ -895,7 +919,7 @@ TOOL_DEFINITIONS = [
     },
     {
         "name": "drug_selection_evaluation",
-        "description": "Retrieve candidate evidence or deterministically compile a traceable formulary assessment. Ranking is withheld unless every scale, weight, source, and economic context is comparable.",
+        "description": "Retrieve candidate evidence or deterministically compile a traceable formulary assessment. Ranking is withheld unless every scale, weight, source, economic context and comparison basis (comparator, endpoint, population, time window) is comparable; each candidate's rubric score is still returned.",
         "inputSchema": object_schema(
             {
                 "action": ACTION,
@@ -928,6 +952,7 @@ TOOL_DEFINITIONS = [
                 "decisionDate": DATE,
                 "economicContext": ECONOMIC_CONTEXT,
                 "priceRows": PRICE_ROWS,
+                "conceptMappings": CONCEPT_MAPPINGS,
                 "sourceInventory": SOURCE_INVENTORY,
                 "domainAssessments": SELECTION_ASSESSMENTS,
             },
@@ -1071,6 +1096,12 @@ TOOL_DEFINITIONS = [
                 "studyDateTo": DATE,
                 "backgroundDateFrom": DATE,
                 "backgroundDateTo": DATE,
+                "indication": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Optional English MedDRA indication term. When given, the live openFDA analysis adds a same-indication sensitivity stratum: each row's 2x2 is recomputed with the drug set, background and N all restricted to reports listing this indication. Omit it for no stratum and no extra queries.",
+                },
                 "jobId": {"type": "string", "pattern": r"^safety-[a-z0-9-]{8,80}$", "description": MANAGED_JOB_ID_DESCRIPTION},
                 "waitSeconds": STATUS_WAIT_SECONDS,
                 "outputLanguage": {"type": "string", "enum": ["zh", "en"]},
@@ -2263,7 +2294,7 @@ def _dispatch(name, arguments, execution_context=None):
         "drug_selection_evaluation",
     }
     compile_only_fields = {
-        "sourceInventory", "labelComparisons", "evidenceSupportAssessments", "domainAssessments",
+        "sourceInventory", "labelComparisons", "evidenceSupportAssessments", "domainAssessments", "conceptMappings",
     }
     if name in assessment_tools:
         action = arguments.get("action", "retrieve")

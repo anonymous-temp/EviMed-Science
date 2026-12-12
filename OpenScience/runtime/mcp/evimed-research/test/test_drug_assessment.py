@@ -43,6 +43,7 @@ class DrugAssessmentCompilerTests(unittest.TestCase):
                     "dimension": "indication",
                     "status": "mismatch",
                     "jurisdiction": "China",
+                    "labelCoverage": "complete",
                     "evidenceIds": ["label-1"],
                     "rationale": "The current observed label does not list the proposed indication.",
                 },
@@ -122,23 +123,29 @@ class DrugAssessmentCompilerTests(unittest.TestCase):
         self.assertEqual(result["error"]["code"], "invalid_assessment")
         self.assertNotIn("data", result)
 
-    def test_off_label_compilation_rejects_cross_jurisdiction_label_rows(self):
-        result = self.server.call_tool("offlabel_evidence_packet", {
-            "action": "compile",
-            "drug": "observed-drug",
-            "proposedUse": "observed-use",
-            "jurisdiction": "China",
-            "sourceInventory": [source()],
-            "labelComparisons": [{
-                "dimension": "indication",
-                "status": "match",
-                "jurisdiction": "United States",
-                "evidenceIds": ["label-1"],
-                "rationale": "The source belongs to a different jurisdiction.",
-            }],
-        })
-        self.assertEqual(result["status"], "error")
-        self.assertEqual(result["error"]["code"], "invalid_assessment")
+    def test_off_label_cross_jurisdiction_label_row_is_reference_never_the_local_classification(self):
+        for status in ("match", "mismatch"):
+            result = self.server.call_tool("offlabel_evidence_packet", {
+                "action": "compile",
+                "drug": "observed-drug",
+                "proposedUse": "observed-use",
+                "jurisdiction": "China",
+                "sourceInventory": [source()],
+                "labelComparisons": [{
+                    "dimension": "indication",
+                    "status": status,
+                    "jurisdiction": "United States",
+                    "labelCoverage": "complete",
+                    "evidenceIds": ["label-1"],
+                    "rationale": "The source belongs to a different jurisdiction.",
+                }],
+            })
+            self.assertEqual(result["status"], "warning")
+            data = result["data"]
+            self.assertEqual(data["classification"], "insufficient_for_label_classification")
+            self.assertEqual(data["mismatchDimensions"], [])
+            self.assertIn("indication", data["otherJurisdictionOnlyDimensions"])
+            self.assertEqual(len(data["labelDimensions"]["indication"]["otherJurisdictionRows"]), 1)
 
     def test_off_label_compilation_never_classifies_without_a_target_jurisdiction(self):
         result = self.server.call_tool("offlabel_evidence_packet", {
@@ -178,6 +185,13 @@ class DrugAssessmentCompilerTests(unittest.TestCase):
                     "weight": 1,
                     "scoreOrigin": "institutional_rubric",
                     "ruleVersion": "hospital-policy-1",
+                    "comparisonBasis": {
+                        "comparator": "placebo",
+                        "endpoint": "all-cause mortality" if domain == "effectiveness" else "serious adverse events",
+                        "population": "adults with the observed indication",
+                        "timeWindow": "52 weeks",
+                        "directness": "indirect",
+                    },
                 })
         result = self.server.call_tool("drug_selection_evaluation", {
             "action": "compile",
@@ -398,7 +412,7 @@ class DrugAssessmentCompilerTests(unittest.TestCase):
             "domainAssessments": rows,
         })
         self.assertEqual(result["status"], "warning")
-        self.assertEqual(result["data"]["audit"]["compilerVersion"], "1.5.0")
+        self.assertEqual(result["data"]["audit"]["compilerVersion"], "1.6.0")
 
     def test_off_label_compiles_traceable_evidence_support_by_type(self):
         result = self.server.call_tool("offlabel_evidence_packet", {

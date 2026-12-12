@@ -3751,6 +3751,22 @@ export const ANALYSIS_NOT_RUN_CODE = 'specialist_analysis_not_run'
 export const ANALYSIS_NOT_RUN_REASONS_ZH = Object.freeze({
   not_started_missing_input: '没有拿到需要的输入文件',
   failed_at_source_resolution: '没能读到所需的公开数据',
+  incomplete_running: '任务结束时计算仍在运行',
+  incomplete_queued: '任务结束时计算仍在排队',
+  incomplete_pending: '任务结束时计算仍在等待',
+  incomplete_processing: '任务结束时计算仍在处理',
+  incomplete_in_progress: '任务结束时计算仍在进行',
+  incomplete_submitted: '计算已提交，未收到最终结果',
+  incomplete_waiting: '计算还在等待所需条件',
+  timeout: '计算已超时',
+  timed_out: '计算已超时',
+  canceled: '计算已取消',
+  cancelled: '计算已取消',
+  engine_not_started: '计算没有启动',
+  not_computed: '未完成计算',
+  no_execution: '没有执行记录',
+  no_results_written: '没有写出结果文件',
+  execution_failed: '执行计算时出错',
 })
 
 /**
@@ -3768,9 +3784,9 @@ export function analysisNotRunMessage(detail) {
  * the same word wherever it is drawn: a run that did not deliver (including one whose analysis did not run) is 未完成; one that
  * delivered with something to check — a verification mark, a degraded phase, claims still pending — is 待核对; the rest are 已完成.
  * A run still working is 进行中, a cancelled one 已停止. The words are the existing state vocabulary; none is new.
- * @param {{ status?: string | null, errorCode?: string | null, verification?: string | null, phase?: string | null, claimSummary?: { total?: number, unverified?: number } | null }} run
+ * @param {{ status?: string | null, errorCode?: string | null, verification?: string | null, phase?: string | null, research?: { completion?: string } | null, claimSummary?: { total?: number, unverified?: number } | null }} run
  * @param {number | null} [pending] claims or findings the caller counts as still to check, when it knows more than the record
- * @returns {{ key: 'running' | 'canceled' | 'failed' | 'review' | 'done', label: '进行中' | '已停止' | '未完成' | '待核对' | '已完成' }}
+ * @returns {{ key: 'running' | 'canceled' | 'failed' | 'review' | 'done', label: '进行中' | '已停止' | '未完成' | '待核对' | '已完成' | '部分完成' }}
  */
 export function runStatusWord(run, pending = null) {
   const status = String(run?.status ?? '')
@@ -3778,6 +3794,8 @@ export function runStatusWord(run, pending = null) {
   if (status === 'canceled') return { key: 'canceled', label: '已停止' }
   const kind = runOutcomeKind({ status, errorCode: run?.errorCode ?? null, verification: run?.verification ?? null })
   if (status === 'failed' || (kind !== 'delivered' && kind !== 'qualified')) return { key: 'failed', label: '未完成' }
+  if (run?.research?.completion === 'none') return { key: 'failed', label: '未完成' }
+  if (run?.research?.completion === 'partial') return { key: 'review', label: '部分完成' }
   const claims = run?.claimSummary
   const owed = pending ?? (claims && Number(claims.total) > 0 && Number.isFinite(Number(claims.unverified)) ? Math.max(0, Math.trunc(Number(claims.unverified))) : 0)
   return run?.phase === 'degraded' || run?.verification != null || owed > 0

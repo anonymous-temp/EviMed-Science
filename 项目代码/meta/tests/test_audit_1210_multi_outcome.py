@@ -20,12 +20,13 @@ from new_meta.schemas.synthesis_result import SynthesisResultEnvelope
 from test_complex_rct_delivery import _outcome
 
 
-def _project(tmp_path: Path, second_outcome_studies=("C1", "X1", "Z1")):
+def _project(tmp_path: Path, second_outcome_studies=("C1", "X1", "Z1"), extra_secondary=()):
     project = Project("Two outcomes", output_dir=tmp_path / "project")
     protocol = ResearchProtocol(
         research_question="Does Drug improve treatment response and avoid serious adverse events compared with Control?",
         pico=PICO(population="Adults with condition X", intervention="Drug", comparator="Control",
-                  outcome_primary="Treatment response at 12 weeks", outcomes_secondary=["Serious adverse events"]),
+                  outcome_primary="Treatment response at 12 weeks",
+                  outcomes_secondary=["Serious adverse events", *extra_secondary]),
         review_family="intervention_rct", study_designs=["cluster RCT", "crossover RCT"],
         primary_outcome_type="dichotomous", effect_measure="RR", databases=["PubMed"],
     )
@@ -77,7 +78,37 @@ def test_D5_5_an_outcome_with_one_study_is_declined_in_the_open_and_never_stops_
     project, protocol, studies, phase = _project(tmp_path, second_outcome_studies=("C1",))
     assert phase.status.value == "succeeded"  # the primary result is delivered whatever the other outcome does
     envelope = SynthesisResultEnvelope.model_validate(project.load_json("synthesis_result.json", subdir="analysis"))
-    assert envelope.primary_estimates and envelope.additional_syntheses == []  # fewer than two studies: no stratum at all
+    assert envelope.primary_estimates
+    # Fewer than two studies forms no stratum, but the prespecified outcome is still accounted for.
+    [declined] = envelope.additional_syntheses
+    assert (declined.status, declined.reason_code, declined.n_studies) == ("declined", "too_few_studies", 1)
+    assert declined.outcome_label == "Serious adverse events" and declined.estimate is None
+    assert "Not pooled: one included study reported it" in _additional_outcomes_table(envelope, zh=False)
+
+
+def test_every_prespecified_outcome_has_a_fate_when_one_was_never_reported(tmp_path):
+    # Research review 2026-12-12: a review that asked for three outcomes showed one. Counterexample:
+    # the third outcome has no extracted row at all; positive control: the reported one is pooled as before.
+    project, protocol, studies, phase = _project(tmp_path, extra_secondary=("Health-related quality of life",))
+    assert phase.status.value == "succeeded"
+    envelope = SynthesisResultEnvelope.model_validate(project.load_json("synthesis_result.json", subdir="analysis"))
+    by_label = {item.outcome_label: item for item in envelope.additional_syntheses}
+    assert set(by_label) == {"Serious adverse events", "Health-related quality of life"}
+    assert by_label["Serious adverse events"].status == "synthesized"
+    missing = by_label["Health-related quality of life"]
+    assert (missing.status, missing.reason_code, missing.n_studies, missing.result_ids) == (
+        "declined", "no_study_reported", 0, [])
+    assert "纳入研究均未报告此预设结局的可提取结果" in _additional_outcomes_table(envelope, zh=True)
+    # Certainty is rated only for what was pooled; a declined outcome gets no invented rating.
+    labels = [o.outcome_label for o in build_method_certainty_draft(project).outcomes]
+    assert "Health-related quality of life" not in labels and len(labels) == 2
+
+
+def test_a_fully_pooled_review_adds_no_declined_rows(tmp_path):
+    project, *_ = _project(tmp_path)
+    envelope = SynthesisResultEnvelope.model_validate(project.load_json("synthesis_result.json", subdir="analysis"))
+    assert all(item.status == "synthesized" for item in envelope.additional_syntheses)
+    assert "reason_code" not in envelope.model_dump(mode="json")["additional_syntheses"][0]
 
 
 @st.composite

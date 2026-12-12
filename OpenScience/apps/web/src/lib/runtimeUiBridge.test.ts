@@ -287,3 +287,14 @@ describe("the @ menu's knowledge-base answer", () => {
   });
 });
 
+
+it("reports partial completion and only a first file time inside the run", () => {
+  const data = run({ status: "succeeded", startedAt: "2026-09-18T01:00:00Z", finishedAt: "2026-09-18T01:01:00Z",
+    research: { completion: "partial", delivery: "partial", usefulFiles: 1, execution: "partial", verification: "unchecked" } });
+  for (const seconds of [-1, 0, 10, 60, 61]) {
+    const firstUsefulFileAt = new Date(Date.parse(data.startedAt!) + seconds * 1000).toISOString();
+    const state = runStateFromRecord({ ...data, firstUsefulFileAt });
+    expect(state.partialResearch).toBe(true);
+    expect(state.firstFileSeconds).toBe(seconds >= 0 && seconds <= 60 ? seconds : undefined);
+  }
+});

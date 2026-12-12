@@ -1,0 +1,44 @@
+{
+ "schema": "paper-replication-registration/1",
+ "salt": "paper-replication-2026-12-12",
+ "corpusDigest": "40022aa06a579a6af1d2e2bd6931ac39d5f53d0fbdd0fa1c82862617a85925af",
+ "roles": {
+  "book:agresti-2007-introduction-ch2": "confirmation",
+  "book:cooper-hedges-valentine-2009-ch16": "development",
+  "book:egger-davey-smith-altman-2001-ch18": "development",
+  "book:fisher-1935-design-of-experiments": "development",
+  "doi:10.1001/jama.1994.03510330076038": "development",
+  "doi:10.1002/(sici)1097-0258(19990215)18:3<321::aid-sim28>3.0.co;2-p": "confirmation",
+  "doi:10.1007/s00210-026-05748-1": "development",
+  "doi:10.1016/j.cct.2006.04.004": "confirmation",
+  "doi:10.1056/NEJM198907203210301": "confirmation",
+  "doi:10.1080/01621459.1967.10482947": "development",
+  "doi:10.1080/14740338.2024.2416243": "confirmation",
+  "doi:10.1093/biomet/6.1.1": "development",
+  "doi:10.1111/j.2517-6161.1995.tb02031.x": "confirmation",
+  "doi:10.1136/bmj.291.6496.630": "development",
+  "doi:10.3389/fphar.2025.1682276": "development",
+  "doi:10.3390/medsci13040327": "confirmation",
+  "doi:10.3390/ph19081181": "development",
+  "probe:probe-meta-empty": "development",
+  "probe:probe-meta-single": "confirmation",
+  "probe:probe-pv-empty": "development",
+  "probe:probe-pv-zero-uncorrected": "confirmation",
+  "probe:probe-stats-empty-margin": "confirmation",
+  "probe:probe-stats-one-per-group": "development"
+ },
+ "counts": {
+  "meta": {
+   "development": 11,
+   "confirmation": 7
+  },
+  "pharmacovigilance": {
+   "development": 34,
+   "confirmation": 16
+  },
+  "statistics": {
+   "development": 7,
+   "confirmation": 4
+  }
+ }
+}

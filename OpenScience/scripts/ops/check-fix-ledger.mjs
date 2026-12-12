@@ -3,7 +3,7 @@
  * Every fix commit has a row in the fix ledger (2026-12-11, E6 §F3).
  *
  * A commit after the ledger's `since` whose subject starts with `fix` or `hotfix` (the repository's conventional prefix) and
- * that changes a source file (not a test, not a document) must be named by a row of `evals/fix-ledger.json`: by its commit hash,
+ * that changes code, shipped instructions or runtime policy data must be named by a row of `evals/fix-ledger.json`: by its commit hash,
  * by its exact subject, or by a `Fix-Ledger: <row id>` trailer in its message (the hash of a commit is not known while it is
  * being written, so the row may land in the same commit, named by subject or trailer). A decidable check on a closed vocabulary
  * — the commit prefix and file paths — never a reading of the message; no reviewer, label or approval: it runs in CI like any test.
@@ -25,6 +25,8 @@ export const LEDGER_PATH = path.join(OPEN_SCIENCE, "evals/fix-ledger.json");
 
 const FIX_SUBJECT = /^(?:fix|hotfix)(?:\(|:|!)/;
 const SOURCE_FILE = /\.(?:mjs|cjs|js|ts|tsx|py|R|r|sh|sql)$/;
+// A fix can ship entirely through a loaded skill, tool catalogue, manifest or policy.
+const RUNTIME_DATA = /^(?:OpenScience\/)?(?:capability-skills|capabilities|runtime\/(?:mcp|skills)|packages\/(?:domain|socket)\/src|apps\/server\/src)\/.+\.(?:json|ya?ml|toml|md|txt|jinja2?)$/;
 const TEST_PATH = /(?:^|\/)(?:test|tests|__tests__|fixtures)\/|\.test\.|\.spec\.|(?:^|\/)test_[^/]*\.py$|_test\.py$/;
 const TRAILER = /^Fix-Ledger:\s*(\S+)\s*$/gim;
 
@@ -33,7 +35,7 @@ const TRAILER = /^Fix-Ledger:\s*(\S+)\s*$/gim;
 
 /** @param {string} file @returns {boolean} a source file a fix changes behaviour through */
 export function isSourceFile(file) {
-  return SOURCE_FILE.test(file) && !TEST_PATH.test(file);
+  return (SOURCE_FILE.test(file) || RUNTIME_DATA.test(file)) && !TEST_PATH.test(file);
 }
 
 /** @param {Commit} commit @returns {boolean} */
@@ -67,7 +69,7 @@ export function uncoveredFixCommits(commits, ledger) {
 export function commitsSince(since, { cwd = OPEN_SCIENCE, git = (args) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }) } = {}) {
   try { git(["cat-file", "-e", `${since}^{commit}`]); }
   catch { throw new Error(`the ledger's since commit ${since} is not in this clone: check out the full history (fetch-depth 0)`); }
-  const out = git(["log", "--no-merges", "--name-only", "--format=%x1e%H%x1f%s%x1f%B%x1f", `${since}..HEAD`]);
+  const out = git(["-c", "core.quotePath=false", "log", "--no-merges", "--name-only", "--format=%x1e%H%x1f%s%x1f%B%x1f", `${since}..HEAD`]);
   return out.split("\x1e").filter((chunk) => chunk.trim()).map((chunk) => {
     const [hash, subject, body, files = ""] = chunk.split("\x1f");
     return { hash: hash.trim(), subject, body, files: files.split("\n").map((line) => line.trim()).filter(Boolean)

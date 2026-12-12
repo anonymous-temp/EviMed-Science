@@ -147,6 +147,7 @@ SPECS: dict[str, dict[str, Any]] = {
             "studyDateTo",
             "backgroundDateFrom",
             "backgroundDateTo",
+            "indication",
         ),
     },
 }
@@ -705,6 +706,12 @@ def _validated_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
                 if (not isinstance(rubrics, list) or not 1 <= len(rubrics) <= 8
                         or any(not isinstance(item, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", item) for item in rubrics)):
                     raise ValueError("rubrics must be 1 to 8 checklist ids (lowercase letters, digits, - and _)")
+        if _kind() == "drug-safety-analysis" and "indication" in arguments and (
+            not isinstance(arguments["indication"], str)
+            or not arguments["indication"].strip()
+            or len(arguments["indication"]) > 200
+        ):
+            raise ValueError("indication must be a nonempty string of at most 200 characters")
         for required in spec["required"]:
             if not str(arguments.get(required) or "").strip():
                 raise ValueError(f"{required} is required")

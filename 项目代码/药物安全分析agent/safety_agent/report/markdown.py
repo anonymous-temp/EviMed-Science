@@ -23,7 +23,9 @@ import csv
 import io
 from datetime import timezone
 
+from safety_agent import number_display
 from safety_agent.analysis.models import AnalysisResult, CountBucket, SignalRow
+from safety_agent.analysis.top_pt_filter import CATEGORY_LABELS_ZH
 
 _AGENT_NAME = "EviMed 药品安全性专项 Agent(safety_agent)"
 
@@ -138,6 +140,9 @@ def signal_provenance(result: AnalysisResult) -> dict[str, str]:
         "statistics_version": result.statistics_version,
         "gps_prior_fitted": str(result.gps_prior_fitted).lower(),
         "gps_prior_id": result.gps_prior_id or "",
+        "drug_field_used": result.drug_field_used or "",
+        # reports each drug-name field caught alone, and their union (the exposure set)
+        "drug_coverage": _coverage_text(result.drug_coverage),
         "snapshot_id": result.snapshot_id or "",
         "snapshot_sha256": result.snapshot_sha256 or "",
         "extracted_at": result.snapshot_extracted_at or "",
@@ -148,8 +153,28 @@ def signal_provenance(result: AnalysisResult) -> dict[str, str]:
         "study_date_to": result.study_date_to or "",
         "background_date_from": result.background_date_from or "",
         "background_date_to": result.background_date_to or "",
+        **(
+            {
+                "indication": result.indication,
+                "indication_stratum_status": (result.indication_stratum or {}).get("status", ""),
+            }
+            if result.indication is not None
+            else {}
+        ),
         "generated_at": result.generated_at.isoformat(),
     }
+
+
+def _coverage_text(coverage: dict | None) -> str:
+    if not coverage:
+        return ""
+    parts = [f"{name}:{count}" for name, count in coverage.get("fields", {}).items()]
+    parts.append(f"union:{coverage.get('union', 0)}")
+    return "|".join(parts)
+
+
+def category_label(category: str) -> str:
+    return CATEGORY_LABELS_ZH.get(category, category)
 
 
 def signal_table_csv(result: AnalysisResult) -> str:
@@ -160,11 +185,50 @@ def signal_table_csv(result: AnalysisResult) -> str:
     writer.writerow(
         ["# " + "; ".join(f"{key}={value}" for key, value in provenance.items())]
     )
-    writer.writerow(_SIGNAL_HEADERS + [header for header, _ in _DISPLAY_COLUMNS])
+    stratified = result.indication is not None
+    writer.writerow(
+        _SIGNAL_HEADERS
+        + [header for header, _ in _DISPLAY_COLUMNS]
+        + (_STRATUM_HEADERS if stratified else [])
+    )
     for row in result.signals:
         shown = row.display
-        writer.writerow(_signal_row_cells(row) + [shown[key] or "" for _, key in _DISPLAY_COLUMNS])
+        writer.writerow(
+            _signal_row_cells(row)
+            + [shown[key] or "" for _, key in _DISPLAY_COLUMNS]
+            + (_stratum_cells(row) if stratified else [])
+        )
     return buf.getvalue()
+
+
+#: Same-indication stratum columns; written only when an indication was requested.
+_STRATUM_HEADERS = [
+    "indication_status", "indication_reason", "a_same_indication", "b_same_indication",
+    "c_same_indication", "d_same_indication", "N_same_indication", "ROR_same_indication",
+    "ROR_same_indication_lo", "ROR_same_indication_hi", "IC025_same_indication",
+    "is_signal_same_indication", "haldane_anscombe_applied_same_indication",
+]
+
+
+def _stratum_cells(row: SignalRow) -> list[str]:
+    estimate = row.indication_stratum
+    if estimate is None:
+        return [""] * len(_STRATUM_HEADERS)
+
+    def number(value: float | None, plain: bool = False) -> str:
+        if value is None:
+            return ""
+        return _plain_int(value) if plain else _raw(value)
+
+    def flag(value: bool | None) -> str:
+        return "" if value is None else str(value).lower()
+
+    return [
+        estimate.status, estimate.reason,
+        *(number(getattr(estimate, cell), plain=True) for cell in ("a", "b", "c", "d", "n")),
+        number(estimate.ror), number(estimate.ror_ci95_lower), number(estimate.ror_ci95_upper),
+        number(estimate.ic025), flag(estimate.is_signal), flag(estimate.haldane_anscombe_applied),
+    ]
 
 
 # -- sections ------------------------------------------------------------------
@@ -180,6 +244,13 @@ def _section_overview(add, result: AnalysisResult) -> None:
         + ("、".join(requested) if requested else "未指定(仅自动筛查 top PT)")
     )
     add(f"- **FAERS 报告总数(该药)**:{_int(result.overview.total_reports)} 份")
+    if result.drug_coverage:
+        fields = result.drug_coverage.get("fields", {})
+        add(
+            "- **药名暴露集**:generic_name、activesubstancename、medicinalproduct 三个药名字段的并集;"
+            + "、".join(f"{name} 单独 {_int(count)}" for name, count in fields.items())
+            + f";并集 {_int(result.drug_coverage.get('union', 0))} 份"
+        )
     add(f"- **药品角色口径**:{'、'.join(result.suspect_roles) or '未限定'}")
     add(f"- **药名/角色绑定**:{result.suspect_binding}")
     if result.administration_routes:
@@ -201,8 +272,10 @@ def _section_overview(add, result: AnalysisResult) -> None:
     prior_id = f" ({result.gps_prior_id})" if result.gps_prior_id else ""
     add(f"- **统计版本**:{result.statistics_version};GPS prior={prior_label}{prior_id}")
     signal_count = sum(1 for r in result.signals if r.is_signal)
+    clinical_count = sum(1 for r in result.signals if r.clinical_signal)
     add(
-        f"- **信号筛查范围**:{len(result.signals)} 个 PT,其中 {signal_count} 个满足信号判定规则"
+        f"- **信号筛查范围**:{len(result.signals)} 个 PT,其中 {signal_count} 个满足信号判定规则,"
+        f"{clinical_count} 个为临床信号(反应类 PT)"
     )
     add("")
     if result.interpretation and result.interpretation.overview:
@@ -276,10 +349,17 @@ def _section_case_profile(add, result: AnalysisResult) -> None:
     add("### 3.4 报告国别(top 10)")
     add("")
     _bucket_table(add, overview.countries, "国别代码", "报告数")
-    add("### 3.5 合并用药(top 10,已剔除目标药本身)")
+    if result.data_source == "frozen_faers":
+        add("### 3.5 合并用药(top 10,已剔除目标药本身)")
+        indication_title = "### 3.6 适应症(top 10)"
+    else:
+        # openFDA flattens patient.drug[]: this is a report-level count of the
+        # other products named in the same reports, not role-bound co-medication.
+        add("### 3.5 同报告中出现的其他药品(top 10,已剔除目标药本身及其品牌名;报告级,不区分角色)")
+        indication_title = "### 3.6 报告中出现的适应症(top 10;含同报告其他药品的适应症,不分大小写合并)"
     add("")
     _bucket_table(add, overview.concomitant_drugs, "药品", "报告数")
-    add("### 3.6 适应症(top 10)")
+    add(indication_title)
     add("")
     _bucket_table(add, overview.indications, "适应症", "报告数")
     if result.matched_product_names:
@@ -293,6 +373,7 @@ _SIGNAL_HEADERS = [
     "ROR", "ROR_lo", "ROR_hi", "PRR", "PRR_lo", "PRR_hi",
     "chi2", "IC", "IC025", "EBGM", "EB05", "expected_count",
     "haldane_anscombe_applied", "gps_prior_id", "is_signal", "chi2_yates",
+    "pt_category", "clinical_signal",
 ]
 #: What a report states for each raw column above: (header, SignalRow.display key).
 _DISPLAY_COLUMNS = [
@@ -301,6 +382,9 @@ _DISPLAY_COLUMNS = [
     ("chi2_display", "chi2"), ("IC_display", "ic"), ("IC025_display", "ic025"),
     ("EBGM_display", "ebgm"), ("EB05_display", "eb05"),
     ("expected_count_display", "expected_count"),
+    # Formatted counts live here; the raw count columns are plain integers.
+    ("a_display", "a"), ("b_display", "b"), ("c_display", "c"), ("d_display", "d"),
+    ("N_display", "n"),
 ]
 
 
@@ -314,18 +398,28 @@ def _section_signals(add, result: AnalysisResult) -> None:
         + ";表中 χ² 为未校正值,判定读取 CSV 的 chi2_yates 列。"
     )
     add("")
-    add("| ADR (PT) | 来源 | a | E | ROR [95%CI] | PRR [95%CI] | χ² | IC (IC025) | EBGM (EB05) | 信号 |")
-    add("|---|---|---|---|---|---|---|---|---|---|")
+    add(
+        "「信号」列只读统计规则;「类别」列说明该 PT 是不是药物反应:产品问题、用药错误、使用情形、"
+        "疗效不佳、结局(如死亡)和疾病进程不是药物反应,「临床信号」仅在类别为反应时为是"
+        "(类别表见 data/pt_categories.json)。"
+    )
+    add("")
+    add(
+        "| ADR (PT) | 类别 | 来源 | a | E | ROR [95%CI] | PRR [95%CI] | χ² | IC (IC025) "
+        "| EBGM (EB05) | 信号 | 临床信号 |"
+    )
+    add("|---|---|---|---|---|---|---|---|---|---|---|---|")
     for row in result.signals:
         shown = row.display
         add(
-            f"| {row.reaction} | {source_label(row.source)} "
+            f"| {row.reaction} | {category_label(row.pt_category)} | {source_label(row.source)} "
             f"| {shown['a']} | {shown['expected_count'] or '—'} "
             f"| {shown['ror']} [{shown['ror_ci95_lower']}, {shown['ror_ci95_upper']}] "
             f"| {shown['prr']} [{shown['prr_ci95_lower']}, {shown['prr_ci95_upper']}] "
             f"| {shown['chi2']} | {shown['ic']} ({shown['ic025']}) "
             f"| {shown['ebgm']} ({shown['eb05']}) "
-            f"| {signal_verdict(row)} |"
+            f"| {signal_verdict(row)} "
+            f"| {'**是**' if row.clinical_signal else '否'} |"
         )
     add("")
     example = next((row for row in result.signals if row.expected_count_calculation["worked_example"] is not None), None)
@@ -353,7 +447,104 @@ def _section_signals(add, result: AnalysisResult) -> None:
         add("")
         add("同一份报告可同时计入多个目标 ADR,各 ADR 的 a 不可相加;合并终点行按报告计一次。")
         add("")
+    _section_indication_stratum(add, result)
 
+
+_STRATUM_STATUS_ZH = {
+    "computed": "已计算",
+    "empty": "研究范围内没有同时含目标药与该适应证的报告,不可估计",
+    "no_comparators": "该适应证的报告全部含目标药,没有对照,不可估计",
+    "inconsistent": "计数不能构成主分析报告集的子集,已舍弃",
+    "failed": "计算失败",
+    "not_searchable": "适应证不是拉丁字符,无法检索",
+    "not_computed_frozen_tier": "冻结快照档不按适应证限定,未计算",
+}
+_STRATUM_ROW_ZH = {
+    "not_estimable": "不可估计(分层内无该 PT 报告)",
+    "inconsistent": "计数不一致,已舍弃",
+    "failed": "计数失败",
+}
+
+
+def indication_stratum_view(result: AnalysisResult) -> dict | None:
+    """What the report states about the same-indication stratum (Markdown and docx).
+
+    None when no indication was requested: then the report has no such section.
+    """
+    stratum = result.indication_stratum
+    if result.indication is None or stratum is None:
+        return None
+    status = stratum.get("status", "")
+    view: dict = {
+        "title": f"同适应证对照(敏感性分析:{result.indication})",
+        "intro": (
+            "药物组、背景与 N 同时限定为报告中某药品的适应证含该术语的报告(报告级:"
+            "适应证不一定属于目标药),四格仍按主分析的参照报告集口径计算,不使用全库分母;"
+            "判定规则与主表相同。用于检视适应证混杂,不替代主分析。"
+        ),
+        "headers": [],
+        "rows": [],
+    }
+    if status != "computed":
+        reason = stratum.get("reason") or ""
+        view["summary"] = (
+            f"分层结果:{_STRATUM_STATUS_ZH.get(status, status)}"
+            + (f"({reason})" if reason else "")
+            + "。主分析不受影响。"
+        )
+        return view
+    view["summary"] = (
+        f"分层报告集:目标药 {_int(stratum['drug_total'])} 份,N={_int(stratum['n'])}"
+        f"(背景窗内含该适应证的报告 {_int(stratum['grand_total'])} 份)。"
+    )
+    view["headers"] = [
+        "ADR (PT)", "主分析 a", "主分析 ROR [95%CI]", "分层 a", "分层 N",
+        "分层 ROR [95%CI]", "分层 IC025", "分层信号",
+    ]
+    for row in result.signals:
+        shown = row.display
+        main = f"{shown['ror']} [{shown['ror_ci95_lower']}, {shown['ror_ci95_upper']}]"
+        estimate = row.indication_stratum
+        if estimate is None or estimate.status != "ok":
+            label = _STRATUM_ROW_ZH.get(estimate.status, estimate.status) if estimate else "—"
+            view["rows"].append([row.reaction, shown["a"], main, label, "—", "—", "—", "—"])
+            continue
+        ror = number_display.interval(
+            estimate.ror, estimate.ror_ci95_lower, estimate.ror_ci95_upper, kind="ratio"
+        )
+        view["rows"].append([
+            row.reaction, shown["a"], main, _int(estimate.a), _int(estimate.n),
+            f"{ror['estimate']} [{ror['lower']}, {ror['upper']}]",
+            number_display.estimate(estimate.ic025) or "—",
+            "是" if estimate.is_signal else "否",
+        ])
+    return view
+
+
+INDICATION_STRATUM_LIMITATION = (
+    "同适应证对照按报告级适应证限定:openFDA 将 patient.drug[] 扁平化,适应证可能属于同一报告中的其他药品;"
+    "适应证由报告者填写且常缺失,缺失适应证的报告不在分层内;分层样本更小,置信区间更宽,"
+    "只能部分控制适应证混杂,不能控制疾病严重程度、合并用药或报告动机。"
+)
+
+
+def _section_indication_stratum(add, result: AnalysisResult) -> None:
+    """4.3: each row's 2x2 inside the same-indication stratum (only when requested)."""
+    view = indication_stratum_view(result)
+    if view is None:
+        return
+    add(f"### 4.3 {view['title']}")
+    add("")
+    add(view["intro"])
+    add("")
+    add(view["summary"])
+    add("")
+    if view["rows"]:
+        add("| " + " | ".join(view["headers"]) + " |")
+        add("|" + "---|" * len(view["headers"]))
+        for cells in view["rows"]:
+            add("| " + " | ".join(cells) + " |")
+        add("")
 
 def _section_focus_adrs(add, result: AnalysisResult) -> None:
     itp = result.interpretation
@@ -389,6 +580,7 @@ def _section_label_check(add, result: AnalysisResult) -> None:
         "labeled": "已标注",
         "partially_labeled": "部分标注",
         "unlabeled": "**未标注**",
+        "undetermined": "**未确定**(说明书节选中未找到,不等于未标注)",
     }
     for item in check.checks:
         quotes = (
@@ -466,6 +658,8 @@ def _section_limitations(add, result: AnalysisResult) -> None:
             "自动筛查的 top PT 已跳过非不良反应术语(" + "、".join(result.top_pt_excluded) + "),"
             "它们的报告仍在背景中。"
         )
+    if result.indication is not None:
+        limitations.append(INDICATION_STRATUM_LIMITATION)
     if not result.gps_prior_fitted:
         limitations.append(
             "EBGM/EB05 使用未拟合的 GPS 优化起始先验(α1=0.2,β1=0.1,α2=2,β2=4,w=1/3);"
@@ -524,7 +718,7 @@ def _signal_row_cells(row: SignalRow) -> list[str]:
     return [
         row.reaction,
         row.source,
-        _int(row.a), _int(row.b), _int(row.c), _int(row.d), _int(row.n),
+        _plain_int(row.a), _plain_int(row.b), _plain_int(row.c), _plain_int(row.d), _plain_int(row.n),
         _raw(row.ror), _raw(row.ror_ci95_lower), _raw(row.ror_ci95_upper),
         _raw(row.prr), _raw(row.prr_ci95_lower), _raw(row.prr_ci95_upper),
         _raw(row.chi2), _raw(row.ic), _raw(row.ic025), _raw(row.ebgm), _raw(row.eb05),
@@ -533,6 +727,8 @@ def _signal_row_cells(row: SignalRow) -> list[str]:
         row.gps_prior_id or "",
         "yes" if row.is_signal else "no",
         _raw(row.chi2_yates) if row.chi2_yates is not None else "",
+        row.pt_category,
+        "yes" if row.clinical_signal else "no",
     ]
 
 
@@ -560,6 +756,15 @@ def _degradation_reason(result: AnalysisResult) -> str:
 def _raw(value: float) -> str:
     """A machine value: the shortest string that reads back as the same float."""
     return repr(float(value))
+
+
+def _plain_int(value: float) -> str:
+    """A count as a machine reads it: digits only, no thousands separator.
+
+    The CSV once carried "1,880", which pandas reads as a string column (L2,
+    2026-12-10 review). A non-integral cell keeps its exact value.
+    """
+    return str(int(value)) if float(value).is_integer() else repr(float(value))
 
 
 def _int(value: float) -> str:

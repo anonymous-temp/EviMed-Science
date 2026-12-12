@@ -45,6 +45,7 @@ inputs:
   - drug
   optional:
   - adverseEvent
+  - indication
   - dateRange
   - drugAliases
   - suspectRoles

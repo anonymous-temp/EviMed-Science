@@ -7,6 +7,8 @@ OpenScience specialist_jobs contract (mirrors the other Python agents):
 request.json:
     {"drug": "atorvastatin",                     # required
      "reactions": ["myalgia", "myopathy"],       # optional
+     "indication": "prostate cancer",            # optional, English MedDRA term:
+                                                 # adds a same-indication stratum
      "outputLanguage": "zh" | "en"}              # optional, default zh
 
 On success writes safety-report.md / safety-report.docx / safety-report.pdf
@@ -56,6 +58,16 @@ def _optional_date(request: dict, name: str) -> str | None:
     return value
 
 
+def _optional_indication(request: dict) -> str | None:
+    """The optional same-indication stratum term; absent or blank means none."""
+    value = request.get("indication")
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > 200:
+        raise ValueError("indication must be a string of at most 200 characters")
+    return " ".join(value.split()) or None
+
+
 def _write_result(output_dir: Path, value: dict) -> None:
     # What the job spent at the provider travels with every outcome: a failed
     # job's tokens were paid for too. The adapter forwards it to EviMed's
@@ -88,6 +100,7 @@ def run(request_path: Path, output_dir: Path) -> int:
         if roles is not None and (not roles or not set(roles) <= {"PS", "SS", "C", "I"}):
             raise ValueError("suspectRoles must contain one or more of PS, SS, C, I")
         routes = _bounded_string_list(request, "administrationRoutes")
+        indication = _optional_indication(request)
         scope_dates = {
             name: _optional_date(request, name)
             for name in (
@@ -110,6 +123,7 @@ def run(request_path: Path, output_dir: Path) -> int:
                 study_date_to=scope_dates["studyDateTo"],
                 background_date_from=scope_dates["backgroundDateFrom"],
                 background_date_to=scope_dates["backgroundDateTo"],
+                indication=indication,
             )
         )
         names = [
@@ -154,11 +168,16 @@ def run(request_path: Path, output_dir: Path) -> int:
                 "extractedAt": provenance.get("extracted_at", ""),
                 # The data date of live counts: openFDA's FAERS release.
                 "dataLastUpdated": provenance.get("openfda_last_updated", ""),
+                # What the numbers were computed under (normalized drug, the
+                # name fields searched, the roles and windows the tier applied).
+                "effectiveScope": provenance.get("scope", {}),
+                # The request as received.
                 "scope": {
                     "drugAliases": list(aliases or ()),
                     "suspectRoles": list(roles or ()),
                     "administrationRoutes": list(routes or ()),
                     **scope_dates,
+                    **({"indication": indication} if indication is not None else {}),
                 },
             },
         )

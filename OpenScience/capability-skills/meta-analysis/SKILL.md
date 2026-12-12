@@ -21,12 +21,12 @@ statistical notation.
 
 ## Show results as they come
 
-This work takes many minutes; the person sees its shape and its first findings early, not only at the end.
+This work takes many minutes. The person sees early what is under way and gets each sound result as soon as it exists; the full deliverable still arrives at the end. A form, length or file type the person asked for overrides these defaults.
 
-1. Open with a short step list (`todo_write`, five to eight steps in the person's language) and tick each step off as it finishes.
-2. As soon as there is something worth reading — what is already known about the question, the first sources read — say it in a few plain sentences, and say that it is a first look and the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
-3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply.
-4. The full result replaces the first look; where they differ, say what changed.
+1. When the work has several stages the person would want to follow, track them with `todo_write`: as many steps as the work actually has, each ticked off as it finishes.
+2. Once there is something sourced to say — what is already known about the question, the first sources read — give a first look in a few plain sentences and say that the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. With nothing sourced yet, say what is under way instead of writing one. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
+3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply. A file already handed over is rewritten only when its inputs or the request changed.
+4. The full result replaces the first look; where they differ, say what changed, without repeating what did not.
 
 ## Scope the question
 
@@ -76,9 +76,8 @@ bookkeeping notices never justify discarding supported work.
    sleep or interval of your own. A queued or running response is not a completed
    review. Do not manufacture interim study counts, effects, GRADE ratings,
    figures, or conclusions.
-   The job runs up to its 180-minute wall clock, so it needs at most about 240
-   status calls; stop calling when that budget is spent and report the last state
-   observed. Treat the job as failed only on a terminal failure or when
+   The engine's own wall clock ends a job that overruns, so keep no call count
+   of your own. Treat the job as failed only on a terminal failure or when
    `updatedAt` has not moved for 10 minutes, and record the state you observed
    either way.
 4. At the terminal response, record the exact `releaseStatus`, artifact paths,
@@ -147,6 +146,24 @@ to avoid duplication is a different case. Raw database retrieval counts and
 post-deduplication flow counts use different denominators; state each scope
 separately unless a recorded mapping establishes their overlap. Keep usable
 analyses while describing these limits, without inventing an adjudication step.
+
+**Every prespecified outcome.** The protocol's outcomes are the review's
+commitment. The cover gives each one its fate, read from the analysis
+directory's `synthesis_result.json` (the primary estimate and the other
+outcomes beside it): pooled, with its estimate; or not pooled, with the reason
+the engine recorded — no included study reported it, one study reported it, or
+the results formed no eligible analysis set. An outcome that was not pooled is
+an evidence gap stated as such, never omitted and never computed by hand. A
+review that pooled one of three outcomes says so in its first lines.
+
+**Trials, not reports.** Studies, participants and contrasts are counted by
+trial. A protocol, its main report, companion and subgroup papers and a
+correction are one trial; the engine recognises them by registration or trial
+name and lets one report contribute each comparison of a trial, naming the
+others it left out in its `modules`. A
+multi-arm trial's shared control enters a pooled analysis once, with its arms'
+covariance, or the extra contrast is left out; describe what the engine did,
+never split or reuse a control group yourself.
 
 **Certainty.** The unattended job rates only the GRADE domains code can compute
 (for instance inconsistency and imprecision) and records the rest as not

@@ -441,7 +441,7 @@
       "name": "deep-research",
       "origin": "capability-skill",
       "source": {"kind":"release"},
-      "digest": "sha256:c4edb94d2a38f4a884e7a7a777373756e2f47bbe7df009aa0bd19e54548eb9f2",
+      "digest": "sha256:df2bf25946690c6a1356544a91f983c2825cd1359bc793f5a49140cb4197abd6",
       "digestAlgorithm": "release-directory-v1"
     },
     {
@@ -498,7 +498,7 @@
       "origin": "capability",
       "version": "1.3.2",
       "source": {"kind":"release"},
-      "digest": "sha256:90822f8420f5bb60abad5041070ce601b49a1680b41792cfeabdc2def71c1e60",
+      "digest": "sha256:c6ee4df3cf84a92705dcd37b6270f66b0812d135be08b12033aebcbb475508dd",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"adr_case_query","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -522,6 +522,7 @@
           "accepts": [
             "drug",
             "adverseEvent",
+            "indication",
             "dateRange",
             "drugAliases",
             "suspectRoles",
@@ -544,7 +545,7 @@
       "origin": "capability",
       "version": "1.2.1",
       "source": {"kind":"release"},
-      "digest": "sha256:5e79fa7e6b028ebe41545fcc3721b77029801e09a31590570695427fdfd50b7a",
+      "digest": "sha256:87887c0884b201736157048a9ba97e625c63019257ce3e84fefec4eaba155d40",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"scripts/check_links.py","sha256":"333025c01335cc7d8fd1a9f1ebbb9cfafd0aec43f1e4480acd78036766895eea"},
@@ -581,7 +582,7 @@
       "origin": "capability",
       "version": "3.0.2",
       "source": {"kind":"release"},
-      "digest": "sha256:5f500aba4d94f8954725c83d1e544cecba17ac29164ddfe33852a7ca0569f6c0",
+      "digest": "sha256:cf28435b829fd0df6ce9adc07e14acd52c2ca18a34d8c25a1d22e6f20aec7316",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -623,7 +624,7 @@
       "origin": "capability",
       "version": "2.5.2",
       "source": {"kind":"release"},
-      "digest": "sha256:320abacccfce9ff29217fdc7419393f724846d56c9ea3d5bad1476aa19d5dd4c",
+      "digest": "sha256:ba419369e2dd38f8fe892adb2e2aec10bc131a92fa75803854e5306fea9202af",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -738,7 +739,7 @@
       "origin": "capability",
       "version": "2.4.1",
       "source": {"kind":"release"},
-      "digest": "sha256:96b60cff44576794006b2f829e2248f6dfe11d42e2ba78c24c87a7839cff3284",
+      "digest": "sha256:f7720cc4149729e5c5eb4116da96f5eb42b29f6400e533019c947202bea23410",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -797,7 +798,7 @@
       "origin": "capability",
       "version": "1.1.1",
       "source": {"kind":"release"},
-      "digest": "sha256:c3820b786f3fe1ba1f85b6a8e0f89ced719b01b393f1e0e9c468e6949b9f53cb",
+      "digest": "sha256:06712493f1824c62bf1f76aa978859a325278ff1684d91ed10e6e56f33b91ff1",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1009,7 +1010,7 @@
       "origin": "capability",
       "version": "1.2.1",
       "source": {"kind":"release"},
-      "digest": "sha256:4468060966e99edd5c803a8a87c9695f4e08546e144c3fce0341852025473e2b",
+      "digest": "sha256:67697c3f39afc0793a80de3617505693c2e2def60db8bfab274935b2ad635e92",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1043,7 +1044,7 @@
       "origin": "capability",
       "version": "1.3.1",
       "source": {"kind":"release"},
-      "digest": "sha256:2fafca9a758ffc5166a5477a08c1e2da67d487e4c9d4e00c614cfb127ca8c56f",
+      "digest": "sha256:ec78f2def3c6650ffe9c8e2662a6e17f5390a27453a01db68d6a1028e0f27101",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1077,7 +1078,7 @@
       "origin": "capability",
       "version": "1.1.5",
       "source": {"kind":"release"},
-      "digest": "sha256:ed662955b86f8e079815bf2733c8b5b00f39fb3f281422f7ae82e9c8037e899c",
+      "digest": "sha256:8a864b841e11e9f88e5078da3e52d33ec41fdddd3629907978b0a6f22c59e01e",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [{"path":"scripts/report_links.py","sha256":"a3de45a57258864f27b16354bdf35527b0d5af279ed08ab159c34f1ab59d3349"}],
       "dependencies": [{"kind":"platform-tool","name":"meta_analysis","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}],
@@ -1155,7 +1156,7 @@
       "origin": "capability",
       "version": "2.5.1",
       "source": {"kind":"release"},
-      "digest": "sha256:a1b8885cfc105df8de83beee8a24881ea3184446dceb72eb703f3643288b2776",
+      "digest": "sha256:eac35c9f99498e6edd74726a6d91f11ce740926b2ccb3153f2edfa58ee71646c",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1197,7 +1198,7 @@
       "origin": "capability",
       "version": "1.1.1",
       "source": {"kind":"release"},
-      "digest": "sha256:8035f66db6c96896090f426fc2f61106babaeb6621b92a736b57671314e058d1",
+      "digest": "sha256:c36af019fd863498341da6f6c3bf1d303d11899b71413e827d1b75b2b1847539",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"data_source_catalog","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1230,7 +1231,7 @@
       "origin": "capability",
       "version": "1.2.1",
       "source": {"kind":"release"},
-      "digest": "sha256:46385ed111939d6fdc90649930f5acb5ccaa6d89f5fdf5806201a94e5e6e6150",
+      "digest": "sha256:68fd747eb43e3ad5a4795d6984adc0ffb32616a27d907342b14a30c6286c75bf",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1277,7 +1278,7 @@
       "origin": "capability",
       "version": "1.6.1",
       "source": {"kind":"release"},
-      "digest": "sha256:2394f504e5ea5d4fd05c2d07af7038599641da786d02e1f976499613498e013d",
+      "digest": "sha256:b1450af23d17b894385f027dd30367ae495a831c7d83a935b2fe597632c9222b",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"scripts/evidence_floor.py","sha256":"93539711a11a4cc733a43b0844a212cfbfd0c574dad8bbf1f224e5a04286dd71"},
@@ -1340,7 +1341,7 @@
       "origin": "capability",
       "version": "1.6.1",
       "source": {"kind":"release"},
-      "digest": "sha256:4097419379722496b2be72b9339f2a165ab55cb20a123540bc4b599c16a87aa3",
+      "digest": "sha256:4a023d03bfb57064889682160902b8593dae9943c4440237dde814df3f13480f",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"scripts/analysis_checks.py","sha256":"40adc68ef0f749f8c69859999684be324831bb95917bfc3ee33f21ecbac568c5"},

@@ -29,8 +29,11 @@ function prng(seed) {
 /** @template T @param {() => number} random @param {readonly T[]} items @returns {T} */
 const pick = (random, items) => items[Math.floor(random() * items.length)];
 
-const DONE = ["succeeded", "completed", "success", "running", "queued", "done", "partial", "degraded"];
-const NOT_RUN = ["failed", "failed_at_source_resolution", "not_started", "not_started_missing_input", "no_input", "no_input_missing_manuscript", "error", "error_timeout"];
+const DONE = ["succeeded", "completed", "success", "done", "partial", "degraded"];
+// An engine that was still running or queued when the run ended, timed out or was cancelled analysed nothing a reader can use
+// (2026-12-12 review: these used to read as "no evidence", and the run as a success).
+const NOT_RUN = ["failed", "failed_at_source_resolution", "not_started", "not_started_missing_input", "no_input", "no_input_missing_manuscript", "error", "error_timeout",
+  "running", "queued", "timeout", "timed_out", "cancelled", "canceled", "missing_input"];
 const FIELDS = ["terminalStatus", "terminalState", "jobStatus", "status"];
 
 // -- D4-5 / D5-1: the label is read from the record's machine fields ---------------------------------------------------

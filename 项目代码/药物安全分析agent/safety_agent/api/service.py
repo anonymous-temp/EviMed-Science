@@ -34,8 +34,7 @@ from safety_agent.normalize.adr import normalize_adr_async
 from safety_agent.normalize.drugs import normalize_drug
 from safety_agent.openfda.client import OpenFDAClient
 from safety_agent.openfda.queries import (
-    DRUG_FIELD_MEDICINALPRODUCT,
-    DRUG_FIELD_OPENFDA_GENERIC,
+    DRUG_FIELD_UNION,
     LiveDrugScope,
     characterization_roles,
     date_range_clause,
@@ -233,7 +232,7 @@ class ServiceContext:
     # -- full analysis jobs -------------------------------------------------
 
     def make_pipeline(
-        self, on_stage=None, *, timeout_seconds: float = 300.0
+        self, on_stage=None, *, timeout_seconds: float = 300.0, indication: str | None = None
     ) -> AnalysisPipeline:
         return AnalysisPipeline(
             openfda=self.openfda,
@@ -253,6 +252,7 @@ class ServiceContext:
             background_date_from=self.background_date_from,
             background_date_to=self.background_date_to,
             gps_prior=self.gps_prior,
+            indication=indication,
         )
 
     async def run_job(self, job: Job) -> None:
@@ -264,7 +264,7 @@ class ServiceContext:
 
         async with self._sem:
             try:
-                pipeline = self.make_pipeline(on_stage=on_stage)
+                pipeline = self.make_pipeline(on_stage=on_stage, indication=job.indication)
                 result = await pipeline.run(
                     job.drug, job.reactions, language=job.language
                 )
@@ -290,10 +290,10 @@ class ServiceContext:
                 logger.warning("job %s failed: %s", job.id, exc)
 
     async def run_sync(
-        self, drug: str, reactions: list[str], language: str
+        self, drug: str, reactions: list[str], language: str, indication: str | None = None
     ) -> tuple[AnalysisResult, dict[str, Path | None]]:
         """Synchronous (?wait=true) analysis: result + artifacts."""
-        job = self.jobs.create(drug, reactions, language, None)
+        job = self.jobs.create(drug, reactions, language, indication)
         await self.run_job(job)
         if job.status != "succeeded" or job.result is None:
             if job.exception is not None:
@@ -340,7 +340,7 @@ class ServiceContext:
         drug: str,
         reactions: list[str],
         *,
-        drug_field: str = DRUG_FIELD_OPENFDA_GENERIC,
+        drug_field: str = DRUG_FIELD_UNION,
         ps_only: bool = True,
     ) -> SignalComputationResult:
         """Normalize + 2x2 + metrics only (no overview, no LLM).
@@ -450,18 +450,8 @@ class ServiceContext:
             drug_total = await self.openfda.count_total(drug_search)
         except NoResults:
             drug_total = 0
-        if drug_total == 0 and drug_field == DRUG_FIELD_OPENFDA_GENERIC:
-            # same documented fallback as the full pipeline
-            logger.warning(
-                "no reports via openfda_generic for %r; falling back to medicinalproduct",
-                drug_norm.normalized,
-            )
-            drug_field = DRUG_FIELD_MEDICINALPRODUCT
-            drug_search = live_scope.search(drug_field)
-            try:
-                drug_total = await self.openfda.count_total(drug_search)
-            except NoResults:
-                drug_total = 0
+        # The same exposure set as the full pipeline (the union of the
+        # drug-name fields by default): no field-by-field fallback.
         if drug_total == 0:
             raise NoDataError(
                 await explain_empty_scope(

@@ -11,7 +11,7 @@ Use this skill when a question requires more than a short factual answer or a si
 
 1. Decompose the question into the answerable subquestions it needs; when the request gives an outline, decompose each of its sections.
 2. Define the evidence hierarchy and inclusion criteria before searching.
-3. Run at least two query variants for each major subquestion when the topic permits.
+3. Vary the query for each major subquestion (synonyms, class names, population and outcome terms) until further variants stop surfacing relevant records.
 4. Search more than one source class. For biomedical work, combine literature indexes, guideline sources, and authoritative regulatory or public-health documents.
 5. Preserve every query, filter, date, result count, identifier, access level, and screening decision.
 6. Deduplicate by DOI, PMID, stable URL, then normalized title.
@@ -45,12 +45,12 @@ Run retrieval as an explicit search → read → refine → re-search loop:
 3. Refine the query from what was read: add newly found synonyms, drug class names, and population or outcome terms, and drop terms that returned only irrelevant records.
 4. Re-search with the refined queries and deduplicate against earlier result sets.
 
-Stop a subquestion when two consecutive refined queries add no new relevant sources, or after three refinement iterations, whichever comes first; then report what the loop covered and what it could not reach.
+Stop a subquestion as soon as a refined query adds no new relevant source, or when what remains uncovered is a gap no reachable source fills; repeating a query that already came back empty is not a further search. Then report what the loop covered and what it could not reach.
 
 ## Quality rules
 
-- Let the number of sources follow the scope: dozens to a few hundred for a comprehensive review.
-- Inspect at least three to five pivotal sources in full and more for clinical questions with heterogeneous evidence.
+- Let the number of sources follow the scope: a comprehensive review may need hundreds, a narrow question a few.
+- Inspect in full every source a conclusion rests on, and more where clinical evidence is heterogeneous.
 - Every material factual claim must resolve to a source actually inspected at the required access level.
 - Cross-check high-consequence conclusions against more than one independent source.
 - Label model synthesis and clinical inference separately from directly reported findings.
@@ -61,7 +61,7 @@ Stop a subquestion when two consecutive refined queries add no new relevant sour
 
 ## Deliverable standard
 
-The final report must include:
+A form or length the person asked for comes first; a short answer still states its scope, its uncertainty and the sources it rests on. Otherwise the final report includes:
 
 - a concise research question and scope;
 - reproducible search and selection methods;

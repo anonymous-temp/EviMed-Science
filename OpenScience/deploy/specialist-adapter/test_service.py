@@ -182,6 +182,24 @@ def test_topic_request_preserves_context_and_rejects_invalid_types(tmp_path, mon
             module._validated_arguments({**request, **invalid})
 
 
+def test_drug_safety_request_accepts_an_optional_bounded_indication(tmp_path, monkeypatch) -> None:
+    module, _, _, _ = _load_service(tmp_path, monkeypatch)
+    monkeypatch.setenv("EVIMED_SPECIALIST_KIND", "drug-safety-analysis")
+    request = {"action": "start", "drug": "darolutamide", "indication": "prostate cancer"}
+    assert module._validated_arguments(request) == request
+    assert module._validated_arguments({"action": "start", "drug": "darolutamide"}) == {
+        "action": "start", "drug": "darolutamide",
+    }
+    import pytest
+    for invalid in ("", "   ", "x" * 201, ["prostate cancer"], 3):
+        with pytest.raises(ValueError):
+            module._validated_arguments({**request, "indication": invalid})
+    # Another specialist does not take the field.
+    monkeypatch.setenv("EVIMED_SPECIALIST_KIND", "peer-review")
+    with pytest.raises(ValueError):
+        module._validated_arguments({"action": "start", "manuscript": "paper.md", "indication": "x"})
+
+
 def test_http_topic_job_persists_the_validated_request(tmp_path, monkeypatch) -> None:
     module, client, secret, workspace = _load_service(tmp_path, monkeypatch, kind="research-topic-selection")
     marker = tmp_path / "agent" / "services" / "task_service.py"

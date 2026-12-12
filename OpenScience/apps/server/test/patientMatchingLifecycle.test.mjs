@@ -74,8 +74,27 @@ test('archives cannot link to host code or escape their fixed package root', asy
 async function serviceFixture(t, postgres = null, { warm = true } = {}) {
   const { config, entry } = await fixture(t);
   const rows = new Map(), queued = [], events = [];
-  const client = { query: async () => ({ rows: [{ acquired: true }] }) };
-  const database = postgres ?? { query: client.query, transaction: async operation => operation(client), withTransactionClient: async (_client, operation) => operation() };
+  // A stand-in for the project fence's session lock and for the transactions around it: who holds the fence, which backend the
+  // fence's session is, how many transactions are open, and how many sessions were ended instead of returned to the pool.
+  const fence = { holder: null, pid: 1, transactions: 0, ends: 0, failUnlock: false };
+  const client = {
+    query: async sql => {
+      if (/pg_try_advisory_lock\(/.test(sql)) {
+        if (fence.holder) return { rows: [{ acquired: false, pid: fence.pid }] };
+        fence.holder = 'worker'; return { rows: [{ acquired: true, pid: fence.pid }] };
+      }
+      if (/pg_advisory_unlock/.test(sql)) {
+        if (fence.failUnlock) { fence.failUnlock = false; throw new Error('connection reset'); }
+        const released = fence.holder === 'worker'; if (released) fence.holder = null; return { rows: [{ released }] };
+      }
+      if (/pg_backend_pid/.test(sql)) return { rows: [{ pid: fence.pid }] };
+      return { rows: [{ acquired: true }] };
+    },
+    end: async () => { fence.ends++; if (fence.holder === 'worker') fence.holder = null; },
+  };
+  const database = postgres ?? { query: client.query,
+    transaction: async operation => { fence.transactions++; try { return await operation(client); } finally { fence.transactions--; } },
+    withTransactionClient: async (_client, operation) => operation(), withClient: async operation => operation(client), withoutTransactionClient: work => work() };
   let epoch = 'runtime-0', busy = false, stopping = false, rejectNext = false, runtimeImage = image;
   const runtime = {
     config: { ...config, runtimeSandboxMode: 'docker' }, key: () => project.id, runtimes: new Map(),
@@ -103,6 +122,9 @@ async function serviceFixture(t, postgres = null, { warm = true } = {}) {
       events.push(['probe', candidate?.release.releaseId ?? null]);
       return RuntimeManager.prototype.probePatientMatchingGeneration.call(runtime, target, candidate);
     },
+    // What a rolled-back start is closed by (RuntimeManager.closeRejectedStart): only the runtime it names, if still registered.
+    closed: 0,
+    closeRejectedStart: async (target, live) => { runtime.closed++; if (runtime.runtimes.get(target.id) === live) runtime.runtimes.delete(target.id); },
   };
   if (warm) runtime.runtimes.set(project.id, { patientMatchingGeneration: null });
   const service = new PatientMatchingLifecycleService(database, { config, catalogue: [entry], access: async (user, id) => { if (user.id !== project.userId || id !== project.id) throw Object.assign(new Error('forbidden'), { status: 403 }); return project; }, runtime,
@@ -113,7 +135,7 @@ async function serviceFixture(t, postgres = null, { warm = true } = {}) {
     withLease: async (_owner, _id, _token, operation) => operation(client), renew: async () => true, finish: async (_owner, _id, _token, result) => result, finishWithLease: async (_owner, _id, _token, result, operation) => { await operation(client); return result; }, fail: async (_owner, _id, _token, error, options) => ({ error, ...options }) };
   const worker = new PatientMatchingLifecycleWorker({ service });
   const reconcile = async action => { const state = await service.current(project); return service.reconcile({ id: project.userId }, project.id, { action, releaseId: entry.releaseId, expectedRevision: state?.revision ?? 0 }); };
-  return { service, worker, reconcile, queued, events, runtime, entry, setImage: value => { runtimeImage = value; }, busy: value => { busy = value; }, rejectNext: () => { rejectNext = true; } };
+  return { service, worker, reconcile, queued, events, runtime, entry, fence, setImage: value => { runtimeImage = value; }, busy: value => { busy = value; }, rejectNext: () => { rejectNext = true; } };
 }
 
 test('install, idle disable, uninstall and historical immutable identities survive without touching active turns', async t => {
@@ -541,4 +563,96 @@ test('startup migrates an exhausted withdrawn selection once, including concurre
   await Promise.all([f.service.refreshAfterStartup(), f.service.selectForRuntime(project)]);
   assert.equal((await statusFromRoute(f.service)).state, 'refresh-failed');
   assert.equal((await f.service.current(project)).revision, effective.revision + 1);
+});
+
+// 376 s on production (2026-12-11): one transaction held the project fence, its rows and a pool connection across the runtime's
+// replacement and probes. The fence is the same lock and is held for the same span; no transaction is open across a runtime wait.
+test('the runtime is replaced, probed and stopped under the held project fence with no transaction open', async t => {
+  for (const outcome of ['effective', 'rolled-back']) {
+    const f = await serviceFixture(t, null, { warm: false });
+    const seen = [];
+    const watch = name => { const original = f.runtime[name]; f.runtime[name] = async (...args) => {
+      seen.push([name, f.fence.transactions, f.fence.holder]); return original(...args); }; };
+    for (const name of ['replacePatientMatchingGeneration', 'probePatientMatchingGeneration', 'stopIdleRuntime']) watch(name);
+    await f.reconcile('install');
+    if (outcome === 'rolled-back') f.rejectNext();
+    assert.equal((await f.worker.runClaimed(f.queued[0])).phase, outcome);
+    assert.deepEqual(new Set(seen.map(([name]) => name)), new Set(['replacePatientMatchingGeneration', 'probePatientMatchingGeneration', 'stopIdleRuntime']), outcome);
+    for (const [name, transactions, holder] of seen) {
+      assert.equal(transactions, 0, `${outcome}: ${name} waits on the runtime with no transaction open`);
+      assert.equal(holder, 'worker', `${outcome}: ${name} runs under the project fence`);
+    }
+    assert.equal(f.fence.holder, null, 'the fence is released'); assert.equal(f.fence.ends, 0, 'and its session returns to the pool');
+    assert.equal(f.runtime.runtimes.has(project.id), false, 'the proof runtime of a cold project is released');
+  }
+});
+
+test('a project fence held by admission or another apply defers the job without touching the runtime', async t => {
+  const f = await serviceFixture(t);
+  await f.reconcile('install');
+  f.fence.holder = 'admission';
+  const outcome = await f.worker.runClaimed(f.queued[0]);
+  assert.equal(outcome.retry, true); assert.equal(outcome.refundAttempt, true); assert.equal(outcome.error.code, 'plugin_runtime_busy');
+  assert.equal(f.events.length, 0); assert.equal(f.fence.holder, 'admission', 'another holder\'s fence is never released');
+  assert.equal((await f.service.current(project)).payload.phase, 'waiting');
+  f.fence.holder = null;
+  assert.equal((await f.worker.runClaimed(f.queued[0])).phase, 'effective');
+});
+
+test('a fence lost during proof publishes nothing, leaves the runtime to whoever was admitted, and ends its session', async t => {
+  const f = await serviceFixture(t);
+  let finished = 0; const finish = f.worker.jobs.finishWithLease;
+  f.worker.jobs.finishWithLease = async (...args) => { finished++; return finish(...args); };
+  const probe = f.runtime.probePatientMatchingGeneration;
+  f.runtime.probePatientMatchingGeneration = async (...args) => { const result = await probe(...args); f.fence.pid = 2; return result; };
+  await f.reconcile('install');
+  assert.equal(await f.worker.runClaimed(f.queued[0]), null, 'not a success: the lease ends and the job is claimed again');
+  assert.equal(finished, 0);
+  const state = (await f.service.current(project)).payload;
+  assert.equal(state.phase, 'waiting'); assert.equal(state.effective, null);
+  assert.equal(f.runtime.closed, 0, 'a lost fence never closes a runtime admission may already be using');
+  assert.ok(f.runtime.runtimeGeneration(project));
+  assert.equal(f.fence.ends, 1, 'a session that may still hold the fence is ended, never pooled');
+  assert.equal(await f.service.resolveTool(project, 'match_assess'), null);
+});
+
+test('a lease lost during proof publishes nothing and closes the runtime this apply created', async t => {
+  const f = await serviceFixture(t);
+  await f.reconcile('install');
+  const probe = f.runtime.probePatientMatchingGeneration;
+  f.runtime.probePatientMatchingGeneration = async (...args) => { const result = await probe(...args); f.service.jobs.renew = async () => false; return result; };
+  assert.equal(await f.worker.runClaimed(f.queued[0]), null);
+  const state = (await f.service.current(project)).payload;
+  assert.equal(state.phase, 'waiting'); assert.equal(state.effective, null);
+  assert.equal(f.runtime.closed, 1); assert.equal(f.runtime.runtimeGeneration(project), null);
+  assert.equal(f.fence.holder, null); assert.equal(f.fence.ends, 0);
+});
+
+test('an owner decision during proof wins: the apply fails by name, closes what it started and the next revision applies', async t => {
+  const f = await serviceFixture(t);
+  await f.reconcile('install');
+  const probe = f.runtime.probePatientMatchingGeneration;
+  let decided = false;
+  f.runtime.probePatientMatchingGeneration = async (...args) => {
+    const result = await probe(...args);
+    if (!decided) { decided = true; await f.reconcile('disable'); }
+    return result;
+  };
+  const outcome = await f.worker.runClaimed(f.queued[0]);
+  assert.equal(outcome.error.code, 'product_revision_conflict'); assert.equal(outcome.retry, false);
+  const state = await f.service.current(project);
+  assert.equal(state.payload.phase, 'waiting'); assert.equal(state.payload.effective, null);
+  assert.equal(f.runtime.closed, 1, 'the runtime this apply started is closed, as its rolled-back transaction used to');
+  assert.equal(f.runtime.runtimeGeneration(project), null);
+  assert.deepEqual(await f.worker.runClaimed(f.queued[0]), { superseded: true }, 'the stale job never publishes');
+  assert.equal((await f.worker.runClaimed(f.queued[1])).phase, 'disabled');
+});
+
+test('an unconfirmed fence release ends the session and keeps the committed outcome', async t => {
+  const f = await serviceFixture(t);
+  await f.reconcile('install');
+  f.fence.failUnlock = true;
+  assert.equal((await f.worker.runClaimed(f.queued[0])).phase, 'effective');
+  assert.equal(f.fence.ends, 1); assert.equal(f.fence.holder, null);
+  assert.ok(await f.service.resolveTool(project, 'match_assess'));
 });

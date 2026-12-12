@@ -6,12 +6,14 @@ import hashlib
 import html
 import io
 import concurrent.futures
+import contextvars
 import copy
 import json
 import math
 import os
 import re
 import sqlite3
+import sys
 from pathlib import Path
 import stat
 import threading
@@ -26,6 +28,7 @@ from datetime import datetime, timezone
 import drug_label_index
 import fixtures
 import jurisdictions
+import literature_identity
 from disproportionality import SIGNAL_RULE, contingency_metrics
 
 
@@ -152,6 +155,29 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 _OPENER = urllib.request.build_opener(_NoRedirectHandler())
+# The deadline an operation shares across the threads it starts (a monotonic time, or None): every request made in a
+# context that carries one is refused once it has passed and waits at most what is left of it. Set only by an operation
+# that fans out (`_composite`, `drug_selection`); a single search keeps its own per-request timeout.
+_OPERATION_DEADLINE = contextvars.ContextVar("evimed_operation_deadline", default=None)
+# The private EviMed index answers one runtime's requests at most this many at a time, whichever searches ask. Before
+# the evidence packet ran its four searches side by side, the most it ever saw from one packet was one.
+EVIMED_INDEX_MAX_CONCURRENT = 2
+_EVIMED_INDEX_SLOTS = threading.BoundedSemaphore(EVIMED_INDEX_MAX_CONCURRENT)
+
+
+def _deadline_remaining(scope):
+    """Seconds the current operation's shared deadline still allows, None without one; past it, a timeout."""
+    deadline_at = _OPERATION_DEADLINE.get()
+    if deadline_at is None:
+        return None
+    remaining = deadline_at - time.monotonic()
+    if remaining <= 0:
+        import source_outcome  # lazy: it imports this module
+        raise source_outcome.timed_out(
+            "%s was not asked: the operation's shared time budget was already spent." % scope,
+            scope=scope, reason="deadline_before_attempt", retryable=True,
+        )
+    return remaining
 _NCBI_RATE_LOCK = threading.Lock()
 _NCBI_LAST_REQUEST = 0.0
 
@@ -319,7 +345,15 @@ def _direct_credential(credential_profile):
         metadata = os.fstat(descriptor)
         if not stat.S_ISREG(metadata.st_mode) or metadata.st_size <= 0 or metadata.st_size > 8 * 1024:
             raise ValueError("invalid credential file")
-        if metadata.st_mode & 0o077:
+        # The same single mount exception as host-preflight.readEviMedApiKeyFile.
+        # Check the opened descriptor, never the name alone or a second stat.
+        shared_evidence = (
+            credential_profile == "evimed-evidence"
+            and configured == "/run/secrets/evimed-api-key"
+            and metadata.st_uid == 0 and metadata.st_gid == 10002
+            and stat.S_IMODE(metadata.st_mode) == 0o440
+        )
+        if metadata.st_mode & 0o077 and not shared_evidence:
             raise ValueError("credential file permissions are too broad")
         value = os.read(descriptor, metadata.st_size + 1).decode("utf-8").strip()
         if not value or len(value) > 8 * 1024 or any(character.isspace() for character in value):
@@ -390,6 +424,12 @@ def _open_remote(url, accepted, method="GET", json_body=None, timeout_seconds=No
             method="POST",
         )
     timeout = _timeout() if timeout_seconds is None else min(max(float(timeout_seconds), 1), 60)
+    # The index's address is internal; a run must not carry it into anything it writes.
+    remaining = _deadline_remaining(
+        "The EviMed index" if str(url).startswith(EVIMED_EVIDENCE_BASE_URL) else (urllib.parse.urlsplit(url).hostname or "The source")
+    )
+    if remaining is not None:
+        timeout = max(1.0, min(timeout, remaining))
     return _OPENER.open(request, timeout=timeout)
 
 
@@ -982,12 +1022,22 @@ def _evimed_post(path, body):
             False,
         )
     url = "%s/%s" % (EVIMED_EVIDENCE_BASE_URL, path.lstrip("/"))
-    payload = _get_json(
-        url,
-        method="POST",
-        json_body=body,
-        credential_profile="evimed-evidence",
-    )
+    remaining = _deadline_remaining("The EviMed index")
+    if not _EVIMED_INDEX_SLOTS.acquire(timeout=remaining if remaining is not None else _timeout() * 3):
+        import source_outcome  # lazy: it imports this module
+        raise source_outcome.timed_out(
+            "The EviMed index was not asked: %d other requests held it for the whole wait." % EVIMED_INDEX_MAX_CONCURRENT,
+            scope="The EviMed index", reason="index_busy", retryable=True,
+        )
+    try:
+        payload = _get_json(
+            url,
+            method="POST",
+            json_body=body,
+            credential_profile="evimed-evidence",
+        )
+    finally:
+        _EVIMED_INDEX_SLOTS.release()
     if payload.get("code") != 200 or not isinstance(payload.get("data"), dict):
         raise PublicSourceError(
             "evimed_evidence_invalid_response",
@@ -1193,9 +1243,8 @@ def _evimed_literature_records(arguments, compact=False):
     DOI/PMID when it carries them (what the merge matches on). `offset` pages within what the one query can return."""
     limit = min(arguments.get("limit", 10), 100)
     offset = int(arguments.get("offset") or 0)
-    candidate_count = limit
-    if offset:
-        candidate_count = min(max(candidate_count, offset + limit + 1), INDEX_REACHABLE_RESULTS)
+    # Look ahead even on page one. A full page without a total cannot certify exhaustion.
+    candidate_count = min(offset + limit + 1, INDEX_REACHABLE_RESULTS)
     body = {"query": arguments["query"][:512], "count": candidate_count}
     field_map = {
         "articleTypes": "articleTypes",
@@ -1218,20 +1267,23 @@ def _evimed_literature_records(arguments, compact=False):
     records = answered
     wrong_language = [record for record in records if _language_mismatch(record, arguments.get("language"))]
     records = [record for record in records if not _language_mismatch(record, arguments.get("language"))]
-    distinct, duplicates = [], 0
-    for record in records:
-        identity = _record_identity({**_dict(record), "url": _evimed_record_url(_dict(record).get("url"))})
-        if any(_same_record(identity, held) for held, _ in distinct):
-            duplicates += 1
-        else:
-            distinct.append((identity, record))
-    records = [record for _, record in distinct]
-    page = records[offset:offset + limit]
-    items, sources = [], []
-    for index, value in enumerate(page):
-        record = _dict(value)
+    groups, identity_labels = literature_identity.group([
+        _record_identity({**_dict(record), "url": _evimed_record_url(_dict(record).get("url"))}) for record in records
+    ])
+    duplicates = len(records) - len(groups)
+    kept_at = [members[0] for members in groups]
+
+    def item_id(position):
+        """The item id of the record kept at `position` of the distinct list (what a label names)."""
+        return "EVIMED-LITERATURE:%s" % str(_dict(records[kept_at[position]]).get("id") or position).strip()
+
+    position_of = {kept: position for position, kept in enumerate(kept_at)}
+    page_positions = list(range(len(groups)))[offset:offset + limit]
+    items, sources, ambiguous = [], [], 0
+    for position in page_positions:
+        record = _dict(records[kept_at[position]])
         title = _first_text(record.get("title"))
-        identifier = str(record.get("id") or index + offset).strip()
+        identifier = item_id(position)[len("EVIMED-LITERATURE:"):]
         record_url = _evimed_record_url(record.get("url"))
         journal = record.get("journal")
         item = {
@@ -1253,8 +1305,13 @@ def _evimed_literature_records(arguments, compact=False):
             for key in ("doi", "pmid"):
                 if isinstance(record.get(key), (str, int)) and str(record.get(key)).strip():
                     item[key] = str(record.get(key)).strip()
+        label = identity_labels.get(kept_at[position])
+        if label:
+            item["identityCheck"] = _identity_check(label["status"], [item_id(position_of[other]) for other in label["with"]])
+            ambiguous += 1
         items.append({key: value for key, value in item.items() if value not in (None, "", [])})
         sources.append(_source(item["id"], title, record_url, "evimed-literature"))
+    page = [records[kept_at[position]] for position in page_positions]
     items, match = _with_query_match(items, arguments["query"], page)
     noise = _index_noise_warning(match)
     return {
@@ -1265,11 +1322,15 @@ def _evimed_literature_records(arguments, compact=False):
             **({"queryMatch": match} if match else {}),
             **({"excludedForLanguage": len(wrong_language)} if wrong_language else {}),
             **({"duplicatesDropped": duplicates} if duplicates else {}),
-            "outcome": _index_outcome(len(items), offset, limit, len(records), len(answered) >= candidate_count),
+            **({"identityChecks": ambiguous} if ambiguous else {}),
+            "outcome": _index_outcome(
+                len(items), offset, len(groups), answered=len(answered), asked=candidate_count, index_total=data.get("total"),
+            ),
         },
         "sources": sources,
         "warnings": [
             *([noise] if noise else []),
+            *([_IDENTITY_CHECK_WARNING % ambiguous] if ambiguous else []),
         ],
         "next_actions": [
             "AI summaries and indexed metadata are discovery aids. Open the primary record and verify the study design, population, outcomes, and effect estimates.",
@@ -1277,21 +1338,42 @@ def _evimed_literature_records(arguments, compact=False):
     }
 
 
-def _index_outcome(returned, offset, limit, held, source_had_more):
-    """How a page of the index ended. It states no total, so "more" is what this query can still reach."""
-    from source_outcome import complete, more_available, no_results  # lazy: it imports this module
-    if returned == 0:
+def _index_outcome(returned, offset, held, *, answered, asked, index_total=None):
+    """How a page of the index ended.
+
+    `held` is how many distinct records this answer kept, `answered` how many the index sent for the `asked` count,
+    and `index_total` the index's own count of matches when it states one (counted before duplicates and the
+    language check). One query reaches at most INDEX_REACHABLE_RESULTS records: past that nothing is "complete"
+    unless the index's own total says so, and the answer says what it could not reach (audit 2026-12-12: a full
+    page of 100 with a total of 250 was reported complete)."""
+    from source_outcome import complete, more_available, no_results, truncated  # lazy: it imports this module
+    total = index_total if isinstance(index_total, int) and not isinstance(index_total, bool) and index_total >= 0 else None
+    more_exists = total > answered if total is not None else answered >= asked
+    if returned == 0 and not more_exists:
         return no_results(
             reason="no_match" if offset == 0 else "past_the_end",
             how="The EviMed index returned nothing here. That is not evidence that no study exists: try one or two core words, or the other language.",
+            **({"indexTotal": total} if total is not None and offset == 0 else {}),
         )
-    seen = offset + returned
-    if held > seen or (source_had_more and seen < INDEX_REACHABLE_RESULTS):
+    seen = min(held, offset + returned)
+    # An offset into the deduplicated prefix cannot progress if this page was empty.
+    if held > seen or (returned and more_exists and answered >= asked and asked < INDEX_REACHABLE_RESULTS):
         return more_available(
             returned=seen, total=None, next_arguments={"offset": seen, "databases": ["internal"]},
             how="%d records read; call again with offset=%d and databases [\"internal\"] for the next ones, up to the first %d this query can reach." % (seen, seen, INDEX_REACHABLE_RESULTS),
+            **({"indexTotal": total} if total is not None else {}),
         )
-    return complete(returned=seen)
+    if more_exists:
+        return truncated(
+            kept=seen, limit=INDEX_REACHABLE_RESULTS, unit="results reachable",
+            how=(
+                "The EviMed index returned %d raw records%s. Coverage is incomplete or unknown. Narrow the query "
+                "(more specific words, a date range, a language or an article type) to reach the rest."
+                % (answered, " of the %d it reports" % total if total is not None else "")
+            ),
+            **({"indexTotal": total} if total is not None else {}),
+        )
+    return complete(returned=seen, **({"indexTotal": total} if total is not None else {}))
 
 
 
@@ -1773,35 +1855,21 @@ def _evimed_index_literature(arguments, left_out, query, limit, compact=False):
         )
 
 
-def _title_key(title):
-    """A title as the merge compares it: case, punctuation and spacing do not tell two records apart."""
-    return re.sub(r"[\W_]+", "", str(title or "").casefold())
+# Which records are one publication is decided in `literature_identity` (pure, order-free): an identifier both
+# carry decides, a title joins only what no identifier contradicts, and an ambiguous record is kept and labelled.
+_record_identity = literature_identity.identity
 
 
-_PUBMED_URL_PMID_RE = re.compile(r"pubmed\.ncbi\.nlm\.nih\.gov/(\d{1,9})(?:[/?#]|$)", re.IGNORECASE)
-_DOI_URL_PREFIX_RE = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", re.IGNORECASE)
+def _identity_check(status, with_ids):
+    """The label an ambiguous record carries: `unresolved` (its title fits several publications that disagree) or
+    `conflict` (it shares a title or an identifier with a record whose other identifier contradicts it)."""
+    return {"status": status, "with": sorted({str(value) for value in with_ids})}
 
 
-def _record_identity(item):
-    """`(doi, pmid, title key)` of a literature item, each empty when it has none.
-
-    The EviMed index carries a PubMed link and rarely a DOI, so the PMID is read from the link as well.
-    """
-    item = _dict(item)
-    doi = _DOI_URL_PREFIX_RE.sub("", str(item.get("doi") or "").strip()).casefold()
-    pmid = str(item.get("pmid") or "").strip()
-    if not pmid:
-        match = _PUBMED_URL_PMID_RE.search(str(item.get("url") or ""))
-        pmid = match.group(1) if match else ""
-    return doi, pmid, _title_key(item.get("title"))
-
-
-def _same_record(left, right):
-    """The same publication: DOI when both have one, else PMID when both have one, else the normalised title."""
-    for index in (0, 1):
-        if left[index] and right[index]:
-            return left[index] == right[index]
-    return bool(left[2]) and left[2] == right[2]
+_IDENTITY_CHECK_WARNING = (
+    "%d record(s) carry identityCheck: their title or identifiers match more than one publication that disagree "
+    "with each other, so none was dropped as a duplicate. Read the records it names and keep the right one."
+)
 
 
 def _literature_merged(arguments, left_out, query, limit):
@@ -1838,13 +1906,20 @@ def _literature_merged(arguments, left_out, query, limit):
         return result
     pubmed_items = _list(_dict(result.get("data")).get("items"))
     held = [_record_identity(item) for item in pubmed_items]
-    kept, dropped = [], 0
+    kept, dropped, ambiguous = [], 0, 0
     for item in index_items:
-        identity = _record_identity(item)
-        if any(_same_record(identity, other) for other in held):
+        verdict, which = literature_identity.match(_record_identity(item), held)
+        if verdict == "same":
             dropped += 1
-        else:
-            kept.append(item)
+            continue
+        if verdict == "unresolved" and isinstance(item, dict):
+            # Its title fits several PubMed records with different identifiers: which one it is, nobody here knows.
+            item = {**item, "identityCheck": _identity_check("unresolved", [
+                str(_dict(pubmed_items[index]).get("id")) for index in which
+            ] + _list(_dict(item.get("identityCheck")).get("with")))}
+        if isinstance(item, dict) and item.get("identityCheck"):
+            ambiguous += 1
+        kept.append(item)
     kept_ids = {str(item.get("id")) for item in kept if isinstance(item, dict)}
     result["data"] = {**_dict(result.get("data")), "items": pubmed_items + kept}
     result["sources"] = _list(result.get("sources")) + [
@@ -1856,9 +1931,14 @@ def _literature_merged(arguments, left_out, query, limit):
         "Retrieved %d PubMed records (Best Match, listed first) and %d more from the EviMed index; %d index records PubMed also returned were dropped as duplicates."
         % (len(pubmed_items), len(kept), dropped)
     )
+    if ambiguous:
+        result["data"]["identityChecks"] = ambiguous
     result["warnings"] = [
         *result["warnings"],
-        *(warning_text for warning_text in _list(index.get("warnings")) if warning_text not in result["warnings"]),
+        *([_IDENTITY_CHECK_WARNING % ambiguous] if ambiguous else []),
+        *(warning_text for warning_text in _list(index.get("warnings"))
+          if warning_text not in result["warnings"]
+          and warning_text != _IDENTITY_CHECK_WARNING % _dict(index.get("data")).get("identityChecks", 0)),
     ]
     result["next_actions"] = [_COMPACT_INDEX_WARNING] + result["next_actions"] + [
         action for action in _list(index.get("next_actions")) if action not in result["next_actions"]
@@ -2592,14 +2672,117 @@ def adr_signal(arguments):
     }
 
 
-def _capture(function, arguments, warnings):
+# The four searches of a drug evidence packet (labels, guidelines, trials, literature) used to run one after another,
+# each with its own retries, so the packet waited for the sum of four slow sources and a source that failed became a
+# bare string among the warnings: "the source was down" and "the source holds nothing" read alike (audit 2026-12-12).
+# They run side by side now, at most COMPOSITE_MAX_WORKERS at once, under one deadline the four share; each keeps its
+# own answer or failure, and one failing never fails the others.
+COMPOSITE_MAX_WORKERS = 4
+# Inside source_transport.MAX_DEADLINE_SECONDS (150 s) and the kernel's 180 s, so the packet's own answer is what a
+# run sees. One drug_selection_evaluation call shares one such deadline across all its candidates.
+COMPOSITE_DEADLINE_SECONDS = 120.0
+_COMPOSITE_SEARCHES = ("labels", "guidelines", "trials", "literature")
+
+
+def _search_entry(name, result=None, error=None, timed_out=False):
+    """One search of a packet as data: whether it returned records, returned none, or could not be read, and why.
+
+    `result` is `records` or `no_records` when the source answered, else one of the three failure names of
+    source_outcome; "no_records" is a source that answered and held nothing, never one that could not be read."""
+    import source_outcome  # lazy: it imports this module
+    if timed_out:
+        return {"search": name, "result": "timeout", "reason": "deadline", "retryable": True,
+                "message": "The %s search did not finish within the packet's %d s." % (name, int(COMPOSITE_DEADLINE_SECONDS))}
+    if error is not None:
+        if isinstance(error, SourceNotConfigured):
+            state, reason = "denied", "not_configured"
+        elif isinstance(error, PublicSourceError):
+            state = getattr(error, "state", None) or source_outcome.state_of(error.code) or "unavailable"
+            reason = getattr(error, "reason", None) or error.code
+        else:
+            state, reason = "unavailable", "connector_error"
+        return {
+            "search": name, "result": state, "reason": reason,
+            "retryable": bool(getattr(error, "retryable", False)),
+            "message": str(error) if isinstance(error, PublicSourceError) else "%s failed: %s" % (name, type(error).__name__),
+        }
+    data = _dict(_dict(result).get("data"))
+    items = _list(data.get("items"))
+    entry = {"search": name, "result": "records" if items else "no_records", "returned": len(items)}
+    if isinstance(data.get("outcome"), dict):
+        entry["outcome"] = data["outcome"]
+    if _list(data.get("notConfigured")):
+        entry["notConfigured"] = list(data["notConfigured"])
+    return entry
+
+
+def _within_deadline(deadline_at, function, arguments):
+    """Run one search in its own copied context with the shared deadline set, so every request it makes stops at it."""
+    _OPERATION_DEADLINE.set(deadline_at)
+    return function(arguments)
+
+
+def _run_searches(plans, deadline_at):
+    """`plans` as `[(name, function, arguments)]`, run at most COMPOSITE_MAX_WORKERS at a time until `deadline_at`.
+
+    Returns `{name: (result, error, timed_out)}`. A search still running at the deadline is reported as timed out and
+    left to end on its own: every request it would still make is refused by the deadline and the one in flight waits
+    at most what was left of it, so nothing outlives the packet by more than one socket timeout's floor."""
+    pool = concurrent.futures.ThreadPoolExecutor(
+        max_workers=min(COMPOSITE_MAX_WORKERS, len(plans)) or 1, thread_name_prefix="evimed-packet",
+    )
     try:
-        result = function(arguments)
-        warnings.extend(result.get("warnings", []))
-        return result
-    except PublicSourceError as error:
-        warnings.append(str(error))
-        return {"data": {"items": []}, "sources": []}
+        futures = {
+            name: pool.submit(contextvars.copy_context().run, _within_deadline, deadline_at, function, arguments)
+            for name, function, arguments in plans
+        }
+        concurrent.futures.wait(futures.values(), timeout=max(0.0, deadline_at - time.monotonic()))
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    outcomes = {}
+    for name, future in futures.items():
+        if not future.done() or future.cancelled():
+            outcomes[name] = (None, None, True)
+            continue
+        error = future.exception()
+        if error is not None and not isinstance(error, PublicSourceError):
+            # A defect, not a source outage: traceable on stderr, and the other searches still stand.
+            print("Composite search %s failed (%s)" % (name, type(error).__name__), file=sys.stderr)
+        outcomes[name] = (None, error, False) if error is not None else (future.result(), None, False)
+    return outcomes
+
+
+def _packet_outcome(entries, returned):
+    """The packet's own outcome, from its searches': what came back, and which searches could not be read."""
+    import source_outcome  # lazy: it imports this module
+    failed = [
+        source_outcome.failed_part(
+            entry["search"], entry["result"], entry["reason"],
+            "Retry the %s search on its own once; a search that could not be read is not evidence that nothing exists." % entry["search"]
+            if entry["result"] != "denied" else "Do not retry the %s search unchanged; say it was not searched." % entry["search"],
+            message=entry["message"],
+        )
+        for entry in entries if entry["result"] in source_outcome.FAILURE_STATES
+    ]
+    if returned:
+        bounded = any(_dict(entry.get("outcome")).get("state") in ("more_available", "truncated") for entry in entries)
+        block = source_outcome.truncated(
+            kept=returned, limit=None, unit="records per search",
+            how="Each search of this packet returns its first few records; call that search tool directly to read on.",
+        ) if bounded else source_outcome.complete(returned=returned)
+        return source_outcome.with_failures(block, failed)
+    if len(failed) == len(entries):
+        states = {entry["state"] for entry in failed}
+        return {
+            "state": "timeout" if states == {"timeout"} else ("denied" if states == {"denied"} else "unavailable"),
+            "reason": "every_search_failed",
+            "how": "No search of this packet could be read. That is not evidence that no label, guideline, trial or paper exists; retry once later.",
+            "failed": failed,
+        }
+    return source_outcome.with_failures(source_outcome.no_results(
+        reason="no_match",
+        how="The searches that answered hold no record for this drug and question. That is not evidence that none exists; broaden the question.",
+    ), failed)
 
 
 def _composite(arguments, mode):
@@ -2607,26 +2790,77 @@ def _composite(arguments, mode):
     drug = arguments["drug"]
     indication = arguments.get("proposedUse") or arguments.get("indication") or ""
     query = "%s %s" % (drug, indication)
-    label_result = _capture(labels, {
-        "drug": drug,
-        "product": arguments.get("product"),
-        "jurisdiction": arguments.get("jurisdiction"),
-        "limit": 5,
-    }, warnings)
-    guideline_result = _capture(guideline, {
-        "query": query,
-        "jurisdiction": arguments.get("jurisdiction"),
-        "limit": 5,
-    }, warnings)
-    trial_result = _capture(trials, {
-        "query": query,
-        "limit": 5,
-    }, warnings)
-    literature_result = _capture(literature, {
-        "query": query,
-        "limit": 8,
-        "databases": ["internal", "pubmed"],
-    }, warnings)
+    plans = [
+        ("labels", labels, {
+            "drug": drug,
+            "product": arguments.get("product"),
+            "jurisdiction": arguments.get("jurisdiction"),
+            "limit": 5,
+        }),
+        ("guidelines", guideline, {
+            "query": query,
+            "jurisdiction": arguments.get("jurisdiction"),
+            "limit": 5,
+        }),
+        ("trials", trials, {
+            "query": query,
+            "limit": 5,
+        }),
+        ("literature", literature, {
+            "query": query,
+            "limit": 8,
+            "databases": ["internal", "pubmed"],
+        }),
+    ]
+    own_deadline = time.monotonic() + COMPOSITE_DEADLINE_SECONDS
+    outer = _OPERATION_DEADLINE.get()
+    outcomes = _run_searches(plans, own_deadline if outer is None else min(outer, own_deadline))
+    results, entries, left_out = {}, [], []
+    # In the packet's own order, whatever order the searches finished in.
+    for name in _COMPOSITE_SEARCHES:
+        result, error, timed_out = outcomes[name]
+        entry = _search_entry(name, result, error, timed_out)
+        entries.append(entry)
+        results[name] = _dict(result)
+        if result is not None:
+            warnings.extend(_list(_dict(result).get("warnings")))
+        else:
+            warnings.append("The %s search could not be read (%s): %s" % (name, entry["result"], entry["message"]))
+        if isinstance(error, SourceNotConfigured):
+            left_out.append(error)
+        left_out.extend(SourceNotConfigured(connector) for connector in entry.get("notConfigured", ()))
+    sections = {
+        name: _list(_dict(results[name].get("data")).get("items")) for name in _COMPOSITE_SEARCHES
+    }
+    combined_sources = [source for name in _COMPOSITE_SEARCHES for source in _list(results[name].get("sources"))]
+    sources = []
+    seen_sources = set()
+    for source in combined_sources:
+        key = (source.get("source"), source.get("id"), source.get("url"))
+        if key not in seen_sources:
+            seen_sources.add(key)
+            sources.append(source)
+    returned = sum(len(items) for items in sections.values())
+    searches = {entry["search"]: {key: value for key, value in entry.items() if key != "search"} for entry in entries}
+    outcome = _packet_outcome(entries, returned)
+    failed_names = [entry["search"] for entry in entries if entry["result"] not in ("records", "no_records")]
+    if not sources:
+        every_failed = len(failed_names) == len(entries)
+        return _note_left_out({
+            "status": "warning",
+            "summary": (
+                "No search of the managed evidence packet could be read; this is not evidence that no records exist."
+                if every_failed else
+                "Managed evidence sources returned no traceable records%s." % (
+                    " (not searched: %s)" % ", ".join(failed_names) if failed_names else "")
+            ),
+            "data": {"items": [], "searches": searches, "outcome": outcome},
+            "warnings": warnings or ["No traceable managed evidence was retrieved."],
+            "next_actions": [
+                "Retry once later, then say which sources could not be read."
+                if every_failed else "Broaden the question or configure a private EviMed evidence adapter."
+            ],
+        }, _distinct_left_out(left_out))
     data = {
         "mode": mode,
         "drug": drug,
@@ -2640,61 +2874,69 @@ def _composite(arguments, mode):
             )
             if arguments.get(key)
         },
-        "labels": label_result.get("data", {}).get("items", []),
-        "guidelines": guideline_result.get("data", {}).get("items", []),
-        "trials": trial_result.get("data", {}).get("items", []),
-        "literature": literature_result.get("data", {}).get("items", []),
+        **sections,
+        "searches": searches,
+        "outcome": outcome,
     }
-    combined_sources = label_result.get("sources", []) + guideline_result.get("sources", []) + trial_result.get("sources", []) + literature_result.get("sources", [])
-    sources = []
-    seen_sources = set()
-    for source in combined_sources:
-        key = (source.get("source"), source.get("id"), source.get("url"))
-        if key not in seen_sources:
-            seen_sources.add(key)
-            sources.append(source)
-    if not sources:
-        return {
-            "status": "warning",
-            "summary": "Managed evidence sources returned no traceable records.",
-            "data": {"items": []},
-            "warnings": warnings or ["No traceable managed evidence was retrieved."],
-            "next_actions": ["Broaden the question or configure a private EviMed evidence adapter."],
-        }
     common_warnings = warnings + ["Retrieved-source coverage is not equivalent to a complete jurisdictional or HTA review."]
-    return {
+    return _note_left_out({
         "status": "warning",
-        "summary": "Assembled a traceable managed evidence packet across labels, guidelines, trials, and literature.",
+        "summary": "Assembled a traceable managed evidence packet across labels, guidelines, trials, and literature%s." % (
+            " (could not read: %s)" % ", ".join(failed_names) if failed_names else ""),
         "data": data,
         "sources": sources,
         "warnings": common_warnings,
         "next_actions": ["Resolve contradictory sources and state evidence gaps before drawing conclusions."],
-    }
+    }, _distinct_left_out(left_out))
+
+
+def _distinct_left_out(left_out):
+    """One SourceNotConfigured per connector, the one that carries its display name first."""
+    by_connector = {}
+    for error in left_out:
+        held = by_connector.get(error.connector)
+        if held is None or (held.title == held.connector and error.title != error.connector):
+            by_connector[error.connector] = error
+    return list(by_connector.values())
 
 
 def drug_selection(arguments):
     warnings = []
+    not_configured = []
     candidates = arguments["candidateDrugs"][:10]
     records = []
     sources = []
-    for drug in candidates:
-        packet = _composite({
-            "drug": drug,
-            "indication": arguments["indication"],
-            "population": arguments.get("population"),
-            "jurisdiction": arguments.get("jurisdiction"),
-        }, "drug-selection-evidence")
-        packet_data = packet.get("data", {})
-        records.append({
-            "drug": drug,
-            "labelRecords": len(packet_data.get("labels", [])),
-            "guidelineRecords": len(packet_data.get("guidelines", [])),
-            "trialRecords": len(packet_data.get("trials", [])),
-            "literatureRecords": len(packet_data.get("literature", [])),
-            "scores": None,
-        })
-        sources.extend(packet.get("sources", []))
-        warnings.extend(packet.get("warnings", []))
+    # One deadline for the whole comparison: ten candidates of four searches each used to be ten packets' worth of
+    # waiting, past the kernel's limit, and a candidate not reached in time is said as such, not as zero records.
+    token = _OPERATION_DEADLINE.set(time.monotonic() + COMPOSITE_DEADLINE_SECONDS)
+    try:
+        for drug in candidates:
+            packet = _composite({
+                "drug": drug,
+                "indication": arguments["indication"],
+                "population": arguments.get("population"),
+                "jurisdiction": arguments.get("jurisdiction"),
+            }, "drug-selection-evidence")
+            packet_data = packet.get("data", {})
+            searches = _dict(packet_data.get("searches"))
+            records.append({
+                "drug": drug,
+                "labelRecords": len(packet_data.get("labels", [])),
+                "guidelineRecords": len(packet_data.get("guidelines", [])),
+                "trialRecords": len(packet_data.get("trials", [])),
+                "literatureRecords": len(packet_data.get("literature", [])),
+                # Per search: records, no_records, or the reason it could not be read. A zero count above is only
+                # "nothing found" where this says no_records.
+                "searches": {name: _dict(entry).get("result") for name, entry in searches.items()},
+                "scores": None,
+            })
+            sources.extend(packet.get("sources", []))
+            warnings.extend(packet.get("warnings", []))
+            for connector in _list(packet_data.get("notConfigured")):
+                if connector not in not_configured:
+                    not_configured.append(connector)
+    finally:
+        _OPERATION_DEADLINE.reset(token)
     warnings.append("This public connector provides evidence coverage, not validated formulary scores or price data.")
     if len(arguments["candidateDrugs"]) > len(candidates):
         warnings.append("Only the first 10 candidate medicines were queried in this bounded public-source call.")
@@ -2702,7 +2944,8 @@ def drug_selection(arguments):
         return {
             "status": "warning",
             "summary": "No traceable public evidence was retrieved for the candidate medicines.",
-            "data": {"items": []},
+            # What each candidate's searches did, so "found nothing" and "could not read" stay apart.
+            "data": {"items": [], "candidates": records, **({"notConfigured": not_configured} if not_configured else {})},
             "warnings": list(dict.fromkeys(warnings)),
             "next_actions": ["Broaden the indication or candidate list, or supply institution-specific evidence for these medicines."],
         }
@@ -2716,7 +2959,10 @@ def drug_selection(arguments):
     return {
         "status": "warning",
         "summary": "Retrieved a traceable evidence-coverage inventory for %d candidate medicines." % len(records),
-        "data": {"items": records, "weights": arguments.get("selectionCriteria") or [], "budgetContext": arguments.get("budgetContext")},
+        "data": {
+            "items": records, "weights": arguments.get("selectionCriteria") or [], "budgetContext": arguments.get("budgetContext"),
+            **({"notConfigured": not_configured} if not_configured else {}),
+        },
         "sources": unique_sources,
         "warnings": list(dict.fromkeys(warnings)),
         "next_actions": ["Assess each domain from this evidence, then call evimed_drug_selection_evaluation with action=compile and an institution-supplied scoring rubric to obtain a transparent weighted score."],

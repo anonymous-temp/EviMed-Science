@@ -51,6 +51,8 @@ export interface FrameRunState {
   stalled?: boolean;
   /** The run ended without handing over an analysis (`runDidNotDeliver`): the frame titles its files 「已写出的文件」 (UX-21). */
   didNotDeliver?: boolean;
+  partialResearch?: boolean;
+  firstFileSeconds?: number;
   errorCode?: string | null;
   runId: string | null;
   sessionId?: string;
@@ -125,6 +127,13 @@ function deliverablesFromPlan(run: WebAgentRun): FrameDeliverable[] {
   return (run.planItems ?? []).map((item) => ({ id: item.id, title: item.title, status: item.status, attempts: item.attempts }));
 }
 
+function fileTiming(run: WebAgentRun): { firstFileSeconds?: number } {
+  if (!run.firstUsefulFileAt || !run.startedAt || !run.finishedAt) return {};
+  const start = Date.parse(run.startedAt);
+  const file = Date.parse(run.firstUsefulFileAt);
+  return file >= start && file <= Date.parse(run.finishedAt) ? { firstFileSeconds: Math.ceil((file - start) / 1000) } : {};
+}
+
 /** The frame's state as the ledger record gives it, before any event. */
 export function runStateFromRecord(run: WebAgentRun): FrameRunState {
   const record = run as WebAgentRun & { title?: string | null; progress?: Record<string, unknown> | null;
@@ -135,6 +144,8 @@ export function runStateFromRecord(run: WebAgentRun): FrameRunState {
   return {
     runId: run.id,
     stepActions: run.stepActions ?? {}, availableActions: run.availableActions ?? [], stalled: run.stalled === true,
+    ...(run.research?.completion === "partial" ? { partialResearch: true } : {}),
+    ...fileTiming(run),
     didNotDeliver: runDidNotDeliver(run), errorCode: run.errorCode ?? null,
     sessionId: run.sessionId,
     state: run.status,

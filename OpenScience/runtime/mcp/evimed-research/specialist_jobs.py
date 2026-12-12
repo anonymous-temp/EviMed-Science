@@ -121,6 +121,7 @@ SPECS = {
             "studyDateTo",
             "backgroundDateFrom",
             "backgroundDateTo",
+            "indication",
         ),
     },
 }
@@ -470,6 +471,12 @@ def start_job(tool_name, arguments, execution_context=None):
                 not isinstance(item, str) or not item.strip() or len(item) > 200 for item in value
             ):
                 raise SpecialistJobError("specialist_input_invalid", "resourceConstraints must be at most 20 nonempty strings of at most 200 characters")
+    if tool_name == "drug_safety_analysis" and "indication" in arguments and (
+        not isinstance(arguments["indication"], str)
+        or not arguments["indication"].strip()
+        or len(arguments["indication"]) > 200
+    ):
+        raise SpecialistJobError("specialist_input_invalid", "indication must be a nonempty string of at most 200 characters")
     for required in spec["required"]:
         if not str(arguments.get(required) or "").strip():
             raise SpecialistJobError("specialist_input_required", "%s requires %s." % (spec["label"], required))

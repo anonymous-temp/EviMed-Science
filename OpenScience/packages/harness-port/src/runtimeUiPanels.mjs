@@ -452,8 +452,12 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
     const cards = h(FileCards, { model, sessionId: typeof session?.sessionId === 'string' ? session.sessionId : null, useResource });
     // UX-21: a run recorded as no analysis (`didNotDeliver`, the run record's own word) still hands its files over, titled for
     // what they are — files it wrote — and not as a delivery.
-    return live?.didNotDeliver === true
-      ? h('div', { 'data-evimed-files-title': '' }, h('div', { style: { ...meta, marginTop: '16px' } }, '已写出的文件'), cards)
+    const fileHeading = live?.didNotDeliver === true ? '已写出的文件' : live?.partialResearch === true ? '部分完成，以下文件可用' : '';
+    const seconds = live?.firstFileSeconds;
+    const time = Number.isSafeInteger(seconds) && seconds >= 0
+      ? `首个文件用时 ${seconds < 60 ? seconds + ' 秒' : Math.ceil(seconds / 60) + ' 分钟'}` : '';
+    return fileHeading || time
+      ? h('div', { 'data-evimed-files-title': '' }, h('div', { style: { ...meta, marginTop: '16px' } }, [fileHeading, time].filter(Boolean).join(' · ')), cards)
       : cards;
   };
 

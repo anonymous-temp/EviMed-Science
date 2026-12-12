@@ -37,9 +37,13 @@ FIELD_PATIENT_AGE_UNIT = "patient.patientonsetageunit"
 
 #: Standardized drug-name field (openFDA enrichment). NOTE: values are
 #: stored as uppercase salt forms ("ATORVASTATIN CALCIUM") and the field is
-#: only populated for a subset of reports (~74% for atorvastatin), so
-#: ``.exact`` is unusable and coverage is partial — see drug_clause().
+#: only populated for a subset of reports (47.7% of atorvastatin's, measured
+#: 2026-12-10), so ``.exact`` is unusable and coverage is partial: the live
+#: exposure set is the union of this field, the reporter-supplied active
+#: substance and the product name (see LiveDrugScope).
 FIELD_DRUG_GENERIC = "patient.drug.openfda.generic_name"
+#: The reporter-supplied active-substance field; a second route to the ingredient.
+FIELD_DRUG_ACTIVESUBSTANCE = "patient.drug.activesubstance.activesubstancename"
 
 #: Drug-role field. The raw-FAERS name is ``role_cod``, but openFDA does
 #: NOT expose it (verified 404); the documented equivalent is
@@ -49,6 +53,12 @@ FIELD_DRUG_GENERIC = "patient.drug.openfda.generic_name"
 #: role_cod=PS (documented in the report limitations).
 FIELD_DRUG_CHARACTERIZATION = "patient.drug.drugcharacterization"
 FIELD_DRUG_ROUTE = "patient.drug.drugadministrationroute"
+#: The indication a reporter gave for a drug entry (MedDRA PT text, English).
+#: Searched tokenized as a phrase: case-insensitive, and the phrase may sit
+#: inside a longer indication ("prostate cancer" also matches "metastatic
+#: prostate cancer"). openFDA flattens ``patient.drug[]``, so the match is
+#: report-level: some drug entry in the report lists the indication.
+FIELD_DRUG_INDICATION = "patient.drug.drugindication"
 
 #: Exact-match variants used by ``count`` queries.
 FIELD_DRUG_EXACT = FIELD_DRUG + ".exact"
@@ -57,6 +67,15 @@ FIELD_REACTION_EXACT = FIELD_REACTION + ".exact"
 #: Drug-name query modes.
 DRUG_FIELD_MEDICINALPRODUCT = "medicinalproduct"
 DRUG_FIELD_OPENFDA_GENERIC = "openfda_generic"
+DRUG_FIELD_ACTIVESUBSTANCE = "activesubstance"
+#: The default live exposure set: generic_name OR activesubstancename OR
+#: medicinalproduct (aliases and brand names ride on medicinalproduct).
+DRUG_FIELD_UNION = "union"
+LIVE_DRUG_FIELDS = (
+    DRUG_FIELD_OPENFDA_GENERIC,
+    DRUG_FIELD_ACTIVESUBSTANCE,
+    DRUG_FIELD_MEDICINALPRODUCT,
+)
 
 _OUTCOME_FIELDS = {
     "death": FIELD_SERIOUSNESS_DEATH,
@@ -83,17 +102,21 @@ def drug_clause(drug: str, *, field: str = DRUG_FIELD_MEDICINALPRODUCT) -> str:
     ``medicinalproduct``: raw reporter-supplied name (brand/salt variants
     scattered across spellings). ``openfda_generic``: tokenized match on
     the standardized generic-name field — closer to the WHO-DD substance
-    level used by published FAERS studies. The tokenized form is used
-    deliberately: ``.exact`` is case-sensitive and the stored values are
-    uppercase salt forms, so ``generic_name.exact:"metformin"`` misses
-    "METFORMIN HYDROCHLORIDE" (verified empirically).
+    level used by published FAERS studies. ``activesubstance``: the
+    reporter-supplied active substance. The tokenized form is used
+    deliberately: ``.exact`` matches the whole stored string, so
+    ``generic_name.exact:"metformin"`` misses "METFORMIN HYDROCHLORIDE"
+    (verified empirically). (``.exact`` is not case-sensitive: measured on the
+    reaction field 2026-12-10, "fatigue", "FATIGUE" and "Fatigue" all count
+    779,364.)
     """
     if field == DRUG_FIELD_OPENFDA_GENERIC:
         return quoted_term(FIELD_DRUG_GENERIC, drug)
+    if field == DRUG_FIELD_ACTIVESUBSTANCE:
+        return quoted_term(FIELD_DRUG_ACTIVESUBSTANCE, drug)
     if field != DRUG_FIELD_MEDICINALPRODUCT:
         raise SafetyAgentError(
-            f"unsupported drug field {field!r}; expected "
-            f"{DRUG_FIELD_MEDICINALPRODUCT!r} or {DRUG_FIELD_OPENFDA_GENERIC!r}"
+            f"unsupported drug field {field!r}; expected one of {list(LIVE_DRUG_FIELDS)}"
         )
     return quoted_term(FIELD_DRUG, drug)
 
@@ -193,7 +216,7 @@ class LiveDrugScope:
         clause over the name and its aliases."""
         requested = (
             (self.drug_name, *self.aliases)
-            if field == DRUG_FIELD_MEDICINALPRODUCT
+            if field in (DRUG_FIELD_MEDICINALPRODUCT, DRUG_FIELD_UNION)
             else (self.drug_name,)
         )
         forms = (openfda_search_name(name) for name in requested)
@@ -203,7 +226,32 @@ class LiveDrugScope:
     def unsearchable_aliases(self) -> tuple[str, ...]:
         return tuple(name for name in self.aliases if openfda_search_name(name) is None)
 
-    def name_clause(self, field: str) -> str:
+    def field_clause(self, field: str) -> str:
+        """The names searched on one field alone (no alias spill-over), for coverage."""
+        names = self.names(field)
+        if not names:
+            raise SafetyAgentError(
+                f"drug name {self.drug_name!r} has no Latin-script form openFDA can search"
+            )
+        clauses = list(dict.fromkeys(drug_clause(name, field=field) for name in names))
+        return clauses[0] if len(clauses) == 1 else "(" + " OR ".join(clauses) + ")"
+
+    def name_clause(self, field: str = DRUG_FIELD_UNION) -> str:
+        if field == DRUG_FIELD_UNION:
+            # The exposure set: a report counts when any of the three name
+            # fields names the drug. No field has to come back empty before
+            # another is tried (H3, 2026-12-10 review).
+            if not self.names(field):
+                raise SafetyAgentError(
+                    f"drug name {self.drug_name!r} has no Latin-script form openFDA can search"
+                )
+            clauses = [
+                drug_clause(name, field=each)
+                for each in LIVE_DRUG_FIELDS
+                for name in self.names(each)
+            ]
+            clauses = list(dict.fromkeys(clauses))
+            return clauses[0] if len(clauses) == 1 else "(" + " OR ".join(clauses) + ")"
         names = self.names(field)
         if not names:
             raise SafetyAgentError(
@@ -234,14 +282,31 @@ class LiveDrugScope:
             steps.append(("date", date_range_clause(self.date_from, self.date_to)))
         return steps
 
-    def search(self, field: str, *, skip: tuple[str, ...] = ()) -> str:
+    def search(self, field: str = DRUG_FIELD_UNION, *, skip: tuple[str, ...] = ()) -> str:
         """The drug predicate; ``skip`` leaves out filters by id (role, route, date)."""
-        base = self.name_clause(field)
+        return self._filtered(self.name_clause(field), skip)
+
+    def _filtered(self, base: str, skip: tuple[str, ...] = ()) -> str:
         for filter_id, clause in self.filters():
             if filter_id in skip:
                 continue
             base = f"({base}) AND ({clause})"
         return base
+
+    def coverage_searches(self) -> dict[str, str]:
+        """The scoped search of each name field alone, and of their union.
+
+        The union is the exposure set; each field alone shows how much of it a
+        single field would have caught (generic_name alone caught 47.7% of
+        atorvastatin's reports, measured 2026-12-10).
+        """
+        searches = {
+            field: self._filtered(self.field_clause(field))
+            for field in LIVE_DRUG_FIELDS
+            if self.names(field)
+        }
+        searches[DRUG_FIELD_UNION] = self.search(DRUG_FIELD_UNION)
+        return searches
 
     def with_window(self, date_from: date | str | None, date_to: date | str | None) -> "LiveDrugScope":
         """The same predicate over another receive-date window."""
@@ -249,9 +314,15 @@ class LiveDrugScope:
 
 
 def reaction_clause(reaction_pt: str, *, exact: bool = False) -> str:
-    """Reaction PT clause; ``exact`` uses the case-sensitive .exact field
-    (pass the MedDRA-preferred casing, e.g. "Lactic acidosis")."""
+    """Reaction PT clause; ``exact`` matches the whole PT string through the
+    ``.exact`` field (measured case-insensitive, 2026-12-10). The tokenized
+    form matches any PT containing the words ("pain" also counts "back pain")."""
     return quoted_term(FIELD_REACTION_EXACT if exact else FIELD_REACTION, reaction_pt)
+
+
+def indication_clause(indication: str) -> str:
+    """Report-level restriction to reports in which some drug entry lists ``indication``."""
+    return quoted_term(FIELD_DRUG_INDICATION, indication)
 
 
 def reaction_any_clause(reaction_pts: list[str], *, exact: bool = False) -> str:

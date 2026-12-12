@@ -1326,3 +1326,16 @@ title. A filename-only topic appears as an editable H1 in the existing text edit
 derived summaries and old filenames may not reintroduce it. The forgotten drawer
 continues to offer explicit undo. Retain the existing shared left edge, row actions,
 status copy and `/api/me` feature admission; this adds no optional panel.
+
+## Research workflows
+
+Open the tool picker on the selected or first row. Keep Tab inside the picker,
+support arrows and Home/End, and return focus on Escape. After a selection,
+focus the composer. Preserve the draft and tell the user when a choice starts
+another conversation. Show inputs and outputs before advanced constraints.
+
+An unavailable status service leaves tools selectable with an explicit notice.
+An unavailable catalogue still allows ordinary conversation. Preserve the last
+confirmed choice on failure, offer a retry for a transient error in the same
+conversation and ignore stale responses. Label partial analyses beside their
+usable files. Show first-file time only for an observed file in the current run.
