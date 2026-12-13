@@ -109,6 +109,13 @@ PIP_INDEX_URL="${EVIMED_PIP_INDEX_URL:-https://${EVIMED_MIRROR_HOST:-mirrors.ali
 
 # One Dockerfile line removing what the next COPY replaces: the directory is replaced, never overlaid.
 replace_dir() { printf 'RUN rm -rf %s\n' "$1"; }
+image_has_file() { # image path: the file is in the image (a read gets two tries; unreadable counts as absent)
+  local attempt
+  for attempt in 1 2; do
+    timeout "$DOCKER_SHORT" docker run --rm --entrypoint cat "$1" "$2" > /dev/null 2>&1 && return 0
+  done
+  return 1
+}
 
 set_env() { # variable value
   if grep -q "^$1=" "$ENVF"; then sed -i "s|^$1=.*|$1=$2|" "$ENVF"; else printf '%s=%s\n' "$1" "$2" >> "$ENVF"; fi
@@ -230,6 +237,14 @@ META_DOCKERFILE="${WORK}/engine-delta-evimed-meta-agent.Dockerfile"
   replace_dir /app/new_meta
   printf 'COPY 项目代码/meta/new_meta /app/new_meta\nCOPY 项目代码/evimed_judge.py /app/evimed_judge.py\n'
 } > "$META_DOCKERFILE"
+# 2026-12-13: the full build installs a TrueType CJK face so manuscript PDFs embed Chinese (Dockerfile.evimed,
+# fonts-wqy-microhei); a code-only delta FROM an image built before that shipped the new exporter without its font, and
+# Chinese fell back to a non-embedded face. Like PLINK for the MR image, the package is installed when the image lacks it.
+META_CJK_FONT=/usr/share/fonts/truetype/wqy/wqy-microhei.ttc
+if ! image_has_file "$base" "$META_CJK_FONT"; then
+  printf 'RUN apt-get update && apt-get install -y --no-install-recommends fonts-wqy-microhei && test -f %s && rm -rf /var/lib/apt/lists/*\n' "$META_CJK_FONT" >> "$META_DOCKERFILE"
+  echo "evimed-meta-agent: ${base} lacks ${META_CJK_FONT}; the delta installs fonts-wqy-microhei"
+fi
 if lock_differs "$base" /app 项目代码/meta; then
   printf 'COPY 项目代码/meta/requirements.lock /app/requirements.lock\nRUN pip install --index-url %s --no-cache-dir -r /app/requirements.lock\n' "$PIP_INDEX_URL" >> "$META_DOCKERFILE"
 fi

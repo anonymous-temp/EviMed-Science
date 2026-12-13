@@ -4702,6 +4702,18 @@
   ],
   "kind": "property",
   "test": "scripts/ops/test/connectRetry.test.mjs::property: over every not-connected code and attempt budget, at most `attempts` sends, then the last error"
+ },
+ {
+  "id": "CMD1213-META-DELTA-CJK-FONT",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(ops): a meta engine delta installs the CJK TrueType font its PDF exporter needs",
+  "class": "dependency",
+  "source": [
+   "1b' build 2026-12-13: the code-only meta delta FROM the serving image shipped the new PDF exporter without fonts-wqy-microhei (the full build installs it), so Chinese fell back to a non-embedded CID face"
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/hostEngineDelta.test.mjs::a meta image built before the CJK TrueType font gets it in the delta; one that has it is left alone (2026-12-13)"
  }
  ]
 }

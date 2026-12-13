@@ -41,6 +41,13 @@ if (args[0] === "build") {
       let m;
       if ((m = /^rm -rf (.+)$/.exec(part))) for (const target of m[1].split(/\s+/)) fs.rmSync(path.join(root, target), { recursive: true, force: true });
       else if ((m = /^test -f (\S+)$/.exec(part))) { if (!fs.existsSync(path.join(root, m[1]))) { process.stderr.write("test -f " + m[1] + " failed\n"); process.exit(1); } }
+      // A package the delta installs leaves the file the real package ships (only the ones a delta installs are known here).
+      else if ((m = /^apt-get install -y --no-install-recommends (.+)$/.exec(part))) {
+        for (const pkg of m[1].split(/\s+/)) {
+          const file = { "fonts-wqy-microhei": "usr/share/fonts/truetype/wqy/wqy-microhei.ttc" }[pkg];
+          if (file) { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), "font"); }
+        }
+      }
     }
   };
   for (const line of lines) {
@@ -209,4 +216,24 @@ test("RELEASE-vcr-delta-user: the VCR engine delta replaces its tree as root and
   assert.ok(at("printf 'USER root") < at("replace_dir '/opt/vcr-engine"), "root before the old tree is removed");
   assert.ok(at("COPY README.md /opt/vcr-engine/") < at("printf 'USER vcr"), "the engine's user again after the copy");
   assert.ok(at("printf 'USER vcr") < at("printf 'RUN Rscript"), "and the self-check runs as that user");
+});
+
+test("a meta image built before the CJK TrueType font gets it in the delta; one that has it is left alone (2026-12-13)", async (t) => {
+  // Counterexample: the 1b' delta of 2026-12-13 copied the new PDF exporter into a meta image without
+  // fonts-wqy-microhei, so Chinese fell back to a non-embedded face although the full build installs the font.
+  const lacking = await host();
+  t.after(() => rm(lacking.root, { recursive: true, force: true }));
+  const first = await run(lacking);
+  assert.equal(first.code, 0, first.stdout + first.stderr);
+  const dockerfile = await readFile(path.join(lacking.work, "engine-delta-evimed-meta-agent.Dockerfile"), "utf8");
+  assert.match(dockerfile, /apt-get install -y --no-install-recommends fonts-wqy-microhei && test -f \/usr\/share\/fonts\/truetype\/wqy\/wqy-microhei\.ttc/);
+  assert.equal(await exists(path.join(built(lacking, retag("evimed-meta-agent:0.9.0")), "usr/share/fonts/truetype/wqy/wqy-microhei.ttc")), true);
+  assert.match(first.stdout, /evimed-meta-agent: .* lacks \/usr\/share\/fonts\/truetype\/wqy\/wqy-microhei\.ttc/);
+  // Control: an image that already carries the font gets no package step.
+  const having = await host();
+  t.after(() => rm(having.root, { recursive: true, force: true }));
+  await write(path.join(having.images, "evimed-meta-agent_0.9.0", "usr/share/fonts/truetype/wqy/wqy-microhei.ttc"), "font");
+  const second = await run(having);
+  assert.equal(second.code, 0, second.stdout + second.stderr);
+  assert.doesNotMatch(await readFile(path.join(having.work, "engine-delta-evimed-meta-agent.Dockerfile"), "utf8"), /fonts-wqy-microhei/);
 });
