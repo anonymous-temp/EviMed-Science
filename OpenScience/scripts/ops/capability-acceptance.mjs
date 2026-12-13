@@ -100,13 +100,30 @@ const trial = args["release-trial"];
 const evidence = { directory: "", uploads: /** @type {string[]} */ ([]) };
 const digest = (/** @type {string | Buffer} */ bytes) => createHash("sha256").update(bytes).digest("hex");
 
+// Item 10 of host-release-switch.sh: an unhealthy backup does not hold a release,
+// so it does not refuse a release trial either; every other failing check refuses by name.
+const nonBlockingReadyChecks = new Set(["backup"]);
 async function observeRelease() {
   const response = await fetch(base + "/api/ready", { redirect: "error", signal: AbortSignal.timeout(30000) });
-  const state = (await response.json()).data;
-  const release = state?.checks?.release;
-  if (!response.ok || state?.ok !== true || release?.ok !== true || release.tracked !== true
-    || !release.releaseId || release.revision !== String(trial).slice(0, 12)) throw new Error("release trial identity or readiness failed");
-  return release.releaseId;
+  /** @type {any} */
+  const payload = await response.json().catch(() => null);
+  const checks = payload?.data?.checks;
+  if (!checks || typeof checks !== "object" || Array.isArray(checks) || (response.status !== 200 && response.status !== 503)) {
+    throw new Error(`release trial readiness failed: ${payload?.code || payload?.error?.code || "HTTP " + response.status}`);
+  }
+  const redChecks = Object.entries(checks)
+    .filter(([, entry]) => !entry || /** @type {any} */ (entry).ok !== true)
+    .map(([name]) => name)
+    .sort();
+  const blocking = redChecks.filter((name) => !nonBlockingReadyChecks.has(name));
+  if (blocking.length) throw new Error(`release trial readiness failed: ${blocking.join(", ")}`);
+  const release = checks.release;
+  if (release?.ok !== true || release.tracked !== true
+    || !release.releaseId || release.revision !== String(trial).slice(0, 12)) {
+    throw new Error("release trial identity failed");
+  }
+  if (!response.ok && redChecks.length === 0) throw new Error(`release trial readiness failed: HTTP ${response.status}`);
+  return { releaseId: String(release.releaseId), redChecks };
 }
 const geoCreate = typeof args["geo-create"] === "string" ? args["geo-create"].trim() : "";
 const geoExport = typeof args["geo-export"] === "string" ? args["geo-export"] : "";
@@ -284,12 +301,14 @@ async function main() {
     return 4;
   }
   if (failure) throw failure;
-  if (trial && evidence.directory) {
-    if (await observeRelease() !== before) throw new Error("release changed during trial");
+  if (trial && before && evidence.directory) {
+    const after = await observeRelease();
+    if (after.releaseId !== before.releaseId) throw new Error("release changed during trial");
+    const redChecks = [...new Set([...before.redChecks, ...after.redChecks])].sort();
     const run = await readFile(path.join(evidence.directory, "run.json"));
     await writeFile(path.join(evidence.directory, "trial.json"), JSON.stringify({
-      revision: trial, releaseId: before, runSha256: digest(run), inputsSha256: digest(JSON.stringify(evidence.uploads.sort())),
-      accountDeleted: true,
+      revision: trial, releaseId: before.releaseId, runSha256: digest(run), inputsSha256: digest(JSON.stringify(evidence.uploads.sort())),
+      accountDeleted: true, redChecks,
     }) + "\n", { flag: "wx", mode: 0o600 });
   }
   return code;

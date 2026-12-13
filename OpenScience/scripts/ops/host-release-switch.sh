@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Put a built release in front on the serving host.
 #
-#   host-release-switch.sh <NEW_SHORT> [--no-prune | --plan]
+#   host-release-switch.sh <NEW_SHORT> [--no-prune | --plan | --allow-active | --rollback] [--maintenance-request-id=ID]
 #
-# `--plan` temporarily moves `current`, then restores the serving link on exit:
-# the list is the thing to read before a switch that might touch PostgreSQL.
+# `--plan` verifies qualification (and any named maintenance lease, without
+# releasing it), reports work in flight without refusing, temporarily moves
+# `current` to print the compose list and changed services, then restores the
+# serving link on exit: the list is the thing to read before a switch that might
+# touch PostgreSQL.
 #
 # What it holds, each line of it learnt the hard way (2026-09-14 .. 09-17):
 #
@@ -67,15 +70,23 @@
 #      check: the switch finishes each step, prints BACKUP IS UNHEALTHY at once
 #      and again as its last line, and exits non-zero — the readiness check and
 #      its alert keep saying so until the backup is fixed.
-#  11. A switch does not reap work in flight unless told to (2026-09-29). The
-#      recreate step stops the runtimes, and a run in one of them dies: a GEO
-#      run was lost mid-step on 2026-09-25, and the acceptance battery lost one
-#      on 2026-09-28. Before `current` moves, the live release is asked what is
-#      running (`/api/ops/maintenance?activity=1`, loopback and the operator
-#      token, from inside its own container); agent runs, product jobs or busy
-#      runtimes stop the switch with their counts. `--allow-active` switches
-#      anyway. An unanswered question is a warning, not a stop: a release must
-#      still be possible when the old one is the thing that is broken.
+#  11. A switch does not reap work in flight unless told to (2026-09-29; upgrade
+#      leases 2026-12-13). The recreate step stops the runtimes, and a run in one
+#      of them dies: a GEO run was lost mid-step on 2026-09-25, and the
+#      acceptance battery lost one on 2026-09-28. Before `current` moves, the
+#      live release is asked what is running (`/api/ops/maintenance?activity=1`,
+#      loopback and the operator token, from inside its own container). An
+#      upgrade (`current` exists and names another tree) requires a drained
+#      maintenance lease (`--maintenance-request-id=ID`), unless `--allow-active`
+#      is passed to switch without a lease (reaping active work or replacing an
+#      unresponsive release; `--maintenance-request-id` and `--allow-active`
+#      cannot be combined). On a first deployment or same-release restart, active
+#      researcher runs or busy runtimes stop the switch unless `--allow-active`
+#      is passed, and an unanswered activity probe warns rather than stops when
+#      no lease id was named. `--plan` reports activity (or verifies a named
+#      lease is drained) without refusing active runs or releasing the lease.
+#      `--rollback` never asks the broken release and releases any leftover
+#      maintenance lease through the restored release once it answers.
 #  12. A release tree is its own (2026-12-11, B1-5b). The release cut by hand on 2026-12-10 held its monitoring, SearXNG
 #      and memory-template files as links into the previous release's directory; retention holds a release only when a
 #      container's mount names it, so the next switch would have pruned the target and the next recreate mounted a path
@@ -109,7 +120,7 @@ for arg in "${@:2}"; do
 done
 if [ -n "$MAINTENANCE_REQUEST_ID" ]; then
   [[ "$MAINTENANCE_REQUEST_ID" =~ ^[a-zA-Z0-9._:-]{1,200}$ ]] || { echo "invalid maintenance request id"; exit 1; }
-  [ "$ALLOW_ACTIVE" = 0 ] && [ "$PLAN" = 0 ] || { echo "maintenance switches require a real drained release"; exit 1; }
+  [ "$ALLOW_ACTIVE" = 0 ] || { echo "--maintenance-request-id requires a drained release and cannot be combined with --allow-active"; exit 1; }
 fi
 ROOT="${EVIMED_ROOT:-/srv/evimed-science}"
 PROJECT="${EVIMED_COMPOSE_PROJECT:-web}"
@@ -162,20 +173,21 @@ finish() {
 # tree is not an upgrade. Recovery can only return to the retained tree.
 LIVE_TREE="$(readlink -f "${ROOT}/current" || true)"
 TARGET_TREE="$(readlink -f "$REL")"
+SAME_RELEASE=0
+if [ -n "$LIVE_TREE" ] && [ "$LIVE_TREE" = "$TARGET_TREE" ]; then SAME_RELEASE=1; fi
 RESEARCH_PROOF="${ROOT}/shared/ops-source-${NEW}/qualification"
 MR_SOURCES=""
 if [ "$ROLLBACK" = 1 ]; then
   [ "$PLAN" = 0 ] && [ -L "$ROOT/previous" ] && [ "$(readlink -f "$ROOT/previous")" = "$TARGET_TREE" ] \
-    && [ -f "$LIVE_TREE/OpenScience/deploy/web/release-manifest.json" ] \
     || { echo "rollback requires the retained previous release"; exit 1; }
   PRUNE=0
-elif [ "$LIVE_TREE" != "$TARGET_TREE" ] && { [ -L "$ROOT/current" ] || [ -e "$ROOT/current" ] || [ "$ROOT" = /srv/evimed-science ]; }; then
+elif { [ -L "$ROOT/current" ] || [ -e "$ROOT/current" ]; } && [ "$SAME_RELEASE" = 0 ]; then
   qualification=$(node "$OPS_DIR/research-release.mjs" verify "$RESEARCH_PROOF/report.json" "$RESEARCH_PROOF/plan.json" \
     "$LIVE_TREE/OpenScience/deploy/web/release-manifest.json" "$REL/OpenScience/deploy/web/release-manifest.json") \
     || { echo "research qualification missing or failed; current has not moved"; exit 1; }
   MR_SOURCES=$(node -e 'const proof = JSON.parse(process.argv[1]); if (!proof.mrSources || proof.decision !== "eligible") process.exit(1); console.log(proof.mrSources)' "$qualification")
-  [ "$PLAN" = 1 ] || [ -n "$MAINTENANCE_REQUEST_ID" ] \
-    || { echo "an upgrade requires a named maintenance lease; current has not moved"; exit 1; }
+  [ "$PLAN" = 1 ] || [ "$ALLOW_ACTIVE" = 1 ] || [ -n "$MAINTENANCE_REQUEST_ID" ] \
+    || { echo "an upgrade requires a named maintenance lease (--maintenance-request-id=ID) or --allow-active; current has not moved"; exit 1; }
 fi
 
 # Git-archive releases have no package installation. Prepare only the owned,
@@ -229,62 +241,68 @@ alert_config_changed=0
 if printf '%s' "$ALERT_RECEIVER_RESULT" | grep -q '"changed":\[".*alertmanager\.json'; then alert_config_changed=1; fi
 
 echo "=== work in flight (item 11) ==="
-ACTIVITY=$(timeout "$EXEC_TIMEOUT" docker exec "$WEB_CONTAINER" node -e '
-  const fs = require("node:fs");
-  const file = process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN_FILE;
-  const token = (file ? fs.readFileSync(file, "utf8") : process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN || "").trim();
-  fetch("http://127.0.0.1:8787/api/ops/maintenance?activity=1", { headers: { authorization: "Bearer " + token } })
-    .then((r) => r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)))
-    .then((body) => {
-      const a = body.data.activity;
-      const counts = ["activeMutations", "activeCommands", "activeTasks", "backgroundOperations", "runningAgentRuns",
-        "runningProductJobs", "pendingPromptAdmissions", "activeDatabaseSessions", "busyRuntimes", "unknownRuntimes", "unknown"];
-      const drained = (values) => values && counts.every((key) => values[key] === 0)
-        && Object.values(values).every((value) => Number.isSafeInteger(value) && value === 0);
-      const expiresAt = Date.parse(body.data.lease?.expiresAt);
-      if (process.argv[1] && (body.data.state !== "idle" || body.data.lease?.requestId !== process.argv[1]
-        || !Number.isFinite(expiresAt) || expiresAt <= Date.now()
-        || !drained(a) || !drained(body.data.blockers))) throw new Error("maintenance is not owned and drained");
-      // `interactive`: the runs and runtimes of projects a researcher owns (maintenanceService.interactiveActivity). When
-      // the live release says so, the platform own background work and its leased jobs are reported and do not refuse
-      // a switch; a release that does not say (older, or its inspection failed) is asked about everything, as before.
-      const i = body.data.interactive;
-      const scoped = i && Number.isSafeInteger(i.runningAgentRuns) && Number.isSafeInteger(i.busyRuntimes);
-      console.log([scoped ? i.runningAgentRuns : a.runningAgentRuns, a.runningProductJobs, scoped ? i.busyRuntimes : a.busyRuntimes,
-        scoped ? "interactive" : "all"].join(" "));
-    })
-    .catch((error) => { console.log("unknown " + error.message); });' "$MAINTENANCE_REQUEST_ID" 2>/dev/null || echo "unknown no-web-container")
-if ! [[ "$ACTIVITY" =~ ^[0-9]+\ [0-9]+\ [0-9]+(\ interactive|\ all)?$ || "$ACTIVITY" == unknown\ * ]]; then ACTIVITY="unknown ${ACTIVITY:-no answer}"; fi
-# The scope token is optional (a release that predates it prints three numbers, and means `all`).
-ACTIVITY_SCOPE=all
-case "$ACTIVITY" in
-  [0-9]*" interactive") ACTIVITY_SCOPE=interactive; ACTIVITY="${ACTIVITY% interactive}" ;;
-  [0-9]*" all") ACTIVITY="${ACTIVITY% all}" ;;
-esac
-case "$ACTIVITY" in
-  unknown*)
-    if [ -n "$MAINTENANCE_REQUEST_ID" ]; then
-      echo "  REFUSED: maintenance activity is unknown; current has not moved"
-      exit 3
-    fi
-    echo "  WARNING: could not read the live release's activity (${ACTIVITY#unknown }); switching without the check" ;;
-  "0 0 0") echo "  nothing in flight" ;;
-  *)
-    read -r active_runs active_jobs busy_runtimes <<<"$ACTIVITY"
-    # Interactive scope: only runs and runtimes of a researcher's projects would be reaped. A leased product job is
-    # re-claimed when its lease runs out, so on its own it is named and does not refuse (2026-10-05: four refusals at
-    # 05:00 while learning jobs ran).
-    if [ "$ACTIVITY_SCOPE" = interactive ] && [ "$active_runs" = 0 ] && [ "$busy_runtimes" = 0 ]; then
-      echo "  ${active_jobs} product job(s) in flight: they are leased, and resume after the switch; the platform's own background work does not hold a release"
-    elif [ "$ALLOW_ACTIVE" = 1 ]; then
-      echo "  ${active_runs} agent run(s), ${active_jobs} product job(s), ${busy_runtimes} busy runtime(s) in flight; --allow-active: switching anyway"
-    else
-      echo "  REFUSED: ${active_runs} agent run(s), ${active_jobs} product job(s), ${busy_runtimes} busy runtime(s) in flight would be reaped."
-      echo "  Wait for them, or pass --allow-active. Nothing has moved; ${NEW} is still staged."
-      exit 3
-    fi
-    ;;
-esac
+if [ "$ROLLBACK" = 1 ]; then
+  echo "  rollback: skipping live activity check on outgoing release"
+else
+  ACTIVITY=$(timeout "$EXEC_TIMEOUT" docker exec "$WEB_CONTAINER" node -e '
+    const fs = require("node:fs");
+    const file = process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN_FILE;
+    const token = (file ? fs.readFileSync(file, "utf8") : process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN || "").trim();
+    fetch("http://127.0.0.1:8787/api/ops/maintenance?activity=1", { headers: { authorization: "Bearer " + token } })
+      .then((r) => r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)))
+      .then((body) => {
+        const a = body.data.activity;
+        const counts = ["activeMutations", "activeCommands", "activeTasks", "backgroundOperations", "runningAgentRuns",
+          "runningProductJobs", "pendingPromptAdmissions", "activeDatabaseSessions", "busyRuntimes", "unknownRuntimes", "unknown"];
+        const drained = (values) => values && counts.every((key) => values[key] === 0)
+          && Object.values(values).every((value) => Number.isSafeInteger(value) && value === 0);
+        const expiresAt = Date.parse(body.data.lease?.expiresAt);
+        if (process.argv[1] && (body.data.state !== "idle" || body.data.lease?.requestId !== process.argv[1]
+          || !Number.isFinite(expiresAt) || expiresAt <= Date.now()
+          || !drained(a) || !drained(body.data.blockers))) throw new Error("maintenance is not owned and drained");
+        // `interactive`: the runs and runtimes of projects a researcher owns (maintenanceService.interactiveActivity). When
+        // the live release says so, the platform own background work and its leased jobs are reported and do not refuse
+        // a switch; a release that does not say (older, or its inspection failed) is asked about everything, as before.
+        const i = body.data.interactive;
+        const scoped = i && Number.isSafeInteger(i.runningAgentRuns) && Number.isSafeInteger(i.busyRuntimes);
+        console.log([scoped ? i.runningAgentRuns : a.runningAgentRuns, a.runningProductJobs, scoped ? i.busyRuntimes : a.busyRuntimes,
+          scoped ? "interactive" : "all"].join(" "));
+      })
+      .catch((error) => { console.log("unknown " + error.message); });' "$MAINTENANCE_REQUEST_ID" 2>/dev/null || echo "unknown no-web-container")
+  if ! [[ "$ACTIVITY" =~ ^[0-9]+\ [0-9]+\ [0-9]+(\ interactive|\ all)?$ || "$ACTIVITY" == unknown\ * ]]; then ACTIVITY="unknown ${ACTIVITY:-no answer}"; fi
+  # The scope token is optional (a release that predates it prints three numbers, and means `all`).
+  ACTIVITY_SCOPE=all
+  case "$ACTIVITY" in
+    [0-9]*" interactive") ACTIVITY_SCOPE=interactive; ACTIVITY="${ACTIVITY% interactive}" ;;
+    [0-9]*" all") ACTIVITY="${ACTIVITY% all}" ;;
+  esac
+  case "$ACTIVITY" in
+    unknown*)
+      if [ -n "$MAINTENANCE_REQUEST_ID" ]; then
+        echo "  REFUSED: maintenance activity is unknown; current has not moved"
+        exit 3
+      fi
+      echo "  WARNING: could not read the live release's activity (${ACTIVITY#unknown }); switching without the check" ;;
+    "0 0 0") echo "  nothing in flight" ;;
+    *)
+      read -r active_runs active_jobs busy_runtimes <<<"$ACTIVITY"
+      # Interactive scope: only runs and runtimes of a researcher's projects would be reaped. A leased product job is
+      # re-claimed when its lease runs out, so on its own it is named and does not refuse (2026-10-05: four refusals at
+      # 05:00 while learning jobs ran).
+      if [ "$ACTIVITY_SCOPE" = interactive ] && [ "$active_runs" = 0 ] && [ "$busy_runtimes" = 0 ]; then
+        echo "  ${active_jobs} product job(s) in flight: they are leased, and resume after the switch; the platform's own background work does not hold a release"
+      elif [ "$PLAN" = 1 ]; then
+        echo "  ${active_runs} agent run(s), ${active_jobs} product job(s), ${busy_runtimes} busy runtime(s) in flight; --plan: nothing will be reaped"
+      elif [ "$ALLOW_ACTIVE" = 1 ]; then
+        echo "  ${active_runs} agent run(s), ${active_jobs} product job(s), ${busy_runtimes} busy runtime(s) in flight; --allow-active: switching anyway"
+      else
+        echo "  REFUSED: ${active_runs} agent run(s), ${active_jobs} product job(s), ${busy_runtimes} busy runtime(s) in flight would be reaped."
+        echo "  Wait for them, or pass --allow-active. Nothing has moved; ${NEW} is still staged."
+        exit 3
+      fi
+      ;;
+  esac
+fi
 # The release this switch replaces is named `previous`, beside `current`, before `current` moves (2026-12-11): retention orders
 # releases by the build time their manifests record, a tree cut outside these scripts carries none and sorts oldest, and the weekly
 # timer would have deleted the one release a rollback goes back to. A plan moves `current` only to look and leaves `previous` alone.
@@ -458,7 +476,20 @@ fi
 # The web check validates adapter configuration. An empty reference index
 # can still leave all web checks green. Probe from the web network before
 # releasing a drain. Never obstruct recovery to the retained release.
-if [ "$ROLLBACK" = 0 ]; then
+if [ "$ROLLBACK" = 0 ] && [ "$SAME_RELEASE" = 1 ]; then
+  echo "=== report research services on same-release restart ==="
+  if services_report=$(timeout "$EXEC_TIMEOUT" docker exec -i "$WEB_CONTAINER" node --input-type=module - --check-research-services "" <"$OPS_DIR/research-services.mjs" 2>&1); then
+    [ -n "$services_report" ] && echo "  ${services_report}"
+  else
+    not_ready=$(node -e '
+      try {
+        const bad = JSON.parse(process.argv[1]).filter(r => r.status !== "ready").map(r => r.service + " (" + r.status + ")");
+        process.stdout.write(bad.length ? bad.join(", ") : (process.argv[1].trim() || "probe failed"));
+      } catch { process.stdout.write(process.argv[1].trim() || "probe unavailable"); }
+    ' "$services_report")
+    echo "  WARNING: research services not ready: ${not_ready} (same-release restart continues)"
+  fi
+elif [ "$ROLLBACK" = 0 ]; then
   echo "=== verify research services before admission ==="
   services_ready=0
   for attempt in 1 2 3; do
@@ -470,10 +501,59 @@ if [ "$ROLLBACK" = 0 ]; then
   done
   [ "$services_ready" = 1 ] || { echo "research services unavailable; maintenance has not been released, retain previous images and recover"; exit 1; }
 fi
+release_lease_command() {
+  local id="${1:-}"
+  if [ -n "$id" ]; then
+    printf "docker exec %s node -e 'const fs=require(\"node:fs\"),f=process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN_FILE,t=(f?fs.readFileSync(f,\"utf8\"):process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN||\"\").trim();fetch(\"http://127.0.0.1:8787/api/ops/maintenance\",{method:\"POST\",headers:{authorization:\"Bearer \"+t,\"content-type\":\"application/json\"},body:JSON.stringify({action:\"release\",requestId:process.argv[1]})}).then(async r=>{const b=await r.json().catch(()=>({}));console.log(r.status||200,JSON.stringify(b));process.exit(r.ok&&b.data?.state===\"open\"&&b.data?.lease===null?0:1)})' %q\n" "$WEB_CONTAINER" "$id"
+  else
+    printf "docker exec %s node -e 'const fs=require(\"node:fs\"),f=process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN_FILE,t=(f?fs.readFileSync(f,\"utf8\"):process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN||\"\").trim(),h={authorization:\"Bearer \"+t,\"content-type\":\"application/json\"},u=\"http://127.0.0.1:8787/api/ops/maintenance\";(async()=>{const id=(await(await fetch(u,{headers:h})).json()).data?.lease?.requestId;if(!id)return console.log(\"open\");const r=await fetch(u,{method:\"POST\",headers:h,body:JSON.stringify({action:\"release\",requestId:id})});const b=await r.json().catch(()=>({}));console.log(r.status||200,JSON.stringify(b));process.exit(r.ok&&b.data?.state===\"open\"&&b.data?.lease===null?0:1)})()'\n" "$WEB_CONTAINER"
+  fi
+}
 # A deployment wrapper acquires and drains this durable lease before moving
 # current. Release only its own lease, after the new application is healthy,
-# so the live model receipt and page walk can use normal task admission.
-if [ -n "$MAINTENANCE_REQUEST_ID" ]; then
+# so the live model receipt and page walk can use normal task admission. On a
+# rollback, clear any leftover lease through the restored release once it answers.
+if [ "$ROLLBACK" = 1 ]; then
+  if rollback_lease=$(timeout "$EXEC_TIMEOUT" docker exec "$WEB_CONTAINER" node -e '
+    const fs = require("node:fs");
+    const file = process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN_FILE;
+    const token = (file ? fs.readFileSync(file, "utf8") : process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN || "").trim();
+    (async () => {
+      const endpoint = "http://127.0.0.1:8787/api/ops/maintenance";
+      const headers = { authorization: "Bearer " + token, "content-type": "application/json" };
+      const beforeResponse = await fetch(endpoint, { headers, signal: AbortSignal.timeout(10000) });
+      if (!beforeResponse.ok) throw new Error("status");
+      const before = await beforeResponse.json();
+      const activeId = before?.data?.lease?.requestId || "";
+      if (!activeId && before?.data?.state === "open") { console.log("open"); return; }
+      if (!activeId) throw new Error("unknown-lease");
+      const requested = process.argv[1] || activeId;
+      if (requested !== activeId) { console.log("lease:" + activeId); process.exit(1); }
+      const response = await fetch(endpoint, {
+        method: "POST", headers, body: JSON.stringify({ action: "release", requestId: activeId }), signal: AbortSignal.timeout(10000)
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || body.data?.state !== "open" || body.data?.lease !== null) {
+        console.log("lease:" + activeId);
+        process.exit(1);
+      }
+      console.log("released:" + activeId);
+    })().catch(() => {
+      if (process.argv[1]) console.log("lease:" + process.argv[1]);
+      process.exit(1);
+    });' "$MAINTENANCE_REQUEST_ID"); then
+    case "$rollback_lease" in
+      released:*) echo "=== released leftover maintenance lease (${rollback_lease#released:}) after rollback ===" ;;
+    esac
+  else
+    lease_to_release=""
+    case "${rollback_lease:-}" in lease:*) lease_to_release="${rollback_lease#lease:}" ;; esac
+    if [ -z "$lease_to_release" ] && [ -n "$MAINTENANCE_REQUEST_ID" ]; then lease_to_release="$MAINTENANCE_REQUEST_ID"; fi
+    echo "maintenance lease release failed after rollback; receipt was not minted. Release the lease with:"
+    echo "  $(release_lease_command "$lease_to_release")"
+    exit 1
+  fi
+elif [ -n "$MAINTENANCE_REQUEST_ID" ]; then
   echo "=== resume admission after the drained switch ==="
   timeout "$EXEC_TIMEOUT" docker exec "$WEB_CONTAINER" node -e '
     const fs = require("node:fs");

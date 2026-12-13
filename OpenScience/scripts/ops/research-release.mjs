@@ -58,15 +58,21 @@ export function inspectRun(directory, contract) {
   try {
     const proof = JSON.parse(fileBytes(base, "trial.json"));
     if (proof.runSha256 === row.run && proof.accountDeleted === true && revision(proof.revision)
-      && nonempty(proof.releaseId) && hash(proof.inputsSha256)) {
+      && nonempty(proof.releaseId) && hash(proof.inputsSha256)
+      && (proof.redChecks === undefined || (Array.isArray(proof.redChecks) && proof.redChecks.every(c => c === "backup")))) {
       row.binding = { revision: proof.revision, releaseId: proof.releaseId, inputs: proof.inputsSha256 };
+      if (proof.redChecks?.length) row.redChecks = proof.redChecks;
     }
   } catch { /* Legacy runs remain diagnostic. */ }
   const names = capture?.files?.map(item => item.path) ?? [];
-  if (!names.length || capture?.complete !== true || capture.failed?.length !== 0 || capture.hashedOnly?.length !== 0
-    || !sameSet(result.artifacts, names) || !sameSet(capture.saved, names)) failures.push("capture");
+  const listed = [...new Set([...(result.artifacts ?? []), ...(result.unverifiedArtifacts ?? [])])];
+  if (!capture || capture.complete !== true || !Array.isArray(capture.failed) || capture.failed.length !== 0
+    || !sameSet(listed, names) || !sameSet(capture.saved, names)) failures.push("incomplete-capture");
+  else if (!names.length || (capture.hashedOnly?.length ?? 0) !== 0
+    || !sameSet(result.artifacts, names)) failures.push("capture");
   const found = new Map();
   for (const entry of capture?.files ?? []) {
+    if (entry.stored === false && capture?.hashedOnly?.includes(entry.path)) continue;
     const body = fileBytes(base, "deliverable/" + entry.path);
     requireThat(entry.stored === true && entry.bytes === body.length && entry.sha256 === sha(body), "file-drift");
     const name = path.posix.basename(entry.path);
@@ -77,12 +83,15 @@ export function inspectRun(directory, contract) {
     const text = body.toString("utf8").trim();
     if (!text || (name.endsWith(".csv") && !/\n\s*\S/.test(text))) failures.push("empty-output");
     if (name.endsWith(".json")) {
-      const data = JSON.parse(text);
-      if (!data || typeof data !== "object" || !Object.keys(data).length) failures.push("empty-data");
-      if (declared.role === "work" && isRunRecordPath(name)) {
-        const record = engineRecordState(data, { path: name });
-        row.engine = record.state;
-        if (!record.engineRecord || record.state !== "computed") failures.push("engine-" + record.state);
+      let data = null;
+      try { data = JSON.parse(text); } catch { failures.push("invalid-json"); }
+      if (data !== null) {
+        if (!data || typeof data !== "object" || !Object.keys(data).length) failures.push("empty-data");
+        if (declared.role === "work" && isRunRecordPath(name)) {
+          const record = engineRecordState(data, { path: name });
+          row.engine = record.state;
+          if (!record.engineRecord || record.state !== "computed") failures.push("engine-" + record.state);
+        }
       }
     }
   }
@@ -125,16 +134,35 @@ export async function inspectBatch(folder) {
 
 const fingerprint = obj => sha(JSON.stringify(obj));
 const controls = ["conversation", "writing", "files", "spreadsheet", "code", "follow-up"];
+const REGISTRATION_TTL_MS = 7 * 24 * 3600_000;
+const brokenCaptureFailures = new Set([
+  "unobserved", "incomplete-capture", "missing", "duplicate",
+  "file-drift", "wrong-exercise", "unsafe-path", "ambiguous-file", "unreadable",
+]);
 
-// The operator freezes the scoring checklist and its denominators before either
-// release runs. The manifests include image identities, not just Git revisions.
+// The operator freezes the scoring checklist, its denominators, the one-check
+// per-tool run-to-run tolerance and the primary measure before either release runs.
+// The manifests include image identities, not just Git revisions.
 export function register(incumbent, target, protocol, now = Date.now()) {
-  requireThat(["delivery", "duration", ...roster].includes(protocol.primary), "invalid-protocol");
-  requireThat(revision(incumbent.source.revision) && revision(target.source.revision)
-    && incumbent.source.revision !== target.source.revision && incumbent.app.releaseId !== target.app.releaseId, "same-release");
-  return { schema: "research-release/1", registeredAt: new Date(now).toISOString(),
-    incumbent: fingerprint(incumbent), target: fingerprint(target), instruments: fingerprint(metrics),
-    primary: protocol.primary, checklist: fingerprint(exercises) };
+  requireThat(protocol && typeof protocol === "object"
+    && ["delivery", "quality", "duration", "maintenance", ...roster].includes(protocol.primary)
+    && (protocol.tolerance === undefined || protocol.tolerance === 1), "invalid-protocol");
+  if (protocol.primary === "maintenance") requireThat(nonempty(protocol.reason), "missing-reason");
+  else requireThat(protocol.reason === undefined || nonempty(protocol.reason), "invalid-protocol");
+  requireThat(revision(incumbent?.source?.revision) && revision(target?.source?.revision)
+    && incumbent.source.revision !== target.source.revision && nonempty(incumbent?.app?.releaseId)
+    && nonempty(target?.app?.releaseId) && incumbent.app.releaseId !== target.app.releaseId, "same-release");
+  return {
+    schema: "research-release/1",
+    registeredAt: new Date(now).toISOString(),
+    incumbent: fingerprint(incumbent),
+    target: fingerprint(target),
+    instruments: fingerprint(metrics),
+    primary: protocol.primary,
+    tolerance: 1,
+    ...(nonempty(protocol.reason) ? { reason: protocol.reason.trim() } : {}),
+    checklist: fingerprint(exercises),
+  };
 }
 
 export function assess(report, incumbent, target, registration, now = Date.now()) {
@@ -145,42 +173,72 @@ export function assess(report, incumbent, target, registration, now = Date.now()
   for (const entries of [baseline, candidate, review?.rows]) {
     requireThat(Array.isArray(entries) && sameSet(entries.map(r => r.id), roster), "incomplete-roster");
   }
+  requireThat(registration && typeof registration === "object", "changed-registration");
   const registered = Date.parse(registration.registeredAt);
-  requireThat(Number.isFinite(registered) && registered <= now && now - registered <= 48 * 3600_000, "expired-registration");
-  requireThat(fingerprint(registration) === fingerprint(register(incumbent, target, registration, registered))
+  // The plan fingerprints both full release manifests, so staleness is not an integrity question;
+  // seven days covers the 24-run live battery, independent review and host staging.
+  requireThat(Number.isFinite(registered) && registered <= now && now - registered <= REGISTRATION_TTL_MS, "expired-registration");
+  const expectedPlan = register(incumbent, target, {
+    primary: registration.primary,
+    ...(registration.reason !== undefined ? { reason: registration.reason } : {}),
+  }, registered);
+  requireThat(fingerprint(registration) === fingerprint(expectedPlan)
     && review.registration === fingerprint(registration), "changed-registration");
   const runs = [...baseline, ...candidate];
   requireThat(new Set(runs.map(r => r.runIdHash)).size === runs.length
     && new Set(runs.map(r => r.run)).size === runs.length && runs.every(r => hash(r.runIdHash) && hash(r.run)), "reused-or-missing-run");
-  const usable = rows => rows.filter(r => r.failures.length === 0).length;
+  const isUsable = r => Array.isArray(r.failures) && r.failures.length === 0 && Number.isSafeInteger(r.files) && r.files > 0;
+  const usable = rows => rows.filter(isUsable).length;
   const primary = registration.primary;
+  const tolerance = registration.tolerance;
   if (runs.some(r => !(Date.parse(r.started) >= registered && Date.parse(r.finished) >= Date.parse(r.started)
     && Date.parse(r.finished) <= now && Number.isFinite(r.durationMs) && r.durationMs > 0))) issues.push("unobserved-window");
   const ratios = [];
-  let gain = false;
+  const tools = {};
+  let beforeSum = 0, afterSum = 0, totalChecks = 0, allChecksComplete = true;
+  let toolGain = false;
   for (const { id, brief, total } of exercises) {
+    totalChecks += total;
     const a = baseline.find(r => r.id === id), b = candidate.find(r => r.id === id), v = review.rows.find(r => r.id === id);
     ratios.push(b.durationMs / a.durationMs);
     if (!pin(a, incumbent) || !pin(b, target) || !hash(a.prompt) || a.prompt !== b.prompt || !nonempty(a.brief)
       || a.brief !== brief || a.brief !== b.brief || !nonempty(a.model) || a.model !== b.model || a.binding?.inputs !== b.binding?.inputs) issues.push(id + ":pair");
-    if (!Array.isArray(a.failures) || a.failures.some(f => !["run","engine-not_run","engine-partial","engine-incomplete"].includes(f))
-      || !Number.isSafeInteger(a.files) || a.files <= 0 || !Number.isSafeInteger(b.files) || b.files <= 0
-      || !Array.isArray(b.failures) || b.failures.length) issues.push(id + ":delivery");
+    const validBaseline = Array.isArray(a.failures) && a.failures.every(f => nonempty(f) && !brokenCaptureFailures.has(f))
+      && Number.isSafeInteger(a.files) && a.files >= 0;
+    if (!validBaseline || !isUsable(b)) issues.push(id + ":delivery");
     // Marks are in rubric order. A "true" on a prohibition means the answer avoided it.
     const complete = values => Array.isArray(values) && values.length === total && values.every(x => typeof x === "boolean");
+    const hasBefore = complete(v.before), hasAfter = complete(v.after);
+    const beforeCount = hasBefore ? v.before.filter(Boolean).length : null;
+    const afterCount = hasAfter ? v.after.filter(Boolean).length : null;
+    tools[id] = { before: beforeCount, after: afterCount, total };
+    if (hasBefore && hasAfter) {
+      beforeSum += beforeCount;
+      afterSum += afterCount;
+    } else {
+      allChecksComplete = false;
+    }
     if (v.baseline !== a.run || v.candidate !== b.run || v.usable !== true || v.criticalErrors !== 0
-      || !hash(v.evidence) || !complete(v.before) || !complete(v.after) || !v.after.every(Boolean)) {
+      || !hash(v.evidence) || !hasBefore || !hasAfter || afterCount < beforeCount - tolerance) {
       issues.push(id + ":quality");
-    } else if (primary === id && v.after.some((passed, i) => passed && !v.before[i])) gain = true;
+    } else if (primary === id && v.after.some((passed, i) => passed && !v.before[i]) && afterCount > beforeCount) {
+      toolGain = true;
+    }
   }
-  if (primary === "delivery") gain = usable(candidate) > usable(baseline);
+  if (allChecksComplete && afterSum < beforeSum) issues.push("quality-regression");
+  const usableBaseline = usable(baseline), usableCandidate = usable(candidate);
   // When all mandatory outcomes already pass, a faster failed run can never
   // improve the paired time to the complete deliverable. Each tool gets one vote.
   ratios.sort((a, b) => a - b);
   const middle = ratios.length / 2;
-  const medianDurationRatio = usable(baseline) === roster.length && usable(candidate) === roster.length
+  const medianDurationRatio = usableBaseline === roster.length && usableCandidate === roster.length
     && ratios.every(r => Number.isFinite(r) && r > 0) ? (ratios[middle - 1] + ratios[middle]) / 2 : null;
-  if (primary === "duration") gain = medianDurationRatio !== null && medianDurationRatio <= 0.90;
+  let gain = false;
+  if (primary === "delivery") gain = usableCandidate > usableBaseline;
+  else if (primary === "quality") gain = allChecksComplete && afterSum > beforeSum;
+  else if (primary === "duration") gain = medianDurationRatio !== null && medianDurationRatio <= 0.90;
+  else if (primary === "maintenance") gain = true;
+  else gain = toolGain;
   if (!gain) issues.push("no-primary-gain");
   const sources = review.mrSources;
   if (!["gwas_catalog", "opengwas", "gwas_catalog+opengwas"].includes(sources?.live)
@@ -188,7 +246,35 @@ export function assess(report, incumbent, target, registration, now = Date.now()
   if (!hash(review.generalControls) || !sameSet(review.generalPassed, controls) || !hash(review.costAndLatency)
     || review.withinBudget !== true || review.ciRevision !== target.source.revision || !hash(review.ciEvidence)
     || review.ciPassed !== true || review.independentReview !== true) issues.push("controls");
-  return { decision: issues.length ? "hold" : "eligible", baseline: usable(baseline), candidate: usable(candidate), primary, medianDurationRatio, issues };
+  const checks = {
+    before: allChecksComplete ? beforeSum : null,
+    after: allChecksComplete ? afterSum : null,
+    total: totalChecks,
+  };
+  const decision = issues.length ? "hold" : "eligible";
+  const why = decision === "hold"
+    ? `held: ${issues.join(", ")}`
+    : primary === "delivery"
+      ? `delivery ${usableBaseline}/${roster.length} -> ${usableCandidate}/${roster.length}`
+      : primary === "quality"
+        ? `quality ${checks.before}/${totalChecks} -> ${checks.after}/${totalChecks}`
+        : primary === "duration"
+          ? `duration median ratio ${medianDurationRatio.toFixed(3)} <= 0.900`
+          : primary === "maintenance"
+            ? `maintenance (${registration.reason}): ${usableCandidate}/${roster.length} usable, ${checks.after}/${totalChecks} checks (before ${checks.before}/${totalChecks})`
+            : `${primary} ${tools[primary].before}/${tools[primary].total} -> ${tools[primary].after}/${tools[primary].total}`;
+  return {
+    decision,
+    primary,
+    ...(primary === "maintenance" ? { reason: registration.reason } : {}),
+    why,
+    baseline: usableBaseline,
+    candidate: usableCandidate,
+    checks,
+    tools,
+    medianDurationRatio,
+    issues,
+  };
 }
 
 async function main(args) {

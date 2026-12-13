@@ -15,7 +15,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import { fixture as researchFixture } from "../../../scripts/ops/test/researchQualificationFixture.mjs";
+import { register as registerResearchRelease } from "../../../scripts/ops/research-release.mjs";
 import { releaseManifestFixture } from "./releaseFixture.mjs";
 import { MaintenanceService } from "../src/maintenanceService.mjs";
 
@@ -117,6 +119,10 @@ if (command === "restart") {
   save(); process.exit(0);
 }
 if (command === "exec" && args.includes("--check-research-services")) {
+  if (Array.isArray(state.researchServices)) {
+    out(JSON.stringify(state.researchServices) + "\n");
+    process.exit(state.researchServices.every((s) => s.status === "ready") ? 0 : 1);
+  }
   process.exit(state.researchServicesUnavailable ? 1 : 0);
 }
 if (command === "exec") {
@@ -264,7 +270,7 @@ async function host({ restartDoesNotHelp = false, imageDigestMatches = true, wal
   return { root, rel };
 }
 
-function runSwitch(root, flags = []) {
+function runSwitch(root, flags = [], target = NEW) {
   // The release's `.env` is the only source of the probe URLs: `node
   // --env-file` never overrides a variable the caller already has.
   const env = { ...process.env };
@@ -273,7 +279,7 @@ function runSwitch(root, flags = []) {
   delete env.OPEN_SCIENCE_GEO_SOCIAL_URL;
   delete env.OPEN_SCIENCE_MANAGED_BROWSER_ENABLED;
   return new Promise((resolve) => {
-    execFile("bash", [path.join(repoRoot, "scripts/ops/host-release-switch.sh"), NEW, ...flags], {
+    execFile("bash", [path.join(repoRoot, "scripts/ops/host-release-switch.sh"), target, ...flags], {
       env: {
         ...env,
         PATH: `${path.join(root, "bin")}${path.delimiter}${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH}`,
@@ -576,12 +582,20 @@ test("the switch names the release it replaces `previous`, a plan leaves `previo
     assert.notEqual((await runSwitch(root, ["--no-prune", "--plan"])).code, 0);
     assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
     await writeFile(stateFile, JSON.stringify(state));
-    for (const flags of [["--no-prune"], ["--allow-active"]]) {
-      const withoutDrain = await runSwitch(root, flags);
-      assert.notEqual(withoutDrain.code, 0);
-      assert.match(withoutDrain.stdout, /requires a named maintenance lease/);
-      assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
-    }
+    const withoutDrain = await runSwitch(root, ["--no-prune"]);
+    assert.notEqual(withoutDrain.code, 0);
+    assert.match(withoutDrain.stdout, /requires a named maintenance lease \(--maintenance-request-id=ID\) or --allow-active/);
+    assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
+
+    const conflictingFlags = await runSwitch(root, ["--no-prune", "--allow-active", "--maintenance-request-id=release-content-1"]);
+    assert.notEqual(conflictingFlags.code, 0);
+    assert.match(conflictingFlags.stdout, /--maintenance-request-id requires a drained release and cannot be combined with --allow-active/);
+    assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
+
+    const plannedLease = await runSwitch(root, ["--plan", "--maintenance-request-id=release-content-1"]);
+    assert.equal(plannedLease.code, 0, plannedLease.stdout + plannedLease.stderr);
+    assert.equal(JSON.parse(await readFile(stateFile, "utf8")).releasedMaintenance, undefined, "a plan never releases the lease");
+    assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
     const switched = await runSwitch(root, ["--no-prune", "--maintenance-request-id=release-content-1"]);
     assert.equal(switched.code, 0, switched.stdout + switched.stderr);
     assert.match(await readFile(path.join(root, "docker.log"), "utf8"), /--check-research-services gwas_catalog\+opengwas/);
@@ -829,6 +843,169 @@ test("recovery to the exact retained release needs no new experiment and cannot 
     const run = await runSwitch(root, ["--rollback"]);
     assert.equal(run.code, 0, run.stdout + run.stderr);
     for (const name of ["previous", "current"]) assert.equal(await realpath(path.join(root, name)), path.dirname(rel));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("rollback after a failed drained switch needs no broken manifest or live answer, releases the leftover lease, and prints the exact command if release fails", { skip }, async () => {
+  const { root, rel } = await host();
+  try {
+    // Broken outgoing release: no release-manifest.json and unreachable live activity endpoint.
+    const failed = path.join(root, "releases", "broken-cutover");
+    await mkdir(failed, { recursive: true });
+    await symlink(failed, path.join(root, "current"));
+    await symlink(path.dirname(rel), path.join(root, "previous"));
+    const stateFile = path.join(root, "docker-state.json");
+    const baseState = JSON.parse(await readFile(stateFile, "utf8"));
+
+    // 1. If the restored container cannot release the lease, rollback exits 1, withholds the receipt, and prints the exact release command.
+    await writeFile(stateFile, JSON.stringify({
+      ...baseState,
+      activity: "unknown connection refused",
+      maintenanceReleaseFails: true,
+    }));
+    const stuck = await runSwitch(root, ["--rollback"]);
+    assert.equal(stuck.code, 1, stuck.stdout + stuck.stderr);
+    assert.match(stuck.stdout, /maintenance lease release failed after rollback; receipt was not minted\. Release the lease with:/);
+    const cmdLine = stuck.stdout.split("\n").map((l) => l.trim()).find((l) => l.startsWith("docker exec "));
+    assert.ok(cmdLine, `expected exact docker exec command in stdout:\n${stuck.stdout}`);
+    assert.doesNotMatch(await readFile(path.join(root, "docker.log"), "utf8"), new RegExp(`restart ${PROJECT}-open-science-release-receipt-1`));
+
+    // Execute the exact printed command once the endpoint recovers and verify it releases the lease.
+    await writeFile(stateFile, JSON.stringify({ ...baseState, maintenanceReleaseFails: false }));
+    const manual = await new Promise((resolve) => {
+      execFile("bash", ["-c", cmdLine], {
+        env: {
+          ...process.env,
+          PATH: `${path.join(root, "bin")}${path.delimiter}${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH}`,
+          FAKE_DOCKER_STATE: stateFile,
+          FAKE_DOCKER_LOG: path.join(root, "docker.log"),
+        },
+        timeout: 15_000,
+      }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }));
+    });
+    assert.equal(manual.code, 0, manual.stdout + manual.stderr);
+    assert.equal(JSON.parse(await readFile(stateFile, "utf8")).releasedMaintenance, "release-content-1");
+
+    // 2. Normal rollback after a failed drained switch: releases the leftover lease through the restored release, then mints the receipt.
+    await rm(path.join(root, "current"));
+    await symlink(failed, path.join(root, "current"));
+    await writeFile(path.join(root, "docker.log"), "");
+    await writeFile(stateFile, JSON.stringify({ ...baseState, activity: "unknown connection refused" }));
+    const recovered = await runSwitch(root, ["--rollback"]);
+    assert.equal(recovered.code, 0, recovered.stdout + recovered.stderr);
+    assert.match(recovered.stdout, /released leftover maintenance lease \(release-content-1\) after rollback/);
+    assert.equal(JSON.parse(await readFile(stateFile, "utf8")).releasedMaintenance, "release-content-1");
+    for (const name of ["previous", "current"]) assert.equal(await realpath(path.join(root, name)), path.dirname(rel));
+    const calls = (await readFile(path.join(root, "docker.log"), "utf8")).split("\n");
+    const releaseIdx = calls.findIndex((line) => line.includes("/api/ops/maintenance"));
+    const receiptIdx = calls.indexOf(`restart ${PROJECT}-open-science-release-receipt-1`);
+    assert.ok(releaseIdx >= 0 && receiptIdx > releaseIdx, "receipt mints after rollback clears the leftover lease");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("same-release restart reports a down research service without failing, while an upgrade holds", { skip }, async () => {
+  const { root, rel } = await host();
+  try {
+    const servicesWithOneDown = [
+      { service: "meta-agent", status: "ready" },
+      { service: "mr-agent", status: "ready" },
+      { service: "bibliometric-agent", status: "ready" },
+      { service: "peer-review-agent", status: "ready" },
+      { service: "research-topic-agent", status: "ready" },
+      { service: "drug-safety-agent", status: "unavailable" },
+      { service: "drug-evidence-adapter", status: "ready" },
+    ];
+    const stateFile = path.join(root, "docker-state.json");
+    const baseState = JSON.parse(await readFile(stateFile, "utf8"));
+    await writeFile(stateFile, JSON.stringify({ ...baseState, researchServices: servicesWithOneDown }));
+
+    // Same-release restart (LIVE_TREE == TARGET_TREE): no qualification required, non-ready service is printed as a warning and restart succeeds.
+    await symlink(path.dirname(rel), path.join(root, "current"));
+    const restart = await runSwitch(root, ["--no-prune"]);
+    assert.equal(restart.code, 0, restart.stdout + restart.stderr);
+    assert.match(restart.stdout, /WARNING: research services not ready: drug-safety-agent \(unavailable\) \(same-release restart continues\)/);
+
+    // Positive control: an upgrade with the same service down fails closed before releasing the lease.
+    const before = "2d0ce012d547";
+    const liveWeb = path.join(root, "releases", before, "OpenScience/deploy/web");
+    await mkdir(liveWeb, { recursive: true });
+    const targetManifest = JSON.parse(await readFile(path.join(rel, "deploy/web/release-manifest.json"), "utf8"));
+    const { live, plan, report } = researchFixture(targetManifest);
+    await writeFile(path.join(liveWeb, "release-manifest.json"), JSON.stringify(live));
+    const proof = path.join(root, "shared", "ops-source-" + NEW, "qualification");
+    await mkdir(proof, { recursive: true });
+    await writeFile(path.join(proof, "plan.json"), JSON.stringify(plan));
+    await writeFile(path.join(proof, "report.json"), JSON.stringify(report));
+    await rm(path.join(root, "current"));
+    await symlink(path.join(root, "releases", before), path.join(root, "current"));
+    const upgrade = await runSwitch(root, ["--no-prune", "--maintenance-request-id=release-content-1"]);
+    assert.equal(upgrade.code, 1, upgrade.stdout + upgrade.stderr);
+    assert.match(upgrade.stdout, /research services unavailable; maintenance has not been released/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("an upgrade qualified under maintenance (with sub-118 non-regressing scores) passes --plan and --allow-active, and holds on a two-check tool regression", { skip }, async () => {
+  const { root, rel } = await host();
+  try {
+    const before = "2d0ce012d547";
+    const liveWeb = path.join(root, "releases", before, "OpenScience/deploy/web");
+    await mkdir(liveWeb, { recursive: true });
+    await symlink(path.join(root, "releases", before), path.join(root, "current"));
+    const targetManifest = JSON.parse(await readFile(path.join(rel, "deploy/web/release-manifest.json"), "utf8"));
+    const fx = researchFixture(targetManifest);
+    await writeFile(path.join(liveWeb, "release-manifest.json"), JSON.stringify(fx.live));
+
+    // Sub-118 scores (110/118 -> 110/118, zero gain) under maintenance with a reason.
+    const plan = registerResearchRelease(
+      fx.live,
+      fx.target,
+      { primary: "maintenance", reason: "fix prose-only specialist follow-up completion" },
+      Date.parse(fx.plan.registeredAt),
+    );
+    const report = structuredClone(fx.report);
+    report.review.registration = createHash("sha256").update(JSON.stringify(plan)).digest("hex");
+    report.baseline[0].failures = [];
+    report.review.rows[0].before = Array(report.review.rows[0].before.length).fill(true);
+    for (let i = 0; i < 8; i += 1) {
+      report.review.rows[i].before[0] = false;
+      report.review.rows[i].after[0] = false;
+    }
+    const proof = path.join(root, "shared", "ops-source-" + NEW, "qualification");
+    await mkdir(proof, { recursive: true });
+    await writeFile(path.join(proof, "plan.json"), JSON.stringify(plan));
+
+    // Counterexample: a 2-check drop on one tool holds the upgrade before current moves.
+    const regressed = structuredClone(report);
+    regressed.review.rows[0].after[1] = false;
+    regressed.review.rows[0].after[2] = false;
+    await writeFile(path.join(proof, "report.json"), JSON.stringify(regressed));
+    const held = await runSwitch(root, ["--no-prune", "--allow-active"]);
+    assert.notEqual(held.code, 0);
+    assert.match(held.stdout, /research qualification missing or failed; current has not moved/);
+    assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
+
+    // Positive control: non-regressing maintenance report passes --plan (even with active runs) and --allow-active upgrade.
+    await writeFile(path.join(proof, "report.json"), JSON.stringify(report));
+    const stateFile = path.join(root, "docker-state.json");
+    const state = JSON.parse(await readFile(stateFile, "utf8"));
+    await writeFile(stateFile, JSON.stringify({ ...state, activity: "2 0 1 interactive" }));
+
+    const planned = await runSwitch(root, ["--plan"]);
+    assert.equal(planned.code, 0, planned.stdout + planned.stderr);
+    assert.match(planned.stdout, /--plan: nothing will be reaped/);
+    assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
+
+    const switched = await runSwitch(root, ["--no-prune", "--allow-active"]);
+    assert.equal(switched.code, 0, switched.stdout + switched.stderr);
+    assert.match(switched.stdout, /--allow-active: switching anyway/);
+    assert.equal(path.basename(await readlink(path.join(root, "previous"))), before);
+    assert.equal(path.basename(await realpath(path.join(root, "current"))), NEW);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
