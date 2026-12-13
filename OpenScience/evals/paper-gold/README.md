@@ -117,3 +117,55 @@ full texts, answers and reviewer records outside Git.
 The [transfer lab](transfer/README.md) prepares isolated inputs for the
 existing general-tasks runner. A synthetic build checks the instrument only.
 Report losses at every step, including interventions that were never loaded.
+
+## Local PMC development snapshot
+
+The lab can inspect open articles independently of an account, library search
+service or model. The CLI queries a trusted local archive built from the
+[NLM PMC Article Datasets](https://pmc.ncbi.nlm.nih.gov/tools/cloud/). It has
+no runtime mount. Keep archives, exposure records and model readings outside
+Git and outside all solver inputs.
+
+Run from OpenScience with a local snapshot directory in ARCHIVE. Searching
+requires Python with SQLite FTS5. Reading a source also needs zstandard.
+
+```sh
+python3 -B evals/paper-gold/oa_lookup.py "$ARCHIVE" --search randomized trial --limit 3
+python3 -B evals/paper-gold/oa_lookup.py "$ARCHIVE" --pmcid PMC7616360
+python3 -B evals/paper-gold/oa_lookup.py "$ARCHIVE" --pmcid PMC7616360 --anchor p20
+python3 -B -m unittest discover -s evals/paper-gold -p 'test_oa_evidence.py'
+```
+
+Search intersects literal tokens from article titles and indexed body units,
+ordered by publication date. No match describes this snapshot only. The
+read-only database contains docs and a contentless terms index keyed by the
+same row ID. Each docs row pins a compressed locator map, provenance receipt
+and XML digest. Store the XML, NLM JSON and version listing as separate
+`bodies/PMC<number>.{xml,json,versions}.zst` files. Verify the snapshot
+manifest separately before opening it. The hashes check for change, so a
+trusted initial download matters.
+
+- `inspect_article` reconciles PMCID, PMID, DOI, asset digest, version listing,
+  publisher license links and the NLM open-access and retraction fields.
+  This intentionally narrow intake accepts a sole first version with an
+  explicit CC BY 3.0 or 4.0 URL. Ambiguous licenses and other variants stay
+  outside this sample. Figures and supplements require their own review.
+- `locate` enumerates body paragraphs and table wrappers in document order.
+  References such as p20 and t3 identify occurrences even when text repeats.
+  Offsets index Unicode code points in newline-joined units with whitespace
+  collapsed. A table may contain its own paragraph units. Counts refer to
+  locators. A missing section type says nothing about what the author discussed.
+- `review_statement` checks the cited version, snapshot-relative 30-day
+  notice window and every anchor. A retraction withdraws dependent statements.
+  An edit, unknown notice state, expired check or missing evidence needs review.
+  Text location, semantic support, independent replication and transfer to a
+  new task require separate evidence.
+- `participant_union` consumes a reviewed map of disjoint allocation cells.
+  A known parent enrollment bounds the total. A common trial ID alone cannot
+  identify participants, resolve unknown overlap or justify pooling effects.
+- `linked_reservations` checks prior exposure, typed references and exact
+  trial tokens, then propagates exclusions across known metadata components.
+  It never certifies a blind case. Free-text references, overlapping cohorts,
+  near-duplicates and model recall remain possible. Keep the exposure ledger
+  and the original assignments, including failed attempts. The deployment
+  image, production search and personal methods consume none of these files.

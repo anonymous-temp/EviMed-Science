@@ -4254,6 +4254,36 @@
    "source": ["Learning pilot, full-text intake controls"],
    "kind": "property",
    "test": "evals/paper-gold/test_evimed_fulltext.py::test_empty_or_duplicated_inventory_and_quarantined_discovery_are_refused"
+  },
+  {
+   "id": "R1213-OVERLAP",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "do not count an allocation cell twice across trial comparisons or exceed the parent enrollment",
+   "class": "provenance",
+   "source": ["two RADICALS-HD flow diagrams and a split-cell counterexample"],
+   "kind": "property",
+   "test": "evals/paper-gold/test_oa_evidence.py::test_radicals_hd_both_contrasts_survive_one_shared_randomisation"
+  },
+  {
+   "id": "R1213-WITHDRAW",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "invalidate a statement when a cited version is withdrawn even with other current sources",
+   "class": "provenance",
+   "source": ["withdrawal replay across multi-source statements"],
+   "kind": "property",
+   "test": "evals/paper-gold/test_oa_evidence.py::test_source_revision_retracts_dependent_claim_even_with_other_support"
+  },
+  {
+   "id": "R1213-RESERVE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "exclude metadata-only reservations linked by citations or trial registrations without inferring eligibility from silence",
+   "class": "provenance",
+   "source": ["development archive exposure review"],
+   "kind": "property",
+   "test": "evals/paper-gold/test_oa_evidence.py::test_metadata_only_reservation_is_not_isolated_from_citations_or_trials"
   }
  ]
 }
