@@ -4594,6 +4594,54 @@
    "source": ["the first explicit generator example could reach seven packs only, leaving the eighth to chance"],
    "kind": "property",
    "test": "apps/server/test/capsuleOwnNotPack.test.mjs::R8 property (pure): for any list the person reaches, activating the own capsule as a pack leaves the list exactly as it was"
+  },
+  {
+   "id": "CMD1213-MR-PRESSO-BOUNDED",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "fix(mr): the analysis finishes: MR-PRESSO in a fraction of a second, every optional stage bounded, partial results kept",
+   "class": "lifecycle",
+   "source": [
+    "A real BMI to coronary disease run (78 instruments) sat about 40 minutes in MRPRESSO::mr_presso at 1,560 draws against the 900 s script limit: R was killed and nothing already computed was delivered"
+   ],
+   "kind": "property",
+   "test": "../项目代码/孟德尔随机化/tests/test_vector_presso.py::test_presso_generated_reference_and_package"
+  },
+  {
+   "id": "CMD1213-ANSWERED-TURN-OUTCOME",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "fix(runs): an answered turn is not \"未完成\": one decision for a finished run's research outcome",
+   "class": "lifecycle",
+   "source": [
+    "A prose-only follow-up in a tool conversation succeeded and was recorded 「未完成」 with the inbox line 「没有可交付的分析结果」 (pre-release review, finding 1)"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/researchOutcome.test.mjs::L4 property (pure exhaustive table): decideRunResearchOutcome is total and every reader agrees on status, word and notice"
+  },
+  {
+   "id": "CMD1213-BLANK-COMPARATOR",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "fix(tools): a blank comparator orders nothing; a missing field is named; engine polling has one bound; skipped files are \"not checked\"",
+   "class": "guard",
+   "source": [
+    "Two indirect rows with a whitespace-only comparator agreed and ranked candidates without a common comparator (pre-release review, finding 5)"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_drug_assessment.py::test_indirect_ordering_requires_a_nonempty_common_comparator"
+  },
+  {
+   "id": "CMD1213-RELEASE-GATE-PASSABLE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "fix(ops): a release gate that can be passed honestly, and a switch that can always go back",
+   "class": "guard",
+   "source": [
+    "The gate of 2026-12-13 refused genuine baseline failures, demanded 118 of 118 checks and a gain on every upgrade, and a failed drained switch could not roll back through its own lease (pre-release review, findings 2, 3, 4, 9)"
+   ],
+   "kind": "property",
+   "test": "scripts/ops/test/researchRelease.test.mjs::PROP-research-release: over seeded score matrices and protocols, assess() matches the exact non-regression and primary gain specification"
   }
  ]
 }
