@@ -60,3 +60,22 @@ runs, and the proof of value is the release battery itself, not a separate set o
 
 A count of archived articles, of cards or of objects is a count of material, not of benefit: only stage 4 measures a better
 answer. Private research, patient records and users' work never enter the archive or the lab.
+
+Where it stood on 2026-12-13 (measured):
+
+- Stage 1: 13,083 articles; registration identifiers in each article's own front matter, abstract and methods join
+  13,019 archive families into 12,989 (`families.py`; identifiers seen only in the discussion or references are not used).
+- Stage 2: 13,073 of 13,083 articles carded with `deepseek-flash` (10 failed after one retry), 136.2M prompt and 34.0M
+  completion tokens, CNY 267 at the weekend half price; code dropped 0.29% of items whose quote was not in the article,
+  1.83% whose numbers were not in the quote and 3.63% of malformed ones. An independent reader's 50-object sample of the
+  first condensation found every quote verbatim and methods and pitfalls well grouped, but wrong tool tags in 23/50,
+  topic grab-bags for 16 of 17 open problems and same-trial reports counted as separate families. After the fixes the
+  archive condenses into 211,568 tool-independent objects (open problems one per statement); a re-audit is still owed.
+- Stage 3: `research_knowledge_search` (bundle builder in bounded memory, evidence-adapter route, MCP tool) granted to
+  topic selection, grant development and peer review with one procedure step each; the snapshot (596 MB for the full
+  archive) lives in its own volume outside the data volume's backups. Not yet released.
+- Stage 4: the time split puts 11,976 cards before 2026-07-01 into development and 1,087 later ones, with no family in
+  common, into the blind pool; `blind/` draws 18 blind briefs (8 topic selection, 6 peer review on manuscripts with their
+  own limitations removed, 4 grant) with separate gold. The evaluation candidate reads a development-only snapshot
+  (192,390 objects); production would read the full one. No paired run yet.
+- Stage 5: not started.
