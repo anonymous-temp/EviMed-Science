@@ -461,6 +461,11 @@ backups, or external webhook delivery.
 
 ## Release switch on the serving host
 
+Before an upgrade, follow [research release qualification](RESEARCH_RELEASE_AND_TRANSFER.md).
+The switch checks the frozen plan and paired report even for a plan. Only the retained
+previous tree may be restored with `--rollback`. Use the qualified controller for recovery
+and retain the previous images through post-switch acceptance.
+
 `scripts/ops/host-release-switch.sh <NEW_SHORT>` puts a built release in front
 (`--plan` moves `current` and prints what it would recreate and restart). Past
 recreating the services whose configuration changed and minting the release

@@ -16,14 +16,20 @@ const rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /** The driver against a server that is a function from a file path to a read_artifact answer. */
-async function capture(files, { limit } = {}) {
+async function capture(files, { limit, trial, drift } = {}) {
+  let readyChecks = 0;
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "acceptance-capture-"));
   const run = { id: "run-1", sessionId: "s", status: "succeeded", effectiveAgentId: "meta-analysis", startedAt: "2026-12-11T01:00:00Z",
     finishedAt: "2026-12-11T01:10:00Z", artifacts: Object.keys(files) };
   const server = createServer(async (request, response) => {
     let raw = ""; for await (const chunk of request) raw += chunk;
     let data = null, status = 200;
-    if (request.url === "/api/auth/register") { response.setHeader("set-cookie", "f=1; HttpOnly"); data = { csrfToken: "f" }; status = 201; }
+    if (request.url === "/api/ready") {
+      readyChecks++;
+      data = { ok: true, checks: { release: { tracked: true, ok: true, revision: trial.slice(0, 12),
+        releaseId: drift && readyChecks === 2 ? "other" : "candidate" } } };
+    }
+    else if (request.url === "/api/auth/register") { response.setHeader("set-cookie", "f=1; HttpOnly"); data = { csrfToken: "f" }; status = 201; }
     else if (request.url === "/api/account" && request.method === "DELETE") data = true;
     else if (request.url === "/api/projects" && request.method === "POST") { status = 201; data = { id: "created" }; }
     else if (request.url === "/api/agents") data = [{ id: "meta-analysis", version: "1", runtimeAgent: "meta" }];
@@ -45,6 +51,7 @@ async function capture(files, { limit } = {}) {
     await fs.writeFile(path.join(root, "evals/fixture/briefs.json"), JSON.stringify({ capability: "meta-analysis", briefs: [{ id: "case", inputs: { topic: "x" } }] }));
     const args = [script, "--capability", "meta-analysis", "--brief", "case", "--base", `http://127.0.0.1:${server.address().port}`, "--project", "shared",
       "--timeout-ms", "30", "--poll-ms", "1", "--artifact-timeout-ms", "5000", ...(limit === undefined ? [] : ["--binary-bytes-limit", String(limit)])];
+    if (trial) args.push("--release-trial", trial);
     let result;
     try { result = { ...(await execute(process.execPath, args, { timeout: 20000, env: { PATH: process.env.PATH } })), code: 0 }; }
     catch (error) { if (typeof error.code !== "number") throw error; result = { code: error.code, stdout: error.stdout, stderr: error.stderr }; }
@@ -56,7 +63,9 @@ async function capture(files, { limit } = {}) {
     for (const entry of record.artifactCapture.files ?? []) {
       if (entry.stored) kept.set(entry.path, await fs.readFile(path.join(results, name, "deliverable", entry.path)));
     }
-    return { result, record, deliverable: (relative) => kept.get(relative) };
+    const proof = await fs.readFile(path.join(results, name, "trial.json"), "utf8")
+      .catch(error => { if (error.code !== "ENOENT") throw error; });
+    return { result, record, proof: proof && JSON.parse(proof), readyChecks, deliverable: (relative) => kept.get(relative) };
   } finally { await new Promise((resolve) => server.close(resolve)); await fs.rm(root, { recursive: true, force: true }); }
 }
 
@@ -110,4 +119,18 @@ test("D2-5: a payload that is not base64, or whose size disagrees, is a named fa
   const reasons = Object.fromEntries(record.artifactCapture.failed.map((item) => [item.path, item.reason]));
   assert.deepEqual(reasons, { "garbage.bin": "invalid_base64", "short.bin": "size_mismatch", "odd.bin": "unsupported_encoding" });
   assert.deepEqual(record.artifactCapture.saved, []);
+});
+
+test("release trials bind the exact cleaned-up run and reject a release change", async () => {
+  const trial = "a".repeat(40);
+  const files = { "report.md": { encoding: "utf8", data: "Done" } };
+  const good = await capture(files, { trial });
+  assert.equal(good.result.code, 0);
+  assert.equal(good.readyChecks, 2);
+  assert.deepEqual(good.proof, { revision: trial, releaseId: "candidate", inputsSha256: sha("[]"),
+    runSha256: sha(JSON.stringify(good.record, null, 2) + "\n"), accountDeleted: true });
+  const bad = await capture(files, { trial, drift: true });
+  assert.notEqual(bad.result.code, 0);
+  assert.equal(bad.proof, undefined);
+  assert.equal(bad.readyChecks, 2);
 });

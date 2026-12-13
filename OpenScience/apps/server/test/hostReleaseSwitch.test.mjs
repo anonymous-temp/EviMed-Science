@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { fixture as researchFixture } from "../../../scripts/ops/test/researchQualificationFixture.mjs";
 import { releaseManifestFixture } from "./releaseFixture.mjs";
 import { MaintenanceService } from "../src/maintenanceService.mjs";
 
@@ -542,6 +543,25 @@ test("the switch names the release it replaces `previous`, a plan leaves `previo
     const before = "2d0ce012d547";
     await mkdir(path.join(root, "releases", before), { recursive: true });
     await symlink(path.join(root, "releases", before), path.join(root, "current"));
+    const liveWeb = path.join(root, "releases", before, "OpenScience/deploy/web");
+    const proof = path.join(root, "shared", "ops-source-" + NEW, "qualification");
+    await mkdir(liveWeb, { recursive: true });
+    const { live, plan, report } = researchFixture(JSON.parse(await readFile(path.join(root, "releases", NEW,
+      "OpenScience/deploy/web/release-manifest.json"), "utf8")));
+    await writeFile(path.join(liveWeb, "release-manifest.json"), JSON.stringify(live));
+    for (const flags of [["--plan"], ["--allow-active"], ["--rollback"]]) {
+      const refused = await runSwitch(root, flags);
+      assert.notEqual(refused.code, 0);
+      assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
+    }
+    await mkdir(proof);
+    await writeFile(path.join(proof, "plan.json"), JSON.stringify(plan));
+    const badReport = structuredClone(report);
+    badReport.candidate[0].failures.push("engine-incomplete");
+    await writeFile(path.join(proof, "report.json"), JSON.stringify({ ...badReport, result: { decision: "eligible" } }));
+    assert.notEqual((await runSwitch(root, ["--no-prune"])).code, 0);
+    assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
+    await writeFile(path.join(proof, "report.json"), JSON.stringify(report));
     const planned = await runSwitch(root, ["--plan"]);
     assert.equal(planned.code, 0, planned.stdout + planned.stderr);
     await assert.rejects(() => readlink(path.join(root, "previous")), { code: "ENOENT" }, "a plan only looks");
@@ -779,4 +799,20 @@ test("a pruned Caddy fails before shared configuration or current moves", { skip
   assert.match(result.stderr, /release_image_missing.*caddy:2\.11\.4-alpine/);
   assert.doesNotMatch(result.stdout, /production state follows|current ->/);
   await assert.rejects(realpath(path.join(root, "current")));
+});
+
+test("recovery to the exact retained release needs no new experiment and cannot turn the failed target into a rollback", { skip }, async () => {
+  const { root, rel } = await host();
+  try {
+    const failed = path.join(root, "releases", "bad");
+    await mkdir(path.join(failed, "OpenScience/deploy/web"), { recursive: true });
+    await writeFile(path.join(failed, "OpenScience/deploy/web/release-manifest.json"), "{}");
+    await symlink(failed, path.join(root, "current"));
+    await symlink(path.dirname(rel), path.join(root, "previous"));
+    const run = await runSwitch(root, ["--rollback"]);
+    assert.equal(run.code, 0, run.stdout + run.stderr);
+    for (const name of ["previous", "current"]) assert.equal(await realpath(path.join(root, name)), path.dirname(rel));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

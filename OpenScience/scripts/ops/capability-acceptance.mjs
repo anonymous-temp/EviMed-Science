@@ -58,6 +58,8 @@
 //   --prompt-file <path>
 //       dispatch this text instead of the rendered brief (the brief still names
 //       the results directory), e.g. a GEO step's brief.
+//   --release-trial <40hex>  Require a ready hosted release before and after the
+//   standard single-turn brief and save an account-cleanup receipt beside it.
 //   --inputs <dir>
 //       upload every file under <dir> into the project's workspace at the same
 //       relative path before dispatching — a brief that starts from a dataset
@@ -94,6 +96,18 @@ const base = String(args.base ?? process.env.OPEN_SCIENCE_ACCEPTANCE_BASE_URL ??
 const capabilityId = String(args.capability ?? "");
 const briefId = String(args.brief ?? "");
 const promptFile = typeof args["prompt-file"] === "string" ? args["prompt-file"] : "";
+const trial = args["release-trial"];
+const evidence = { directory: "", uploads: /** @type {string[]} */ ([]) };
+const digest = (/** @type {string | Buffer} */ bytes) => createHash("sha256").update(bytes).digest("hex");
+
+async function observeRelease() {
+  const response = await fetch(base + "/api/ready", { redirect: "error", signal: AbortSignal.timeout(30000) });
+  const state = (await response.json()).data;
+  const release = state?.checks?.release;
+  if (!response.ok || state?.ok !== true || release?.ok !== true || release.tracked !== true
+    || !release.releaseId || release.revision !== String(trial).slice(0, 12)) throw new Error("release trial identity or readiness failed");
+  return release.releaseId;
+}
 const geoCreate = typeof args["geo-create"] === "string" ? args["geo-create"].trim() : "";
 const geoExport = typeof args["geo-export"] === "string" ? args["geo-export"] : "";
 const geoStep = typeof args["geo-step"] === "string" ? args["geo-step"] : "";
@@ -251,6 +265,9 @@ async function main() {
     throw new Error("followUps must be at most ten nonempty prompts of at most 32000 characters each");
   }
 
+  if (trial !== undefined && (typeof trial !== "string" || !/^[a-f0-9]{40}$/.test(trial)
+    || promptFile || geoCreate || followUps.length)) throw new Error("release trials require a standard single-turn brief and full revision");
+  const before = trial ? await observeRelease() : null;
   // The account is made after everything that can be refused without one, and deleted whatever happens after.
   const account = await openThrowawayAccount({ base, send: fetchTransport(base), prefix: "acc", stop: cancelWhatWasDispatched });
   /** @type {number} */ let code = 2;
@@ -267,6 +284,14 @@ async function main() {
     return 4;
   }
   if (failure) throw failure;
+  if (trial && evidence.directory) {
+    if (await observeRelease() !== before) throw new Error("release changed during trial");
+    const run = await readFile(path.join(evidence.directory, "run.json"));
+    await writeFile(path.join(evidence.directory, "trial.json"), JSON.stringify({
+      revision: trial, releaseId: before, runSha256: digest(run), inputsSha256: digest(JSON.stringify(evidence.uploads.sort())),
+      accountDeleted: true,
+    }) + "\n", { flag: "wx", mode: 0o600 });
+  }
   return code;
 }
 
@@ -339,8 +364,10 @@ async function observe(account, { harness, text, followUps }) {
     if (!files.length) throw new Error(`--inputs ${inputRoot} holds no files`);
     for (const file of files) {
       const relative = path.relative(inputRoot, file).split(path.sep).join("/");
+      const bytes = await readFile(file);
+      evidence.uploads.push(JSON.stringify([relative, digest(bytes)]));
       const uploaded = await api("/api/files/upload", { method: "POST", body: JSON.stringify({
-        path: relative, data: (await readFile(file)).toString("base64"), encoding: "base64" }) });
+        path: relative, data: bytes.toString("base64"), encoding: "base64" }) });
       if (uploaded.status !== 200) throw new Error(`upload of ${relative} failed: ${uploaded.status} ${JSON.stringify(uploaded.body).slice(0, 200)}`);
     }
     say(`inputs: ${files.length} file(s) from ${inputRoot} uploaded into the workspace`);
@@ -548,6 +575,7 @@ async function observe(account, { harness, text, followUps }) {
       capture.saved.push(relative);
     }
     capture.complete = capture.failed.length === 0;
+    evidence.directory = outDir;
     result.artifactCapture = capture;
     await writeFile(path.join(outDir, "run.json"), `${JSON.stringify(result, null, 2)}\n`, "utf8");
 

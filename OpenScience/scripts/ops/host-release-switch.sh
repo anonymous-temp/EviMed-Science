@@ -91,7 +91,7 @@
 #      cut by hand on 2026-12-10 ran through such an override the standard switch did not know). `--plan` prints the whole
 #      list and the services it would recreate; a normal run prints the list too.
 set -euo pipefail
-NEW="${1:?usage: host-release-switch.sh <NEW_SHORT> [--no-prune | --plan | --allow-active] [--maintenance-request-id=ID]}"
+NEW="${1:?usage: host-release-switch.sh <NEW_SHORT> [--no-prune | --plan | --allow-active | --rollback] [--maintenance-request-id=ID]}"
 PRUNE=1; [ "${2:-}" = "--no-prune" ] && PRUNE=0
 PLAN=0; [ "${2:-}" = "--plan" ] && PLAN=1
 ALLOW_ACTIVE=0; for arg in "$@"; do [ "$arg" = "--allow-active" ] && ALLOW_ACTIVE=1; done
@@ -148,6 +148,25 @@ finish() {
 
 [ -f "${REL}/OpenScience/deploy/web/release-manifest.json" ] || { echo "no release manifest under ${REL}; generate it first"; exit 1; }
 [ -f "$OVERRIDE" ] || { echo "no compose override at ${OVERRIDE}"; exit 1; }
+
+# Even --plan changes the current symlink. Check the operator's frozen
+# comparison before any host mutation. An interrupted restart of the same
+# tree is not an upgrade. Recovery can only return to the retained tree.
+LIVE_TREE="$(readlink -f "${ROOT}/current" || true)"
+TARGET_TREE="$(readlink -f "$REL")"
+RESEARCH_PROOF="${ROOT}/shared/ops-source-${NEW}/qualification"
+ROLLBACK=0
+for arg in "$@"; do [ "$arg" != "--rollback" ] || ROLLBACK=1; done
+if [ "$ROLLBACK" = 1 ]; then
+  [ "$PLAN" = 0 ] && [ -L "$ROOT/previous" ] && [ "$(readlink -f "$ROOT/previous")" = "$TARGET_TREE" ] \
+    && [ -f "$LIVE_TREE/OpenScience/deploy/web/release-manifest.json" ] \
+    || { echo "rollback requires the retained previous release"; exit 1; }
+  PRUNE=0
+elif [ "$LIVE_TREE" != "$TARGET_TREE" ] && { [ -L "$ROOT/current" ] || [ -e "$ROOT/current" ] || [ "$ROOT" = /srv/evimed-science ]; }; then
+  node "$OPS_DIR/research-release.mjs" verify "$RESEARCH_PROOF/report.json" "$RESEARCH_PROOF/plan.json" \
+    "$LIVE_TREE/OpenScience/deploy/web/release-manifest.json" "$REL/OpenScience/deploy/web/release-manifest.json" \
+    || { echo "research qualification missing or failed; current has not moved"; exit 1; }
+fi
 
 # Git-archive releases have no package installation. Prepare only the owned,
 # same-release domain resolver before any host CLI imports server vocabulary.
@@ -260,7 +279,8 @@ esac
 # releases by the build time their manifests record, a tree cut outside these scripts carries none and sorts oldest, and the weekly
 # timer would have deleted the one release a rollback goes back to. A plan moves `current` only to look and leaves `previous` alone.
 OUTGOING="$(readlink -f "${ROOT}/current" 2>/dev/null || true)"
-if [ "$PLAN" -eq 0 ] && [ -n "$OUTGOING" ] && [ -d "$OUTGOING" ] && [ "$OUTGOING" != "$(readlink -f "$REL")" ]; then
+[ "$OUTGOING" = "$LIVE_TREE" ] || { echo "current changed during preflight"; exit 1; }
+if [ "$PLAN" -eq 0 ] && [ "$ROLLBACK" = 0 ] && [ -n "$OUTGOING" ] && [ -d "$OUTGOING" ] && [ "$OUTGOING" != "$(readlink -f "$REL")" ]; then
   ln -sfn "$OUTGOING" "${ROOT}/previous.next"
   node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' "${ROOT}/previous.next" "${ROOT}/previous"
   echo "=== previous -> $(basename "$OUTGOING") ==="
