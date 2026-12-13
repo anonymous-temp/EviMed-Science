@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "off-label-analysis",
-  "version": "sha256:9a425d33d714ef19d82b4cf5920ef48a1f87cf72c0370064eaecbb2f39138532",
+  "version": "sha256:49b5ea8f18e95b4a02e1968878d8b7d233aca217bc3598e18ae7e51d27fa8066",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 39,
@@ -1671,7 +1671,7 @@
                     "partial",
                     "not_retrieved"
                   ],
-                  "description": "Whether the label sections this axis rests on were read in full. A mismatch counts only when complete; partial (missing pages or sections) or an unstated coverage leaves it unconfirmed, and not_retrieved supports no match or mismatch."
+                  "description": "Whether the relevant label sections were read in full. Omitting labelCoverage or supplying partial leaves a mismatch unconfirmed for label classification. Supply complete after reading those sections in full so a sourced mismatch can count. Use not_retrieved with an unclear or unassessed axis."
                 },
                 "evidenceIds": {
                   "type": "array",

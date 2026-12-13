@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "drug-selection",
-  "version": "sha256:9938ad332dc5145ca208da17973d239c407e262ca538aa68222853028fd9828d",
+  "version": "sha256:055d6dae39d87ecacf276a8151adfb868b7810abc8c583cf766adb47dfa244b4",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 39,
@@ -1408,19 +1408,19 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 128,
-                      "description": "The population the result was measured in (for a comparison; not needed for a label or product fact)."
+                      "description": "The population the result was measured in. Omitting it from a comparative row prevents a cross-candidate ranking on that basis, while conditional scores can still be reported. Optional for label or product facts."
                     },
                     "timeWindow": {
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 128,
-                      "description": "The follow-up or time point the endpoint was measured at (for a comparison)."
+                      "description": "The follow-up or time point of the endpoint. Omitting it from a comparative row prevents a cross-candidate ranking on that basis, while conditional scores can still be reported. Optional for label or product facts."
                     },
                     "studyId": {
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 128,
-                      "description": "For direct comparisons, the same trial identifier from a shared cited study on all candidate rows."
+                      "description": "The same trial identifier from a shared cited study on all direct comparison rows. Omitting it leaves the direct comparison unconfirmed for ranking, while conditional scores can still be reported."
                     },
                     "comparableGroup": {
                       "type": "string",
