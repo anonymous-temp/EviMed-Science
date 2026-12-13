@@ -684,8 +684,8 @@ echo "=== switched to ${EXPECTED_RELEASE_ID} ==="
 # `OPEN_SCIENCE_WALK_ONLY` (a partial walk, for the one who changed a page) is
 # emptied here whatever ui-walk.env says, and so are the two settings that name
 # an account (the production walk refuses them: an old file must not decide whom
-# the release walk signs in as). The walk's file and the helper it imports
-# (`throwaway-account.mjs`) are mounted side by side.
+# the release walk signs in as). The walk's file and every file it imports, directly or through another
+# (`throwaway-account.mjs`, which imports `connectRetry.mjs`), are mounted side by side.
 WALK_ENV="${ROOT}/shared/ui-walk.env"
 if [ ! -f "$WALK_ENV" ]; then
   echo "=== UI WALK NOT RUN: ${WALK_ENV} is missing (docs/WEB_OPERATIONS_RUNBOOK.md, \"Post-release UI walk\") ==="
@@ -702,6 +702,7 @@ timeout "$WALK_TIMEOUT" docker run --rm --env-file "$WALK_ENV" \
   -v "${walk_out}:/walk-out" \
   -v "${ROOT}/current/OpenScience/scripts/ops/ui-walk.mjs:/walk/ui-walk.mjs:ro" \
   -v "${ROOT}/current/OpenScience/scripts/ops/throwaway-account.mjs:/walk/throwaway-account.mjs:ro" \
+  -v "${ROOT}/current/OpenScience/scripts/ops/connectRetry.mjs:/walk/connectRetry.mjs:ro" \
   --entrypoint sh "$walk_image" -c \
   'OPEN_SCIENCE_PLAYWRIGHT_CORE="$(python -c "import os, playwright; print(os.path.join(os.path.dirname(playwright.__file__), \"driver\", \"package\"))")" exec node /walk/ui-walk.mjs'
 walked=$?

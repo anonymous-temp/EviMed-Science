@@ -54,6 +54,7 @@ async function capture(files, { limit, trial, drift, checks: extraChecks } = {})
     await fs.mkdir(path.dirname(script), { recursive: true });
     await fs.copyFile(path.join(ops, "capability-acceptance.mjs"), script);
     await fs.copyFile(path.join(ops, "throwaway-account.mjs"), path.join(root, "scripts/ops/throwaway-account.mjs"));
+    await fs.copyFile(path.join(ops, "connectRetry.mjs"), path.join(root, "scripts/ops/connectRetry.mjs"));
     await fs.mkdir(path.join(root, "evals/fixture"), { recursive: true });
     await fs.writeFile(path.join(root, "evals/acceptance-ledger.json"), JSON.stringify({ capabilities: [{ id: "meta-analysis", evalHarness: "evals/fixture" }] }));
     await fs.writeFile(path.join(root, "evals/fixture/briefs.json"), JSON.stringify({ capability: "meta-analysis", briefs: [{ id: "case", inputs: { topic: "x" } }] }));

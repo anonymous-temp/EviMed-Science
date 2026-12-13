@@ -436,8 +436,17 @@ test("the live pages are walked after the switch, and a failed walk says the rel
 test("the walk is mounted with every file it imports, and an old ui-walk.env cannot decide whom it signs in as", { skip }, async () => {
   // The walk is the one file the container is given; each relative import it makes (the throwaway-account helper) is mounted beside it,
   // or the first release after an import is added would end 「UI WALK COULD NOT RUN」 for a missing module.
-  const imports = [...(await readFile(path.join(repoRoot, "scripts/ops/ui-walk.mjs"), "utf8")).matchAll(/^import [^;]*? from "\.\/([\w-]+\.mjs)";$/gm)].map((match) => match[1]);
+  // Followed transitively: 2026-12-13 the helper itself gained an import (connectRetry.mjs), which a direct-only check let through.
+  const importsOf = async (/** @type {string} */ file) => [...(await readFile(path.join(repoRoot, "scripts/ops", file), "utf8")).matchAll(/^import [^;]*? from "\.\/([\w-]+\.mjs)";$/gm)].map((match) => match[1]);
+  /** @type {string[]} */ const imports = [];
+  for (const pending = await importsOf("ui-walk.mjs"); pending.length;) {
+    const next = /** @type {string} */ (pending.shift());
+    if (imports.includes(next)) continue;
+    imports.push(next);
+    pending.push(...await importsOf(next));
+  }
   assert.ok(imports.includes("throwaway-account.mjs"), "the walk imports the helper that registers and deletes its account");
+  assert.ok(imports.includes("connectRetry.mjs"), "and, through it, the connect retry: the closure is followed past the first level");
   // The file an operator wrote before 2026-10-25 still names the owner's account and a password file; neither reaches the walk.
   const { root } = await host({ walkExit: 0, walkEnv: ["OPEN_SCIENCE_WALK_BASE_URL=https://evimed.example.org", "OPEN_SCIENCE_WALK_USER=an-old-account", "OPEN_SCIENCE_WALK_PASSWORD_HOST_FILE=/nowhere/password"] });
   try {

@@ -71,6 +71,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchTransport, openThrowawayAccount } from "./throwaway-account.mjs";
+import { sendUnlessNeverConnected } from "./connectRetry.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -151,10 +152,11 @@ let auth = {};
 
 /** @param {string} route @param {any} [init] */
 async function api(route, init = {}) {
-  const response = await fetch(`${base}${route}`, {
+  // A request whose connection never opened is sent again (connectRetry.mjs); one that reached the server is not.
+  const response = await sendUnlessNeverConnected(() => fetch(`${base}${route}`, {
     ...init,
     headers: { "content-type": "application/json", ...auth, ...(init.headers ?? {}) },
-  });
+  }), { onRetry: (_error, attempt) => say(`connection to the deployment did not open (attempt ${attempt}); sending again`) });
   const text = await response.text();
   let body = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = { raw: text.slice(0, 400) }; }

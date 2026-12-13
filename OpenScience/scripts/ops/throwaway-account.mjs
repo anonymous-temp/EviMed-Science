@@ -27,6 +27,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleepFor } from "node:timers/promises";
+import { sendUnlessNeverConnected } from "./connectRetry.mjs";
 
 /** The product's own routes: registration signs in, deletion needs the session, its CSRF token and the exact id. */
 export const REGISTER_ROUTE = "/api/auth/register";
@@ -73,11 +74,12 @@ export function fetchTransport(base, { timeoutMs = 30_000 } = {}) {
   /** @type {Map<string, string>} */ const jar = new Map();
   return async ({ method, route, headers = {}, body }) => {
     const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
-    const response = await fetch(`${base}${route}`, {
+    // A fresh timeout per attempt; only a connection that never opened is attempted again (connectRetry.mjs).
+    const response = await sendUnlessNeverConnected(() => fetch(`${base}${route}`, {
       method, redirect: "error", signal: AbortSignal.timeout(timeoutMs),
       headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}), ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }));
     const text = await response.text();
     /** @type {any} */ let parsed = null;
     try { parsed = text ? JSON.parse(text) : null; } catch { parsed = null; }

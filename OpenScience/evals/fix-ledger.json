@@ -4690,6 +4690,18 @@
   ],
   "kind": "property",
   "test": "packages/domain/test/clinicalStudyIdentity.test.mjs::seeded registry digit mutations are found and well-formed study IDs are accepted"
+ },
+ {
+  "id": "CMD1213-CONNECT-NEVER-OPENED",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(ops): the acceptance drivers send a request again only when its connection never opened",
+  "class": "error-mapping",
+  "source": [
+   "Release battery 2026-12-13: from the dev box about one request in twelve to the public production address failed with UND_ERR_CONNECT_TIMEOUT; two baseline research slots ended before any run existed, one finished run lost its release observation, and an account delete whose answer was lost was retried into a 404"
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/connectRetry.test.mjs::property: over every not-connected code and attempt budget, at most `attempts` sends, then the last error"
  }
  ]
 }
