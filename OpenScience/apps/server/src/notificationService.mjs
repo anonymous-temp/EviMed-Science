@@ -417,9 +417,12 @@ function goalContinuationNotifies(run) {
   return run?.status !== "canceled";
 }
 
-/** @param {{ outcome: string, severity: string }} notice */
+/** @param {{ outcome: string, status: string, severity: string }} notice */
 function routineCompletion(notice) {
-  return (notice.outcome === "delivered" || notice.outcome === "qualified") && notice.severity !== "safety";
+  return (notice.outcome === "delivered" || notice.outcome === "qualified")
+    && notice.severity !== "safety"
+    && notice.status !== "未完成"
+    && notice.status !== "部分完成";
 }
 
 /**

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { runStatusWord } from "@evimed/domain";
 import { loadConfig } from "../src/config.mjs";
 import { AgentRunStore, startedDeliveryInMessages } from "../src/agentRuns.mjs";
 import { engineRecordNotRun, engineRunNotRun } from "../src/engineRunRecord.mjs";
@@ -152,6 +153,12 @@ test("W4-19: a follow-up that began no delivery is an answer; the turn that comm
     const run = await store.reconcileSession(project, binding.sessionId);
     assert.equal(run.status, "succeeded", "a two-sentence answer is not a failed delivery");
     assert.notEqual(run.errorCode, "specialist_required_output_missing");
+    assert.equal(run.research, undefined, "an answered follow-up is not stamped as empty research");
+    assert.deepEqual(runStatusWord(run), { key: "done", label: "已完成" });
+    const notice = runFinishedNotice({ ...run, title: "审稿" });
+    assert.equal(notice.status, "已完成");
+    assert.equal(notice.severity, "info");
+    assert.doesNotMatch(notice.body, /没有可交付/);
   });
   await withBoundRun({ outputs: PEER_REVIEW_OUTPUTS }, async ({ project, binding, store, dispatch, append }) => {
     await dispatch("turn_commission");
@@ -159,6 +166,8 @@ test("W4-19: a follow-up that began no delivery is an answer; the turn that comm
     const run = await store.reconcileSession(project, binding.sessionId);
     assert.equal(run.status, "failed", "the commissioning turn of a conversation is held to its contract");
     assert.equal(run.errorCode, "specialist_required_output_missing");
+    assert.equal(run.research?.completion, "none");
+    assert.equal(runStatusWord(run).label, "未完成");
   });
 });
 

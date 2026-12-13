@@ -266,6 +266,19 @@ test("a safety finding or a run that did not finish is never folded", () => {
   assert.equal(failed.groupKey, undefined);
   assert.equal(failed.severity, "attention");
   assert.equal(failed.title, "问题 run-f 未完成", "a failed run reads 未完成 on every surface (UX-5)");
+  // Unfinished or partial research on a succeeded transport must never be folded into "N 项任务已完成".
+  const emptyResearch = runFinishedInboxItem(project, finished("run-empty", "2026-09-18T03:10:00.000Z", {
+    artifacts: [], research: { execution: "unrecorded", completion: "none", verification: "clean", delivery: "none", usefulFiles: 0 },
+  }), { peers: [finished("run-a", "2026-09-18T01:00:00.000Z")] });
+  assert.equal(emptyResearch.groupKey, undefined);
+  assert.equal(emptyResearch.severity, "attention");
+  assert.equal(emptyResearch.title, "问题 run-empty 未完成");
+  const partialResearch = runFinishedInboxItem(project, finished("run-part", "2026-09-18T03:20:00.000Z", {
+    research: { execution: "partial", completion: "partial", verification: "clean", delivery: "partial", usefulFiles: 1 },
+  }), { peers: [finished("run-a", "2026-09-18T01:00:00.000Z")] });
+  assert.equal(partialResearch.groupKey, undefined);
+  assert.equal(partialResearch.severity, "attention");
+  assert.equal(partialResearch.title, "问题 run-part 部分完成");
 });
 
 /* ------------------------------------------------------ who reaches the inbox */

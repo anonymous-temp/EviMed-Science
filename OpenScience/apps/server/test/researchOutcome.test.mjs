@@ -13,10 +13,10 @@ import path from "node:path";
 import test from "node:test";
 import fc from "fast-check";
 
-import { ANALYSIS_NOT_RUN_CODE } from "@evimed/domain";
-import { AgentRunStore } from "../src/agentRuns.mjs";
+import { ANALYSIS_NOT_RUN_CODE, runStatusWord } from "@evimed/domain";
+import { AgentRunStore, decideRunResearchOutcome } from "../src/agentRuns.mjs";
 import { engineRecordNotRun, engineRecordState, engineRunRecords, isRunRecordPath, topicJobOmitted, worstEngineRecord } from "../src/engineRunRecord.mjs";
-import { runFinishedNotice } from "../src/notificationService.mjs";
+import { runFinishedInboxItem, runFinishedNotice } from "../src/notificationService.mjs";
 import {
   RESEARCH_COMPLETION_STATES, RESEARCH_DELIVERY_STATES, RESEARCH_VERIFICATION_STATES,
   firstUsefulFile, normalizeStoredResearchOutcome, researchOutcome,
@@ -529,4 +529,498 @@ test("only a unique explicit no-job receipt accounts for the topic record (prope
     files.set(`other/${name}`, record);
     assert.equal(topicJobOmitted(skill, name, files), false);
   }));
+});
+
+// -- L4: unified research outcome decision, announcement order, answered turns & statistical-analysis -------------------
+
+const STATS_OUTPUTS = [
+  { path: "statistical-report.md", role: "report", required: false },
+  { path: "analysis-results.json", role: "data", required: false },
+  { path: "analysis-run.json", role: "work", required: false },
+  { path: "analysis.py", role: "work", required: false },
+];
+
+const CLINICAL_OUTPUTS = [
+  { path: "clinical-evidence-report.md", role: "report", required: true },
+];
+
+const GEO_INSIGHT_OUTPUTS = [
+  { path: "geo-insight-report.md", role: "report", required: true },
+];
+
+/**
+ * Flexible fixture for L4 settlement tests: supports multiple capabilities, prior turns, native turns,
+ * and captures every announcement (`run/progress` and `run/state`) before and at terminal write.
+ */
+async function withOutcomeFixture(/** @type {Record<string, any>} */ options, /** @type {(ctx: any) => Promise<void>} */ fn) {
+  const root = await mkdtemp(path.join(tmpdir(), "os-l4-outcome-"));
+  const project = { id: "p1", userId: "u1", rootDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, ".openscience") };
+  await mkdir(project.workspaceDir, { recursive: true });
+  await mkdir(project.metaDir, { recursive: true });
+  const agentId = options.agentId ?? "peer-review";
+  const specs = {
+    "peer-review": {
+      id: "peer-review", version: "1.0.0", runtimeAgent: "evimed-peer-review", skill: "peer-review", companionSkills: [],
+      outputs: MR_OUTPUTS.map((o) => ({ ...o, path: o.path.replace("mendelian-randomization", "peer-review") })),
+      completionChecks: ["requiredOutputsExist"],
+    },
+    "clinical-evidence-synthesis": {
+      id: "clinical-evidence-synthesis", version: "1.0.0", runtimeAgent: "evimed-clinical-evidence-synthesis",
+      skill: "clinical-evidence-synthesis", companionSkills: [], outputs: CLINICAL_OUTPUTS, completionChecks: ["requiredOutputsExist"],
+    },
+    "statistical-analysis": {
+      id: "statistical-analysis", version: "1.6.1", runtimeAgent: "evimed-statistical-analysis",
+      skill: "statistical-analysis", companionSkills: [], outputs: STATS_OUTPUTS, completionChecks: ["skillsLoaded"],
+    },
+    "geo-insight": {
+      id: "geo-insight", version: "1.0.0", runtimeAgent: "evimed-geo-insight",
+      skill: "geo-insight", companionSkills: [], outputs: GEO_INSIGHT_OUTPUTS, completionChecks: ["requiredOutputsExist"],
+    },
+  };
+  const spec = specs[/** @type {keyof typeof specs} */ (agentId)];
+  const binding = { sessionId: "ses_l4", mode: "specialist", agentId: spec.id, agentVersion: spec.version, runtimeAgent: spec.runtimeAgent };
+  /** @type {any[]} */ let history = [];
+  /** @type {Array<{ kind: string, payload: any }>} */ const announcements = [];
+  const store = new AgentRunStore({ get: async () => binding }, {
+    agentRegistry: { get: (/** @type {string} */ id) => specs[/** @type {keyof typeof specs} */ (id)] ?? null },
+    model: "deepseek/deepseek-v4-pro", monitorIntervalMs: 60_000, monitorMaxPolls: 20,
+    readSessionHistory: async () => history, readSessionStatus: async () => "idle",
+    stopKernelTurn: async () => {},
+    onRunProjection: (_project, _run, kind, payload) => announcements.push({ kind, payload: structuredClone(payload) }),
+    onRunStateChanged: (_project, run) => announcements.push({ kind: "run/state", payload: structuredClone(run) }),
+  });
+  store.scheduleMonitor = () => {};
+  const append = (/** @type {any[]} */ parts, /** @type {Record<string, any>} */ info = {}) => {
+    history = [...history, { info: { id: `msg_${history.length}`, role: "assistant", time: { completed: Date.now() + 10 }, ...info }, parts }];
+  };
+  const write = async (/** @type {string} */ relative, /** @type {string} */ text, /** @type {number | undefined} */ mtimeMs) => {
+    const full = path.join(project.workspaceDir, relative);
+    await mkdir(path.dirname(full), { recursive: true });
+    await writeFile(full, text);
+    if (mtimeMs !== undefined) await utimes(full, new Date(mtimeMs), new Date(mtimeMs));
+  };
+  try {
+    if (options.prior) {
+      const prior = await store.dispatch(project, { sessionId: binding.sessionId, dispatchId: "prior_turn" }, async () => ({ accepted: true }));
+      await store.finishInternal(project, prior.id, { status: "succeeded", artifacts: [], answered: true });
+      announcements.length = 0;
+    }
+    const start = async (/** @type {Record<string, any>} */ extra = {}) => {
+      if (options.nativeTurn) {
+        const reserved = await store.reserveRun(project, binding, {
+          baselineCursor: null,
+          nativeTurn: { startSeq: 1, userSeq: 2, ...(extra.nativeTurn ?? {}) },
+          kernelRequestIds: ["req_native_1"],
+        });
+        return reserved.run;
+      }
+      return store.dispatch(project, { sessionId: binding.sessionId, dispatchId: extra.dispatchId ?? "turn_l4" }, async () => ({ accepted: true }));
+    };
+    await fn({ project, binding, store, start, append, write, announcements });
+  } finally {
+    await store.closeProject(project);
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+test("L4 counterexample (finding 1): W4-19 follow-up and routed medical Q&A end succeeded, never 未完成 or 没有可交付", async () => {
+  // 1a. Prose-only follow-up in a bound engine-backed capability (peer-review) and a non-engine capability (clinical-evidence-synthesis).
+  for (const agentId of ["peer-review", "clinical-evidence-synthesis"]) {
+    await withOutcomeFixture({ agentId, prior: true }, async ({ project, binding, store, start, append, write, announcements }) => {
+      // Even when a stale run record from turn 1 sits on disk, an answered follow-up does not treat it as this turn's failure.
+      if (agentId === "peer-review") {
+        const past = Date.now() - 60_000;
+        await write("peer-review-run.json", JSON.stringify({ terminalStatus: "failed" }), past);
+      }
+      await start();
+      append([{ type: "text", text: "第三条意见主要指样本量计算依据不足，可以在方法部分补充功效分析。" }]);
+      const finished = await store.reconcileSession(project, binding.sessionId);
+      assert.equal(finished.status, "succeeded", `${agentId} follow-up must succeed`);
+      assert.equal(finished.research, undefined, `${agentId} answered follow-up must not stamp research.completion = 'none'`);
+      assert.deepEqual(runStatusWord(finished), { key: "done", label: "已完成" });
+      const notice = runFinishedNotice({ ...finished, title: "随访答疑" });
+      assert.equal(notice.status, "已完成");
+      assert.equal(notice.severity, "info");
+      assert.doesNotMatch(notice.body, /没有可交付/);
+      const ledger = (await store.list(project)).find((item) => item.id === finished.id);
+      assert.deepEqual(runStatusWord(ledger), runStatusWord(finished));
+      assert.deepEqual(runFinishedNotice({ ...ledger, title: "随访答疑" }), notice);
+      const terminalState = announcements.filter((a) => a.kind === "run/state").at(-1)?.payload;
+      assert.equal(terminalState?.status, "succeeded");
+      assert.equal(terminalState?.research, undefined);
+    });
+  }
+
+  // 1b. Plain medical question routed by the classifier to clinical-evidence-synthesis (nativeTurn) answered cleanly in prose.
+  await withOutcomeFixture({ agentId: "clinical-evidence-synthesis", nativeTurn: true }, async ({ project, binding, store, start, append }) => {
+    await start();
+    append([{ type: "text", text: "阿司匹林一级预防需结合出血风险个体化评估。" }], { turnEnd: { kind: "completed", time: Date.now() + 20 } });
+    const finished = await store.reconcileSession(project, binding.sessionId);
+    assert.equal(finished.status, "succeeded");
+    assert.equal(finished.research, undefined);
+    assert.deepEqual(runStatusWord(finished), { key: "done", label: "已完成" });
+    const notice = runFinishedNotice({ ...finished, title: "阿司匹林一级预防" });
+    assert.equal(notice.status, "已完成");
+    assert.doesNotMatch(notice.body, /没有可交付/);
+  });
+
+  // 1c. run_other_capability_delivered: another capability delivered under its own contract, even when not in presentedFiles/outputFiles.
+  await withOutcomeFixture({ agentId: "peer-review" }, async ({ project, store, start }) => {
+    const dispatched = await start();
+    const finished = await store.finishInternal(project, dispatched.id, {
+      status: "succeeded",
+      artifacts: [],
+      otherCapabilityDelivered: true,
+      qualityNotices: [{ code: "run_other_capability_delivered", text: "delivered under geo-insight", detail: "delivered under geo-insight" }],
+    });
+    assert.equal(finished.status, "succeeded");
+    assert.equal(finished.research, undefined);
+    assert.deepEqual(runStatusWord(finished), { key: "done", label: "已完成" });
+    const notice = runFinishedNotice({ ...finished, title: "跨能力交付" });
+    assert.equal(notice.status, "已完成");
+    assert.doesNotMatch(notice.body, /没有可交付/);
+  });
+});
+
+test("L4 counterexample (finding 7): direct finishInternal decides status ONCE before announcing run/progress to the browser", async () => {
+  for (const [jobStatus, expectedCode] of [["queued", "incomplete_queued"], ["failed", "failed"]]) {
+    await withOutcomeFixture({ agentId: "peer-review" }, async ({ project, store, start, write, announcements }) => {
+      const dispatched = await start();
+      const artifacts = ["peer-review-report.md", "peer-review-run.json"];
+      await write(artifacts[0], "# Interim");
+      await write(artifacts[1], JSON.stringify({ jobId: "pr-7", jobStatus }));
+      // Seed an active child on the progress tracker so finalRunFacts closes it according to the decided terminal status.
+      const tracker = store.progressTracker(dispatched.id);
+      tracker.project = project;
+      tracker.startedAt = dispatched.startedAt;
+      tracker.kernelChildren.push({ sessionId: "child_1", label: "peer-review", startedAt: dispatched.startedAt });
+      // Seed a projection with an accepted deliverable so runDeliverables distinguishes 'delivered' (succeeded) vs 'accepted' (failed).
+      await write(".evimed-run/state.json", JSON.stringify({
+        runId: dispatched.id,
+        plan: { items: [{ id: "pr-1", title: "审稿", capability: "peer-review", status: "accepted", attempts: 1 }] },
+        subagents: [],
+      }));
+      announcements.length = 0;
+
+      const finished = await store.finishInternal(project, dispatched.id, { status: "succeeded", artifacts });
+      assert.equal(finished.status, "failed");
+      assert.equal(finished.errorCode, ANALYSIS_NOT_RUN_CODE);
+      assert.equal(finished.errorSubCode, expectedCode);
+
+      const progressFrames = announcements.filter((event) => event.kind === "run/progress").map((event) => event.payload);
+      assert.ok(progressFrames.length >= 1, "final progress frame was published");
+      const lastProgress = progressFrames.at(-1);
+      assert.equal(lastProgress.children?.[0]?.state, "failed", "browser progress must NEVER announce 'done' before recording 'failed'");
+      assert.notEqual(lastProgress.deliverables?.[0]?.status, "delivered", "browser progress must NEVER announce 'delivered' on a failed run");
+      const stateFrame = announcements.filter((event) => event.kind === "run/state").at(-1)?.payload;
+      assert.equal(stateFrame?.status, "failed");
+      assert.equal(stateFrame?.errorCode, ANALYSIS_NOT_RUN_CODE);
+      const ledger = (await store.list(project)).find((item) => item.id === dispatched.id);
+      assert.equal(ledger.status, "failed");
+      assert.equal(runStatusWord(ledger).label, "未完成");
+      assert.equal(runFinishedNotice(ledger).status, "未完成");
+    });
+  }
+});
+
+test("L4 counterexample (finding 8): statistical-analysis reads analysis-run.json and records research outcome on every terminal path", async () => {
+  const receiptComputed = JSON.stringify({ schemaVersion: 1, executions: [{ id: "e1", exitCode: 0, output: { observedWrite: true } }] });
+  const receiptFailed = JSON.stringify({ schemaVersion: 1, executions: [{ id: "e1", exitCode: 1, output: { observedWrite: false } }] });
+
+  // Stop with report + analysis-run.json (failed execution): reads analysis-run.json, keeps partial report.
+  await withOutcomeFixture({ agentId: "statistical-analysis" }, async ({ project, store, start, write }) => {
+    const dispatched = await start();
+    await write("statistical-report.md", "# Draft stats\n");
+    await write("analysis-run.json", receiptFailed);
+    const canceled = await store.cancelRunRecord(project, dispatched, { by: "user" });
+    assert.equal(canceled.status, "canceled");
+    assert.equal(canceled.research?.execution, "not_run");
+    assert.equal(canceled.research?.engineCode, "execution_failed");
+    assert.equal(canceled.research?.completion, "partial");
+    assert.equal(canceled.research?.delivery, "partial");
+    assert.equal(canceled.research?.usefulFiles, 1);
+  });
+
+  // Stop with nothing written: records absent completion (not research: null).
+  await withOutcomeFixture({ agentId: "statistical-analysis" }, async ({ project, store, start }) => {
+    const dispatched = await start();
+    const canceled = await store.cancelRunRecord(project, dispatched, { by: "user" });
+    assert.equal(canceled.status, "canceled");
+    assert.deepEqual(canceled.research, { execution: "unrecorded", completion: "none", verification: "not_reached", delivery: "none", usefulFiles: 0 });
+  });
+
+  // Time-out with report + computed receipt: preserves partial work and execution state, notice counts kept file.
+  await withOutcomeFixture({ agentId: "statistical-analysis" }, async ({ project, store, start, write }) => {
+    const dispatched = await start();
+    await write("statistical-report.md", "# Interim stats\n");
+    await write("analysis-run.json", receiptComputed);
+    const timedOut = await store.endOverdue(project, dispatched.id, "monitor");
+    assert.equal(timedOut.status, "failed");
+    assert.equal(timedOut.errorCode, "runtime_monitor_timeout");
+    assert.equal(timedOut.research?.execution, "computed");
+    assert.equal(timedOut.research?.completion, "partial");
+    assert.equal(timedOut.research?.usefulFiles, 1);
+    assert.match(runFinishedNotice({ ...timedOut, title: "统计分析" }).body, /已写出的 1 个文件仍在对话里/);
+  });
+
+  // Time-out with nothing written: records absent completion.
+  await withOutcomeFixture({ agentId: "statistical-analysis" }, async ({ project, store, start }) => {
+    const dispatched = await start();
+    const timedOut = await store.endOverdue(project, dispatched.id, "deadline");
+    assert.equal(timedOut.status, "failed");
+    assert.equal(timedOut.errorCode, "runtime_monitor_timeout");
+    assert.deepEqual(timedOut.research, { execution: "unrecorded", completion: "none", verification: "not_reached", delivery: "none", usefulFiles: 0 });
+  });
+
+  // Reconcile & direct finish with failed execution receipt: flips to failed / ANALYSIS_NOT_RUN_CODE.
+  for (const pathKind of ["reconcile", "direct"]) {
+    await withOutcomeFixture({ agentId: "statistical-analysis" }, async ({ project, binding, store, start, append, write }) => {
+      const dispatched = await start();
+      await write("statistical-report.md", "# Report\n");
+      await write("analysis-run.json", receiptFailed);
+      append([{ type: "text", text: "done" }]);
+      const finished = pathKind === "reconcile"
+        ? await store.reconcileSession(project, binding.sessionId)
+        : await store.finishInternal(project, dispatched.id, { status: "succeeded", artifacts: ["statistical-report.md", "analysis-run.json"] });
+      assert.equal(finished.status, "failed", `${pathKind}: failed analysis-run.json must not succeed`);
+      assert.equal(finished.errorCode, ANALYSIS_NOT_RUN_CODE);
+      assert.equal(finished.errorSubCode, "execution_failed");
+      assert.equal(finished.research?.execution, "not_run");
+      assert.equal(finished.research?.completion, "partial");
+      assert.equal(runStatusWord(finished).label, "未完成");
+    });
+  }
+
+  // Reconcile with computed receipt + report: succeeds with execution = computed, completion = complete.
+  await withOutcomeFixture({ agentId: "statistical-analysis" }, async ({ project, binding, store, start, append, write }) => {
+    await start();
+    await write("statistical-report.md", "# Final stats\n");
+    await write("analysis-run.json", receiptComputed);
+    append([{ type: "text", text: "done" }]);
+    const finished = await store.reconcileSession(project, binding.sessionId);
+    assert.equal(finished.status, "succeeded");
+    assert.equal(finished.research?.execution, "computed");
+    assert.equal(finished.research?.completion, "complete");
+    assert.equal(finished.research?.delivery, "delivered");
+    assert.deepEqual(runStatusWord(finished), { key: "done", label: "已完成" });
+  });
+
+  // Reconcile with prose-only reply (no files, no receipt): succeeds cleanly without unfinished research.
+  await withOutcomeFixture({ agentId: "statistical-analysis" }, async ({ project, binding, store, start, append }) => {
+    await start();
+    append([{ type: "text", text: "请上传数据文件并说明分组变量，我将为您执行统计分析。" }]);
+    const finished = await store.reconcileSession(project, binding.sessionId);
+    assert.equal(finished.status, "succeeded");
+    assert.equal(finished.research, undefined);
+    assert.deepEqual(runStatusWord(finished), { key: "done", label: "已完成" });
+    assert.doesNotMatch(runFinishedNotice(finished).body, /没有可交付/);
+  });
+});
+
+test("L4 property (pure exhaustive table): decideRunResearchOutcome is total and every reader agrees on status, word and notice", () => {
+  const engines = [
+    null,
+    { path: "r-run.json", state: "computed", code: null },
+    { path: "r-run.json", state: "partial", code: "partial" },
+    { path: "r-run.json", state: "not_run", code: "failed" },
+    { path: "r-run.json", state: "incomplete", code: "incomplete_running" },
+    { path: "r-run.json", state: "unknown", code: null },
+  ];
+  let cases = 0;
+  for (const status of /** @type {const} */ (["succeeded", "failed", "canceled"])) {
+    for (const answered of [false, true]) {
+      for (const otherCapabilityDelivered of [false, true]) {
+        for (const usefulFiles of [0, 1]) {
+          for (const engine of engines) {
+            for (const requiresOutputs of [false, true]) {
+              for (const hasRunRecordOutput of [false, true]) {
+                for (const requiresRunRecord of [false, true]) {
+                  if (requiresRunRecord && !requiresOutputs) continue;
+                  const errorCode = status === "failed" ? "runtime_monitor_timeout" : status === "canceled" ? "runtime_canceled" : null;
+                  const decision = decideRunResearchOutcome({
+                    status, errorCode, errorSubCode: null, verification: null,
+                    answered, otherCapabilityDelivered, requiresOutputs, hasRunRecordOutput, requiresRunRecord, usefulFiles, engine,
+                  });
+                  cases += 1;
+
+                  // Prior failure or cancellation always wins.
+                  if (status !== "succeeded") {
+                    assert.equal(decision.status, status);
+                    assert.equal(decision.errorCode, errorCode);
+                  }
+                  // Answered prose turn with no engine record is never unfinished research.
+                  if (answered && !engine) {
+                    assert.equal(decision.research, null);
+                    assert.equal(decision.status, status);
+                  }
+                  // Another capability delivered with no engine record never produces completion: 'none' on succeeded.
+                  if (otherCapabilityDelivered && !engine && status === "succeeded") {
+                    assert.notEqual(decision.research?.completion, "none");
+                    assert.notEqual(decision.research?.engineCode, "missing_execution_record");
+                  }
+                  // Engine not_run/incomplete on succeeded always becomes failed / ANALYSIS_NOT_RUN_CODE.
+                  if (status === "succeeded" && (engine?.state === "not_run" || engine?.state === "incomplete") && engine.code) {
+                    assert.equal(decision.status, "failed");
+                    assert.equal(decision.errorCode, ANALYSIS_NOT_RUN_CODE);
+                    assert.equal(decision.errorSubCode, engine.code);
+                  }
+
+                  // Every downstream reader agrees on the one decision.
+                  const record = {
+                    id: `r-${cases}`,
+                    status: decision.status,
+                    errorCode: decision.errorCode,
+                    errorSubCode: decision.errorSubCode,
+                    ...(decision.errorCode === ANALYSIS_NOT_RUN_CODE && decision.errorSubCode ? { errorDetail: decision.errorSubCode } : {}),
+                    ...(decision.research ? { research: decision.research } : {}),
+                    artifacts: usefulFiles > 0 ? ["report.md"] : [],
+                    finishedAt: "2026-12-13T03:00:00.000Z",
+                  };
+                  const word = runStatusWord(record);
+                  const notice = runFinishedNotice(record);
+                  assert.equal(notice.status, word.label, `case ${cases}: runFinishedNotice disagrees with runStatusWord`);
+                  if (answered && !engine && status === "succeeded") {
+                    assert.notEqual(word.key, "failed");
+                    assert.doesNotMatch(notice.body, /没有可交付/);
+                  }
+                  const peer = {
+                    id: "peer-ok", status: "succeeded", errorCode: null, verification: null,
+                    artifacts: ["deliverables/r/report.md"], finishedAt: "2026-12-13T02:00:00.000Z", startedAt: "2026-12-13T01:00:00.000Z",
+                  };
+                  const inbox = runFinishedInboxItem({ id: "p1" }, record, { peers: [peer] });
+                  if (word.label === "未完成" || word.label === "部分完成") {
+                    assert.equal(inbox.groupKey, undefined, `case ${cases}: ${word.label} must never fold into completed group`);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.ok(cases >= 500, `expected exhaustive table, only ran ${cases} cases`);
+});
+
+test("L4 property (end-to-end table through AgentRunStore): answered × files × engine × requiredOutputsExist × terminal path", async () => {
+  const enginePayloads = {
+    absent: null,
+    computed: (/** @type {boolean} */ req) => req
+      ? JSON.stringify({ jobId: "j1", terminalStatus: "completed", results: { computed: true } })
+      : JSON.stringify({ schemaVersion: 1, executions: [{ id: "e1", exitCode: 0, output: { observedWrite: true } }] }),
+    partial: (/** @type {boolean} */ req) => req
+      ? JSON.stringify({ jobId: "j2", terminalStatus: "failed_at_step", results: { computed: true } })
+      : JSON.stringify({ jobId: "j2", status: "partial" }),
+    not_run: (/** @type {boolean} */ req) => req
+      ? JSON.stringify({ jobId: null, terminalStatus: "not_started_missing_input", engineStarted: false })
+      : JSON.stringify({ schemaVersion: 1, executions: [{ id: "e1", exitCode: 1, output: { observedWrite: false } }] }),
+    incomplete: () => JSON.stringify({ jobId: "j3", jobStatus: "queued" }),
+  };
+
+  let cases = 0;
+  for (const requiresOutputs of [true, false]) {
+    const agentId = requiresOutputs ? "peer-review" : "statistical-analysis";
+    const reportFile = requiresOutputs ? "peer-review-report.md" : "statistical-report.md";
+    const recordFile = requiresOutputs ? "peer-review-run.json" : "analysis-run.json";
+    for (const terminalPath of /** @type {const} */ (["reconcile", "direct", "stop", "timeout"])) {
+      for (const answered of (terminalPath === "reconcile" || terminalPath === "direct") ? [false, true] : [false]) {
+        for (const filesPresent of [false, true]) {
+          for (const engineKind of /** @type {const} */ (["absent", "computed", "partial", "not_run", "incomplete"])) {
+            // In reconcileSession, answeredTurn is only reachable when the turn wrote no capability files.
+            if (terminalPath === "reconcile" && answered && (filesPresent || engineKind !== "absent")) continue;
+            // In direct finish, an answered prose turn has no engine record.
+            if (terminalPath === "direct" && answered && engineKind !== "absent") continue;
+
+            await withOutcomeFixture({ agentId, prior: answered }, async ({ project, binding, store, start, append, write, announcements }) => {
+              const dispatched = await start();
+              /** @type {string[]} */
+              const written = [];
+              if (filesPresent) {
+                await write(reportFile, "# Report\n");
+                written.push(reportFile);
+              }
+              const payloadFn = enginePayloads[engineKind];
+              if (payloadFn) {
+                await write(recordFile, payloadFn(requiresOutputs));
+                written.push(recordFile);
+              }
+              // Attach a live child so we verify the browser progress frame's announced status equals the recorded status.
+              const tracker = store.progressTracker(dispatched.id);
+              tracker.project = project;
+              tracker.startedAt = dispatched.startedAt;
+              tracker.kernelChildren.push({ sessionId: "child_tbl", label: agentId, startedAt: dispatched.startedAt });
+              announcements.length = 0;
+
+              let returned;
+              if (terminalPath === "reconcile") {
+                append([{ type: "text", text: "Answer text." }]);
+                returned = await store.reconcileSession(project, binding.sessionId);
+              } else if (terminalPath === "direct") {
+                returned = await store.finishInternal(project, dispatched.id, {
+                  status: "succeeded",
+                  artifacts: written,
+                  ...(answered ? { answered: true } : {}),
+                });
+              } else if (terminalPath === "stop") {
+                returned = await store.cancelRunRecord(project, dispatched, { by: "user" });
+              } else {
+                returned = await store.endOverdue(project, dispatched.id, "monitor");
+              }
+
+              const ledger = (await store.list(project)).find((item) => item.id === dispatched.id);
+              const stateEvent = announcements.filter((a) => a.kind === "run/state").at(-1)?.payload;
+              const progressEvent = announcements.filter((a) => a.kind === "run/progress").at(-1)?.payload;
+              const label = `${agentId}/${terminalPath}/ans=${answered}/file=${filesPresent}/eng=${engineKind}`;
+
+              // 1. One status across return value, ledger, run/state, and browser run/progress announcement.
+              assert.equal(returned.status, ledger.status, `${label}: returned vs ledger status`);
+              assert.equal(stateEvent?.status, ledger.status, `${label}: run/state vs ledger status`);
+              assert.equal(progressEvent?.children?.[0]?.state, ledger.status === "succeeded" ? "done" : "failed",
+                `${label}: announced progress status must equal recorded status`);
+
+              // 2. One word and one notice across every reader.
+              const word = runStatusWord(ledger);
+              const notice = runFinishedNotice({ ...ledger, title: "测试任务" });
+              assert.deepEqual(runStatusWord(returned), word, `${label}: word returned vs ledger`);
+              assert.deepEqual(runStatusWord(stateEvent), word, `${label}: word stateEvent vs ledger`);
+              assert.deepEqual(runFinishedNotice({ ...returned, title: "测试任务" }), notice, `${label}: notice returned vs ledger`);
+              assert.equal(notice.status, word.label, `${label}: notice.status vs runStatusWord`);
+
+              // 3. Answered prose turn is never unfinished.
+              if (answered) {
+                assert.equal(ledger.status, "succeeded", `${label}: answered must succeed`);
+                assert.equal(ledger.research, undefined, `${label}: answered must omit research`);
+                assert.notEqual(word.key, "failed", `${label}: answered word must not be failed`);
+                assert.doesNotMatch(notice.body, /没有可交付/, `${label}: answered must not emit empty-research notice`);
+              }
+
+              // 4. Positive control: analysis with not_run / incomplete engine record on reconcile or direct finish is ANALYSIS_NOT_RUN.
+              if (!answered && (terminalPath === "reconcile" || terminalPath === "direct")
+                && (engineKind === "not_run" || engineKind === "incomplete")) {
+                // On reconcile with requiredOutputsExist, a missing required report fails as specialist_required_output_missing first.
+                if (terminalPath === "reconcile" && requiresOutputs && !filesPresent) {
+                  assert.equal(ledger.status, "failed", `${label}: missing required report must fail`);
+                } else {
+                  assert.equal(ledger.status, "failed", `${label}: not_run/incomplete must fail`);
+                  assert.equal(ledger.errorCode, ANALYSIS_NOT_RUN_CODE, `${label}: must carry ANALYSIS_NOT_RUN_CODE`);
+                }
+                assert.equal(word.label, "未完成", `${label}: word must be 未完成`);
+              }
+
+              // 5. statistical-analysis on stop/timeout always records research outcome from disk + analysis-run.json.
+              if (!requiresOutputs && (terminalPath === "stop" || terminalPath === "timeout")) {
+                assert.ok(ledger.research, `${label}: statistical-analysis stop/timeout must record research`);
+                assert.equal(ledger.research.execution, engineKind === "absent" ? "unrecorded" : engineKind, `${label}: execution state`);
+                const expectPartial = filesPresent || engineKind === "computed" || engineKind === "partial";
+                assert.equal(ledger.research.completion, expectPartial ? "partial" : "none", `${label}: completion state`);
+              }
+
+              cases += 1;
+            });
+          }
+        }
+      }
+    }
+  }
+  assert.ok(cases >= 80, `expected broad end-to-end table, only ran ${cases} cases`);
 });
