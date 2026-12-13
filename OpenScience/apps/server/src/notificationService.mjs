@@ -146,13 +146,8 @@ function sameSemantics(item, values) {
 
 /** Durable in-app notification, question and review inbox. */
 
-/**
- * The words a finished run's notice may end its title with, and nothing else
- * (plan 2026-09-23 §5.8): 已完成, 待核对 — finished, and something in it is
- * marked for the reader to check — 未完成 and 已停止. 「研究已交付」 beside
- * 「研究已完成」 was a distinction only the delivery gate could read.
- */
-export const RUN_NOTICE_STATUS_WORDS = Object.freeze(["已完成", "待核对", "未完成", "已停止"]);
+/** All terminal labels supplied by runStatusWord, including partially completed research. */
+export const RUN_NOTICE_STATUS_WORDS = Object.freeze(["已完成", "待核对", "部分完成", "未完成", "已停止"]);
 
 /**
  * What the inbox says about a finished run: the research's own name and one
@@ -248,7 +243,7 @@ export function runFinishedNotice(run) {
     body = pending > 0 ? `${where}，${pending} 处引用待核对` : where;
     // The engine's own record says only part of the asked analysis was computed (`runResearchOutcome.mjs`): delivered, and said.
     if (emptyResearch) body = "没有可交付的分析结果，请查看对话中的说明";
-    else if (partialResearch && run?.research?.execution === "unknown") body += "；无法核实分析是否完成，请核对执行记录";
+    else if (partialResearch && run?.research?.execution === "unknown") body += "；无法核实分析是否完成，请查看对话中的说明";
     else if (partialResearch) body += "；分析只完成了一部分，未完成的部分没有结果";
     // A finished run that left a source out says so, and that it can be added.
     if (leftOut) body += `；${leftOut}`;

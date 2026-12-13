@@ -71,6 +71,20 @@ export function isRunRecordPath(path) {
   return typeof path === "string" && RUN_RECORD_NAME.test(path.slice(path.lastIndexOf("/") + 1).toLowerCase());
 }
 
+/**
+ * Review questions follow the topic skill's no-job contract. The exact receipt accounts for the
+ * required file without claiming an engine result. No other workflow or ambiguous receipt opts out.
+ * @param {string} capability @param {string} name @param {ReadonlyMap<string, string>} files
+ */
+export function topicJobOmitted(capability, name, files) {
+  if (capability !== "research-topic-selection" || name !== "research-topic-run.json") return false;
+  const matches = [...files].filter(([key]) => key === name || key.endsWith(`/${name}`));
+  if (matches.length !== 1) return false;
+  const record = recordOf(matches[0][1]);
+  return record?.jobStarted === false && typeof record.reason === "string" && record.reason.trim().length > 0
+    && Object.keys(record).length === 2;
+}
+
 /** Whether the object carries an execution receipt (`run_analysis.py`'s ledger). @param {Record<string, any>} rec */
 function isReceipt(rec) {
   return rec.schemaVersion === 1 && Array.isArray(rec.executions);

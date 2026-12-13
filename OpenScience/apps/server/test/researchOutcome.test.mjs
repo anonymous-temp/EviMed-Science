@@ -15,7 +15,7 @@ import fc from "fast-check";
 
 import { ANALYSIS_NOT_RUN_CODE } from "@evimed/domain";
 import { AgentRunStore } from "../src/agentRuns.mjs";
-import { engineRecordNotRun, engineRecordState, engineRunRecords, isRunRecordPath, worstEngineRecord } from "../src/engineRunRecord.mjs";
+import { engineRecordNotRun, engineRecordState, engineRunRecords, isRunRecordPath, topicJobOmitted, worstEngineRecord } from "../src/engineRunRecord.mjs";
 import { runFinishedNotice } from "../src/notificationService.mjs";
 import {
   RESEARCH_COMPLETION_STATES, RESEARCH_DELIVERY_STATES, RESEARCH_VERIFICATION_STATES,
@@ -292,7 +292,13 @@ async function withBoundRun(/** @type {(context: any) => Promise<void>} */ fn, a
   /** @type {any[]} */ let history = [];
   const store = new AgentRunStore({ get: async () => binding }, {
     agentRegistry: { get: () => ({ id: agentId, version: "1.0.0", runtimeAgent: binding.runtimeAgent, skill: agentId,
-      companionSkills: [], outputs: MR_OUTPUTS.map(output => ({ ...output, path: output.path.replace("mendelian-randomization", agentId) })), completionChecks: replyOnly ? [] : ["requiredOutputsExist"] }) },
+      companionSkills: [], outputs: agentId === "research-topic-selection" ? [
+        { path: "research-topic-report.md", role: "report", required: true },
+        { path: "research-topic-run.json", role: "work", required: true },
+        { path: "evidence-map.md", role: "document", required: true },
+        { path: "research-portfolio.json", role: "data", required: true },
+        { path: "evidence-records.json", role: "data", required: true },
+      ] : MR_OUTPUTS.map(output => ({ ...output, path: output.path.replace("mendelian-randomization", agentId) })), completionChecks: replyOnly ? [] : ["requiredOutputsExist"] }) },
     model: "deepseek/deepseek-v4-pro", monitorIntervalMs: 60_000, monitorMaxPolls: 20,
     readSessionHistory: async () => history, readSessionStatus: async () => "idle",
   });
@@ -450,4 +456,77 @@ test("an absent or unreadable required execution record cannot certify a report"
   const notice = runFinishedNotice({ status: "succeeded", research: { completion: "none" } });
   assert.doesNotMatch(notice.body, /结果已在/);
   assert.equal(notice.severity, "attention");
+});
+
+test("topic selection accounts for a deliberate engine bypass without claiming computation", async () => {
+  const skip = { jobStarted: false, reason: "A review question." };
+  for (const completion of ["reconcile", "finish"]) {
+    await withBoundRun(async ({ project, binding, dispatched, store, append, write }) => {
+      const files = {
+        "research-topic-report.md": "# Topics", "research-topic-run.json": JSON.stringify(skip),
+        "evidence-map.md": "| Study |", "research-portfolio.json": '{"schemaVersion":"1.0.0","candidates":[]}',
+        "evidence-records.json": "[]",
+      };
+      for (const [name, content] of Object.entries(files)) await write(name, content);
+      append([{ type: "text", text: "done" }]);
+      const result = completion === "reconcile" ? await store.reconcileSession(project, binding.sessionId)
+        : await store.finishInternal(project, dispatched.id, { status: "succeeded", artifacts: Object.keys(files) });
+      assert.equal(result.research.execution, "unrecorded");
+      assert.equal(result.research.completion, "complete");
+      assert.equal(runFinishedNotice(result).status, "已完成");
+      assert.doesNotMatch(runFinishedNotice(result).body, /无法核实/);
+    }, "research-topic-selection");
+  }
+  for (const [agent, file, record, expected] of /** @type {const} */ ([
+    ["research-topic-selection", "research-topic", { jobStarted: false }, "unknown"],
+    ["research-topic-selection", "research-topic", { ...skip, reason: "   " }, "unknown"],
+    ["research-topic-selection", "research-topic", { ...skip, jobStatus: "queued" }, "incomplete"],
+    ["research-topic-selection", "research-topic", { ...skip, terminalStatus: "failed" }, "not_run"],
+    ["peer-review", "peer-review", skip, "unknown"],
+  ])) {
+    await withBoundRun(async ({ project, store, dispatched, write }) => {
+      const artifacts = [file + "-report.md", file + "-run.json"];
+      await write(artifacts[0], "# Partial");
+      await write(artifacts[1], JSON.stringify(record));
+      const result = await store.finishInternal(project, dispatched.id, { status: "succeeded", artifacts });
+      assert.equal(result.research.execution, expected);
+      assert.equal(result.research.completion, "partial");
+      assert.ok(result.artifacts.includes(artifacts[0]));
+    }, agent);
+  }
+});
+
+test("a direct finish cannot call a queued or failed analysis successful", async () => {
+  for (const [status, code] of [["queued", "incomplete_queued"], ["failed", "failed"]]) {
+    await withBoundRun(async ({ project, dispatched, store, write }) => {
+      const artifacts = ["peer-review-report.md", "peer-review-run.json"];
+      await write(artifacts[0], "# Work saved");
+      await write(artifacts[1], JSON.stringify({ jobStatus: status }));
+      const result = await store.finishInternal(project, dispatched.id, { status: "succeeded", artifacts });
+      assert.equal(result.status, "failed");
+      assert.equal(result.errorCode, ANALYSIS_NOT_RUN_CODE);
+      assert.equal(result.errorSubCode, code);
+      assert.equal(result.research.delivery, "partial");
+      assert.ok(result.artifacts.includes(artifacts[0]));
+      const notice = runFinishedNotice(result);
+      assert.equal(notice.status, "未完成");
+      if (status === "queued") assert.match(notice.body, /仍在排队/);
+      assert.doesNotMatch(notice.body, /分析只完成了一部分/);
+    }, "peer-review");
+  }
+});
+
+test("only a unique explicit no-job receipt accounts for the topic record (property)", () => {
+  const name = "research-topic-run.json";
+  const skill = "research-topic-selection";
+  fc.assert(fc.property(fc.string(), fc.boolean(), fc.boolean(), (reason, jobStarted, nested) => {
+    const key = nested ? `deliverables/question/${name}` : name;
+    const record = JSON.stringify({ jobStarted, reason });
+    const files = new Map([[key, record]]);
+    assert.equal(topicJobOmitted(skill, name, files), !jobStarted && !!reason.trim());
+    assert.equal(topicJobOmitted("peer-review", name, files), false);
+    assert.equal(topicJobOmitted(skill, "peer-review-run.json", files), false);
+    files.set(`other/${name}`, record);
+    assert.equal(topicJobOmitted(skill, name, files), false);
+  }));
 });

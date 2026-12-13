@@ -126,7 +126,7 @@ import {
   unretrievedCitationMessage,
 } from "@evimed/domain";
 import { recordPlatformContentCited } from "./evidenceCitationMetrics.mjs";
-import { engineRunRecords, isRunRecordPath, worstEngineRecord } from "./engineRunRecord.mjs";
+import { engineRunRecords, isRunRecordPath, topicJobOmitted, worstEngineRecord } from "./engineRunRecord.mjs";
 import { firstUsefulFile, normalizeStoredResearchOutcome, researchOutcome } from "./runResearchOutcome.mjs";
 import { DeadlineError, withDeadline } from "./deadline.mjs";
 import { normalizePagesRead } from "./webReadPages.mjs";
@@ -7238,9 +7238,17 @@ export class AgentRunStore {
         if (text) texts.set(file.path, text);
       }
       engine = worstEngineRecord(engineRunRecords(outputs, texts));
-      if (!engine && normalized.status === "succeeded" && records.some((/** @type {any} */ row) => row.required && isRunRecordPath(row.path))) {
+      if (!engine && normalized.status === "succeeded" && records.some((/** @type {any} */ row) => row.required && isRunRecordPath(row.path)
+        && !topicJobOmitted(capability, row.path, texts))) {
         engine = { state: "unknown", code: "missing_execution_record" };
       }
+    }
+    // A stop can recover a delivered package without going through reconcileSession. Preserve
+    // its files and use the same analysis label on either path. A prior failure or cancellation wins.
+    if (normalized.status === "succeeded" && (engine?.state === "incomplete" || engine?.state === "not_run") && engine.code) {
+      normalized.status = "failed";
+      normalized.errorCode = ANALYSIS_NOT_RUN_CODE;
+      normalized.errorSubCode = engine.code;
     }
     const research = capability || engine
       ? researchOutcome({ status: normalized.status, verification: normalized.verification, engine, usefulFiles })

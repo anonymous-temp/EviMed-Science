@@ -1,7 +1,7 @@
 // What the inbox says when a run finishes (plan 2026-09-23 §5.8).
 //
 // The title is the research's own name and one status word — 已完成 / 待核对 /
-// 未完成 / 已停止 — and the body says the result and where to look. It used to
+// 部分完成 / 未完成 / 已停止 — and the body says the result and where to look. It used to
 // say 「研究已交付」 beside 「研究已完成」, a distinction only the delivery gate
 // could read, and bodies like 「研究结果已准备好，报告与文件都在这条对话里。本次
 // 运行产出 6 个文件，仍在工作区里，可以直接打开。」 — about the workspace, not the
@@ -152,7 +152,7 @@ test("a finished run that left a data source out names it and where to add it, a
   assert.equal(runFinishedNotice({ status: "succeeded", connectorNeeds: ["nope"], qualityNotices: [], artifacts: [] }).severity, "info");
 });
 
-test("every outcome class ends its title with one of the four words, and the walk proves it walked", () => {
+test("the notice vocabulary covers every outcome class and partially completed research", () => {
   const words = new Map();
   for (const kind of RUN_OUTCOME_KINDS) {
     // Reach each class through a code that really has it, so this cannot pass
@@ -172,7 +172,9 @@ test("every outcome class ends its title with one of the four words, and the wal
     words.set(kind, notice.status);
   }
   assert.equal(words.size, RUN_OUTCOME_KINDS.length);
-  assert.deepEqual([...new Set(words.values())].sort(), [...RUN_NOTICE_STATUS_WORDS].sort(), "every word is used, and no other");
+  const partial = runFinishedNotice({ status: "succeeded", research: { completion: "partial", execution: "partial" } });
+  assert.equal(partial.status, "部分完成");
+  assert.deepEqual([...new Set([...words.values(), partial.status])].sort(), [...RUN_NOTICE_STATUS_WORDS].sort(), "every word is used, and no other");
 });
 
 test("every code that can end a run produces a body with a real sentence", () => {
