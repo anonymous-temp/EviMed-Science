@@ -66,9 +66,12 @@ claim results the managed job did not compute.
    that do not materially change the direction.
 2. Unless the topics asked for are reviews or Meta-analyses (above), call
    `mcp__evimed__research_topic_selection` with `action=capabilities`, start the
-   job and record the job id. Read it with `action=status` and that id.
-   When polling a queued or running job with `waitSeconds=45`, stop and report it as still running if `updatedAt` has not changed for ten minutes or the tool reports that the engine's wall-clock limit has passed.
-   Use the tool's terminal state when it returns one.
+   job and record the job id. Read it with `action=status`, that id and
+   `waitSeconds=45`: the call returns as soon as the job's state changes, so
+   there is nothing to poll on a timer; call again only when one has returned
+   with the job still running; the engine's own wall clock ends a job that
+   overruns, so keep no call count of your own. Stop at a terminal state, or when `updatedAt` has not moved for 10 minutes,
+   and record the state you observed either way.
    Keep `researchDirection` as the original retrieval direction. Pass supplied
    context separately as `availableData` (string, at most 4000 characters),
    `population` and `studySetting` (strings, at most 1000 characters each), and

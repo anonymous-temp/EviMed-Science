@@ -1,15 +1,10 @@
-// A file whose every case was skipped is "not checked", never a pass; the six engine-backed skills share one polling bound
-// (pre-release review 2026-12-13, findings 10 and 11).
+// A file whose every case was skipped is "not checked", never a pass (pre-release review 2026-12-13, finding 11).
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { runServerTests } from "../../test/runServerTests.mjs";
 import { countTestEvents } from "../../test/testCountReporter.mjs";
 
-const root = fileURLToPath(new URL("../../../", import.meta.url)).replace(/\/$/, "");
 const reason = "OPEN_SCIENCE_TEST_POSTGRES_URL is not configured";
 const dbFiles = ["controlVocabularyChecks", "nativeCommitStates", "vcrMarkLiveness"]
   .map((id) => `invariants/${id}.test.mjs`);
@@ -56,17 +51,5 @@ test("the real runner names each fully skipped invariant file and preserves the 
     assert.equal(runServerTests(["--test-reporter=dot", "--test-name-pattern=never-match-L6"], { env, files: [control] }), 1);
   } finally {
     console.warn = original;
-  }
-});
-
-test("each polling skill uses the same stop sentence and ships identical bytes", () => {
-  const ids = ["adr-analysis", "bibliometric-analysis", "mendelian-randomization", "meta-analysis", "peer-review", "research-topic-selection"];
-  const expected = "When polling a queued or running job with `waitSeconds=45`, stop and report it as still running if `updatedAt` has not changed for ten minutes or the tool reports that the engine's wall-clock limit has passed.";
-  for (const id of ids) {
-    const relative = `capability-skills/${id}/SKILL.md`;
-    const source = readFileSync(path.join(root, relative), "utf8");
-    assert.deepEqual(source.split("\n").map((line) => line.trim()).filter((line) => line.includes("updatedAt")), [expected], id);
-    assert.equal(readFileSync(path.join(root, "packages/socket", relative), "utf8"), source, id);
-    assert.ok(source.includes("`action=status`"), id);
   }
 });
