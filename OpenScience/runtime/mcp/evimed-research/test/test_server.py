@@ -957,6 +957,9 @@ class AdapterTests(unittest.TestCase):
             enabled = {tool["name"] for tool in self.server.list_tools()}
             self.assertNotIn(name, enabled)
             self.assertIn("literature_search", enabled)
+        description = next(tool["description"] for tool in self.server.list_tools() if tool["name"] == name)
+        self.assertIn("without tool by default", description)
+        self.assertIn("weak suggestion", description)
         schema = next(tool["inputSchema"] for tool in self.server.list_tools() if tool["name"] == name)
         self.assertEqual(schema["required"], ["query"])
         self.assertEqual(set(schema["properties"]), {"query", "tool", "kind", "since", "limit"})

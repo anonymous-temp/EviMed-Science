@@ -85,6 +85,7 @@ def _knowledge_match(query: str) -> str:
 
 
 def _knowledge_lookup(arguments: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Search without tool by default. A tool match is a weak article-level suggestion."""
     if arguments is not None:
         query = arguments.get("query")
         kind, tool = arguments.get("kind"), arguments.get("tool")
@@ -105,15 +106,18 @@ def _knowledge_lookup(arguments: dict[str, Any] | None = None) -> dict[str, Any]
             db.set_progress_handler(lambda: time.monotonic() >= deadline, 10000)
             db.row_factory = sqlite3.Row
             meta = db.execute("SELECT source_schema, archive_digest, object_count, built_at, frozen_on "
-                              "FROM meta WHERE source_schema='research-knowledge/v1'").fetchone()
+                              "FROM meta WHERE source_schema IN ('research-knowledge/v1','research-knowledge/v2')").fetchone()
             if meta is None:
                 raise ValueError("unsupported bundle")
             db.execute("SELECT terms, tool, kind, latest, item FROM knowledge LIMIT 0")
             if arguments is None:
                 return {"status": "available", **dict(meta)}
+            # v1 snapshots have one scalar slug. Retire this branch after all volumes use v2.
+            tool_match = ("tool=:tool" if meta["source_schema"] == "research-knowledge/v1"
+                          else "EXISTS (SELECT 1 FROM json_each(knowledge.tool) WHERE value=:tool)")
             items = [json.loads(row["item"]) for row in db.execute(
                 "SELECT item FROM knowledge WHERE knowledge MATCH :match "
-                "AND (:tool IS NULL OR tool=:tool) AND (:kind IS NULL OR kind=:kind) "
+                f"AND (:tool IS NULL OR {tool_match}) AND (:kind IS NULL OR kind=:kind) "
                 "AND (:since IS NULL OR latest>=:since) ORDER BY rank, rowid LIMIT :limit",
                 dict(match=expression, tool=tool, kind=kind, since=since, limit=limit)
             )] if expression else []

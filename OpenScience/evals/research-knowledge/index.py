@@ -11,7 +11,7 @@ from extract import json_line, read_rows
 from knowledge import evidence, records, replace_lines
 
 INDEX_FILE = "index.json"
-INDEX_VERSION = 1
+INDEX_VERSION = 2
 # Unified and compatibility ideographs, including supplementary CJK blocks.
 HAN = r"\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U000323af"
 TOKEN_RUN = re.compile(rf"([{HAN}]+)|(?:(?![{HAN}])[^\W_])+")
@@ -33,9 +33,6 @@ def searchable_objects(path):
         variants = list(obj.get("variants", []))
         if obj["kind"] == "method":
             details = [entry["text"] for field in ("purposes", "conditions") for entry in obj[field]]
-        elif obj["kind"] == "problem":
-            details = [entry.get("summary", entry["text"]) for entry in obj["statements"]]
-            variants.extend(raw for entry in obj["statements"] for raw in entry["variants"])
         else:
             details = []
         statement = " ".join(filter(None, [obj.get("summary"), *details])) or title
@@ -45,14 +42,12 @@ def searchable_objects(path):
 def searchable_findings(cards):
     for row in cards:
         card = row["card"]
-        tools = sorted(entry["tool"] for entry in card["tools"]) or [None]
         for item in card["findings"]:
             source = evidence(row, item)
-            for tool in tools:
-                doc = dict(kind="finding", tool=tool, support=int(bool(row["family"])),
-                           years=[source["year"], source["year"]], topics=card["topics"],
-                           evidence=[source])
-                yield doc, item["statement"], item["statement"], ()
+            doc = dict(kind="finding", suggested_tools={t["tool"]: 1 for t in source["suggested_tools"]},
+                       support=int(bool(row["family"])), years=[source["year"], source["year"]],
+                       topics=card["topics"], evidence=[source])
+            yield doc, item["statement"], item["statement"], ()
 
 
 def build_index(cards, objects, out):
@@ -64,7 +59,7 @@ def build_index(cards, objects, out):
     lengths = []
     for stream in (searchable_objects(objects), searchable_findings(rows)):
         for source, title, statement, variants in stream:
-            sources = [{key: item[key] for key in ("pmcid", "quote", "journal", "year")}
+            sources = [{key: item[key] for key in ("pmcid", "quote", "journal", "year", "section", "background", "suggested_tools")}
                        for item in source["evidence"]]
             texts = {title, statement, *variants, *source["topics"]}
             texts.update(item["quote"] for item in sources)
@@ -74,7 +69,7 @@ def build_index(cards, objects, out):
             for term, count in counts.items():
                 postings[term].append([position, count])
             lengths.append(sum(counts.values()))
-            documents.append(dict(kind=source["kind"], tool=source["tool"], title=title,
+            documents.append(dict(kind=source["kind"], suggested_tools=source["suggested_tools"], title=title,
                                   statement=statement, support=source["support"],
                                   years=source["years"], evidence=sources))
     if not documents:

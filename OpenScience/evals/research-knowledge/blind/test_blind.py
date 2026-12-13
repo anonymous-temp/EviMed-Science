@@ -147,3 +147,26 @@ def test_regenerate_under_permutation_and_redaction(tmp_path, monkeypatch):
     pool.write_text(json.dumps(dict(rows[0], license=BY.replace("/by/", "/by-nc/"))))
     with pytest.raises(ValueError, match="License mismatch"):
         cases.build(pool, tmp_path, tmp_path, tmp_path)
+
+
+def test_enriched_families_reserve_early_reports_and_are_required_in_full(tmp_path):
+    rows = [dict(pmcid=f"PMC{i}", family=str(i), pubdate=EARLY if i == 0 else LATE,
+                 journal="J", sha="abc", status="ok", license=BY) for i in range(5)]
+    source, database = fixture(tmp_path, rows)
+    path = tmp_path / "families.json"
+    for linked in range(1, 5):
+        mapping = {r["pmcid"]: r["family"] for r in rows}
+        mapping[f"PMC{linked}"] = "0"
+        path.write_text(json.dumps(mapping))
+        counts = split(source, database, tmp_path, path)
+        assert (counts["dev"], counts["blind"], counts["overlap"]) == (1, 3, 1)
+        pool = tmp_path / "blind-pool.jsonl"
+        assert {json.loads(line)["pmcid"] for line in pool.read_text().splitlines()} == {
+            f"PMC{i}" for i in range(1, 5) if i != linked}
+        pool.write_text(json.dumps(rows[linked]))
+        with pytest.raises(ValueError, match="Invalid blind pool"):
+            list(cases.draw(pool, tmp_path, "1213", path))
+        del mapping["PMC0"]
+        path.write_text(json.dumps(mapping))
+        with pytest.raises(ValueError, match="Unknown family"):
+            split(source, database, tmp_path, path)

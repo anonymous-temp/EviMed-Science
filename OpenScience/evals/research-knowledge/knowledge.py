@@ -7,10 +7,12 @@ import re
 from tempfile import NamedTemporaryFile
 
 from article import normalize
-from extract import json_line, read_rows, sync_directory
+from extract import json_line, read_rows, strict_json, sync_directory
 
 KINDS = ("method", "pitfall", "problem")
-UNTAGGED = "_untagged"
+# Reviewed complete (slug, rationale) pairs from the frozen archive. No inference
+# about new prose, including cautions about when a method does not apply.
+EXCLUDED = {tuple(pair) for pair in strict_json(Path(__file__).with_name("reviewed_exclusions.json").read_bytes())}
 PMCID = re.compile(r"PMC[0-9]+")
 # A minus sign, decimals, grouping commas and exponents are part of the number.
 NUMBER = re.compile(r"[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?")
@@ -52,10 +54,6 @@ def numbers_supported(summary, quotes):
     return not missing
 
 
-def tool_key(tool):
-    return tool if tool is not None else UNTAGGED
-
-
 def stable_id(*parts):
     return sha256(json_line(parts)).hexdigest()
 
@@ -76,20 +74,22 @@ def records(path):
     return [cards[key] for key in sorted(cards)]
 
 
+def suggestions(card):
+    return sorted((entry for entry in card["tools"] if (entry["tool"], entry["why"]) not in EXCLUDED),
+                  key=lambda entry: entry["tool"])
+
+
 def card_items(rows):
-    """Yield (kind, tool, text, source row, source item) for condensation and aliases."""
+    """Emit each source item once, including items from articles without tool suggestions."""
     for row in rows:
         card = row["card"]
-        tools = tuple(sorted(entry["tool"] for entry in card["tools"]))
-        for tool in tools:
-            for item in card["methods"]:
-                yield "method", tool, item["name"], row, item
-            for field in ("limitations", "pitfalls"):
-                for item in card[field]:
-                    yield "pitfall", tool, item["statement"], row, item
-        for tool in tools or (None,):
-            for item in card["openProblems"]:
-                yield "problem", tool, item["statement"], row, item
+        for item in card["methods"]:
+            yield "method", item["name"], row, item
+        for field in ("limitations", "pitfalls"):
+            for item in card[field]:
+                yield "pitfall", item["statement"], row, item
+        for item in card["openProblems"]:
+            yield "problem", item["statement"], row, item
 
 
 def year_of(row):
@@ -99,7 +99,9 @@ def year_of(row):
 
 def evidence(row, item):
     return dict(pmcid=row["pmcid"], journal=row["journal"], year=year_of(row),
-                design=row["card"]["design"], quote=item["quote"], section=item.get("section"))
+                design=row["card"]["design"], quote=item["quote"], section=item.get("section"),
+                background=item.get("background"), suggested_tools=suggestions(row["card"]),
+                **({"card_section": item["card_section"]} if "card_section" in item else {}))
 
 
 def by_support(groups):

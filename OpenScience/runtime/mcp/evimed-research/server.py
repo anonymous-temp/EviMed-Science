@@ -810,7 +810,8 @@ TOOL_DEFINITIONS = [
             "Find methods, pitfalls and open problems in a frozen PMC archive by keyword (prefer English). "
             "Support counts distinct study families, with report counts separate and a source link for each quote. "
             "This reflects only the archive up to its freeze date, not a current literature search. "
-            "Filter by research tool slug, kind or latest report year (since)."
+            "Search without tool by default. A tool slug is only a weak suggestion from any contributing article. "
+            "Filter by kind or latest report year (since). Background gaps may have been answered by the study."
         ),
         "inputSchema": object_schema(
             {

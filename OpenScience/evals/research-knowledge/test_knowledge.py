@@ -34,7 +34,7 @@ def test_family_support_and_real_quote_provenance_are_shuffle_invariant(tmp_path
     produced = list(read_rows(baseline_dir / "objects.jsonl"))
     assert len(produced) == count["objects"] > 0
     assert len({obj["id"] for obj in produced}) == len(produced)
-    method = next(obj for obj in produced if obj["kind"] == "method" and obj["tool"] == META
+    method = next(obj for obj in produced if obj["kind"] == "method" and META in obj["suggested_tools"]
                   and lexical(obj["name"]) == "random effect meta analysis")
     assert method["support"] == 6  # Eight papers, with two pairs of related reports.
     assert method["purposes"][0]["support"] == method["conditions"][0]["support"] == 6
@@ -55,7 +55,7 @@ def test_family_support_and_real_quote_provenance_are_shuffle_invariant(tmp_path
                 (source["quote"], source["section"]) == (item["quote"], item.get("section"))
                 for field in fields[obj["kind"]] for item in row["card"][field]
             )
-    assert not any(by_pmcid[entry["pmcid"]]["card"]["tools"] == []
+    assert any(by_pmcid[entry["pmcid"]]["card"]["tools"] == []
                    for obj in produced if obj["kind"] == "method" for entry in obj["evidence"])
     rng = random.Random(20261213)
     for _ in range(25):
@@ -102,7 +102,7 @@ def test_family_support_property_tracks_conditions_and_unknown_families():
                 expected.add(family)
                 if condition == "A":
                     special.add(family)
-        method = next(obj for obj in objects(cards, {}) if obj["kind"] == "method" and obj["tool"] == META)
+        method = next(obj for obj in objects(cards, {}) if obj["kind"] == "method" and META in obj["suggested_tools"])
         assert method["support"] == len(expected)
         assert method["unidentified_reports"] == sum(not row["family"] for row in cards)
         counts = {entry["text"]: entry["support"] for entry in method["conditions"]}
@@ -112,7 +112,7 @@ def test_family_support_property_tracks_conditions_and_unknown_families():
 
 
 def test_alias_validation_checks_foreign_roots_and_whole_numbers_per_cluster():
-    batch = Batch("method", META, {
+    batch = Batch("method", {
         "random effects": {"The analysis comprised 12 studies with I2 of 0.06."},
         "random-effects model": {"There were 3 subgroups."},
         "fixed effect": {"There were 7 trials."},
@@ -138,23 +138,22 @@ def test_alias_validation_checks_foreign_roots_and_whole_numbers_per_cluster():
     assert checks["invalid_alias"] == 2
 
 
-def test_aliases_change_statement_groups_but_not_topic_provenance():
-    rows = records(FIXTURE)[:2]
+def test_problems_merge_only_lexical_statements_despite_tools_topics_and_aliases():
+    rows = records(FIXTURE)[:3]
     first, second = "More data are needed", "Replication requires further data"
-    rows[0]["card"]["openProblems"][0]["statement"] = first
-    rows[1]["card"]["openProblems"][0]["statement"] = second
-
-    def problem(alias_data):
-        return next(obj for obj in objects(rows, alias_data)
-                    if obj["kind"] == "problem" and obj["tool"] == META)
-
-    assert len(problem({})["statements"]) == 2
-    alias_data = {"problem": {META: {second: first}},
-                  "summaries": {"problem": {META: {first: "The unresolved issue affects 999 settings."}}}}
-    cluster = problem(alias_data)
-    assert cluster["statements"] == [{"text": first, "support": 1, "variants": [first, second]}]
-    assert cluster["id"] == problem({})["id"]
-    assert problem({"problem": {META: {second: "foreign statement"}}}) == problem({})
+    for row, statement in zip(rows, (first, second, first.upper() + "."), strict=True):
+        row["card"]["openProblems"][0]["statement"] = statement
+    rows[2]["card"].update(tools=[], topics=["Another subject"])
+    alias_data = {"problem": {second: first},
+                  "summaries": {"problem": {first: "The unresolved issue affects 999 settings."}}}
+    for aliases in ({}, alias_data):
+        problems = [obj for obj in objects(rows, aliases) if obj["kind"] == "problem"]
+        assert len(problems) == 2
+        combined, isolated = problems
+        assert combined["name"] == first and combined["support"] == 2
+        assert "Another subject" in combined["topics"] and len(combined["variants"]) == 2
+        assert "summary" not in combined
+        assert isolated["name"] == second and isolated["support"] == 1
 
 
 def test_explicit_alias_identities_keep_lexical_variants_separate():
@@ -165,11 +164,11 @@ def test_explicit_alias_identities_keep_lexical_variants_separate():
 
     def method_names(alias_data):
         return {obj["name"] for obj in objects(rows, alias_data)
-                if obj["kind"] == "method" and obj["tool"] == META}
+                if obj["kind"] == "method" and META in obj["suggested_tools"]}
 
     assert len(method_names({})) == 1
-    assert method_names({META: {name: name for name in raw_names}}) == set(raw_names)
-    assert method_names({META: dict.fromkeys(raw_names, raw_names[1])}) == {raw_names[1]}
+    assert method_names({"method": {name: name for name in raw_names}}) == set(raw_names)
+    assert method_names({"method": dict.fromkeys(raw_names, raw_names[1])}) == {raw_names[1]}
 
 
 def test_alias_run_budget_retry_resume_and_crash_accounting(tmp_path, monkeypatch):
@@ -240,7 +239,7 @@ def test_atlas_and_index_round_trip(tmp_path):
         "# drug-selection — no knowledge objects",
     ]
     assert strict_json((atlas_path / "drug-selection.json").read_bytes()) == {
-        "tool": "drug-selection", "method": [], "pitfall": [], "problem": [],
+        "suggested_for": "drug-selection", "method": [], "pitfall": [], "problem": [],
     }
     populated = (atlas_path / "meta-analysis.md").read_text()
     assert "6 families, 2021–2024" in populated
@@ -258,13 +257,13 @@ def test_atlas_and_index_round_trip(tmp_path):
         for search in (name, fragment):
             top, = query(loaded, search, **method_only)["results"]
             assert lexical(top["title"]) == expected
-            assert set(top) == {"kind", "tool", "title", "statement", "support", "years", "evidence"}
+            assert set(top) == {"kind", "suggested_tools", "title", "statement", "support", "years", "evidence"}
     assert query(loaded, "哈廷调整", **method_only) == {"status": "empty", "results": []}
     assert query(loaded, "quasar", **method_only) == {"status": "empty", "results": []}
     assert query(loaded, "Hartung", **method_only, since=2025)["status"] == "empty"
     assert query(loaded, "Hartung", **method_only, since=2024)["status"] == "ok"
     finding, = query(loaded, "配对 PMC900000021", kind="finding", limit=1)["results"]
-    assert finding["tool"] in {"statistical-analysis", "peer-review"}
+    assert set(finding["suggested_tools"]) == {"statistical-analysis", "peer-review"}
     assert finding["evidence"][0]["pmcid"] == "PMC900000021"
     assert list(tokenize("中文查询 PMC9001甲 １２.５")) == ["中文", "文查", "查询", "pmc9001", "甲", "12", "5"]
 
@@ -276,7 +275,7 @@ def test_zero_input_fails_at_all_entry_points(tmp_path, with_failed_card):
     replace_lines(path, rows)
     objects_path = tmp_path / "objects.jsonl"
     objects_path.touch()
-    replace_lines(tmp_path / "index.json", [{"version": 1, "documents": []}])
+    replace_lines(tmp_path / "index.json", [{"version": 2, "documents": []}])
     common = ["--cards", str(path), "--out", str(tmp_path)]
     cases = [
         ("aliases.py", [*common, "--dry-run"], "zero_cards"),
@@ -290,3 +289,55 @@ def test_zero_input_fails_at_all_entry_points(tmp_path, with_failed_card):
                                 capture_output=True, text=True, timeout=10)
         assert result.returncode == 2
         assert result.stderr.strip() == failure
+
+
+def test_reviewed_negative_suggestions_are_exact_and_never_duplicate_or_erase_items():
+    from itertools import combinations
+    from knowledge import EXCLUDED
+
+    assert ("off-label-analysis", "The article does not analyze off-label use.") in EXCLUDED
+    assert ("research-grant-development", "The article does not discuss grant development.") in EXCLUDED
+    assert ("comprehensive-drug-evaluation", "The article evaluates eHealth tools, not drugs.") in EXCLUDED
+    positive = "Explains when pooling is and is not applicable."
+    row = records(FIXTURE)[0]
+    baseline = list(objects([row], {}))
+    assert len(baseline) == 4
+    for slug, why in EXCLUDED:
+        row["card"]["tools"] = [{"tool": slug, "why": why}]
+        for obj in objects([row], {}):
+            assert obj["suggested_tools"] == {} and obj["evidence"][0]["suggested_tools"] == []
+    for size in range(4):
+        for subset in combinations(TOOLS[:3], size):
+            tools = [dict(tool=slug, why=positive) for slug in sorted(subset)]
+            row["card"]["tools"] = tools
+            result = list(objects([row], {}))
+            assert [o["id"] for o in result] == [o["id"] for o in baseline]
+            for obj in result:
+                assert "tool" not in obj and obj["suggested_tools"] == dict.fromkeys(subset, 1)
+                assert obj["evidence"][0]["suggested_tools"] == tools
+
+
+def test_mixed_background_problem_support_and_suggestions_exclude_only_background(tmp_path):
+    rows = records(FIXTURE)[:12]
+    for i, row in enumerate(rows):
+        row["family"] = str(i)
+        row["card"].update(methods=[], pitfalls=[], limitations=[])
+        row["card"]["openProblems"][0]["statement"] = "Unresolved question"
+    for n in range(len(rows) + 1):
+        for i, row in enumerate(rows):
+            row["card"]["openProblems"][0]["background"] = i < n
+            row["card"]["tools"] = [dict(tool=META if i < n else "peer-review", why="Review")]
+        obj, = objects(rows, {})
+        assert obj["support"] == 12
+        path = tmp_path / "objects.jsonl"
+        replace_lines(path, [obj])
+        atlas(path, tmp_path)
+        assert strict_json((tmp_path / "atlas/meta-analysis.json").read_bytes())["problem"] == []
+        visible = strict_json((tmp_path / "atlas/peer-review.json").read_bytes())["problem"]
+        if n < len(rows):
+            problem, = visible
+            assert problem["support"] == len(rows) - n
+            assert problem["suggested_tools"] == {"peer-review": len(rows) - n}
+            assert all(not e["background"] for e in problem["evidence"])
+        else:
+            assert visible == []

@@ -1,6 +1,7 @@
 """Reproducibility, complete report support and atomic publication of the FTS snapshot."""
 
 from contextlib import closing
+import gzip
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -14,20 +15,20 @@ import pytest
 from bundle import build_bundle
 from condense import condense
 from extract import json_line
-from knowledge import card_items, records
+from knowledge import records
 
 CARDS = Path(__file__).parent / "fixtures/cards.jsonl"
-# Original builder, SQLite 3.45.1, SOURCE_DATE_EPOCH=1797120000.
-FIXTURE_SHA256 = "fd39655d419b8f561d82188180bae5fbe203a30fd9e94f5decad783f99966d7d"
+# Tool-independent builder, SQLite 3.45.1, SOURCE_DATE_EPOCH=1797120000.
+FIXTURE_SHA256 = "6e58021a899591273f1109445419a324ad92362a53c087f622a1ea49f0e3f921"
 
 
 def test_fixture_bytes_under_independent_permutations(tmp_path, monkeypatch):
     monkeypatch.setenv("SOURCE_DATE_EPOCH", "1797120000")
-    assert condense(CARDS, tmp_path) == {"cards": 40, "objects": 41}
+    assert condense(CARDS, tmp_path) == {"cards": 40, "objects": 28}
     objects = tmp_path / "objects.jsonl"
     bundle = tmp_path / "bundle.sqlite"
     meta = build_bundle(CARDS, objects, bundle)
-    assert meta["object_count"] == 41 and len(meta["archive_digest"]) == 64
+    assert meta["object_count"] == 28 and len(meta["archive_digest"]) == 64
     reference = bundle.read_bytes()
     assert sha256(reference).hexdigest() == FIXTURE_SHA256
     assert not list(tmp_path.glob(".bundle.sqlite.*"))
@@ -43,11 +44,11 @@ def test_fixture_bytes_under_independent_permutations(tmp_path, monkeypatch):
 
     with closing(sqlite3.connect(bundle)) as db:
         items = [json.loads(row[0]) for row in db.execute("SELECT item FROM knowledge ORDER BY rowid")]
-        assert len(items) == len({item["id"] for item in items}) == 41
+        assert len(items) == len({item["id"] for item in items}) == 28
         assert all(1 <= len(item["evidence"]) <= 8 for item in items)
-        validation = next(item for item in items if item["tool"] == "meta-analysis"
+        validation = next(item for item in items if "meta-analysis" in item["suggested_tools"]
                           and item["name"].startswith("External validation"))
-        assert (validation["family_count"], validation["report_count"], len(validation["evidence"])) == (12, 16, 8)
+        assert (validation["family_count"], validation["report_count"], len(validation["evidence"])) == (30, 40, 8)
     objects.write_text(objects.read_text().replace("PMC900000001", "PMC99"))
     with pytest.raises(ValueError, match="unmatched_exemplar"):
         build_bundle(cards, objects, bundle)
@@ -96,12 +97,16 @@ def test_card_duplicates_and_missing_exemplar_preserve_snapshot(tmp_path, monkey
 
 
 def test_bundle_peak_memory_stays_bounded_when_object_count_doubles(tmp_path):
-    kind, tool, name, card, source = next(item for item in card_items(records(CARDS)) if item[0] == "method")
-    obj = dict(kind=kind, tool=tool, name=name, variants=[name], purposes=[], conditions=[], topics=[],
-               support=1, years=[2020, 2020], evidence=[dict(pmcid=card["pmcid"], quote=source["quote"],
-                                                           section=source.get("section"))],
-               padding="x" * 1024)
-    objects = tmp_path / "objects.jsonl"
+    # Compress the repeated 1 KiB padding on disk. Exercise the same full JSONL
+    # parser, report matching, FTS builder and independent RSS probes.
+    cards = tmp_path / "cards.jsonl"
+    source = dict(pmcid="PMC1", quote="Used A.", section="Methods", background=False, suggested_tools=[])
+    cards.write_bytes(json_line(dict(pmcid="PMC1", status="ok", sha="test", card=dict(
+        methods=[dict(name="A", quote=source["quote"], section="Methods")],
+        limitations=[], pitfalls=[], openProblems=[], tools=[]))))
+    obj = dict(kind="method", suggested_tools={}, name="A", variants=["A"], purposes=[], conditions=[], topics=[],
+               support=1, years=[2020, 2020], evidence=[source], padding="x" * 1024)
+    objects = tmp_path / "objects.jsonl.gz"
     out = tmp_path / "bundle.sqlite"
     probe = """
 from pathlib import Path
@@ -115,11 +120,11 @@ print(meta["object_count"], rss if sys.platform == "darwin" else rss * 1024)
 """
     measurements = []
     for start in (0, 50_000):
-        with objects.open("ab") as stream:
+        with gzip.open(objects, "ab", compresslevel=1) as stream:
             for i in range(start, start + 50_000):
                 stream.write(json_line(dict(obj, id=f"{100_000 - i:064x}")))
         result = subprocess.check_output(
-            [sys.executable, "-B", "-c", probe, str(CARDS.resolve()), str(objects), str(out)],
+            [sys.executable, "-B", "-c", probe, str(cards.resolve()), str(objects), str(out)],
             cwd=Path(__file__).resolve().parent,
             text=True,
             timeout=120,

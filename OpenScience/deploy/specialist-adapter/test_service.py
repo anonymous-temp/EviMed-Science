@@ -665,11 +665,16 @@ def test_research_knowledge_snapshot_is_optional_and_read_only(tmp_path, monkeyp
     result = search("validation", **filters)
     assert result["status"] == "success"
     item, = result["data"]["items"]
-    assert item["family_count"] == 12 and item["report_count"] == 16
+    assert item["family_count"] == 30 and item["report_count"] == 40
+    assert item["suggested_tools"]["meta-analysis"] == 16
+    for slug in item["suggested_tools"]:
+        assert search("validation", **{**filters, "tool": slug})["data"]["items"] == [item]
+    assert search("validation", **{**filters, "tool": "analysis"})["data"]["status"] == "empty"
     assert item["years"] == [2021, 2024]
     assert len(item["evidence"]) == 8
     for quote in item["evidence"]:
         assert quote["quote"] and "section" in quote
+        assert "background" in quote and "suggested_tools" in quote
         assert quote["url"] == f"https://pmc.ncbi.nlm.nih.gov/articles/{quote['pmcid']}/"
         assert any(source["id"] == quote["pmcid"] and source["url"] == quote["url"]
                    for source in result["sources"])
@@ -689,9 +694,16 @@ def test_research_knowledge_snapshot_is_optional_and_read_only(tmp_path, monkeyp
     # The FTS operators below are search text, including quotes and punctuation.
     assert search('"validation" OR * : (')["data"]["items"]
     for limit in range(1, 21):
-        hits = search("the validation outcome analysis", limit=limit)["data"]["items"]
+        hits = search("the validation outcome analysis of in and", limit=limit)["data"]["items"]
         assert len(hits) == limit
     for invalid in ({"limit": 0}, {"limit": 21}, {"limit": True}, {"since": "2024"},
                     {"kind": "finding"}, {"tool": []}, {"query": "a" * 513}):
         assert client.post(endpoint, json={"query": "bias", **invalid}, headers=headers).status_code == 422
     assert path.read_bytes() == original
+    # v1 volumes used a single scalar slug. Probe the compatibility branch
+    # separately so a partial slug cannot become a match during migration.
+    with sqlite3.connect(path) as legacy:
+        legacy.execute("UPDATE meta SET source_schema='research-knowledge/v1'")
+        legacy.execute("UPDATE knowledge SET tool='meta-analysis'")
+    assert search("validation", **filters)["data"]["items"] == [item]
+    assert search("validation", tool="analysis")["data"]["status"] == "empty"

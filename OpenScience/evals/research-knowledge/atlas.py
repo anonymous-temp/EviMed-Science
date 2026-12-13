@@ -46,8 +46,6 @@ def object_line(obj):
         details.append("Purposes: " + counted(obj["purposes"]))
         if obj["conditions"]:
             details.append("Conditions: " + counted(obj["conditions"]))
-    if obj["kind"] == "problem":
-        details.append(counted(obj["statements"][:TOP_ISSUES]))
     details.append(exemplars(obj))
     return "- " + ". ".join(details)
 
@@ -57,8 +55,9 @@ def markdown(tool, groups):
         yield f"# {tool} — no knowledge objects\n"
         return
     yield f"# {tool}\n"
+    yield "\nSuggested use from article cards only. Family counts cover all reports across tools.\n"
     headings = {"method": "Methods", "pitfall": "Pitfalls and limitations (up to 10)",
-                "problem": "Open problems by topic (up to 10)"}
+                "problem": "Open problems (up to 10)"}
     for kind, heading in headings.items():
         if groups[kind]:
             yield f"\n## {heading}\n\n"
@@ -72,14 +71,18 @@ def atlas(objects_path, out):
     total = 0
     for obj in read_rows(objects_path):
         total += 1
-        if obj["tool"] is not None:
-            groups[obj["tool"]][obj["kind"]].append(obj)
+        if obj["kind"] == "problem":
+            obj = obj.get("atlas_problem", obj)
+            if all(e["background"] is True for e in obj["evidence"]):
+                continue
+        for tool in obj["suggested_tools"]:
+            groups[tool][obj["kind"]].append(obj)
     if not total:
         raise ValueError("zero_objects")
     for tool, by_kind in groups.items():
         for items in by_kind.values():
             items.sort(key=lambda obj: (-obj["support"], obj["name"].casefold(), obj["id"]))
-        replace_lines(out / "atlas" / f"{tool}.json", [{"tool": tool, **by_kind}])
+        replace_lines(out / "atlas" / f"{tool}.json", [{"suggested_for": tool, **by_kind}])
         replace_bytes(out / "atlas" / f"{tool}.md", (line.encode() for line in markdown(tool, by_kind)))
     return {"objects": total, "tools": len(groups), "tools_with_objects": sum(
         any(by_kind.values()) for by_kind in groups.values())}

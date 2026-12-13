@@ -39,6 +39,7 @@ class Section:
     title: str
     start: int
     end: int
+    background: bool = False
 
 
 @dataclass(frozen=True)
@@ -105,15 +106,15 @@ def _table(node):
 
 
 def _chunks(root):
-    """Yield (title, kind, normalized block), splitting at nested JATS sections."""
-    def walk(node, title, kind, heading=""):
+    """Yield (title, kind, normalized block, background), splitting at nested JATS sections."""
+    def walk(node, title, kind, heading="", background=False):
         parts = [heading, node.text or ""]
         for child in node:
             tag = child.tag
             if tag == "sec" or tag in {"table-wrap", "fig", "table"}:
                 text = normalize(" ".join(parts))
                 if text:
-                    yield title, kind, text
+                    yield title, kind, text, background
                 parts = []
                 if tag == "sec":
                     child_title = normalize(_inline(child.find("title"))) if child.find("title") is not None else ""
@@ -123,34 +124,35 @@ def _chunks(root):
                     child_kind = kind
                     if kind != "abstract":
                         child_kind = next((key for key in (declared, named) if key in PRIORITY[1:4]), kind)
-                    yield from walk(child, child_title or title, child_kind, child_title)
+                    intro = sec_type in {"intro", "background"} or (node.tag == "body" and child is node.find("sec"))
+                    yield from walk(child, child_title or title, child_kind, child_title, background or intro)
                 else:
                     default = "Figure" if tag == "fig" else "Table"
                     label = normalize(child.findtext("label") or default)
                     cells = _table(child) if tag != "fig" else ""
                     contents = normalize(" ".join([label, _caption(child), cells]))
                     if contents != label:
-                        yield label, default.casefold(), contents
+                        yield label, default.casefold(), contents, background
             elif tag not in SKIP and tag != "title":
                 # Block containers can hold figures/tables nested inside a paragraph.
                 if any(n.tag in {"sec", "table-wrap", "fig", "table"} for n in child.iter()):
                     text = normalize(" ".join(parts))
                     if text:
-                        yield title, kind, text
+                        yield title, kind, text, background
                     parts = []
-                    yield from walk(child, title, kind)
+                    yield from walk(child, title, kind, background=background)
                 else:
                     parts.append(_inline(child))
             parts.append(child.tail or "")
         text = normalize(" ".join(parts))
         if text:
-            yield title, kind, text
+            yield title, kind, text, background
 
     metadata = root.find("front/article-meta")
     if metadata is not None:
         title = metadata.find("title-group/article-title")
         if title is not None and (text := normalize(_inline(title))):
-            yield "Title", "title", text
+            yield "Title", "title", text, False
         for abstract in metadata.findall("abstract"):
             yield from walk(abstract, "Abstract", "abstract", "Abstract")
     body = root.find("body")
@@ -167,23 +169,27 @@ def _chunks(root):
                     yield from walk(wrapper, "Floats", "body")
 
 
-def build_article(xml: bytes, budget: int = TEXT_BUDGET):
-    if budget <= 0:
-        raise ValueError("invalid_text_budget")
+def parse_article(xml: bytes):
     root = ET.fromstring(xml)
     for node in root.iter():
         node.tag = node.tag.rsplit("}", 1)[-1]
     if root.tag != "article":
         raise ValueError("not_jats_article")
-    chunks = list(_chunks(root))
-    full_text = " ".join(text for _, _, text in chunks)
+    return root
+
+
+def build_article(xml: bytes, budget: int = TEXT_BUDGET):
+    if budget <= 0:
+        raise ValueError("invalid_text_budget")
+    chunks = list(_chunks(parse_article(xml)))
+    full_text = " ".join(text for _, _, text, _ in chunks)
     if not full_text:
         raise ValueError("empty_article_text")
 
     full_sections = []
     offset = 0
-    for i, (title, _, text) in enumerate(chunks, 1):
-        full_sections.append(Section(f"s{i}", title, offset, offset + len(text)))
+    for i, (title, _, text, background) in enumerate(chunks, 1):
+        full_sections.append(Section(f"s{i}", title, offset, offset + len(text), background))
         offset += len(text) + 1
 
     kept = {}
@@ -210,7 +216,7 @@ def build_article(xml: bytes, budget: int = TEXT_BUDGET):
     for i, full in enumerate(full_sections):
         text = kept.get(i)
         if text:
-            sections.append(Section(full.id, full.title, offset, offset + len(text)))
+            sections.append(Section(full.id, full.title, offset, offset + len(text), full.background))
             end = full.start + len(text)
             if ranges and ranges[-1][1] + 1 == full.start:
                 ranges[-1] = (ranges[-1][0], end)

@@ -13,7 +13,7 @@ import zlib
 
 from extract import json_line, strict_json, sync_directory
 from index import searchable_objects, tokenize
-from knowledge import PMCID, card_items, lexical
+from knowledge import PMCID, card_items
 
 
 def packed(row):
@@ -35,10 +35,10 @@ class ExemplarError(ValueError):
 
 def index_cards(db, cards):
     db.execute("CREATE TABLE cards(pmcid TEXT PRIMARY KEY, digest_pair BLOB, offset INTEGER) WITHOUT ROWID")
-    db.execute("CREATE TABLE reports(key BLOB, pmcid TEXT, PRIMARY KEY(key, pmcid)) WITHOUT ROWID")
-    db.execute("CREATE TABLE quotes(pmcid TEXT, exemplar BLOB, PRIMARY KEY(pmcid, exemplar)) WITHOUT ROWID")
+    db.execute("CREATE TABLE reports(key BLOB, pmcid TEXT, quote BLOB, "
+               "PRIMARY KEY(key, pmcid, quote)) WITHOUT ROWID")
     # Condensation keeps at most eight quotes. Recover all reports by original
-    # variant (aliases may join many), or by the problem's lexical topic.
+    # variant, including raw statements for open problems.
     # Retain offsets so duplicate cards can be compared without storing their payloads.
     with cards.open("rb") as stream, cards.open("rb") as prior:
         for line in iter(stream.readline, b""):
@@ -58,14 +58,9 @@ def index_cards(db, cards):
                 if strict_json(prior.readline()) != row:
                     raise ValueError("conflicting_verified_cards")
                 continue
-            for kind, tool, raw, _, item in card_items((row,)):
-                keys = [raw]
-                if kind == "problem":
-                    keys = [lexical(topic) for topic in row["card"]["topics"]] or [None]
-                db.executemany("INSERT OR IGNORE INTO reports VALUES (?,?)",
-                               ((json_line((kind, tool, key)), pmcid) for key in keys))
-                db.execute("INSERT OR IGNORE INTO quotes VALUES (?,?)",
-                           (pmcid, packed((item["quote"], item.get("section")))))
+            for kind, raw, _, item in card_items((row,)):
+                db.execute("INSERT OR IGNORE INTO reports VALUES (?,?,?)",
+                           (json_line((kind, raw)), pmcid, packed((item["quote"], item.get("section")))))
     digest = sha256()
     if cards.stat().st_size and not db.execute("SELECT 1 FROM cards LIMIT 1").fetchone():
         raise ValueError("zero_cards")
@@ -76,31 +71,30 @@ def index_cards(db, cards):
 
 def document(entry, work):
     obj, name, statement, variants = entry
-    kind, tool = obj["kind"], obj["tool"]
-    keys = variants if kind != "problem" else [lexical(name) if obj["topics"] else None]
+    kind = obj["kind"]
     work.execute("DELETE FROM matched_reports")
-    work.executemany("INSERT OR IGNORE INTO matched_reports SELECT pmcid FROM reports WHERE key = ?",
-                     ((json_line((kind, tool, key)),) for key in keys))
+    work.executemany("INSERT OR IGNORE INTO matched_reports SELECT pmcid, quote FROM reports WHERE key = ?",
+                     ((json_line((kind, key)),) for key in variants))
     evidence = []
     for source in obj["evidence"][:8]:
         pmcid = source["pmcid"]
-        exemplar = packed((source["quote"], source["section"]))
-        if not work.execute(
-            "SELECT 1 FROM matched_reports JOIN quotes USING(pmcid) WHERE pmcid = ? AND exemplar = ?",
-            (pmcid, exemplar),
-        ).fetchone():
+        quote = packed((source["quote"], source.get("card_section", source["section"])))
+        if not work.execute("SELECT 1 FROM matched_reports WHERE pmcid = ? AND quote = ?",
+                            (pmcid, quote)).fetchone():
             raise ExemplarError("unmatched_exemplar")
         evidence.append(dict(pmcid=pmcid, quote=source["quote"], section=source["section"],
+                             background=source["background"], suggested_tools=source["suggested_tools"],
                              url=f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/"))
     if not evidence:
         raise ExemplarError("missing_exemplar")
-    report_count, = work.execute("SELECT count(*) FROM matched_reports").fetchone()
-    item = dict(id=obj["id"], kind=kind, tool=tool, name=name, statement=statement,
+    report_count, = work.execute("SELECT count(DISTINCT pmcid) FROM matched_reports").fetchone()
+    item = dict(id=obj["id"], kind=kind, suggested_tools=obj["suggested_tools"], name=name, statement=statement,
                 topics=obj["topics"], family_count=obj["support"], report_count=report_count,
                 years=obj["years"], evidence=evidence)
     fields = [name, statement, *variants, *obj["topics"], *(row["quote"] for row in evidence)]
     terms = " ".join(term for field in dict.fromkeys(fields) for term in tokenize(field))
-    return terms, tool, kind, obj["years"][1], json.dumps(item, ensure_ascii=False, sort_keys=True)
+    slugs = json.dumps(sorted(obj["suggested_tools"]))
+    return terms, slugs, kind, obj["years"][1], json.dumps(item, ensure_ascii=False, sort_keys=True)
 
 
 def object_rows(objects, reports):
@@ -137,13 +131,14 @@ def build_bundle(cards, objects, out, *, frozen_on=None):
             reports_path = Path(temp) / "reports.sqlite"
             with scratch_db(reports_path) as reports:
                 archive_digest = index_cards(reports, cards)
-                reports.execute("CREATE TABLE matched_reports(pmcid TEXT PRIMARY KEY) WITHOUT ROWID")
+                reports.execute("CREATE TABLE matched_reports(pmcid TEXT, quote BLOB, "
+                                "PRIMARY KEY(pmcid, quote)) WITHOUT ROWID")
                 work.executemany("INSERT INTO objects VALUES (?,?,?)", object_rows(objects, reports))
             reports_path.unlink()
             epoch = os.environ.get("SOURCE_DATE_EPOCH")
             built = datetime.fromtimestamp(int(epoch), timezone.utc) if epoch else datetime.now(timezone.utc)
             object_count, = work.execute("SELECT count(*) FROM objects").fetchone()
-            meta = dict(source_schema="research-knowledge/v1", archive_digest=archive_digest,
+            meta = dict(source_schema="research-knowledge/v2", archive_digest=archive_digest,
                         object_count=object_count, built_at=built.isoformat(), frozen_on=frozen_on)
             with closing(sqlite3.connect(path)) as db, db:
                 db.execute("CREATE TABLE meta(source_schema TEXT, archive_digest TEXT, object_count INTEGER, "

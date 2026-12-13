@@ -1,14 +1,16 @@
 """Condense verified paper cards into family-counted, evidence-linked knowledge objects."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 import sys
 
+from article import build_article
+from families import load_families, verified_xml
 from extract import json_line, short_string, strict_json
 from knowledge import (by_support, card_items, evidence, lexical, numbers_supported, records,
-                       replace_lines, stable_id, tool_key, year_of)
+                       replace_lines, stable_id, suggestions, year_of)
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,17 +18,6 @@ class Occurrence:
     row: dict
     item: dict
     name: str
-    cluster: str
-
-
-def alias_map(aliases, kind, tool):
-    if kind == "method":
-        return aliases.get(tool, {})
-    return aliases.get(kind, {}).get(tool_key(tool), {})
-
-
-def canonical_summary(aliases, kind, tool, name):
-    return aliases.get("summaries", {}).get(kind, {}).get(tool_key(tool), {}).get(name)
 
 
 def candidates_for(entries, limit=8):
@@ -68,9 +59,9 @@ def source_counts(entries, field):
     return by_support(groups)
 
 
-def checked_summary(entries, aliases, kind, tool, names):
+def checked_summary(entries, aliases, kind, names):
     for name in names:
-        summary = canonical_summary(aliases, kind, tool, name)
+        summary = aliases.get("summaries", {}).get(kind, {}).get(name)
         if short_string(summary, 400) and numbers_supported(summary, (entry.item["quote"] for entry in entries)):
             return summary
     return None
@@ -80,8 +71,8 @@ def name_order(names):
     return sorted(set(names), key=lambda name: (name.casefold(), name))
 
 
-def knowledge_object(kind, tool, key, entries, aliases, names):
-    names = name_order(names)
+def knowledge_object(kind, key, entries, aliases):
+    names = name_order(entry.name for entry in entries)
     rows = {entry.row["pmcid"]: entry.row for entry in entries}.values()
     families = {row["family"] for row in rows if row["family"]}
     years = [year for row in rows if (year := year_of(row)) is not None]
@@ -91,7 +82,8 @@ def knowledge_object(kind, tool, key, entries, aliases, names):
         if row["family"]:
             design_families.add(row["family"])
     result = dict(
-        id=stable_id(kind, tool, key), kind=kind, tool=tool, name=names[0],
+        id=stable_id(kind, key), kind=kind, name=names[0],
+        suggested_tools=Counter(t["tool"] for row in rows for t in suggestions(row["card"])),
         support=len(families), unidentified_reports=sum(not row["family"] for row in rows),
         designs={design: len(found) for design, found in sorted(designs.items())},
         journals=sorted({row["journal"] for row in rows if row["journal"]}),
@@ -103,64 +95,62 @@ def knowledge_object(kind, tool, key, entries, aliases, names):
         result.update(purposes=source_counts(entries, "purpose"),
                       conditions=source_counts(entries, "conditions"),
                       variants=name_order(entry.item["name"] for entry in entries))
-    if kind == "pitfall":
-        result["variants"] = name_order(entry.item["statement"] for entry in entries)
-    if kind == "problem":
-        statements = defaultdict(list)
-        for entry in entries:
-            statements[entry.cluster].append(entry)
-        result["statements"] = []
-        for group in statements.values():
-            canonical = name_order(entry.name for entry in group)
-            supported = {entry.row["family"] for entry in group if entry.row["family"]}
-            statement = {"text": canonical[0], "support": len(supported),
-                         "variants": name_order(entry.item["statement"] for entry in group)}
-            summary = checked_summary(group, aliases, kind, tool, canonical)
-            if summary:
-                statement["summary"] = summary
-            result["statements"].append(statement)
-        result["statements"].sort(key=lambda statement: (-statement["support"], statement["text"]))
     else:
-        summary = checked_summary(entries, aliases, kind, tool, names)
+        result["variants"] = name_order(entry.item["statement"] for entry in entries)
+    if kind != "problem":
+        summary = checked_summary(entries, aliases, kind, names)
         if summary:
             result["summary"] = summary
+    if kind == "problem":
+        # A mixed cluster can have only background exemplars in the first eight.
+        # Count atlas support and hints again using only the eligible reports.
+        eligible = [entry for entry in entries if entry.item.get("background") is not True]
+        if eligible and len(eligible) != len(entries):
+            result["atlas_problem"] = knowledge_object(kind, key, eligible, aliases)
     return result
 
 
 def objects(rows, aliases):
     buckets = defaultdict(list)
-    names = defaultdict(set)
     source_names = defaultdict(set)
     if aliases:
-        for kind, tool, raw, _, _ in card_items(rows):
-            source_names[kind, tool].add(raw)
+        for kind, raw, _, _ in card_items(rows):
+            if kind != "problem":
+                source_names[kind].add(raw)
     resolved = {}
-    for (kind, tool), raw_names in source_names.items():
-        valid = {raw: target for raw, target in alias_map(aliases, kind, tool).items()
+    for kind, raw_names in source_names.items():
+        valid = {raw: target for raw, target in aliases.get(kind, {}).items()
                  if raw in raw_names and isinstance(target, str) and target in raw_names}
-        roots = set(valid.values())
-        resolved[kind, tool] = {**{name: name for name in roots}, **valid}
-    for kind, tool, raw, row, item in card_items(rows):
-        target = resolved.get((kind, tool), {}).get(raw)
-        if target is not None:
-            entry = Occurrence(row, item, target, target)
-        else:
-            entry = Occurrence(row, item, raw, lexical(raw))
-        if kind == "problem":
-            topics = row["card"]["topics"]
-            groups = [(lexical(topic), topic) for topic in topics] or [(None, "Unspecified topic")]
-        else:
-            groups = [(entry.cluster, entry.name)]
-        for key, name in groups:
-            bucket = (kind, tool, key)
-            names[bucket].add(name)
-            buckets[bucket].append(entry)
-    for bucket in sorted(buckets, key=lambda value: (value[0], value[1] or "", value[2] or "")):
-        yield knowledge_object(*bucket, buckets[bucket], aliases, names[bucket])
+        resolved[kind] = {**{name: name for name in valid.values()}, **valid}
+    for kind, raw, row, item in card_items(rows):
+        target = resolved.get(kind, {}).get(raw)
+        key = target if target is not None else lexical(raw)
+        buckets[kind, key].append(Occurrence(row, item, target or raw))
+    for bucket in sorted(buckets):
+        yield knowledge_object(*bucket, buckets[bucket], aliases)
 
 
-def condense(cards, out, aliases_path=None):
+def locate(row, archive):
+    article = build_article(verified_xml(archive, row["pmcid"], row["sha"]))
+    for _, _, _, item in card_items([row]):
+        start, end = item["quote_start"], item["quote_end"]
+        if article.full_text[start:end] != item["quote"]:
+            raise ValueError("archive_quote_mismatch")
+        spans = [s for s in article.full_sections if start < s.end and end > s.start]
+        item["card_section"] = item.get("section")
+        item["section"] = " / ".join(f"{s.id} {s.title}" for s in spans)
+        item["background"] = any(s.background for s in spans)
+
+
+def condense(cards, out, aliases_path=None, families=None, archive=None):
     rows = records(cards)
+    if families is not None:
+        mapping = load_families(families, {row["pmcid"]: row for row in rows})
+        for row in rows:
+            row["family"] = mapping[row["pmcid"]]
+    if archive is not None:
+        for row in rows:
+            locate(row, archive)
     aliases = strict_json(aliases_path.read_bytes()) if aliases_path is not None else {}
     count = 0
 
@@ -178,10 +168,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cards", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--aliases", type=Path)
+    parser.add_argument("--aliases", dest="aliases_path", type=Path)
+    parser.add_argument("--families", type=Path)
+    parser.add_argument("--archive", type=Path)
     args = parser.parse_args()
     try:
-        result = condense(args.cards, args.out, args.aliases)
+        result = condense(**vars(args))
     except (ValueError, OSError, KeyError, TypeError, AttributeError) as error:
         print(str(error) if str(error) == "zero_cards" else "invalid_condense_input", file=sys.stderr)
         return 2

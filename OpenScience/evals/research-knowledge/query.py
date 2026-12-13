@@ -27,7 +27,7 @@ def query(index, question, *, tool=None, kind=None, since=None, limit=8):
         idf = log1p((len(documents) - len(matches) + 0.5) / (len(matches) + 0.5))
         for position, count in matches:
             doc = documents[position]
-            if (tool is not None and doc["tool"] != tool) or (kind is not None and doc["kind"] != kind):
+            if (tool is not None and tool not in doc["suggested_tools"]) or (kind is not None and doc["kind"] != kind):
                 continue
             latest = doc["years"][1]
             if since is not None and (latest is None or latest < since):

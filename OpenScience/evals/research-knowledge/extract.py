@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 import fcntl
+import gzip
 import hashlib
 import json
 import math
@@ -398,7 +399,9 @@ def write_state(path, row):
 def read_rows(path, *, repair=False):
     if not path.exists():
         return
-    with path.open("r+b" if repair else "rb") as stream:
+    if path.suffix == ".gz" and repair:
+        raise ValueError("compressed_ledger_not_repairable")
+    with (gzip.open(path, "rb") if path.suffix == ".gz" else path.open("r+b" if repair else "rb")) as stream:
         while line := stream.readline():
             if not line.endswith(b"\n"):
                 if not repair:

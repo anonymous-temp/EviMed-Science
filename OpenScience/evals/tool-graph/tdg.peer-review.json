@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "peer-review",
-  "version": "sha256:53e850333f54b0e9766102317ba61ac7f7bd19b6ba01002993c979563a8d58da",
+  "version": "sha256:f8511efe71b590ac91981fed10f878049b87014de8e2237b1d1253c6e5ef0957",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 27,
@@ -1029,7 +1029,7 @@
     {
       "name": "mcp__evimed__research_knowledge_search",
       "source": "mcp",
-      "description": "Find methods, pitfalls and open problems in a frozen PMC archive by keyword (prefer English). Support counts distinct study families, with report counts separate and a source link for each quote. This reflects only the archive up to its freeze date, not a current literature search. Filter by research tool slug, kind or latest report year (since).",
+      "description": "Find methods, pitfalls and open problems in a frozen PMC archive by keyword (prefer English). Support counts distinct study families, with report counts separate and a source link for each quote. This reflects only the archive up to its freeze date, not a current literature search. Search without tool by default. A tool slug is only a weak suggestion from any contributing article. Filter by kind or latest report year (since). Background gaps may have been answered by the study.",
       "inputSchema": {
         "type": "object",
         "properties": {

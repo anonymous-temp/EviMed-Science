@@ -18,10 +18,13 @@ through stage 1 with `fixtures/build.py --archive FIXTURE_ARCHIVE --out FIXTURE_
 using fresh directories. Its journals, families, findings and PMCIDs are fictional.
 
 ```bash
+# For a real archive, build the registration map first. Omit --families and
+# --archive for the standalone synthetic cards.
+python3 -B evals/research-knowledge/families.py --archive ARCHIVE --out KNOWLEDGE
 # Optional clustering step. Omit --aliases from condense to use the lexical fallback.
 python3 -B evals/research-knowledge/aliases.py --cards CARDS --out ALIAS_RUN --dry-run
 python3 -B evals/research-knowledge/condense.py --cards CARDS --out KNOWLEDGE \
-  --aliases ALIAS_RUN/aliases.json
+  --archive ARCHIVE --families KNOWLEDGE/families.json --aliases ALIAS_RUN/aliases.json
 python3 -B evals/research-knowledge/atlas.py --objects KNOWLEDGE/objects.jsonl --out KNOWLEDGE
 python3 -B evals/research-knowledge/index.py --cards CARDS --objects KNOWLEDGE/objects.jsonl --out KNOWLEDGE
 python3 -B evals/research-knowledge/query.py --index KNOWLEDGE "random effects" \
@@ -40,17 +43,42 @@ An authorized paid run uses a fresh output directory, omits `--dry-run`, and req
 - Before dispatch the batch reserves one estimated token per prompt UTF-8 byte plus framing and the maximum completion. The cap is cumulative for the output directory. The reservation assumes the endpoint respects the completion limit, prompt bound and supplied prices. An observed overrun stops dispatch with `usage_exceeded_reservation`.
 - A repeat run in the same directory skips completed or empty cards and retries failures. Use the same frozen archive, model and endpoint. SIGINT or SIGTERM stops dispatch and drains outstanding calls within their deadlines. After a crash the runner removes torn trailing records and conservatively charges interrupted reservations. If a call completed before its card was durable, resuming may call the article again. An exclusive directory lock keeps concurrent writers from sharing an output directory.
 
-Stage 2 counts distinct family IDs. Unknown family IDs contribute quotes and no
-family count. Design counts are per design and can overlap. Open problems group
-by lexical topic within a tool and retain their clustered statements. Untagged
-problems and findings are searchable with `tool: null`. Missing years and quote
-sections stay null. Atlases list every method, with up to ten pitfalls and ten
-problem topics in Markdown and full coverage in JSON. Each line uses up to three
-exemplars from the object's eight evidence rows.
+Stage 2 counts distinct families. Unknown families contribute quotes and no
+support. Design counts can overlap. `families.py` verifies each XML hash and
+writes a separate PMCID-to-family JSON map. It joins existing families through
+shared trial and review registrations, choosing the smallest family ID in
+lexical order. Explicit registration fields in front matter, abstract and
+methods take precedence over a single unambiguous inline registry pair or
+publisher-linked trial ID. Bibliographic cross-references disqualify a paragraph.
+The audit counts discussion/reference-only IDs separately and measures how
+many more families would collapse if they participated. It cannot establish
+ownership in free prose. Cited registrations without citation markup can
+still overmerge. Unregistered cohorts and IDs only in declarations can be missed.
+Use the same complete map for condensation, time splitting and the blind draw.
 
-`aliases.json` stores method maps by tool, separate `pitfall` and `problem` maps
-by tool, `summaries`, and drop counts in `checks`. Aliases are batch-local. The
-fake client supplies lexical aliases and leaves summaries empty. Paid aliasing
+Each kind and canonical name has one object. Problem names are statements
+merged only by lexical normalization. Topics are searchable metadata.
+Evidence retains up to eight examples, including article-level `suggested_tools`
+with reasons. Object counts per slug use distinct contributing reports before
+sampling. Search without a tool by default. A match means at least one report
+suggested that use. It does not establish item applicability. Untagged items
+remain searchable. `reviewed_exclusions.json` contains exact (slug, full reason)
+pairs reviewed as inapplicable in the frozen extraction. New wordings need
+review. Remove the list when fresh extraction no longer produces these errors.
+
+With `--archive`, section IDs and titles come from verified full-text offsets.
+The background flag follows JATS intro/background sections, the first body
+section and their descendants. Without XML it is unknown (null). A structural
+flag cannot determine whether a study answered the question. Bundle exemplars retain
+these flags, including background passages. For mixed statements the atlas recomputes support and examples
+from unflagged reports. Each atlas orders methods by family support, lists up
+to ten pitfalls and ten problems in Markdown and provides all entries in JSON.
+Rebuild the offline index and bundle from matching v2 objects. The adapter
+also reads legacy v1 scalar tool slugs until all volumes have been rebuilt.
+
+`aliases.json` stores global method and pitfall maps, `summaries` and drop counts
+in `checks`. Start a fresh alias run when migrating from tool-specific batches.
+Aliases are batch-local. The fake client supplies lexical aliases and leaves summaries empty. Paid aliasing
 uses the stage 1 key, prices and reservation flags. Review the outbound names
 and sample quotes for personal details and confirm the campaign budget first.
 Resume in the same alias directory with the same verified cards, model,

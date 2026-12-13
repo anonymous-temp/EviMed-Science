@@ -11,6 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from article import build_article, read_xml
 from split import archive_rows, CUTOFF, verify
+from families import load_families
 
 SEED = "1213"
 REVIEW = "peer-review"
@@ -143,23 +144,25 @@ def load_article(row, archive):
     return build_article(xml)
 
 
-def draw(pool, archive, seed):
+def draw(pool, archive, seed, families=None):
     docs = archive_rows(archive / "archive.db")
-    early = {d["family"] for d in docs.values() if d["pubdate"] < CUTOFF.isoformat()}
+    linked = load_families(families, docs)
+    early = {linked[p] for p, d in docs.items() if d["pubdate"] < CUTOFF.isoformat()}
     with pool.open() as source:
         rows = sorted(map(json.loads, source), key=lambda r: digest(seed + ":" + r["pmcid"]))
     for row in rows:
         doc = docs[row["pmcid"]]
         verify(row, doc)
+        row["family"] = linked[row["pmcid"]]
         if (doc["held"] or row["family"] in early or row["status"] != "ok"
                 or row["pubdate"] < CUTOFF.isoformat()):
             raise ValueError("Invalid blind pool")
-    journals, families = set(), set()
+    journals, selected = set(), set()
     for capability, designs in STRATA.items():
         for index, design in enumerate(designs, 1):
             for row in rows:
                 c = row["card"]
-                if (row["journal"] in journals or row["family"] in families
+                if (row["journal"] in journals or row["family"] in selected
                         or c["design"] != design or not c["question"]):
                     continue
                 if capability == REVIEW:
@@ -173,7 +176,7 @@ def draw(pool, archive, seed):
                         continue
                     article = load_article(row, archive)
                 journals.add(row["journal"])
-                families.add(row["family"])
+                selected.add(row["family"])
                 yield capability, index, row, article
                 break
             else:
@@ -302,13 +305,13 @@ def check_blind(briefs, references):
             raise ValueError(f"Blind prompt leak from {ref['id']}")
 
 
-def build(pool, archive, out, manuscripts, seed=SEED):
+def build(pool, archive, out, manuscripts, seed=SEED, families=None):
     cases = dict(schemaVersion="1.0.0", capability=list(STRATA),
                  note="Send only the individual title, inputs and named file to the solver. "
                  "Rubric prefixes distinguish mechanical checks from independent review.", briefs=[])
     gold = dict(schemaVersion="1.0.0", seed=seed, cutoff=CUTOFF.isoformat(), references=[])
     files = {}
-    for selection in draw(pool, archive, seed):
+    for selection in draw(pool, archive, seed, families):
         brief, ref, manuscript = make_case(*selection)
         cases["briefs"].append(brief)
         gold["references"].append(ref)
@@ -326,6 +329,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("pool", "archive", "out", "manuscripts"):
         parser.add_argument("--" + name, required=True, type=Path)
+    parser.add_argument("--families", type=Path)
     parser.add_argument("--seed", default=SEED)
     args = parser.parse_args()
     build(**vars(args))
