@@ -120,6 +120,30 @@ test("a package both sides accept", async () => {
   assert.equal(preflight.ok, true, JSON.stringify(preflight.issues));
 });
 
+test("a well-formed matrix accepts a study name and two distinct registrations", async () => {
+  const input = deepResearchPackage();
+  const [first, second, named] = input.matrix.claims;
+  first.studyId = "NCT03594110";
+  second.studyId = "NCT03594111";
+  named.studyId = "Kidney Outcomes Follow-up Study";
+  const { gate, preflight } = await verdicts(input, "distinct studies");
+  assert.equal(gate.valid, true, gate.issues.join("\n"));
+  assert.equal(preflight.ok, true);
+  assert.deepEqual(preflight.notes, []);
+
+  second.supportingSources = [{ identifier: first.identifier, studyId: "NCT94110" }];
+  const broken = await verdicts(input, "malformed and conflicting study ID");
+  assert.equal(broken.preflight.ok, true);
+  assert.deepEqual(broken.preflight.issues, []);
+  assert.deepEqual(broken.preflight.notes, broken.gate.issues);
+  assert.deepEqual(broken.gate.findings.map(({ check }) => check), ["claim-study-id-shape", "claim-study-id-conflict"]);
+  for (const notice of broken.preflight.notes) {
+    assert.match(notice, /^MUST FIX — /);
+    assert.match(notice, /CLM-002/);
+    assert.match(notice, /NCT94110/);
+  }
+});
+
 test("a false explicit synthesized bond is the same advisory in both gates and never withholds a package", async () => {
   const input = deepResearchPackage();
   const original = input.matrix.claims[0];

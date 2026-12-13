@@ -3664,12 +3664,11 @@ test("a finding about the evidence itself still stamps the package unverified", 
 });
 
 /**
- * A clinical package the server's own gate accepts, a local ceiling that kept it
- * from getting a receipt, and one resubmit-only repair that is sent — and either
- * taken by the runtime or refused.
- * @param {{ refuse?: boolean }} [options]
+ * A clinical package that reached the local submission ceiling, with optional
+ * findings and a configurable server repair allowance.
+ * @param {{ refuse?: boolean, badStudyIdentity?: boolean, maxClinicalRepairAttempts?: number }} [options]
  */
-async function clinicalRunWithoutReceipt({ refuse = false } = {}) {
+async function clinicalRunWithoutReceipt({ refuse = false, badStudyIdentity = false, maxClinicalRepairAttempts = 1 } = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "os-agent-run-resubmit-valid-"));
   try {
     const project = {
@@ -3683,6 +3682,11 @@ async function clinicalRunWithoutReceipt({ refuse = false } = {}) {
     await mkdir(project.metaDir, { recursive: true });
     const binding = { sessionId: "ses_resubmit_valid", mode: "open-domain", agentId: null, agentVersion: null, runtimeAgent: null };
     const pkg = deepResearchPackage();
+    if (badStudyIdentity) {
+      const [first, second] = pkg.matrix.claims;
+      first.studyId = "NCT03594110";
+      second.supportingSources = [{ identifier: first.identifier, studyId: "NCT94110" }];
+    }
     let history = [];
     const repairPrompts = [];
     const store = new AgentRunStore({ get: async () => binding }, {
@@ -3701,7 +3705,7 @@ async function clinicalRunWithoutReceipt({ refuse = false } = {}) {
       model: "deepseek/deepseek-v4-pro",
       monitorIntervalMs: 60_000,
       monitorMaxPolls: 20,
-      maxClinicalRepairAttempts: 1,
+      maxClinicalRepairAttempts,
       readSessionHistory: async () => history,
       readSessionStatus: async () => "idle",
     });
@@ -3774,6 +3778,25 @@ test("server-valid clinical bytes without a local receipt get one resubmit-only 
   assert.equal(repairPrompts.length, 1, "one resubmit-only repair must be sent");
   assert.match(repairPrompts[0], /evimed_submit_deliverable/);
   assert.match(repairPrompts[0], /do not edit|不要修改/i);
+});
+
+test("study identity repairs are requested and remaining findings do not withhold the package", async () => {
+  const repair = await clinicalRunWithoutReceipt({ badStudyIdentity: true });
+  assert.equal(repair.current.status, "running");
+  assert.equal(repair.repairPrompts.length, 1);
+  assert.match(repair.repairPrompts[0], /MUST FIX — CLM-002\.supportingSources\[0\]\.studyId "NCT94110"/);
+  assert.match(repair.repairPrompts[0], /MUST FIX — Source identifier pmid:900001 has conflicting studyId values/);
+
+  const exhausted = await clinicalRunWithoutReceipt({ badStudyIdentity: true, maxClinicalRepairAttempts: 0 });
+  assert.deepEqual(exhausted.repairPrompts, []);
+  assert.equal(exhausted.current.status, "succeeded");
+  assert.equal(exhausted.current.errorCode, null);
+  assert.ok(exhausted.current.artifacts.includes("clinical-evidence-matrix.json"));
+  const notices = exhausted.current.qualityNotices.filter(({ check }) => check?.startsWith("claim-study-id-"));
+  assert.deepEqual(notices.map(({ check, severity }) => [check, severity]), [
+    ["claim-study-id-shape", "must-fix"],
+    ["claim-study-id-conflict", "must-fix"],
+  ]);
 });
 
 test("a receipt resubmission that cannot be dispatched does not fail a package the server accepted", async () => {

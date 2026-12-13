@@ -11,6 +11,7 @@ import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { ANALYSIS_NOT_RUN_CODE, FILE_DELIVERABLE_KIND, availableRunActions, availableRunStepActions, compareArtifacts, fileFormatIssues, methodSourceIdentifierShapesIn, runIsStalled } from "@evimed/domain";
+import { clinicalStudyIdentityChecks } from "@evimed/domain/clinical-evidence";
 import {
   HttpError,
   assertNoSymlinkPath,
@@ -3848,6 +3849,8 @@ async function specialistCompletionOutcome(
       // sentence. `clinical_evidence_issue` / `_notice` are the codes the
       // run-side gate gives the same findings.
       const checkOf = new Map((validation.issueChecks ?? []).map((/** @type {{ check: string | null, text: string }} */ entry) => [entry.text, entry.check]));
+      // These findings ask for a matrix revision without adding a blocking
+      // contract check. Their messages already carry the repair label.
       /** @param {string} issue @param {'safety'|'must-fix'|'advice'} severity @param {string} text */
       const finding = (issue, severity, text) => runNotice(severity === "advice" ? "clinical_evidence_notice" : "clinical_evidence_issue", text, {
         severity,
@@ -3875,7 +3878,7 @@ async function specialistCompletionOutcome(
           ...(delegationNotice ? [runNotice("specialist_delegated_evidence_read", `MUST FIX — ${delegationNotice}`, { severity: "must-fix" })] : []),
           ...sourceGapFindings,
           ...blocking.filter((/** @type {string} */ issue) => !validation.safetyIssues.includes(issue)).map((/** @type {string} */ issue) => finding(issue, "must-fix", `MUST FIX — ${issue}`)),
-          ...rest.map((/** @type {string} */ issue) => finding(issue, "advice", issue)),
+          ...rest.map((/** @type {string} */ issue) => finding(issue, clinicalStudyIdentityChecks.includes(checkOf.get(issue) ?? "") ? "must-fix" : "advice", issue)),
         ],
         qualityDegradable: true,
         // "Unverified" is a statement about the evidence, so only a finding

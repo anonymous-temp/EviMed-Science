@@ -9,6 +9,7 @@ import { normalizeWorkspacePath } from "./workspaceLayout.mjs";
 import { isPlatformCardAddress, platformCardCitationMessage, platformCardCitationsByLine } from "./citedSources.mjs";
 import { deriveMarkdownStructure } from "./sourceMaterials.mjs";
 import { locateQuoteInText } from "./sourceMaterialsLocate.mjs";
+import { studyRegistryShapes } from "./studyRegistryShapes.mjs";
 import {
   englishConditionedEmergencyTriggers,
   englishEmergencyDispatchPattern,
@@ -375,6 +376,12 @@ class IssueLog {
   }
 }
 
+/** @type {readonly string[]} */
+export const clinicalStudyIdentityChecks = Object.freeze([
+  "claim-study-id-shape",
+  "claim-study-id-conflict",
+]);
+
 /**
  * Every check this module can attribute a finding to.
  *
@@ -439,6 +446,7 @@ export const clinicalEvidenceCheckIds = Object.freeze([
   "reference-list-duplication",
   "reference-number-unresolved",
   "claim-reference-identity",
+  ...clinicalStudyIdentityChecks,
   "claim-inline-citation",
   "advisory-notes",
   // The structured appraisal a claim may carry (`appraisalStructure.mjs`):
@@ -3017,6 +3025,46 @@ export function referenceIdentifiers(text) {
   return found;
 }
 
+/**
+ * Check declared identifiers without resolving records or inferring identity
+ * between different publications. An omitted study ID makes no assignment.
+ * @param {Record<string, any>[]} claims @param {IssueLog} issues
+ */
+function auditStudyIdentity(claims, issues) {
+  /** @type {Map<string, Map<string, string>>} */
+  const studiesBySource = new Map();
+  for (const [index, claim] of claims.entries()) {
+    const claimLabel = typeof claim?.claimId === "string" && claimIdPattern.test(claim.claimId)
+      ? claim.claimId : `claims[${index}]`;
+    const supporting = Array.isArray(claim?.supportingSources) ? claim.supportingSources : [];
+    for (const [position, entry] of [claim, ...supporting].entries()) {
+      if (!nonEmpty(entry?.studyId)) continue;
+      const studyId = entry.studyId.trim();
+      const label = position === 0 ? claimLabel : `${claimLabel}.supportingSources[${position - 1}]`;
+      const registry = Object.values(studyRegistryShapes).find(({ prefix }) => prefix.test(studyId));
+      if (registry && !registry.full.test(studyId)) {
+        issues.region("claim-study-id-shape");
+        issues.push(`MUST FIX — ${label}.studyId ${JSON.stringify(studyId)} must match ${registry.expected}.`);
+      }
+
+      const key = registry ? studyId.toUpperCase() : studyId;
+      const identifiers = referenceIdentifiers([entry.identifier, entry.sourceUrl].filter((part) => typeof part === "string").join(" "));
+      for (const identifier of identifiers) {
+        if (identifier.startsWith("nct:")) continue;
+        const studies = studiesBySource.get(identifier) ?? new Map();
+        if (!studies.has(key)) studies.set(key, `${JSON.stringify(studyId)} (${label})`);
+        studiesBySource.set(identifier, studies);
+      }
+    }
+  }
+  issues.region("claim-study-id-conflict");
+  for (const [identifier, studies] of studiesBySource) {
+    if (studies.size > 1) {
+      issues.push(`MUST FIX — Source identifier ${identifier} has conflicting studyId values: ${[...studies.values()].join(", ")}. Use one studyId for this source.`);
+    }
+  }
+}
+
 /** A four-digit number is only a year if it could be one. Bibliographies are
  *  full of look-alikes — "J Clin Oncol. 2018;36(15_suppl):2035" carries a page
  *  number that outranks the real year on a plain maximum.
@@ -4444,6 +4492,7 @@ export function validateClinicalEvidencePackage({
   const derivedClaims = [];
   const claimContext = { issues, reportReferenceNumbers, successfulArtifacts, artifactText, sourceTypes: typeMap(sourceTypes), sourceDomains, seen, claimIds, derivedClaims, publicUrl };
   for (const [index, value] of claims.entries()) auditClaim(value, `claims[${index}]`, claimContext);
+  auditStudyIdentity(claims, issues);
   const reportClaims = reportClaimIds(reportText);
   const reportSet = new Set(reportClaims);
   // With no matrix at all, every marker in the report is unresolvable, and

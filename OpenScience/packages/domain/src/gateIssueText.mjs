@@ -94,6 +94,8 @@ export const GATE_CHECK_TITLES_ZH = Object.freeze({
   'reference-list-duplication': '同一文献被重复编号',
   'reference-number-unresolved': '引用编号缺少文献条目',
   'claim-reference-identity': '引用编号指向了另一篇来源',
+  'claim-study-id-shape': '研究注册号格式不符',
+  'claim-study-id-conflict': '同一来源的研究标识不一致',
   'claim-inline-citation': '结论未配正文编号引用',
   'advisory-notes': '写作层面的改进建议',
   // A claim's structured appraisal (`appraisalStructure.mjs`, S6 2026-09-18):
