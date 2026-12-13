@@ -207,7 +207,7 @@ def valid_digest(value):
             and all(c in "0123456789abcdef" for c in value[7:]))
 
 
-def delivery(cell, record, runner_arm):
+def delivery(cell, record, runner_arm, *, expected_mounts=None):
     """Validate the controlled input and the run independently of answer quality."""
     result = dict(id=cell["id"], status="missing", delivered=False, opened=None, correct=False)
     if not record:
@@ -237,14 +237,18 @@ def delivery(cell, record, runner_arm):
             or not set(opened) <= wanted or record.get("seedsVerified") is not True
             or record.get("seedHash") != digest(encode(cell["methods"]))):
         return dict(result, status="delivery-failure")
+    # Two agreeing fields on the same receipt do not authenticate a mount.
+    # The comparison comes from the separately retained controller manifest.
+    if wanted and assigned != expected_mounts:
+        return dict(result, status="unverified-mount")
     result.update(delivered=True, opened=len(set(opened)), wallMs=record.get("wallMs"),
                   costCny=(record.get("usage") or {}).get("costCny"))
     return dict(result, status="delivered")
 
 
-def evaluate(cell, expected, arm, record):
+def evaluate(cell, expected, arm, record, *, expected_mounts=None):
     """Separately score decision and value. Method invocation implies neither."""
-    result = delivery(cell, record, "A" if arm == "A" else "B")
+    result = delivery(cell, record, "A" if arm == "A" else "B", expected_mounts=expected_mounts)
     if not result["delivered"]:
         return result
     try:
@@ -259,10 +263,11 @@ def evaluate(cell, expected, arm, record):
                 decision=decision, value=equal, correct=decision and equal)
 
 
-def score(plan, records):
+def score(plan, records, *, mounts=None):
     """Keep all assigned cases, including failed cells, in a descriptive report."""
     check(plan["schema"] == "paired-development/1" and plan["claims"] == [] and
           plan["promotionEligible"] is False, "wrong-scope")
+    check(isinstance(records, dict) and all(isinstance(r, dict) for r in records.values()), "invalid-records")
     pairs = group_cases(plan["cases"])
     rows = {c["id"]: c for c in plan["cases"]}
     check(set(plan["arms"]) == set(ARMS) and set(records) <= set(ARMS), "unknown-arm")
@@ -277,7 +282,8 @@ def score(plan, records):
             k = cell["id"]
             check(cell["promptSha256"] == digest(rows[k]["prompt"]) == digest(cell["prompt"]), "prompt-mismatch")
             check(len(cell["methods"]) == (0 if arm in ("A", "B") else 2), "assignment-mismatch")
-            by_id[k] = evaluate(cell, rows[k]["expected"], arm, actual.get(k))
+            by_id[k] = evaluate(cell, rows[k]["expected"], arm, actual.get(k),
+                                expected_mounts=(mounts or {}).get(arm, {}).get(k))
         results = list(by_id.values())
         passed = sum(all(by_id[r["id"]]["correct"] for r in pair) for pair in pairs.values())
         report["arms"][arm] = dict(
@@ -285,7 +291,7 @@ def score(plan, records):
             correctPairs=passed, assignedPairs=len(pairs), matched=sum(r["correct"] for r in results),
             status=Counter(r["status"] for r in results), rows=results,
             openedAny=(sum(bool(r["opened"]) for r in results) if arm in ("D", "S") else None))
-    models = {r.get("model") for rs in records.values() for r in rs.values() if r.get("status") == "succeeded"}
+    models = {r.get("model") for rs in records.values() for r in rs.values() if r and r.get("status") == "succeeded"}
     report["deliveryComplete"] = len(models) == 1 and all(a["n"] == a["delivered"] for a in report["arms"].values())
     return report
 
@@ -327,7 +333,11 @@ def reviewed_pairs(plan, report, bank, science, source_sha):
         by_id = {r["id"]: r for r in data["rows"]}
         correct = sum(all(by_id[q["id"]]["correct"] for q in group) for group in eligible)
         results[arm] = {"n": len(eligible), "correct": correct if eligible else None}
+    from scenarios import cases
+    old_version = next((version for version, sha in cases.SUPERSEDED_SHA256.items() if sha == source_sha), None)
     return dict(excluded={k: v for k, v in blocked.items() if v}, arms=results,
+                sourceSha256=source_sha, scenarioVersion=old_version or cases.SCENARIO_VERSION,
+                historical=old_version is not None,
                 status="descriptive" if eligible else "no-eligible-pairs", promotionEligible=False, claims=[])
 
 

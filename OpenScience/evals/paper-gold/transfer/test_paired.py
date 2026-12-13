@@ -48,6 +48,11 @@ class PairedTests(unittest.TestCase):
     def setUp(self):
         self.plan = paired.prepare(fake_rows(), Lookup())
         self.records = deliveries(self.plan)
+        self.mounts = {a: {c["id"]: {n: "sha256:" + paired.digest(v) for n, v in c["methods"].items()}
+                           for c in cells} for a, cells in self.plan["arms"].items()}
+
+    def scored(self, records):
+        return paired.score(self.plan, records, mounts=self.mounts)
 
     def test_reordering_never_changes_the_assigned_material(self):
         first = paired.encode(self.plan)
@@ -86,7 +91,7 @@ class PairedTests(unittest.TestCase):
             rs = copy.deepcopy(self.records)
             row = rs["A"]["peer1"]
             row["reply"] = json.dumps({**json.loads(row["reply"]), **change})
-            report = paired.score(self.plan, rs)["arms"]["A"]
+            report = self.scored(rs)["arms"]["A"]
             self.assertEqual((report["matched"], report["correctPairs"]), (5, 2))
             bad = next(r for r in report["rows"] if r["id"] == "peer1")
             self.assertEqual((bad["decision"], bad["value"]), flags)
@@ -106,7 +111,7 @@ class PairedTests(unittest.TestCase):
         self.assertFalse(empty["promotionEligible"])
         for arm in empty["arms"].values():
             self.assertEqual((arm["n"], arm["assignedPairs"], arm["status"]["missing"]), (6, 3, 6))
-        full = paired.score(self.plan, self.records)
+        full = self.scored(self.records)
         self.assertTrue(full["deliveryComplete"])
         self.assertEqual(full["arms"]["D"]["openedAny"], 0)
         self.assertEqual(full["arms"]["D"]["matched"], 6)
@@ -117,7 +122,7 @@ class PairedTests(unittest.TestCase):
                        {"status": "canceled"}, {"seedsVerified": False}, {"seedCount": 0}, {"infra": "fault"}):
             records = copy.deepcopy(self.records)
             records["D"]["topic0"].update(change)
-            report = paired.score(self.plan, records)
+            report = self.scored(records)
             self.assertFalse(report["deliveryComplete"], change)
             d = report["arms"]["D"]
             self.assertEqual((d["assignedPairs"], d["correctPairs"], d["matched"]), (3, 2, 5))
@@ -144,11 +149,11 @@ class PairedTests(unittest.TestCase):
                        {"loadedDigests": None}, {"invoked": [{}]}, {"assignedDigests": None}):
             data = copy.deepcopy(self.records)
             data["D"]["peer1"].update(change)
-            result = paired.score(self.plan, data)
+            result = self.scored(data)
             self.assertFalse(result["deliveryComplete"])
             self.assertEqual(result["arms"]["D"]["matched"], 5)
         record["loadedDigests"][name] = record["assignedDigests"][name] = "same invalid value"
-        self.assertFalse(paired.score(self.plan, self.records)["deliveryComplete"])
+        self.assertFalse(self.scored(self.records)["deliveryComplete"])
 
     def test_solver_or_gold_drift_breaks_the_external_registration_pin(self):
         with tempfile.TemporaryDirectory() as name:
@@ -169,7 +174,7 @@ class PairedTests(unittest.TestCase):
                 paired.load_plan(path, pin)
 
     def test_disputed_questions_exclude_the_whole_pair_without_erasing_raw_scores(self):
-        report = paired.score(self.plan, self.records)
+        report = self.scored(self.records)
         source = paired.digest("frozen code")
         bank = fake_rows()
         review = dict(sourceSha256=source, cases=[dict(id=q["id"], verdict="ok") for q in bank])
@@ -205,7 +210,7 @@ class PairedTests(unittest.TestCase):
         def join(payload=text):
             return paired.explanation_review(self.plan, self.records, payload.encode(), key, review)
         self.assertEqual(join()["arms"]["A"]["partial"], 1)
-        self.assertEqual(paired.score(self.plan, self.records)["arms"]["A"]["matched"], 6)
+        self.assertEqual(self.scored(self.records)["arms"]["A"]["matched"], 6)
         with self.assertRaisesRegex(ValueError, "changed-review-input"):
             join(text + " ")
         key["0"], key["1"] = key["1"], key["0"]
@@ -270,3 +275,20 @@ class PairedTests(unittest.TestCase):
             self.assertIn("测量", [q["prompt"] for q in opened["arms"]["B"]])
             for spec in json.loads((path / "D" / "cases.json").read_bytes())["cases"]:
                 self.assertTrue(Path(spec["seed_methods"]).is_file())
+
+    def test_matching_fake_mount_digests_do_not_replace_the_controller_observation(self):
+        r = self.records["D"]["peer1"]
+        absent = paired.score(self.plan, self.records)
+        self.assertEqual(absent["arms"]["D"]["status"]["unverified-mount"], 6)
+        self.assertFalse(absent["deliveryComplete"])
+        self.assertTrue(self.scored(self.records)["deliveryComplete"])
+        name = r["loaded"][0]
+        r["assignedDigests"][name] = r["loadedDigests"][name] = "sha256:" + "a" * 64
+        after = self.scored(self.records)
+        self.assertEqual(after["arms"]["D"]["status"]["unverified-mount"], 1)
+        self.assertEqual(after["arms"]["D"]["matched"], 5)
+        self.assertFalse(after["deliveryComplete"])
+        self.records["D"]["peer1"] = None
+        self.assertEqual(self.scored(self.records)["arms"]["D"]["status"]["missing"], 1)
+        with self.assertRaisesRegex(ValueError, "invalid-records"):
+            paired.score(self.plan, None)

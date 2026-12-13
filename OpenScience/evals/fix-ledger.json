@@ -4434,6 +4434,16 @@
    "source": ["zero mean length caused division by zero for punctuation-only records"],
    "kind": "property",
    "test": "evals/paper-gold/transfer/test_retrieval.py::test_all_punctuation_records_have_no_searchable_terms"
+  },
+  {
+   "id": "R1213-MOUNT-PROOF",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "check observed file digests against an independent assignment for each arm and cell",
+   "class": "provenance",
+   "source": ["changing both digest maps in a receipt could retain a perfect result"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_paired.py::test_matching_fake_mount_digests_do_not_replace_the_controller_observation"
   }
  ]
 }

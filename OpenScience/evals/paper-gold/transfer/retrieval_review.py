@@ -18,6 +18,7 @@ def keyed(rows):
     require(isinstance(rows, list), "expected-list")
     out = {}
     for row in rows:
+        require(isinstance(row, dict), "invalid-row")
         key = row.get("id")
         require(isinstance(key, str) and key.strip() and key not in out, "invalid-or-duplicate-id")
         out[key] = row
@@ -73,7 +74,8 @@ def measure(index, prompts, labels, universe, *, body_only):
         frequency.update(hits)
         j = judgments[key]
         for field in ("strict", "adjacent"):
-            require(isinstance(j[field], list) and len(j[field]) == len(set(j[field])), "invalid-labels")
+            require(isinstance(j.get(field), list) and all(isinstance(v, str) for v in j[field])
+                    and len(j[field]) == len(set(j[field])), "invalid-labels")
         direct, adjacent = set(j["strict"]), set(j["adjacent"])
         require(not direct & adjacent and direct | adjacent <= universe, "invalid-labels")
         excluded = direct.intersection(index.excluded)

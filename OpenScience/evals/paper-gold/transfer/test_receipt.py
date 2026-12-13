@@ -28,10 +28,11 @@ const db = {async query(sql, values) {
   payload.frontmatter = Object.fromEntries(Object.entries(payload.frontmatter).reverse());
   return {rows:[{payload}]};
 }};
-const rows = [];
+const rows = [], manifests = {};
 for (const arm of ['B','D']) {
   const spec = JSON.parse(await readFile(process.argv[1]+'/'+arm+'/cases.json','utf8')).cases[0];
   const intended = await assignment(spec, db);
+  manifests[arm] = intended.assignedDigests;
   const loaded = Object.entries(intended.assignedDigests).map(([name,digest])=>({name,digest}));
   const turn = {text:spec.turns[0].text, run:{status:'succeeded', model:'synthetic'}, reply:'{}'};
   const record = {cell:spec.id, turns:[turn], seededMethods:loaded, username:'excluded'};
@@ -56,13 +57,16 @@ for (const arm of ['B','D']) {
     await assert.rejects(assignment(spec,db), /duplicate/);
   }
 }
-console.log(JSON.stringify(rows));
+console.log(JSON.stringify({rows, manifests}));
 """
             out = subprocess.run(["node", "--input-type=module", "-e", code, str(path)], check=True,
                                  cwd=Path(__file__).parent, timeout=15, capture_output=True)
         self.assertNotIn(b"excluded", out.stdout)
-        rows = json.loads(out.stdout)
-        results = [paired.delivery(plan["arms"]["B" if i < 2 else "D"][0], r, "B") for i, r in enumerate(rows)]
+        data = json.loads(out.stdout)
+        results = []
+        for i, r in enumerate(data["rows"]):
+            arm = "B" if i < 2 else "D"
+            results.append(paired.delivery(plan["arms"][arm][0], r, "B", expected_mounts=data["manifests"][arm]))
         self.assertEqual([r["status"] for r in results], [
             "delivery-unknown", "delivered", "delivery-unknown", "delivered", "delivered",
             "delivery-failure", "delivery-failure", "changed-input"])

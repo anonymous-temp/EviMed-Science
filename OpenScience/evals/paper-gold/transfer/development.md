@@ -85,7 +85,7 @@ Disjoint IDs alone cannot establish irrelevance.
   supplies the directory in runtime context. Keep the neutral override only
   while the upstream preset carries a domain persona. The test checks both
   rendered preset files and an obsolete-variable counterexample.
-- The lab adapter supplies `score(plan, records)` with an arm-to-case map.
+- The lab adapter supplies `score(plan, records, mounts=manifest)` with an arm-to-case map.
   Each receipt identifies the underlying runner arm (A or B), case ID and
   model, original and delivered prompt hashes, startup probe, access probe,
   automated dispatch, account cleanup, status and reply. Only the controller
@@ -97,13 +97,22 @@ Disjoint IDs alone cannot establish irrelevance.
   the controller with the production digest function after a PostgreSQL JSONB
   round trip. Raw frontmatter key order differs from stored key order. Matching
   the source hash alone previously hid this distinction. These checks assume a
-  trusted controller. They do not authenticate arbitrary third-party receipts.
+  trusted controller. Save `planned.assignedDigests` by study arm and item
+  ID as a separate manifest before dispatch. Supply this as `mounts` when
+  scoring. Never derive the manifest from the returned run record. Identical
+  assigned and loaded digests on a receipt alone cannot pass. An independent
+  audit may regenerate the manifest from the frozen inputs using PostgreSQL
+  and bind the archived receipt bytes to that audit. Pin the resulting digest
+  outside the record directory. This detects later changes but cannot prove
+  authenticity at capture time.
 - Delivery, invocation, decision and numerical agreement are separate. Observed
   invocation proves the file was opened. No claim about use follows without
   answer scrutiny. `reviewed_pairs` retains all raw results but omits both
   members from the reviewed subset if a reviewer disputes either item.
   The generated bank must match the reviewed source, including unselected
   items. Frozen historical digests allow separate audits of older versions.
+  Each reviewed score reports the source digest, scenario version and whether
+  it uses a superseded bank. Results cannot be pooled across these versions.
   `explanation_review` joins only the exact anonymized prompt and response bytes
   reviewed under a separate mapping. Absent replies count as missing, with
   a separate status for zero replies. A supported explanation is a model judgment.

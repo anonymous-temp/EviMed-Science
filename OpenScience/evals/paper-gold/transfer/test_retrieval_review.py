@@ -56,7 +56,7 @@ class DiagnosticTests(unittest.TestCase):
         labels[0].update(strict=["0"], adjacent=[])
         self.assertEqual(score(q, labels)["strictHitRate"], 1)
         self.assertEqual(score(q, labels, True)["noHit"], 1)
-        for prompts, refs in [([], []), (q, []), (q, labels * 2), ([dict(q[0], expected=1)], labels),
+        for prompts, refs in [([], []), (q, []), (q, [None]), (q, [dict(id="x")]), (q, labels * 2), ([dict(q[0], expected=1)], labels),
                               (q, [dict(labels[0], adjacent=["0"])]), (q, [dict(labels[0], strict=["bad"])])]:
             with self.assertRaises(IntegrityError):
                 score(prompts, refs)
