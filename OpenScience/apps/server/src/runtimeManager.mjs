@@ -1391,6 +1391,7 @@ const evimedAdapterEnvironment = Object.freeze({
   pharmacyReferenceSearch: "EVIMED_PHARMACY_REFERENCE_SEARCH_URL",
   terminologyLookup: "EVIMED_TERMINOLOGY_SEARCH_URL",
   drugLabelSearch: "EVIMED_DRUG_LABEL_SEARCH_URL",
+  researchKnowledgeSearch: "EVIMED_RESEARCH_KNOWLEDGE_SEARCH_URL",
   adrCaseQuery: "EVIMED_ADR_CASE_QUERY_URL",
   adrSignalAnalysis: "EVIMED_ADR_SIGNAL_ANALYSIS_URL",
   offlabelEvidencePacket: "EVIMED_OFFLABEL_EVIDENCE_PACKET_URL",

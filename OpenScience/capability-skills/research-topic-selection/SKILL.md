@@ -116,6 +116,10 @@ and report the failure if it repeats.
 
 ## Evidence expansion
 
+Before settling on a gap, call `mcp__evimed__research_knowledge_search`
+for open problems and conflicting observations. Cite relevant archive matches with study family
+counts and links to the quoted sources. Report an empty result or unavailable archive explicitly.
+
 Use the configured MCP tools for evidence expansion. Consult
 `mcp__evimed__data_source_catalog` and each response for supported operations,
 limits, source provenance and availability. The channels below serve different

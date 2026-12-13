@@ -1395,6 +1395,7 @@ services:
       EVIMED_PHARMACY_REFERENCE_SEARCH_URL: ${EVIMED_PHARMACY_REFERENCE_SEARCH_URL:-http://evimed-drug-evidence-adapter:8026/api/v1/evimed/pharmacy-reference-search}
       EVIMED_TERMINOLOGY_SEARCH_URL: ${EVIMED_TERMINOLOGY_SEARCH_URL:-http://evimed-drug-evidence-adapter:8026/api/v1/evimed/terminology-lookup}
       EVIMED_DRUG_LABEL_SEARCH_URL: ${EVIMED_DRUG_LABEL_SEARCH_URL:-}
+      EVIMED_RESEARCH_KNOWLEDGE_SEARCH_URL: ${EVIMED_RESEARCH_KNOWLEDGE_SEARCH_URL:-}
       EVIMED_ADR_CASE_QUERY_URL: ${EVIMED_ADR_CASE_QUERY_URL:-http://evimed-drug-evidence-adapter:8026/api/v1/evimed/adr-cases}
       EVIMED_ADR_SIGNAL_ANALYSIS_URL: ${EVIMED_ADR_SIGNAL_ANALYSIS_URL:-http://evimed-drug-evidence-adapter:8026/api/v1/evimed/adr-signal}
       EVIMED_OFFLABEL_EVIDENCE_PACKET_URL: ${EVIMED_OFFLABEL_EVIDENCE_PACKET_URL:-http://evimed-drug-evidence-adapter:8026/api/v1/evimed/offlabel-evidence-packet}
@@ -2375,6 +2376,9 @@ services:
       # public connectors. Runtimes reach it when EVIMED_DRUG_LABEL_SEARCH_URL
       # points at this adapter.
       EVIMED_DRUG_LABEL_DB: /data/drug-label-index.sqlite
+      # Copy the offline evals/research-knowledge/bundle.py output once into the data volume.
+      # Optional: a missing archive is reported by /health and does not affect readiness.
+      EVIMED_RESEARCH_KNOWLEDGE_DB: /data/research-knowledge.sqlite
     volumes:
       - open-science-data:/data:ro
       - type: bind

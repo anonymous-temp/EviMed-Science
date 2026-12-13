@@ -115,6 +115,7 @@ const PHRASES = Object.freeze({
   // pharmacy data
   drug_label_search: phrase('检索说明书', ['drug', 'query']),
   pharmacy_reference_search: phrase('查药学参考', ['query']),
+  research_knowledge_search: phrase('检索研究知识库', ['query']),
   adr_case_query: phrase('查不良反应个例', ['drug', 'query']),
   adr_signal_analysis: phrase('做不良反应信号分析', ['drug', 'query']),
   drug_term_normalize: phrase('规范药物术语', ['term', 'terms']),

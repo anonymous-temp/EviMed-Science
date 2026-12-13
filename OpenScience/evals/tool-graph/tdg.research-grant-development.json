@@ -1,13 +1,13 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "research-grant-development",
-  "version": "sha256:72ddb814f605e7a4462dc4dcb68de9539868b1fc1db3d5c2fa147db82fa5357f",
+  "version": "sha256:2be17f968492bf853aef58dfea7ae07a4084cf66b51617241f185a92b93b02be",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
-    "nodes": 34,
-    "edges": 14,
+    "nodes": 35,
+    "edges": 15,
     "byVia": {
-      "schema": 14,
+      "schema": 15,
       "model": 0,
       "executed": 0
     },
@@ -1396,6 +1396,65 @@
       "stateEffect": "none"
     },
     {
+      "name": "mcp__evimed__research_knowledge_search",
+      "source": "mcp",
+      "description": "Find methods, pitfalls and open problems in a frozen PMC archive by keyword (prefer English). Support counts distinct study families, with report counts separate and a source link for each quote. This reflects only the archive up to its freeze date, not a current literature search. Filter by research tool slug, kind or latest report year (since).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "tool": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "method",
+              "pitfall",
+              "problem"
+            ]
+          },
+          "since": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 9999
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "query"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "declaredBy": "scripts/dev/build-tool-graph.mjs",
+        "note": "MCP publishes no output schema for this tool; these are the result fields an edge may depend on.",
+        "fields": [
+          {
+            "path": "items[].evidence[].pmcid",
+            "type": "pmid"
+          }
+        ]
+      },
+      "typeTags": [],
+      "requiredTypeTags": [],
+      "outputTypeTags": [
+        "pmid"
+      ],
+      "stateEffect": "none"
+    },
+    {
       "name": "mcp__evimed__research_topic_selection",
       "source": "mcp",
       "description": "Start or inspect a managed research-topic selection job that retrieves evidence, maps gaps, and proposes testable research directions.",
@@ -1979,6 +2038,18 @@
       "stateEffect": "writes_workspace",
       "matchedTypes": [
         "file_path"
+      ]
+    },
+    {
+      "from": "mcp__evimed__research_knowledge_search",
+      "to": "mcp__evimed__evidence_deduplicate",
+      "type": "parameter",
+      "via": "schema",
+      "confidence": 0.9,
+      "validatedBy": null,
+      "stateEffect": "none",
+      "matchedTypes": [
+        "pmid"
       ]
     },
     {

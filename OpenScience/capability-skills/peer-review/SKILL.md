@@ -53,6 +53,10 @@ This work takes many minutes. The person sees early what is under way and gets e
 
 ## Reading the review
 
+When assessing the manuscript’s methods and limitations, call `mcp__evimed__research_knowledge_search`
+for pitfalls relevant to its design. Cite relevant archive matches with study family
+counts and links to the quoted sources. Report an empty result or unavailable archive explicitly.
+
 Before the job, open the file and compare it with what the person described:
 pages, tables, figures and supplements they mention. What is described but not
 in the file is listed as not received and is not reviewed; the review covers

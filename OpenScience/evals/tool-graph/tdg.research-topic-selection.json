@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "research-topic-selection",
-  "version": "sha256:763153ea7fee10fbab7d245bc420f527eac716f64d58b17bdb6ad950cd69a6fb",
+  "version": "sha256:c22eb57b594b6e31d23099e6f428ab7813ccab068aa330b56736ba2789ec75ee",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
-    "nodes": 33,
+    "nodes": 34,
     "edges": 10,
     "byVia": {
       "schema": 10,
@@ -1451,6 +1451,65 @@
       "typeTags": [],
       "requiredTypeTags": [],
       "outputTypeTags": [],
+      "stateEffect": "none"
+    },
+    {
+      "name": "mcp__evimed__research_knowledge_search",
+      "source": "mcp",
+      "description": "Find methods, pitfalls and open problems in a frozen PMC archive by keyword (prefer English). Support counts distinct study families, with report counts separate and a source link for each quote. This reflects only the archive up to its freeze date, not a current literature search. Filter by research tool slug, kind or latest report year (since).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "tool": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "method",
+              "pitfall",
+              "problem"
+            ]
+          },
+          "since": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 9999
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "query"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "declaredBy": "scripts/dev/build-tool-graph.mjs",
+        "note": "MCP publishes no output schema for this tool; these are the result fields an edge may depend on.",
+        "fields": [
+          {
+            "path": "items[].evidence[].pmcid",
+            "type": "pmid"
+          }
+        ]
+      },
+      "typeTags": [],
+      "requiredTypeTags": [],
+      "outputTypeTags": [
+        "pmid"
+      ],
       "stateEffect": "none"
     },
     {

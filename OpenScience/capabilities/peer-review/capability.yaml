@@ -20,6 +20,7 @@ tools:
 - mcp__evimed__peer_review
 - mcp__evimed__data_source_catalog
 - mcp__evimed__literature_search
+- mcp__evimed__research_knowledge_search
 - mcp__evimed__kb_search
 - mcp__evimed__kb_browse
 - mcp__evimed__research_calculate

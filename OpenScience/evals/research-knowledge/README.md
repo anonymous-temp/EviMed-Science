@@ -64,3 +64,24 @@ BM25 covers object names, statements, topics, exemplar quotes and card findings.
 and exemplars. Chinese text tokenizes as character bigrams. Since the archive is
 English, Chinese queries match through shared terms, numbers and identifiers.
 No lexical match returns `{"status":"empty","results":[]}`.
+
+## Read-only research knowledge search
+
+Build the optional evidence adapter snapshot from matching verified cards and condensed objects.
+
+```bash
+python3 -B evals/research-knowledge/bundle.py --cards CARDS --objects KNOWLEDGE/objects.jsonl \
+  --out KNOWLEDGE/research-knowledge.sqlite --frozen-on YYYY-MM-DD
+```
+
+Supply the archive freeze date when known. The digest covers sorted verified
+PMCID and XML hash pairs. Set `SOURCE_DATE_EPOCH` to fix the UTC build timestamp
+for byte-for-byte rebuilds with the same SQLite version. Publication uses an
+atomic replacement. Copy the completed file into the evidence data volume as
+`/data/research-knowledge.sqlite` and point `EVIMED_RESEARCH_KNOWLEDGE_SEARCH_URL`
+at the adapter's `/api/v1/evimed/research-knowledge-search` route. Health reports
+`researchKnowledge` separately from readiness. An unset URL leaves the tool
+unconfigured. The read-only route distinguishes unavailable files from empty
+matches. BM25 ranks lexical matches, including Chinese bigrams, without translation.
+The latest year filter preserves full family and report counts and up to eight
+linked quotations. Use current literature to check gaps and conflicts.

@@ -70,6 +70,10 @@ stated assumption. Do not supply the rule from another programme.
 
 ## Then the aims
 
+Before fixing the aims, call `mcp__evimed__research_knowledge_search`
+for open problems and design pitfalls. Cite relevant archive matches with study family
+counts and links to the quoted sources. Report an empty result or unavailable archive explicitly.
+
 Use the funder's own structure and names. When the call or the mechanism
 prescribes a section template (for the NSFC, 立项依据, 研究内容, 研究方案,
 研究基础 and so on), `proposal-outline.md` follows that template section by

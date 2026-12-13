@@ -805,6 +805,25 @@ TOOL_DEFINITIONS = [
         ),
     },
     {
+        "name": "research_knowledge_search",
+        "description": (
+            "Find methods, pitfalls and open problems in a frozen PMC archive by keyword (prefer English). "
+            "Support counts distinct study families, with report counts separate and a source link for each quote. "
+            "This reflects only the archive up to its freeze date, not a current literature search. "
+            "Filter by research tool slug, kind or latest report year (since)."
+        ),
+        "inputSchema": object_schema(
+            {
+                "query": STRING,
+                "tool": SHORT_STRING,
+                "kind": {"type": "string", "enum": ["method", "pitfall", "problem"]},
+                "since": {"type": "integer", "minimum": 1000, "maximum": 9999},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+            },
+            ("query",),
+        ),
+    },
+    {
         "name": "pharmacy_reference_search",
         "description": "Search the optional private curated pharmacy reference index. Results are decision-support context, not current clinical authority, and require verification against current official sources.",
         "inputSchema": object_schema(
@@ -1160,6 +1179,7 @@ ADAPTER_ENV = {
     "guideline_search": "EVIMED_GUIDELINE_SEARCH_URL",
     "clinical_trial_search": "EVIMED_CLINICAL_TRIAL_SEARCH_URL",
     "patent_search": "EVIMED_PATENT_SEARCH_URL",
+    "research_knowledge_search": "EVIMED_RESEARCH_KNOWLEDGE_SEARCH_URL",
     "pharmacy_reference_search": "EVIMED_PHARMACY_REFERENCE_SEARCH_URL",
     # Not a tool: the terminology file served by the evidence adapter to the runtimes that cannot read it (term_normalize).
     "terminology_lookup": "EVIMED_TERMINOLOGY_SEARCH_URL",
@@ -1237,9 +1257,10 @@ def disabled_tools():
 # research question is answered without them (2026-09-28).
 # clinical_score: a local calculator with no dependency, so nothing here withholds it; an operator may still switch it off
 # with EVIMED_DISABLED_TOOLS, and every question is answered without it, as it was before it existed (2026-11-02).
+# The frozen archive can be switched off independently of current literature searches.
 OPTIONAL_TOOLS = frozenset({"patent_search", "evidence_answer", "web_read", "frontier_search", "geo_read", "geo_write", "social_posts_search", "geo_visibility_probe",
                             "vcr_read", "vcr_write", "vcr_simulate", "trial_registry_record", "curve_digitize", "evidence_pool", "research_calculate",
-                            "clinical_score"})
+                            "clinical_score", "research_knowledge_search"})
 
 
 def list_tools():

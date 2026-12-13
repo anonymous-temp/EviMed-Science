@@ -190,6 +190,7 @@ const TOOL_OUTPUT_FIELDS = Object.freeze({
   geo_visibility_probe: [],
   drug_label_search: [{ path: "items[].drug", type: "drug_name" }],
   pharmacy_reference_search: [{ path: "items[].drug", type: "drug_name" }],
+  research_knowledge_search: [{ path: "items[].evidence[].pmcid", type: "pmid" }],
   adr_case_query: [{ path: "items[].drug", type: "drug_name" }],
   adr_signal_analysis: [{ path: "signals[].drug", type: "drug_name" }],
   drug_term_normalize: [{ path: "normalized.term", type: "drug_name" }],

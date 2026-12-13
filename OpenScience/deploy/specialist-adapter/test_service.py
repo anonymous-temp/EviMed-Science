@@ -618,3 +618,80 @@ def test_capabilities_reject_an_uncertified_model(tmp_path, monkeypatch, model):
         json={"action": "capabilities"},
         headers={"Authorization": f"Bearer {_token(secret)}"})
     assert response.json()["error"]["code"] == "specialist_model_config_unavailable"
+
+
+def test_research_knowledge_snapshot_is_optional_and_read_only(tmp_path, monkeypatch):
+    _, _, secret, _ = _load_service(tmp_path, monkeypatch)
+    root = Path(__file__).resolve().parents[2]
+    lab = root / "evals/research-knowledge"
+    monkeypatch.syspath_prepend(str(lab))
+    from bundle import build_bundle
+    from condense import condense
+
+    monkeypatch.setenv("EVIMED_MCP_ROOT", str(root / "runtime/mcp/evimed-research"))
+    path = tmp_path / "research-knowledge.sqlite"
+    monkeypatch.setenv("EVIMED_RESEARCH_KNOWLEDGE_DB", str(path))
+    sys.modules.pop("evimed_specialist_adapter.evidence_service", None)
+    module = importlib.import_module("evimed_specialist_adapter.evidence_service")
+    monkeypatch.setattr(module, "_pharmacy_database_ready", lambda: True)
+    client = TestClient(module.app)
+    endpoint = "/api/v1/evimed/research-knowledge-search"
+    headers = {"Authorization": f"Bearer {_token(secret)}"}
+
+    def search(query, **filters):
+        response = client.post(endpoint, json=dict(query=query, **filters), headers=headers)
+        assert response.status_code == 200
+        return response.json()
+
+    assert client.post(endpoint, json={"query": "validation"}).status_code == 401
+    for content in (None, b"not a database", b""):
+        if content is not None:
+            path.write_bytes(content)
+        health = client.get("/health").json()
+        assert health["ready"] and health["researchKnowledge"]["status"] == "unavailable"
+        assert "research_knowledge_search" in health["tools"]
+        assert search("validation")["data"] == {"status": "unavailable", "items": []}
+        if content is None:
+            assert not path.exists()
+
+    cards = tmp_path / "cards.jsonl"
+    cards.write_text((lab / "fixtures/cards.jsonl").read_text().replace("blood pressure", "慢性高血压管理"))
+    condense(cards, tmp_path)
+    meta = build_bundle(cards, tmp_path / "objects.jsonl", path, frozen_on="2026-12-13")
+    original = path.read_bytes()
+    health = client.get("/health").json()
+    assert health["ready"] and health["researchKnowledge"] == {"status": "available", **meta}
+    filters = dict(kind="pitfall", tool="meta-analysis", since=2024)
+    result = search("validation", **filters)
+    assert result["status"] == "success"
+    item, = result["data"]["items"]
+    assert item["family_count"] == 12 and item["report_count"] == 16
+    assert item["years"] == [2021, 2024]
+    assert len(item["evidence"]) == 8
+    for quote in item["evidence"]:
+        assert quote["quote"] and "section" in quote
+        assert quote["url"] == f"https://pmc.ncbi.nlm.nih.gov/articles/{quote['pmcid']}/"
+        assert any(source["id"] == quote["pmcid"] and source["url"] == quote["url"]
+                   for source in result["sources"])
+    for change in (dict(kind="method"), dict(tool="unknown"), dict(since=2025)):
+        assert search("validation", **{**filters, **change})["data"]["status"] == "empty"
+    # A rare quote-only term outranks common words, even with limit applied.
+    top, = search("the equations", limit=1)["data"]["items"]
+    assert top["name"] == "MULTIPLE IMPUTATION"
+    assert "equations" in top["evidence"][0]["quote"] and top["evidence"][0]["section"] == "Methods"
+    assert search("高血压", kind="problem")["data"]["items"]
+    with sqlite3.connect(":memory:") as plain:
+        plain.execute("CREATE VIRTUAL TABLE raw USING fts5(topic)")
+        plain.execute("INSERT INTO raw VALUES ('慢性高血压管理')")
+        assert plain.execute("SELECT count(*) FROM raw WHERE raw MATCH '高血压'").fetchone() == (0,)
+    for query in ("肾脏", '" * () : -', "absentidentifier"):
+        assert search(query)["data"]["status"] == "empty"
+    # The FTS operators below are search text, including quotes and punctuation.
+    assert search('"validation" OR * : (')["data"]["items"]
+    for limit in range(1, 21):
+        hits = search("the validation outcome analysis", limit=limit)["data"]["items"]
+        assert len(hits) == limit
+    for invalid in ({"limit": 0}, {"limit": 21}, {"limit": True}, {"since": "2024"},
+                    {"kind": "finding"}, {"tool": []}, {"query": "a" * 513}):
+        assert client.post(endpoint, json={"query": "bias", **invalid}, headers=headers).status_code == 422
+    assert path.read_bytes() == original

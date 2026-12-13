@@ -1,10 +1,15 @@
 """Authenticated internal adapters for the five evidence-backed drug workflows."""
 from __future__ import annotations
 
+from contextlib import closing
+from datetime import datetime, timezone
 import json
 import os
+import re
 import sqlite3
 import sys
+import time
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +34,7 @@ ENDPOINTS = {
     "/api/v1/evimed/comprehensive-drug-evaluation": "comprehensive_drug_evaluation",
     "/api/v1/evimed/drug-selection-evaluation": "drug_selection_evaluation",
     "/api/v1/evimed/pharmacy-reference-search": "pharmacy_reference_search",
+    "/api/v1/evimed/research-knowledge-search": "research_knowledge_search",
     # Searches the drug-label index mounted at EVIMED_DRUG_LABEL_DB and reads a
     # label by labelId; without the file it answers from the public label
     # connectors, as the runtime would.
@@ -61,6 +67,78 @@ def _pharmacy_database_ready() -> bool:
         return False
 
 
+# Match evals/research-knowledge/index.py's lexical tokens. The adapter image
+# has no lab dependencies. Quote each token so user text never becomes FTS syntax.
+_HAN = r"\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U000323af"
+_RUN = re.compile(rf"([{_HAN}]+)|(?:(?![{_HAN}])[^\W_])+")
+
+
+def _knowledge_match(query: str) -> str:
+    tokens = []
+    for match in _RUN.finditer(unicodedata.normalize("NFKC", query).casefold()):
+        word = match[0]
+        if match[1] and len(word) > 1:
+            tokens.extend(word[i:i + 2] for i in range(len(word) - 1))
+        else:
+            tokens.append(word)
+    return " OR ".join(f'"{term}"' for term in dict.fromkeys(tokens))
+
+
+def _knowledge_lookup(arguments: dict[str, Any] | None = None) -> dict[str, Any]:
+    if arguments is not None:
+        query = arguments.get("query")
+        kind, tool = arguments.get("kind"), arguments.get("tool")
+        since, limit = arguments.get("since"), arguments.get("limit", 5)
+        if (not isinstance(query, str) or not query.strip() or len(query) > 512
+                or kind not in (None, "method", "pitfall", "problem")
+                or (tool is not None and (not isinstance(tool, str) or not 1 <= len(tool) <= 128))
+                or (since is not None and (type(since) is not int or not 1000 <= since <= 9999))
+                or type(limit) is not int or not 1 <= limit <= 20):
+            raise HTTPException(status_code=422, detail="invalid research knowledge search parameters")
+        expression = _knowledge_match(query)
+    path = Path(os.getenv("EVIMED_RESEARCH_KNOWLEDGE_DB", "").strip())
+    try:
+        if not path.is_absolute() or path.is_symlink() or not path.is_file():
+            raise OSError("missing bundle")
+        with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro&immutable=1", uri=True, timeout=2)) as db:
+            deadline = time.monotonic() + 2
+            db.set_progress_handler(lambda: time.monotonic() >= deadline, 10000)
+            db.row_factory = sqlite3.Row
+            meta = db.execute("SELECT source_schema, archive_digest, object_count, built_at, frozen_on "
+                              "FROM meta WHERE source_schema='research-knowledge/v1'").fetchone()
+            if meta is None:
+                raise ValueError("unsupported bundle")
+            db.execute("SELECT terms, tool, kind, latest, item FROM knowledge LIMIT 0")
+            if arguments is None:
+                return {"status": "available", **dict(meta)}
+            items = [json.loads(row["item"]) for row in db.execute(
+                "SELECT item FROM knowledge WHERE knowledge MATCH :match "
+                "AND (:tool IS NULL OR tool=:tool) AND (:kind IS NULL OR kind=:kind) "
+                "AND (:since IS NULL OR latest>=:since) ORDER BY rank, rowid LIMIT :limit",
+                dict(match=expression, tool=tool, kind=kind, since=since, limit=limit)
+            )] if expression else []
+        retrieved = datetime.now(timezone.utc).isoformat()
+        sources = {quote["pmcid"]: dict(id=quote["pmcid"], url=quote["url"], source="PMC archive",
+                                        retrievedAt=retrieved)
+                   for item in items for quote in item["evidence"]}
+        if items and not sources:
+            raise ValueError("missing sources")
+    except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
+        if arguments is None:
+            return {"status": "unavailable"}
+        return dict(status="warning", summary="Research knowledge archive unavailable.",
+                    warnings=["The frozen bundle is missing or unreadable."],
+                    next_actions=["Report the archive as unavailable and continue with current sources."],
+                    data={"status": "unavailable", "items": []})
+    data = dict(status="ok" if items else "empty", archive=dict(meta), items=items)
+    if not items:
+        return dict(status="warning", summary="No matches in the frozen archive.", data=data,
+                    warnings=["An empty archive search cannot establish novelty."],
+                    next_actions=["Report the empty result and check current literature."])
+    return dict(status="success", summary="Frozen archive matches counted by study family.",
+                data=data, sources=list(sources.values()))
+
+
 def _failure(error: public_sources.PublicSourceError) -> dict[str, Any]:
     return {
         "status": "error",
@@ -82,6 +160,8 @@ def _call(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail="request contains too many fields")
     if len(json.dumps(arguments, ensure_ascii=False).encode("utf-8")) > 64 * 1024:
         raise HTTPException(status_code=422, detail="request body is too large")
+    if tool_name == "research_knowledge_search":
+        return _knowledge_lookup(arguments)
     if tool_name == "terminology_lookup":
         return terminology.adapter_result(arguments)
     try:
@@ -109,6 +189,7 @@ def _create_app() -> FastAPI:
             # label index still serves every other workflow, and label search
             # falls back to the public connectors.
             "drugLabelIndex": drug_label_index.status(),
+            "researchKnowledge": _knowledge_lookup(),
             # Reported, never required, for the same reason: without the file term_normalize keeps its built-in table.
             "terminology": terminology.status(),
         }

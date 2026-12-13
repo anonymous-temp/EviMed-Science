@@ -9,6 +9,7 @@ import {
   DELEGATION_BASE_TOOLS,
   MAX_DELEGATION_DEPTH,
   MCP_TOOL_NAMES,
+  ROOT_VISIBLE_MCP_BASE_NAMES,
   PATIENT_MATCHING_TOOL_NAMES,
   SOCKET_TOOL_NAME_LIST,
   VCR_STEP_CAPABILITIES,
@@ -428,6 +429,16 @@ async function dshCapabilities() {
     manifest: JSON.parse(await readFile(path.join(dshCapabilityDir, name), "utf8")),
   })));
 }
+
+test("only topic selection, grants and peer review receive frozen research knowledge", async () => {
+  const name = "research_knowledge_search";
+  assert.ok(!ROOT_VISIBLE_MCP_BASE_NAMES.includes(name));
+  const grants = [];
+  for (const { id, manifest } of await dshCapabilities()) {
+    if (delegationToolFilter(manifest).includes(`mcp__evimed__${name}`)) grants.push(id);
+  }
+  assert.deepEqual(grants, ["peer-review", "research-grant-development", "research-topic-selection"]);
+});
 
 test("a capability that writes files declares its skills, its tools and every output path", async () => {
   const catalogue = await dshCapabilities();

@@ -1854,6 +1854,7 @@
   "toolSets": {
     "research": [
       "literature_search",
+      "research_knowledge_search",
       "evidence_answer",
       "reference_list",
       "guideline_search",

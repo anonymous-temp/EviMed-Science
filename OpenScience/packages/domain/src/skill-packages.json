@@ -1198,7 +1198,7 @@
       "origin": "capability",
       "version": "1.1.1",
       "source": {"kind":"release"},
-      "digest": "sha256:c36af019fd863498341da6f6c3bf1d303d11899b71413e827d1b75b2b1847539",
+      "digest": "sha256:21d5697db3a887c468b839269d41abc1dac7a5014fa39b1f5083bdc05a078577",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"data_source_catalog","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1206,7 +1206,8 @@
         {"kind":"platform-tool","name":"kb_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"literature_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"peer_review","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
-        {"kind":"platform-tool","name":"research_calculate","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}
+        {"kind":"platform-tool","name":"research_calculate","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"research_knowledge_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}
       ],
       "operations": [
         {
@@ -1231,7 +1232,7 @@
       "origin": "capability",
       "version": "1.2.1",
       "source": {"kind":"release"},
-      "digest": "sha256:68fd747eb43e3ad5a4795d6984adc0ffb32616a27d907342b14a30c6286c75bf",
+      "digest": "sha256:ee6f31c463707ec6e0455857dbf40c559ddf506be649dfac564664ed363fad94",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1244,6 +1245,7 @@
         {"kind":"platform-tool","name":"locate_quote","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"open_access_full_text","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"research_calculate","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"research_knowledge_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"research_topic_selection","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"term_normalize","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"web_read","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1278,7 +1280,7 @@
       "origin": "capability",
       "version": "1.6.1",
       "source": {"kind":"release"},
-      "digest": "sha256:35075d032f6e22be52caa2cc7e52a07eaa6b011022255ecf1a589c1f3b130e58",
+      "digest": "sha256:b4f9214260153edf77a16508e177851720a6eab7e5b4010f14b82ab0958a9f4c",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"scripts/evidence_floor.py","sha256":"93539711a11a4cc733a43b0844a212cfbfd0c574dad8bbf1f224e5a04286dd71"},
@@ -1297,6 +1299,7 @@
         {"kind":"platform-tool","name":"open_access_full_text","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"pharmacy_reference_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"research_calculate","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
+        {"kind":"platform-tool","name":"research_knowledge_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"research_topic_selection","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"web_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"}
       ],
