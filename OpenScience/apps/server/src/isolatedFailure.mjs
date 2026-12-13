@@ -125,6 +125,7 @@ export const ISOLATED_FAILURE_METRICS = Object.freeze({
   evimed_runtime_event_pump_compaction_record_failed_total: "Kernel compactions that could not be recorded.",
   evimed_run_stream_write_failures_total: "Run event stream writes to a browser that failed.",
   evimed_run_stream_heartbeat_failures_total: "Run event stream heartbeats that failed.",
+  evimed_run_research_outcome_failures_total: "Finished runs whose research outcome or first usable file time could not be recorded.",
   evimed_runtime_event_pump_adoption_sweep_fatal_total: "Event pump adoption sweeps that exited unexpectedly (the supervisor restarts them).",
 });
 

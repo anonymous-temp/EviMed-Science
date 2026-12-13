@@ -2942,6 +2942,16 @@
    "test": "apps/server/test/reliabilityBounds.test.mjs::E2-D3: every isolated failure in src calls the counter by a registered name, and no comment-only site is left"
   },
   {
+   "id": "R1213-RESEARCH-GRAPH",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "refresh the three drug analysis tool graphs",
+   "class": "registry",
+   "source": ["the deterministic builder found stale ADR, drug selection and off-label contracts"],
+   "kind": "property",
+   "test": "apps/server/test/toolGraphScripts.test.mjs::the committed graphs are what the builder would produce today"
+  },
+  {
    "id": "L2b-C-21",
    "commit": null,
    "date": "2026-12-11",
@@ -3396,6 +3406,16 @@
    ],
    "kind": "property",
    "test": "apps/server/test/capsuleOwnNotPack.test.mjs::R8 property (pure): for any list the person reaches, activating the own capsule as a pack leaves the list exactly as it was"
+  },
+  {
+   "id": "R1213-RESEARCH-OUTCOME-COUNTER",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "register the existing research outcome failure counter",
+   "class": "registry",
+   "source": ["the serving-candidate source scan found an unregistered failure site in agentRuns"],
+   "kind": "property",
+   "test": "apps/server/test/reliabilityBounds.test.mjs::E2-D3: every isolated failure in src calls the counter by a registered name, and no comment-only site is left"
   },
   {
    "id": "INTEG-a30c8099f",

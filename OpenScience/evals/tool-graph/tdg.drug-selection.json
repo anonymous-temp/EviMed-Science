@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "drug-selection",
-  "version": "sha256:f0ada271e0f2652a7a126f4c5e9ba0a45af6056abdd9a7a7593e9a7b71b345e1",
+  "version": "sha256:9938ad332dc5145ca208da17973d239c407e262ca538aa68222853028fd9828d",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 39,
@@ -995,7 +995,7 @@
     {
       "name": "mcp__evimed__drug_selection_evaluation",
       "source": "mcp",
-      "description": "Retrieve candidate evidence or deterministically compile a traceable formulary assessment. Ranking is withheld unless every scale, weight, source, and economic context is comparable.",
+      "description": "Retrieve candidate evidence or deterministically compile a traceable formulary assessment. Ranking is withheld unless every scale, weight, source, economic context and comparison basis (comparator, endpoint, population, time window) is comparable; each candidate's rubric score is still returned.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1221,6 +1221,63 @@
               ]
             }
           },
+          "conceptMappings": {
+            "type": "array",
+            "maxItems": 50,
+            "description": "Sourced statements that different wordings of a comparison-basis field name one concept (for example 'VKA' and 'warfarin', or two names of one endpoint definition). Without one, only identical wordings are treated as the same.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "comparator",
+                    "endpoint",
+                    "population",
+                    "timeWindow"
+                  ]
+                },
+                "concept": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "terms": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 10,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  }
+                },
+                "evidenceIds": {
+                  "type": "array",
+                  "maxItems": 200,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "minItems": 1
+                },
+                "rationale": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4000
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "field",
+                "concept",
+                "terms",
+                "evidenceIds",
+                "rationale"
+              ]
+            }
+          },
           "sourceInventory": {
             "type": "array",
             "minItems": 1,
@@ -1347,11 +1404,29 @@
                       ],
                       "description": "direct = candidates compared with each other in one study; indirect = each against its own comparator in separate studies; not_applicable = a label or product fact."
                     },
+                    "population": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "description": "The population the result was measured in (for a comparison; not needed for a label or product fact)."
+                    },
+                    "timeWindow": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "description": "The follow-up or time point the endpoint was measured at (for a comparison)."
+                    },
+                    "studyId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "description": "For direct comparisons, the same trial identifier from a shared cited study on all candidate rows."
+                    },
                     "comparableGroup": {
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 128,
-                      "description": "Optional: rows you judge to rest on the same comparator and endpoint share one group id."
+                      "description": "Optional grouping label. It never makes rows comparable by itself: rows are ordered only when comparator, endpoint, population and time window agree, word for word or through a sourced conceptMappings entry."
                     }
                   },
                   "additionalProperties": false,
