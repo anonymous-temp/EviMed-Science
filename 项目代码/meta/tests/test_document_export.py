@@ -171,7 +171,10 @@ def test_chinese_pdf_uses_cid_face_when_no_truetype_font_is_available(tmp_path: 
         assert path is not None
         spans = _pdf_text_by_font(path)
         assert "".join(document_export.CJK_RE.findall("".join(text for text, _ in spans))) == "研究比较臂。"
-        assert all("STSong-Light" in font for text, font in spans if document_export.CJK_RE.search(text))
+        # pypdf reports the CID font as STSong-Light; pdfplumber reports its descendant face, STSongStd-Light.
+        cid_names = ("STSong-Light", "STSongStd-Light")
+        cjk_fonts = [font for text, font in spans if document_export.CJK_RE.search(text)]
+        assert cjk_fonts and all(any(name in font for name in cid_names) for font in cjk_fonts), cjk_fonts
     finally:
         document_export._pdf_cjk_font.cache_clear()
 
