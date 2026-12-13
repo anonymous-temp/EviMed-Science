@@ -195,6 +195,8 @@ const maxLedgerPrefixBytes = 16 * 1024 * 1024;
 // whole list to the run; a reader needs the shape of the problem, not 300 lines.
 const maxDeliverableIssues = 40;
 const maxArtifacts = 64;
+/** How many folder levels below `deliverables/<id>/` a package's files are read from (`figures/`, `tables/a/`). */
+const maxDeliverableDepth = 2;
 /** The largest engine run record read at a run's end (`#researchFacts`). A run record is a few kilobytes; a larger file is no record. */
 const ENGINE_RECORD_MAX_BYTES = 1024 * 1024;
 const maxObservedChildSessions = 64;
@@ -4430,11 +4432,20 @@ async function consumeRepairAuthorization(project, input, {
  * question a receipt cannot answer: a run that never submitted, or whose
  * submission the gate refused, has no receipt and still has files.
  *
- * Bounded by `maxArtifacts` and one directory deep on purpose. The ids come out
- * of directories the container created, so they are input — the same
- * single-segment rule `deliverableCandidatePaths` and `unsubmittedDeliverables`
- * apply, for the same reason: joined unchecked, `..` here names a path outside
- * the workspace.
+ * Bounded by `maxArtifacts`. The ids come out of directories the container
+ * created, so they are input — the same single-segment rule
+ * `deliverableCandidatePaths` and `unsubmittedDeliverables` apply, for the same
+ * reason: joined unchecked, `..` here names a path outside the workspace.
+ *
+ * A package's own subfolders count (`figures/`, `tables/`, `manuscript/`, up to
+ * `maxDeliverableDepth` below the id): 2026-12-13, a bibliometric report linked
+ * 49 files in its figures/ and tables/ folders and the run registered 3 of them,
+ * so the downloaded package and the release battery had a report whose figures
+ * and tables were missing, on the serving release and the candidate alike. Files
+ * directly in the id folder come first, then each level in name order, so the
+ * report keeps its place when the cap is reached. Entries are read as directory
+ * entries, never followed: a symbolic link is neither a file nor a folder here,
+ * and names starting with "." or `__pycache__` are scratch, not deliverables.
  *
  * @param {Record<string, any>} project
  * @returns {Promise<string[]>}
@@ -4446,7 +4457,7 @@ async function consumeRepairAuthorization(project, input, {
  * @param {number | null} [until] epoch ms the run's turn ended, when it is
  *   known; a file written after it is a later turn's of the same conversation
  */
-async function writtenDeliverableFiles(project, since = null, until = null, excludedDeliverableIds = new Set()) {
+export async function writtenDeliverableFiles(project, since = null, until = null, excludedDeliverableIds = new Set()) {
   /** @type {string[]} */
   const found = [];
   /** @type {import('node:fs').Dirent[]} */
@@ -4456,28 +4467,46 @@ async function writtenDeliverableFiles(project, since = null, until = null, excl
   } catch {
     return found;
   }
+  const scratch = (/** @type {string} */ name) => name.startsWith(".") || name === "__pycache__";
   for (const entry of ids) {
     if (found.length >= maxArtifacts) break;
     if (!entry.isDirectory()) continue;
     const id = entry.name;
     if (excludedDeliverableIds.has(id)) continue;
     if (!id || id.includes("/") || id.includes("\\") || id === "." || id === "..") continue;
-    let files;
-    try {
-      files = await readdir(path.join(project.workspaceDir, workspaceLayout.deliverablesDir, id), { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const file of files) {
-      if (found.length >= maxArtifacts) break;
-      if (!file.isFile()) continue;
-      if (since != null || until != null) {
-        // The same second of slack the required-output freshness rule allows.
-        const written = await stat(path.join(project.workspaceDir, workspaceLayout.deliverablesDir, id, file.name)).catch(() => null);
-        if (!written || (since != null && written.mtimeMs + 1_000 < since)
-          || (until != null && written.mtimeMs > until + 1)) continue;
+    // Breadth first: the id folder's own files, then its subfolders level by level.
+    /** @type {string[]} */
+    let level = [`${workspaceLayout.deliverablesDir}/${id}`];
+    for (let depth = 0; depth <= maxDeliverableDepth && level.length && found.length < maxArtifacts; depth += 1) {
+      /** @type {string[]} */
+      const next = [];
+      for (const folder of level) {
+        if (found.length >= maxArtifacts) break;
+        let entries;
+        try {
+          entries = (await readdir(path.join(project.workspaceDir, folder), { withFileTypes: true }))
+            .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+        } catch {
+          continue;
+        }
+        for (const file of entries) {
+          if (found.length >= maxArtifacts) break;
+          if (depth > 0 && scratch(file.name)) continue;
+          if (file.isDirectory()) {
+            if (depth < maxDeliverableDepth && !scratch(file.name)) next.push(`${folder}/${file.name}`);
+            continue;
+          }
+          if (!file.isFile()) continue;
+          if (since != null || until != null) {
+            // The same second of slack the required-output freshness rule allows.
+            const written = await stat(path.join(project.workspaceDir, folder, file.name)).catch(() => null);
+            if (!written || (since != null && written.mtimeMs + 1_000 < since)
+              || (until != null && written.mtimeMs > until + 1)) continue;
+          }
+          found.push(`${folder}/${file.name}`);
+        }
       }
-      found.push(`${workspaceLayout.deliverablesDir}/${id}/${file.name}`);
+      level = next;
     }
   }
   return found;
