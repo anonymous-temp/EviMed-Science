@@ -13,6 +13,7 @@ import json
 import math
 import subprocess
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 from hypothesis import example, given, settings, strategies as st
@@ -39,10 +40,30 @@ def test_D3_9_nnt_is_one_over_arr_rounded_up(control, treatment):
         assert out["declined"] is True
         return
     assert out["direction"] == ("treat" if arr > 0 else "harm")
-    exact = 1 / abs(arr)
-    assert out["value"] >= exact * (1 - 1e-9)
-    assert out["value"] <= exact * (1 + 1e-9) + 1
+    exact = 1 / Fraction(abs(arr))
+    assert out["value"] >= exact * Fraction(999999999, 10**9)
+    assert out["value"] <= exact * Fraction(1000000001, 10**9) + 1
     assert out["value"] == math.ceil(out["value"])
+
+
+@settings(max_examples=100, deadline=None)
+@given(st.floats(min_value=math.ulp(0.0), max_value=2**-53))
+@example(2.2250738585e-313)
+@example(math.ulp(0.0))
+@example(2**-53)
+def test_tiny_nonzero_risk_differences_have_exact_point_and_interval_counts(delta):
+    count = math.ceil(1 / Fraction(delta))
+    for control, treatment, lo, hi, kind in (
+        (delta, 0, delta, 0.5, "benefit"),
+        (0, delta, -0.5, -delta, "harm"),
+    ):
+        result = dc.nnt(control, treatment, lo, hi)
+        assert result["value"] == count
+        assert result["interval"] == {"kind": kind, "from": 2, "to": count}
+        assert json.loads(json.dumps(result, allow_nan=False))["value"] == count
+    assert dc.nnt(delta, 0, -delta, delta)["interval"] == {
+        "kind": "crosses_no_effect", "benefit_from": count, "harm_from": count,
+    }
 
 
 @settings(max_examples=200, deadline=None)

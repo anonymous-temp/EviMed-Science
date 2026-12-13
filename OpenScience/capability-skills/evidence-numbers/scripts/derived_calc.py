@@ -40,6 +40,16 @@ def _display(value: float) -> str:
     return f"{value:.3g}"
 
 
+def _number_needed(difference: float) -> int:
+    magnitude = abs(difference)
+    # Beyond the integer precision of binary64 a reciprocal may round down
+    # or overflow. Divide the exact ratio of the supplied difference instead.
+    if magnitude <= 2**-53:
+        numerator, denominator = magnitude.as_integer_ratio()
+        return -(-denominator // numerator)
+    return math.ceil(1.0 / magnitude - 1e-12)
+
+
 def nnt(control_risk: float, treatment_risk: float, arr_ci_low: float | None = None,
         arr_ci_high: float | None = None) -> dict:
     if not _finite(control_risk, treatment_risk):
@@ -50,7 +60,7 @@ def nnt(control_risk: float, treatment_risk: float, arr_ci_low: float | None = N
     if arr == 0:
         return _declined("the two risks are equal: the risk difference is 0 and the number needed to treat is undefined")
     direction = "treat" if arr > 0 else "harm"
-    number = math.ceil(1.0 / abs(arr) - 1e-12)
+    number = _number_needed(arr)
     result = {
         "operation": "nnt",
         "arr": arr,
@@ -68,15 +78,15 @@ def nnt(control_risk: float, treatment_risk: float, arr_ci_low: float | None = N
         return _declined("the risk-difference interval is not ordered (low must not exceed high)")
     low, high = arr_ci_low, arr_ci_high
     if low > 0:
-        result["interval"] = {"kind": "benefit", "from": math.ceil(1.0 / high - 1e-12), "to": math.ceil(1.0 / low - 1e-12)}
+        result["interval"] = {"kind": "benefit", "from": _number_needed(high), "to": _number_needed(low)}
     elif high < 0:
-        result["interval"] = {"kind": "harm", "from": math.ceil(1.0 / abs(low) - 1e-12), "to": math.ceil(1.0 / abs(high) - 1e-12)}
+        result["interval"] = {"kind": "harm", "from": _number_needed(low), "to": _number_needed(high)}
     else:
         crossing = {"kind": "crosses_no_effect"}
         if high > 0:
-            crossing["benefit_from"] = math.ceil(1.0 / high - 1e-12)
+            crossing["benefit_from"] = _number_needed(high)
         if low < 0:
-            crossing["harm_from"] = math.ceil(1.0 / abs(low) - 1e-12)
+            crossing["harm_from"] = _number_needed(low)
         result["interval"] = crossing
         result["note"] = "the interval includes no difference, so the number needed to treat has no finite upper bound"
     return result

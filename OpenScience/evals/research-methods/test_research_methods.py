@@ -97,6 +97,10 @@ def test_burst_not_computable_differs_from_computed_with_no_burst(tmp_path):
     first = detect_bursts(rising, str(tmp_path / "a"))["burst_terms"]
     again = detect_bursts(list(reversed(rising)), str(tmp_path / "b"))["burst_terms"]
     assert "delta" in set(first["term"]) and first.equals(again)
+    for run in ("a", "b"):
+        assert (tmp_path / run / "figures" / "burst_terms.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+    for run in ("none", "flat"):
+        assert not (tmp_path / run / "figures" / "burst_terms.png").exists()
 
 
 # --- Topic selection: cited works preserved in the package ---------------------------------------

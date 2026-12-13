@@ -450,10 +450,10 @@
       "name": "evidence-numbers",
       "origin": "capability-skill",
       "source": {"kind":"release"},
-      "digest": "sha256:d6342b2eb831ebba4fc22e6d486cb7570ef655e99af9528a81250eefa49de9f2",
+      "digest": "sha256:c039159746f7d2a17dd48677369d183cf785a1eb1e8cd089c1faf4abbeb9e70f",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
-        {"path":"scripts/derived_calc.py","sha256":"215574306345c97f31754296ec6159804fe20aec385c9fbbe1f1a0ebdccb8ea6"},
+        {"path":"scripts/derived_calc.py","sha256":"4ceccd18dcad7a8ba9cff1b4d04fb33dc4dfd6394dcf6e575b38dfda35741e64"},
         {"path":"scripts/numbers_not_in_evidence.py","sha256":"0c719f5d57b7e40563d111f43acd031527aab356fc550c8827ebbe6cca54740a"}
       ]
     },

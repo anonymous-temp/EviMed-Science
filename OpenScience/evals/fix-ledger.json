@@ -4164,6 +4164,36 @@
    ],
    "kind": "property",
    "test": "evals/research-methods/test_research_methods.py::test_planted_flaw_score_reports_zero_cases_as_unmeasured"
+  },
+  {
+   "id": "R1213-NNT",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "a nonzero risk difference below reciprocal float range still yields an integer count",
+   "class": "statistics",
+   "source": ["Python 3.10 reproduction with a risk difference of 2.2250738585e-313"],
+   "kind": "property",
+   "test": "evals/drug-evidence-quality/test_evidence_numbers.py::test_tiny_nonzero_risk_differences_have_exact_point_and_interval_counts"
+  },
+  {
+   "id": "R1213-MR",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "reading an MR verdict does not initialize model or network clients",
+   "class": "dependency",
+   "source": ["PR 39 web job 150664496779"],
+   "kind": "property",
+   "test": "../项目代码/孟德尔随机化/tests/test_package_imports.py::test_verdict_is_independent_of_the_agent_and_public_exports_still_resolve"
+  },
+  {
+   "id": "R1213-BURST",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "the web evaluation runs the real positive burst chart alongside both empty controls",
+   "class": "dependency",
+   "source": ["PR 39 web job 150664496779"],
+   "kind": "property",
+   "test": "evals/research-methods/test_research_methods.py::test_burst_not_computable_differs_from_computed_with_no_burst"
   }
  ]
 }

@@ -101,6 +101,9 @@ jobs:
         shell: bash
         run: |
           python3 -m venv --system-site-packages "$RUNNER_TEMP/evimed-renderer"
+          # The positive burst-detection control renders the specialist's actual chart.
+          chart_dependency="$(grep '^matplotlib==' ../项目代码/文献剂量分析/requirements.lock)"
+          "$RUNNER_TEMP/evimed-renderer/bin/python" -m pip install "$chart_dependency"
           "$RUNNER_TEMP/evimed-renderer/bin/python" -m pip install Pillow==10.4.0 playwright==1.58.0 pypdf==6.7.0 openpyxl==3.1.5 pdfplumber==0.11.7 python-docx==1.2.0 python-pptx==1.0.2 XlsxWriter==3.2.9
           echo "$RUNNER_TEMP/evimed-renderer/bin" >> "$GITHUB_PATH"
           pandoc_version="$(node -p 'require("./deps-version.json").$runtimeTools.pandoc.version')"
