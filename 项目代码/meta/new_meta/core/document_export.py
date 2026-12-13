@@ -2,16 +2,45 @@
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
 
 from docx import Document
+from docx.oxml.ns import qn
 from docx.shared import Inches
 
 from new_meta.core.project import Project
 
 
 IMAGE_RE = re.compile(r"!\[(?P<alt>[^\]]*)\]\((?P<path>[^)]+)\)")
+CJK_RE = re.compile(
+    r"[\u2e80-\u2fdf\u3000-\u31ff\u3400-\u9fff\uac00-\ud7af"
+    r"\uf900-\ufaff\uff01-\uffef\U00020000-\U000323af]"
+)
+CJK_TRUETYPE_PATHS = (
+    Path("/usr/share/fonts/truetype/wqy/wqy-microhei.ttc"),
+    Path("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"),
+)
+
+
+@lru_cache(maxsize=1)
+def _pdf_cjk_font() -> str:
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+    from reportlab.pdfbase.ttfonts import TTFont, TTFError
+
+    for path in CJK_TRUETYPE_PATHS:
+        if path.is_file():
+            try:
+                pdfmetrics.registerFont(TTFont("ManuscriptCJK", str(path), subfontIndex=0))
+            except (OSError, TTFError):
+                continue
+            return "ManuscriptCJK"
+    # Noto CJK in the engine image uses CFF outlines. ReportLab's TTFont
+    # cannot embed it, so use its predefined Simplified Chinese CID face.
+    pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
+    return "STSong-Light"
 
 
 def export_manuscript_docx(project: Project, output_name: str = "draft.docx") -> Path | None:
@@ -20,9 +49,10 @@ def export_manuscript_docx(project: Project, output_name: str = "draft.docx") ->
     if not draft_path.exists() or draft_path.stat().st_size <= 0:
         return None
 
+    draft = draft_path.read_text(encoding="utf-8")
     document = Document()
-    _apply_document_defaults(document)
-    lines = draft_path.read_text(encoding="utf-8").splitlines()
+    _apply_document_defaults(document, cjk=bool(CJK_RE.search(draft)))
+    lines = draft.splitlines()
     i = 0
     while i < len(lines):
         line = lines[i].rstrip()
@@ -86,14 +116,19 @@ def export_manuscript_pdf(project: Project, output_name: str = "draft.pdf") -> P
         return None
 
     output_path = project.base_dir / "manuscript" / output_name
+    draft = draft_path.read_text(encoding="utf-8")
+    cjk_font = _pdf_cjk_font() if CJK_RE.search(draft) else None
     styles = getSampleStyleSheet()
     for name in ("Normal", "BodyText"):
-        styles[name].fontName = "Times-Roman"
+        styles[name].fontName = cjk_font or "Times-Roman"
         styles[name].fontSize = 10
         styles[name].leading = 13
     for name in ("Title", "Heading1", "Heading2", "Heading3", "Heading4"):
         if name in styles:
-            styles[name].fontName = "Times-Bold"
+            styles[name].fontName = cjk_font or "Times-Bold"
+    if cjk_font:
+        for name in ("Normal", "BodyText", "Title", "Heading1", "Heading2", "Heading3", "Heading4"):
+            styles[name].wordWrap = "CJK"
 
     document = SimpleDocTemplate(
         str(output_path),
@@ -106,7 +141,7 @@ def export_manuscript_pdf(project: Project, output_name: str = "draft.pdf") -> P
     )
 
     story = []
-    lines = draft_path.read_text(encoding="utf-8").splitlines()
+    lines = draft.splitlines()
     i = 0
     while i < len(lines):
         line = lines[i].rstrip()
@@ -165,10 +200,15 @@ def export_manuscript_pdf(project: Project, output_name: str = "draft.pdf") -> P
     return output_path
 
 
-def _apply_document_defaults(document: Document) -> None:
+def _apply_document_defaults(document: Document, *, cjk: bool) -> None:
     normal = document.styles["Normal"]
     normal.font.name = "Times New Roman"
     normal.font.size = None
+    if cjk:
+        for name in ("Normal", "Title", "Heading 1", "Heading 2", "Heading 3", "Heading 4", "Table Grid"):
+            fonts = document.styles[name].element.get_or_add_rPr().get_or_add_rFonts()
+            fonts.attrib.pop(qn("w:eastAsiaTheme"), None)
+            fonts.set(qn("w:eastAsia"), "SimSun")
 
 
 def _heading_level(line: str) -> tuple[int, str] | None:
@@ -219,7 +259,6 @@ def _pdf_column_widths(rows: list[list[str]], width: int, available_width: float
 
 def _add_pdf_markdown_table(story: list, table_lines: list[str], styles, *, available_width: float | None = None) -> None:
     from reportlab.lib import colors
-    from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import inch
     from reportlab.platypus import Paragraph, Spacer, Table as PdfTable, TableStyle
 
@@ -228,22 +267,20 @@ def _add_pdf_markdown_table(story: list, table_lines: list[str], styles, *, avai
     if not rows:
         return
     width = max(len(row) for row in rows)
-    # CJK text has no spaces to break at; let those cells wrap between characters.
-    cjk_cell = ParagraphStyle("TableCellCJK", parent=styles["BodyText"], wordWrap="CJK")
     data = []
     for row in rows:
         data.append([
             Paragraph(
                 _pdf_text(row[col_idx]),
-                cjk_cell if re.search(r"[\u4e00-\u9fff]", row[col_idx]) else styles["BodyText"],
+                styles["BodyText"],
             ) if col_idx < len(row) else ""
             for col_idx in range(width)
         ])
     col_widths = _pdf_column_widths(rows, width, available_width) if available_width else None
     table = PdfTable(data, repeatRows=1, colWidths=col_widths)
     table.setStyle(TableStyle([
-        ("FONTNAME", (0, 0), (-1, -1), "Times-Roman"),
-        ("FONTNAME", (0, 0), (-1, 0), "Times-Bold"),
+        ("FONTNAME", (0, 0), (-1, -1), styles["BodyText"].fontName),
+        ("FONTNAME", (0, 0), (-1, 0), styles["Heading1"].fontName),
         ("FONTSIZE", (0, 0), (-1, -1), 8),
         ("BACKGROUND", (0, 0), (-1, 0), colors.whitesmoke),
         ("GRID", (0, 0), (-1, -1), 0.25, colors.lightgrey),

@@ -1,9 +1,13 @@
+from collections import Counter
 from pathlib import Path
 from uuid import uuid4
 
 from PIL import Image
+from docx import Document
+from docx.oxml.ns import qn
 
-from new_meta.core.document_export import export_manuscript_pdf
+from new_meta.core import document_export
+from new_meta.core.document_export import export_manuscript_docx, export_manuscript_pdf
 from new_meta.core.project import Project
 
 
@@ -114,3 +118,74 @@ def test_pdf_export_lays_out_a_ten_column_characteristics_table(tmp_path: Path) 
     pdf_path = export_manuscript_pdf(project)
 
     assert pdf_path is not None and pdf_path.exists()
+
+
+def _pdf_text_by_font(path: Path) -> list[tuple[str, str]]:
+    try:
+        import pdfplumber
+    except ImportError:
+        from pypdf import PdfReader
+
+        spans = []
+        for page in PdfReader(path).pages:
+            page.extract_text(visitor_text=lambda text, _, __, font, ___: spans.append(
+                (text, str(font.get("/BaseFont")) if font else "")
+            ))
+        return spans
+    with pdfplumber.open(path) as pdf:
+        return [(char["text"], char["fontname"]) for page in pdf.pages for char in page.chars]
+
+
+def test_chinese_title_body_table_and_caption_use_cjk_glyphs(tmp_path: Path) -> None:
+    project = Project("Font coverage", output_dir=tmp_path)
+    manuscript = (
+        "# 中文标题\n\n## 结果\n试验合计252名参与者。\n\n"
+        "| 研究 | 人数 |\n|---|---|\n| 三臂试验 | 六十九 |\n\n![图表说明](figure.png)"
+    )
+    project.save_text("draft.md", manuscript, subdir="manuscript")
+    Image.new("RGB", (100, 30), color="white").save(project.base_dir / "manuscript" / "figure.png")
+    path = export_manuscript_pdf(project)
+    assert path is not None
+    cjk_chars = [
+        (char, font) for text, font in _pdf_text_by_font(path) for char in text
+        if document_export.CJK_RE.fullmatch(char)
+    ]
+    expected = Counter("中文标题结果试验合计名参与者。研究人数三臂试验六十九图表说明")
+    assert Counter(char for char, _ in cjk_chars) == expected
+    assert all(not any(bad in font for bad in ("Times", "Helvetica", "Dingbats")) for _, font in cjk_chars)
+
+    docx_path = export_manuscript_docx(project)
+    assert docx_path is not None
+    styles = Document(docx_path).styles
+    for name in ("Normal", "Title", "Heading 2", "Table Grid"):
+        assert styles[name].element.rPr.rFonts.get(qn("w:eastAsia")) == "SimSun"
+
+
+def test_chinese_pdf_uses_cid_face_when_no_truetype_font_is_available(tmp_path: Path, monkeypatch) -> None:
+    document_export._pdf_cjk_font.cache_clear()
+    monkeypatch.setattr(document_export, "CJK_TRUETYPE_PATHS", ())
+    try:
+        project = Project("CID fallback", output_dir=tmp_path)
+        project.save_text("draft.md", "# 研究\n\n比较臂。", subdir="manuscript")
+        path = export_manuscript_pdf(project)
+        assert path is not None
+        spans = _pdf_text_by_font(path)
+        assert "".join(document_export.CJK_RE.findall("".join(text for text, _ in spans))) == "研究比较臂。"
+        assert all("STSong-Light" in font for text, font in spans if document_export.CJK_RE.search(text))
+    finally:
+        document_export._pdf_cjk_font.cache_clear()
+
+
+def test_english_pdf_keeps_times_fonts(tmp_path: Path) -> None:
+    project = Project("English export", output_dir=tmp_path)
+    project.save_text(
+        "draft.md", "# Title\n\nBody.\n\n| Group | Size |\n|---|---|\n| Intervention | 27 |\n\n![Caption](missing.png)",
+        subdir="manuscript",
+    )
+    path = export_manuscript_pdf(project)
+    assert path is not None
+    spans = _pdf_text_by_font(path)
+    assert "".join(text for text, font in spans if "Times-Bold" in font).strip() == "Title"
+    assert "".join("".join(text.split()) for text, font in spans if "Times-Roman" in font) == (
+        "Body.GroupSizeIntervention27Caption"
+    )

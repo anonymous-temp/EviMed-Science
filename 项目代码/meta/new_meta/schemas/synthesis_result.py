@@ -55,6 +55,7 @@ class SynthesisResultEnvelope(BaseModel):
     planned_estimator: str | None = None
     executed_method: PoolingMethod | None = None
     n_studies: int = Field(ge=0)
+    n_participants: int | None = Field(default=None, gt=0, exclude_if=lambda value: value is None)
     input_result_ids: list[str] = Field(default_factory=list)
     primary_estimates: list[SynthesisEstimate] = Field(min_length=1)
     heterogeneity: dict[str, Any] = Field(default_factory=dict)
@@ -72,6 +73,7 @@ class SynthesisResultEnvelope(BaseModel):
         plan: MethodPlan,
         results,
         input_result_ids: list[str],
+        n_participants: int | None = None,
     ) -> "SynthesisResultEnvelope":
         primary = results.primary_outcome
         prediction = primary.prediction_interval or (None, None)
@@ -92,6 +94,7 @@ class SynthesisResultEnvelope(BaseModel):
             planned_estimator=plan.primary_estimator,
             executed_method=primary.execution_metadata(),
             n_studies=primary.n_studies,
+            n_participants=n_participants,
             input_result_ids=input_result_ids,
             primary_estimates=[
                 SynthesisEstimate(
@@ -377,6 +380,7 @@ class SynthesisResultEnvelope(BaseModel):
             planned_estimator=result.planned_estimator,
             executed_method=payload.get("executed_method"),
             n_studies=int(payload.get("n_studies") or len(result.input_result_ids)),
+            n_participants=payload.get("n_participants"),
             input_result_ids=result.input_result_ids,
             primary_estimates=estimates,
             heterogeneity=heterogeneity,

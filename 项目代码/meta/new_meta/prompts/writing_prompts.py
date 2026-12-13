@@ -538,14 +538,14 @@ REPORT_STATE_INJECTION = """
 - Direct eligible studies: {n_direct_eligible}
 - Analyzable primary outcome studies: {n_analyzable_primary}
 - Meta-analysis eligible: {n_meta_eligible}
-- Total sample size (direct eligible only): {total_sample_size_or_nr}
+- Total sample size ({sample_size_scope}): {total_sample_size_or_nr}
 - PRISMA flow: {prisma_records_identified} identified → {prisma_after_dedup} after dedup → {prisma_full_text_assessed} full-text assessed → {n_direct_eligible} included
 - Data sources: {prisma_source_database} from database search, {prisma_source_user_upload} from user upload
 - Search end year: {search_end_year}
 
 CRITICAL RULES:
 1. "纳入研究" count = {n_direct_eligible} (direct eligible only). Use this number everywhere.
-2. Total N = {total_sample_size_or_nr}. If "NR", write "样本量报告不完整" / "sample size not fully reported".
+2. Total N for {sample_size_scope} = {total_sample_size_or_nr}. If "NR", write "样本量报告不完整" / "sample size not fully reported".
 3. Do NOT use any other number for included studies count.
 4. If report_type is "evidence_gap": Do NOT generate "纳入研究基本特征表" or claim "纳入X项RCT". Do NOT generate RoB table. Write "无直接证据" not "低确定性".
 5. If report_type is "narrative": Do NOT use meta-analysis terms (pooled effect, I², forest plot).

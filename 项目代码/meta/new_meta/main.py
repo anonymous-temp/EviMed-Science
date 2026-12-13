@@ -2400,6 +2400,7 @@ def _run_meta_analysis_from_effects(
             project,
             plan=MethodPlan.model_validate(method_plan_payload),
             results=meta_results,
+            extracted_studies=extracted_studies,
         )
     from new_meta.core.primary_analysis_alignment import save_pool_binding
     save_pool_binding(project, meta_results)

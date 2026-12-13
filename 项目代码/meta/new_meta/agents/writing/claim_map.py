@@ -341,7 +341,10 @@ class ClaimMapMixin:
             {
                 "id": "participant_total",
                 "section": "Abstract/Results",
-                "claim": f"The selected primary comparisons included {total_n} participants.",
+                "claim": (
+                    f"The selected primary comparisons included {total_n} participants."
+                    if total_n else "The total sample size of the selected primary comparisons was not fully reported."
+                ),
                 "support_source": "manuscript_facts.primary_population",
             },
             {

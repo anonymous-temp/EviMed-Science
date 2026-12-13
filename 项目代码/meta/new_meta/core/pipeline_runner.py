@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from new_meta.core.comparison_population import comparison_fields
 from new_meta.core.project import Project
 from new_meta.core.extraction_status import IncompletePhaseError, require_complete_extraction
 from new_meta.core.provenance import annotate_source_provenance
@@ -727,6 +728,7 @@ class PipelineRunner:
                     "total_intervention": outcome.total_intervention,
                     "events_control": outcome.events_control,
                     "total_control": outcome.total_control,
+                    **comparison_fields(outcome),
                     "decision": "candidate",
                     "reason": "",
                     "population_rank": None,

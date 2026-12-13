@@ -1430,7 +1430,7 @@ def test_generic_chinese_meta_results_stay_article_like_instead_of_process_frame
     ]
     assert not any(phrase in results for phrase in forbidden)
     assert "检索共识别" in results
-    assert "主要分析纳入的试验合计" in results
+    assert "入池比较臂共纳入12,251名参与者" in results
     assert "主要合并结果为HR" in results
     assert "绝对效应换算" in results
     assert "证据确定性" in results

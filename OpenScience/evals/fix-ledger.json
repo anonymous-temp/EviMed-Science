@@ -4666,6 +4666,18 @@
   ],
   "kind": "property",
   "test": "apps/server/test/deliverableSubfolders.test.mjs::property: over generated packages the cap holds, top-level files are never displaced by nested ones, and excluded ids stay out"
+ },
+ {
+  "id": "CMD1213-META-ZH-PDF-AND-ARM-N",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(meta): Chinese manuscripts are readable in the PDF, and a pooled total counts only the arms compared",
+  "class": "statistics",
+  "source": [
+   "Release battery 2026-12-13, meta-analysis: the candidate's zh manuscript PDF rendered 6,275 glyphs as black squares (export set Times only); pooled N 286 instead of 252 (a third arm of a three-arm trial counted); the serving release reported 751 instead of 676 the same way"
+  ],
+  "kind": "property",
+  "test": "项目代码/meta/tests/test_comparison_population.py::test_participant_count_is_the_union_of_selected_arms"
  }
  ]
 }

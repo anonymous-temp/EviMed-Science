@@ -14,6 +14,9 @@ from pathlib import Path
 import re
 from typing import Any
 
+from new_meta.core.comparison_population import (
+    COMPARATIVE_FAMILIES, comparison_participant_total, comparison_rows_with_extractions,
+)
 from new_meta.core.manuscript_text_metrics import (
     main_publication_word_count,
     publication_min_main_words,
@@ -96,9 +99,15 @@ def _method_input_rows_for_readiness(method_input_audit: dict[str, Any]) -> list
             ),
             "method_input_data_type": raw_data.get("data_type"),
             "events_intervention": derivation.get("events_intervention"),
-            "total_intervention": derivation.get("total_intervention"),
+            "total_intervention": item.get("total_intervention") or raw_data.get("total_intervention") or derivation.get("total_intervention"),
             "events_control": derivation.get("events_control"),
-            "total_control": derivation.get("total_control"),
+            "total_control": item.get("total_control") or raw_data.get("total_control") or derivation.get("total_control"),
+            "n_intervention": item.get("n_intervention"),
+            "n_control": item.get("n_control"),
+            "outcome_type": item.get("outcome_type"),
+            "treatment_arm": item.get("treatment_arm") or raw_data.get("treatment"),
+            "reference_arm": item.get("reference_arm") or raw_data.get("comparator"),
+            "paired_analysis": item.get("paired_analysis") or raw_data.get("paired_analysis"),
             "effect_size": estimate.get("estimate"),
             "reported_effect_measure": estimate.get("measure") or item.get("effect_measure"),
             "standard_error": estimate.get("standard_error"),
@@ -326,8 +335,14 @@ def build_manuscript_facts(
         for item in text_source_warnings
         if str(item.get("text_availability") or "") == "metadata_only"
     )
-    primary_population = _primary_population_facts(evidence_readiness.get("selected_primary_rows", []))
-    if compiled_method_active and not primary_population.get("selected_total_participants"):
+    primary_population = _primary_population_facts(
+        comparison_rows_with_extractions(evidence_readiness.get("selected_primary_rows", []), extracted_studies),
+        study_ids=set(primary_study_ids),
+    )
+    if synthesis_result.get("n_participants") is not None:
+        primary_population["selected_total_participants"] = synthesis_result["n_participants"]
+    elif (compiled_method_active and synthesis_result.get("family") not in COMPARATIVE_FAMILIES
+          and not primary_population.get("selected_total_participants")):
         sample_sizes: dict[str, int] = {}
         for study in extracted_studies:
             study_id = _study_id(study)
@@ -1335,8 +1350,9 @@ def _evidence_readiness_facts(
     audit_summary = extraction_audit.get("summary", {}) if isinstance(extraction_audit, dict) else {}
     selected_rows = [
         row for row in effect_selection_audit or []
-        if row.get("in_final_primary_analysis") or (
-            row.get("decision") == "selected_within_study"
+        if row.get("in_final_primary_analysis") is True or (
+            row.get("in_final_primary_analysis") is None
+            and row.get("decision") == "selected_within_study"
             and row.get("study_id") in primary_ids
         )
     ]
@@ -2076,7 +2092,9 @@ def _extraction_backlog_counts(
     }
 
 
-def _primary_population_facts(selected_rows: list[dict[str, Any]]) -> dict[str, int]:
+def _primary_population_facts(
+    selected_rows: list[dict[str, Any]], *, study_ids: set[str]
+) -> dict[str, int | None]:
     total_intervention = sum(_coerce_int(row.get("total_intervention")) for row in selected_rows)
     total_control = sum(_coerce_int(row.get("total_control")) for row in selected_rows)
     events_intervention = sum(_coerce_int(row.get("events_intervention")) for row in selected_rows)
@@ -2086,7 +2104,7 @@ def _primary_population_facts(selected_rows: list[dict[str, Any]]) -> dict[str, 
         "selected_total_intervention": total_intervention,
         "selected_events_control": events_control,
         "selected_total_control": total_control,
-        "selected_total_participants": total_intervention + total_control,
+        "selected_total_participants": comparison_participant_total(selected_rows, study_ids=study_ids),
     }
 
 

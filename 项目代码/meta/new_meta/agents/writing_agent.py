@@ -411,12 +411,21 @@ class WritingAgent(
         if rs is None:
             return ""
         from new_meta.prompts.writing_prompts import REPORT_STATE_INJECTION
+        population = (getattr(self, "_manuscript_facts", None) or {}).get("primary_population") or {}
+        pooled_n = population.get("selected_total_participants")
+        if rs.report_type == "meta":
+            size_scope = "primary comparisons"
+            sample_size = pooled_n
+        else:
+            size_scope = "direct eligible studies"
+            sample_size = rs.total_sample_size
         return REPORT_STATE_INJECTION.format(
             report_type=rs.report_type,
             n_direct_eligible=rs.n_direct_eligible,
             n_analyzable_primary=rs.n_analyzable_primary,
             n_meta_eligible=rs.n_meta_eligible,
-            total_sample_size_or_nr=str(rs.total_sample_size) if rs.total_sample_size else "NR",
+            sample_size_scope=size_scope,
+            total_sample_size_or_nr=str(sample_size) if sample_size else "NR",
             prisma_records_identified=rs.prisma_records_identified,
             prisma_after_dedup=rs.prisma_after_dedup,
             prisma_full_text_assessed=rs.prisma_full_text_assessed,
