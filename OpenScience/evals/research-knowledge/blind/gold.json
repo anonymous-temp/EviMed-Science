@@ -1,0 +1,995 @@
+{
+  "schemaVersion": "1.0.0",
+  "seed": "1213",
+  "cutoff": "2026-07-01",
+  "references": [
+    {
+      "pmcid": "PMC13476546",
+      "family": "42604014",
+      "journal": "Lancet Reg Health Am",
+      "pubdate": "2026-08-07",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "8ced70c1b9335ee30cc572fd65851cd07ed268a2cff0b012a67501fab5827536",
+      "id": "peer-review-a",
+      "design": "cohort",
+      "removed": [
+        {
+          "kind": "abstractConclusion",
+          "start": 1602,
+          "end": 2211,
+          "sha256": "013a5e3df5d2316b3efad9b469a0be81060af91345dacb3a10fda66bc96f3686"
+        },
+        {
+          "kind": "limitations",
+          "start": 49764,
+          "end": 54119,
+          "sha256": "63f008c21b3fe10e273b6b22da7bf01ac2e704aa7ab3888a4477a36eb7fa4717"
+        }
+      ],
+      "limitations": [
+        {
+          "statement": "Descriptive design precludes causal inference",
+          "start": 49819,
+          "end": 50115
+        },
+        {
+          "statement": "Physicians contribute unpaid, risking under-registration",
+          "start": 50282,
+          "end": 50538
+        },
+        {
+          "statement": "Possible under-registration of CNS tumours and retinoblastoma",
+          "start": 50629,
+          "end": 50893
+        },
+        {
+          "statement": "Annual rates unstable due to rarity",
+          "start": 51347,
+          "end": 51556
+        },
+        {
+          "statement": "Incomplete follow-up for recent cohorts",
+          "start": 52213,
+          "end": 52419
+        },
+        {
+          "statement": "M:I ratio limited in paediatric oncology",
+          "start": 52725,
+          "end": 53003
+        },
+        {
+          "statement": "Lack of detailed clinical variables",
+          "start": 53860,
+          "end": 54020
+        }
+      ],
+      "pitfalls": [
+        {
+          "statement": "DCO cases excluded from survival analyses",
+          "start": 10003,
+          "end": 10094
+        },
+        {
+          "statement": "YPLL should be interpreted cautiously as complementary",
+          "start": 12487,
+          "end": 12707
+        },
+        {
+          "statement": "Regional comparisons cautioned due to small numbers",
+          "start": 45616,
+          "end": 45815
+        },
+        {
+          "statement": "Aggregated 5-year periods recommended",
+          "start": 51557,
+          "end": 51723
+        },
+        {
+          "statement": "2020-2023 survival estimates interpreted cautiously",
+          "start": 52421,
+          "end": 52556
+        },
+        {
+          "statement": "Mortality trend non-significant, interpreted cautiously",
+          "start": 47748,
+          "end": 47906
+        }
+      ],
+      "leakProbes": [
+        "childhood cancer",
+        "RENCI",
+        "儿童肿瘤"
+      ]
+    },
+    {
+      "pmcid": "PMC13854015",
+      "family": "43167570",
+      "journal": "BMC Med Res Methodol",
+      "pubdate": "2026-09-22",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "2af26841975865bdb9951b2faa9cb03436dcd842da985c8c32aa0fcb81c9131b",
+      "id": "peer-review-b",
+      "design": "meta-analysis",
+      "removed": [
+        {
+          "kind": "abstractConclusion",
+          "start": 2267,
+          "end": 2733,
+          "sha256": "a9ca61a9b849c2d093415c43461c0e4d3ea203db31c9c5ef13ec6ac0920e79ab"
+        },
+        {
+          "kind": "limitations",
+          "start": 38979,
+          "end": 44813,
+          "sha256": "2b9e350cd5b9d36fdd046786d31e4e1c539e5d53927194a655a8542a3c658665"
+        }
+      ],
+      "limitations": [
+        {
+          "statement": "Risk-of-bias assessments were not performed by the authors but relied on those of systematic review authors",
+          "start": 39028,
+          "end": 39163
+        },
+        {
+          "statement": "Large number of analyses with some stratified results of less-than-ideal precision; bias domains not modeled simultaneously",
+          "start": 39832,
+          "end": 40049
+        },
+        {
+          "statement": "Residual confounding possible given observational nature of meta-epidemiological studies",
+          "start": 40291,
+          "end": 40444
+        },
+        {
+          "statement": "Risk-of-bias assessments were not conducted using the Cochrane RoB 2 tool",
+          "start": 40852,
+          "end": 40986
+        },
+        {
+          "statement": "Reuse of previously published data limited inclusion to meta-analyses published up to 2011",
+          "start": 42895,
+          "end": 43086
+        }
+      ],
+      "pitfalls": [
+        {
+          "statement": "Risk-of-bias assessments taken from a different (most recent) review version than the meta-analysis data",
+          "start": 6422,
+          "end": 6701
+        },
+        {
+          "statement": "One planned subgroup excluded for having fewer than 10 informative meta-analyses in all domains",
+          "start": 11829,
+          "end": 11976
+        },
+        {
+          "statement": "Two subgroups evaluated only for sequence generation and allocation concealment due to threshold not met for blinding",
+          "start": 11977,
+          "end": 12249
+        },
+        {
+          "statement": "Model constrains between-trial heterogeneity among high/unclear risk trials to be at least as large as among low risk trials",
+          "start": 37967,
+          "end": 38131
+        }
+      ],
+      "leakProbes": [
+        "sequence generation",
+        "allocation concealment",
+        "分配隐藏"
+      ]
+    },
+    {
+      "pmcid": "PMC13688725",
+      "family": "42907866",
+      "journal": "BMC Med",
+      "pubdate": "2026-07-27",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "c5fb8d90d5e16e46adf3663d757c24ca19f42e38955242719d02fa0979cfb63a",
+      "id": "peer-review-c",
+      "design": "randomized-trial",
+      "removed": [
+        {
+          "kind": "abstractConclusion",
+          "start": 2146,
+          "end": 2408,
+          "sha256": "b16b75e923be9134c9f821d50832bda6a67a83bd6f9cc89fa009a216556496f0"
+        },
+        {
+          "kind": "limitations",
+          "start": 32584,
+          "end": 34335,
+          "sha256": "b32922e3f02239b6fd6cd29d49248a5a817dacf7cbc7cd11415e80b8a9e1453f"
+        }
+      ],
+      "limitations": [
+        {
+          "statement": "Limited sample size determined the exploratory nature of the study.",
+          "start": 32641,
+          "end": 32804
+        },
+        {
+          "statement": "Open-label design without placebo may have introduced bias.",
+          "start": 32805,
+          "end": 33034
+        },
+        {
+          "statement": "Short duration of drug administration may limit minocycline efficacy.",
+          "start": 33220,
+          "end": 33319
+        },
+        {
+          "statement": "Trial lacks biomarkers that might identify patients likely to benefit.",
+          "start": 33451,
+          "end": 33645
+        },
+        {
+          "statement": "Potential center-level heterogeneity because randomization and analyses were not stratified.",
+          "start": 33732,
+          "end": 33854
+        },
+        {
+          "statement": "Study population almost entirely Han Chinese, limiting generalizability.",
+          "start": 34121,
+          "end": 34282
+        }
+      ],
+      "pitfalls": [
+        {
+          "statement": "Observed variability in e-NIHSS (SD 15.2) was greater than anticipated (SD 5.3), reducing statistical power and increasing Type II error risk.",
+          "start": 31818,
+          "end": 32082
+        },
+        {
+          "statement": "e-NIHSS has not been validated as a standard efficacy endpoint in randomized trials.",
+          "start": 32083,
+          "end": 32243
+        },
+        {
+          "statement": "Subgroup confidence intervals were not adjusted for multiple comparisons and no conclusions can be drawn from them.",
+          "start": 23056,
+          "end": 23191
+        },
+        {
+          "statement": "Center effects were not modeled because of modest sample size and limited enrollment at several centers.",
+          "start": 33855,
+          "end": 33999
+        },
+        {
+          "statement": "Discrepancy between CTA/MRA and DSA ratings of occlusion location was observed.",
+          "start": 18319,
+          "end": 18436
+        },
+        {
+          "statement": "Study design, inclusion criteria and primary outcome were revised before enrollment.",
+          "start": 6183,
+          "end": 6341
+        }
+      ],
+      "leakProbes": [
+        "minocycline",
+        "basilar-artery stroke",
+        "米诺环素"
+      ]
+    },
+    {
+      "pmcid": "PMC13638332",
+      "family": "41720630",
+      "journal": "BMJ Qual Saf",
+      "pubdate": "2026-09-21",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "b8df227a7c58af0399f27f32eb714db6c5e5f9cc91ce5a51a9e6c550dd0dd9b1",
+      "id": "peer-review-d",
+      "design": "systematic-review",
+      "removed": [
+        {
+          "kind": "abstractConclusion",
+          "start": 1964,
+          "end": 2473,
+          "sha256": "3ceb30d9e1a768e880ff5cdd85ce3187518d9728e503f822026139ff429d4634"
+        },
+        {
+          "kind": "limitations",
+          "start": 45125,
+          "end": 47649,
+          "sha256": "d68a13e773ed481bc7952d81fdc5cebba2ced2c2373749a0097a23add0b61c51"
+        }
+      ],
+      "limitations": [
+        {
+          "statement": "Restriction to English full-text articles from 2014 onward may have introduced language and publication bias",
+          "start": 45211,
+          "end": 45467
+        },
+        {
+          "statement": "Heterogeneity precluded meta-analysis and firm conclusions on effectiveness",
+          "start": 45757,
+          "end": 45938
+        },
+        {
+          "statement": "Exclusion of grey literature may have omitted additional evidence",
+          "start": 46298,
+          "end": 46496
+        },
+        {
+          "statement": "External factors may confound attribution of outcomes to codesign",
+          "start": 46719,
+          "end": 46940
+        },
+        {
+          "statement": "Scarcity of long-term follow-up data restricted evaluation of sustainability",
+          "start": 46941,
+          "end": 47175
+        },
+        {
+          "statement": "Lack of standardised definitions and evaluation frameworks challenges comparability",
+          "start": 47176,
+          "end": 47462
+        }
+      ],
+      "pitfalls": [
+        {
+          "statement": "A meta-analysis was not conducted because of the mixed nature of the included evidence",
+          "start": 13240,
+          "end": 13336
+        },
+        {
+          "statement": "ScienceDirect required a simplified search strategy due to Boolean operator limitations",
+          "start": 10062,
+          "end": 10172
+        },
+        {
+          "statement": "Coproduction was searched to avoid missing eligible studies despite prioritising cocreation/codesign",
+          "start": 10475,
+          "end": 10730
+        },
+        {
+          "statement": "The review is descriptive and does not evaluate effectiveness or infer causal effects",
+          "start": 8562,
+          "end": 8674
+        }
+      ],
+      "leakProbes": [
+        "maternal health",
+        "codesign",
+        "孕产妇健康"
+      ]
+    },
+    {
+      "pmcid": "PMC13584108",
+      "family": "42757106",
+      "journal": "Lancet Reg Health West Pac",
+      "pubdate": "2026-09-10",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "4218a70e7e51ac660fe615cbacb62849538a80ecae27d5a1da834dcdcb6dddc4",
+      "id": "peer-review-e",
+      "design": "qualitative",
+      "removed": [
+        {
+          "kind": "abstractConclusion",
+          "start": 1372,
+          "end": 1967,
+          "sha256": "51e5d907da999237de105f697d51f02da15a704b7d36421f892c4ec862ae0051"
+        },
+        {
+          "kind": "limitations",
+          "start": 49168,
+          "end": 50486,
+          "sha256": "37da4595114456cad1cedba0b73029dc656bba16fc09db05274d6d09b1b352ee"
+        }
+      ],
+      "limitations": [
+        {
+          "statement": "Only adults gave accounts, omitting children's own perspectives.",
+          "start": 49220,
+          "end": 49305
+        },
+        {
+          "statement": "Few participants and heterogeneous ages and disabilities.",
+          "start": 49306,
+          "end": 49395
+        },
+        {
+          "statement": "No quantitative measures were used.",
+          "start": 49396,
+          "end": 49503
+        },
+        {
+          "statement": "Specific therapeutic outcomes such as language or motor skill changes were not captured through formal assessment.",
+          "start": 49847,
+          "end": 49961
+        },
+        {
+          "statement": "Few tools exist to holistically capture impacts from wraparound models tailored to Indigenous ontologies and epistemologies.",
+          "start": 50111,
+          "end": 50236
+        }
+      ],
+      "pitfalls": [
+        {
+          "statement": "A previous camp held in Fitzroy Crossing was less successful because participants were regularly called away to personal and family obligations.",
+          "start": 23173,
+          "end": 23346
+        },
+        {
+          "statement": "A perceived reduction in seizures was not verified by a health professional and the reason was unclear.",
+          "start": 26587,
+          "end": 26825
+        }
+      ],
+      "leakProbes": [
+        "Marurra-U",
+        "family camp",
+        "家庭营"
+      ]
+    },
+    {
+      "pmcid": "PMC13475453",
+      "family": "42567560",
+      "journal": "BMJ Glob Health",
+      "pubdate": "2026-08-07",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "34de69f42708d8e186b80fff303fe9e281f5d13a030cf10faf59bd2430a72558",
+      "id": "peer-review-f",
+      "design": "other",
+      "removed": [
+        {
+          "kind": "abstractConclusion",
+          "start": 2057,
+          "end": 2441,
+          "sha256": "8321ab6750f23e1dbcf2a9f4f9f1f55638ee2f909fa6bd04c2b2c39025845618"
+        },
+        {
+          "kind": "limitations",
+          "start": 41536,
+          "end": 44489,
+          "sha256": "91993c3a04a1abe2b4d5178bc3d502d1e95d9e1f9eb77095718c61785de2319f"
+        }
+      ],
+      "limitations": [
+        {
+          "statement": "Residual biases such as RDT stockouts and asymptomatic infections remain, especially in rural areas",
+          "start": 41654,
+          "end": 41775
+        },
+        {
+          "statement": "Reported incidence may still miss individuals who do not seek care",
+          "start": 41960,
+          "end": 42060
+        },
+        {
+          "statement": "Cases reported to both DHIS2 and Excel-based system may lead to missing cases",
+          "start": 42566,
+          "end": 42736
+        },
+        {
+          "statement": "Local and imported cases could not be distinguished",
+          "start": 43021,
+          "end": 43082
+        },
+        {
+          "statement": "Catchment areas assumed walking accessibility only",
+          "start": 43544,
+          "end": 43649
+        },
+        {
+          "statement": "Catchment populations assumed seasonally invariant",
+          "start": 43804,
+          "end": 43964
+        },
+        {
+          "statement": "Catchment-level averaging may smooth local conditions",
+          "start": 44084,
+          "end": 44141
+        },
+        {
+          "statement": "Results may be subject to ecological fallacy",
+          "start": 44143,
+          "end": 44291
+        }
+      ],
+      "pitfalls": [
+        {
+          "statement": "Constrained population counts eliminated concentric patterns seen with unconstrained counts",
+          "start": 30732,
+          "end": 30832
+        },
+        {
+          "statement": "Concentric rings around facilities may be a visual artefact of disaggregating across unpopulated areas",
+          "start": 38770,
+          "end": 38900
+        },
+        {
+          "statement": "Non-zero probability of attending out-of-reach facilities was corrected with a 30-minute threshold",
+          "start": 14540,
+          "end": 14735
+        },
+        {
+          "statement": "Fixed non-overlapping catchments were avoided to prevent biases",
+          "start": 13828,
+          "end": 14027
+        },
+        {
+          "statement": "Data from 2022 onwards excluded due to declining reporting rates",
+          "start": 8998,
+          "end": 9191
+        },
+        {
+          "statement": "Facilities missing case data for the entire period were excluded",
+          "start": 9457,
+          "end": 9658
+        },
+        {
+          "statement": "Missing cases treated as unreported",
+          "start": 42820,
+          "end": 42957
+        }
+      ],
+      "leakProbes": [
+        "malaria incidence",
+        "DHIS2",
+        "疟疾",
+        "2"
+      ]
+    },
+    {
+      "pmcid": "PMC13497253",
+      "family": "42627878",
+      "journal": "PLoS Med",
+      "pubdate": "2026-08-21",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "439115ceca7eb0e094a3829961ae3e79c8e87a8419eda98aaaec3d44c3563d92",
+      "id": "research-topic-selection-a",
+      "design": "randomized-trial",
+      "question": "Do healthier or lower-emission product substitutions offered to US online grocery shoppers change the nutritional quality and carbon footprint of their baskets?",
+      "questionEvidence": {
+        "start": 8551,
+        "end": 8720
+      },
+      "openProblems": [
+        {
+          "statement": "Why participants accepted certain swaps and rejected others remains unknown.",
+          "start": 43613,
+          "end": 43830
+        },
+        {
+          "statement": "Whether swap acceptance is higher when swaps are similarly priced is unknown.",
+          "start": 42996,
+          "end": 43146
+        },
+        {
+          "statement": "Effects in brick-and-mortar stores remain unknown.",
+          "start": 43154,
+          "end": 43265
+        },
+        {
+          "statement": "Effects on food groups not represented in the store remain unknown.",
+          "start": 42609,
+          "end": 42707
+        }
+      ],
+      "leakProbes": [
+        "healthful swaps",
+        "lower-climate-impact swaps",
+        "carbon footprint",
+        "替换建议",
+        "碳足迹"
+      ]
+    },
+    {
+      "pmcid": "PMC13577906",
+      "family": "42733093",
+      "journal": "Nat Med",
+      "pubdate": "2026-09-13",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "8f3c2c5b2013d9d626925bb3397f77886e59eb11083aeeefd610bc3cbf746ae6",
+      "id": "research-topic-selection-b",
+      "design": "cohort",
+      "question": "Can AI predict outcomes under immunotherapy for advanced NSCLC and be used in clinical practice?",
+      "questionEvidence": {
+        "start": 41308,
+        "end": 41441
+      },
+      "openProblems": [
+        {
+          "statement": "Prospective multicenter study with predefined calibration needed to ensure model stability",
+          "start": 34303,
+          "end": 34448
+        },
+        {
+          "statement": "Prospective validation of the decision support system is ongoing",
+          "start": 1668,
+          "end": 1801
+        }
+      ],
+      "leakProbes": [
+        "AI models",
+        "immunotherapy outcomes",
+        "免疫治疗",
+        "人工智能"
+      ]
+    },
+    {
+      "pmcid": "PMC13783112",
+      "family": "43050201",
+      "journal": "JAMA Cardiol",
+      "pubdate": "2026-11-18",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "30daffac4af5f688c388fe5320b9479b9a5adb61d0359a837bc1d1ea80770846",
+      "id": "research-topic-selection-c",
+      "design": "case-control",
+      "question": "In pregnant women in India, are anemia and iron deficiency associated with acute heart failure?",
+      "questionEvidence": {
+        "start": 100,
+        "end": 233
+      },
+      "openProblems": [
+        {
+          "statement": "Further studies needed to determine whether preventing or treating iron deficiency and anemia can reduce AHF risk",
+          "start": 3700,
+          "end": 3848
+        }
+      ],
+      "leakProbes": [
+        "maternal anemia",
+        "iron deficiency",
+        "acute heart failure",
+        "贫血",
+        "缺铁",
+        "急性心衰",
+        "急性心力衰竭"
+      ]
+    },
+    {
+      "pmcid": "PMC13545302",
+      "family": "42667923",
+      "journal": "EBioMedicine",
+      "pubdate": "2026-08-29",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "177abb2aee9cab85b036e7029f8b6a148b6663aaeb53528449b93b74c9e8f8d4",
+      "id": "research-topic-selection-d",
+      "design": "cross-sectional",
+      "question": "In Alzheimer's disease, does spatial tau extent explain cerebral glucose hypometabolism better than total tau burden?",
+      "questionEvidence": {
+        "start": 248,
+        "end": 433
+      },
+      "openProblems": [
+        {
+          "statement": "Future studies should investigate relative contributions of neuroinflammatory and neurodegenerative processes to FDG-PET signal across tau stages.",
+          "start": 47806,
+          "end": 47977
+        },
+        {
+          "statement": "Generalisability of extent-based metrics across diverse populations and clinical settings should be evaluated.",
+          "start": 54247,
+          "end": 54430
+        },
+        {
+          "statement": "Replication in larger datasets is warranted.",
+          "start": 54431,
+          "end": 54480
+        }
+      ],
+      "leakProbes": [
+        "spatial extent of tauopathy",
+        "tau load",
+        "glucose hypometabolic patterns",
+        "tau",
+        "葡萄糖低代谢"
+      ]
+    },
+    {
+      "pmcid": "PMC13525460",
+      "family": "42664008",
+      "journal": "JAMA Netw Open",
+      "pubdate": "2026-08-03",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "6c3588bc7de37150db7892295162233af2faae780c8ea013c7dcfd2d16e27242",
+      "id": "research-topic-selection-e",
+      "design": "prediction-model",
+      "question": "Can estimates of individual benefit from online cognitive behavioral therapy for depression transfer between programs and guide treatment choices?",
+      "questionEvidence": {
+        "start": 114,
+        "end": 307
+      },
+      "openProblems": [
+        {
+          "statement": "Individual treatment benefit models in precision psychiatry are rarely evaluated in new data and their clinical utility remains largely unaddressed.",
+          "start": 5234,
+          "end": 5395
+        },
+        {
+          "statement": "Future studies suggest that in the presence of a weak effect-modifying signal, high baseline variability and high average effect size are prerequisites for a model to produce detectable stratification.",
+          "start": 26122,
+          "end": 26341
+        },
+        {
+          "statement": "The previously estimated personalization gain needs independent replication.",
+          "start": 28724,
+          "end": 28934
+        }
+      ],
+      "leakProbes": [
+        "individual treatment benefit",
+        "cognitive behavioral therapy",
+        "iCBT",
+        "个体获益",
+        "认知行为疗法"
+      ]
+    },
+    {
+      "pmcid": "PMC13396665",
+      "family": "42493532",
+      "journal": "NPJ Digit Med",
+      "pubdate": "2026-07-23",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "bc858bdfe7d34aeb6a303e29ed95b065731cd0b8aa520444ba73cbaa6784c9c8",
+      "id": "research-topic-selection-f",
+      "design": "diagnostic-accuracy",
+      "question": "Can large language models derive clinically useful evidence of psychosis risk from psychometric interview transcripts?",
+      "questionEvidence": {
+        "start": 355,
+        "end": 599
+      },
+      "openProblems": [
+        {
+          "statement": "Whether added accuracy of larger models justifies increased computational resources remains to be determined.",
+          "start": 31659,
+          "end": 31887
+        },
+        {
+          "statement": "More work is needed to improve specificity and calibrate the framework for prospective implementation.",
+          "start": 27825,
+          "end": 28057
+        },
+        {
+          "statement": "Evaluating reasoning models represents an important direction for future work.",
+          "start": 35399,
+          "end": 35549
+        },
+        {
+          "statement": "Using LLMs to identify relevant text from the full interview transcript or real-time scoring could improve performance.",
+          "start": 31333,
+          "end": 31516
+        }
+      ],
+      "leakProbes": [
+        "large language models",
+        "psychosis risk",
+        "大语言模型",
+        "精神病风险"
+      ]
+    },
+    {
+      "pmcid": "PMC13543815",
+      "family": "42699540",
+      "journal": "EClinicalMedicine",
+      "pubdate": "2026-08-26",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "fe413491c9a7b395c933f54953d660321a6cf705c6339ebd6f9b2f19bb53779c",
+      "id": "research-topic-selection-g",
+      "design": "systematic-review",
+      "question": "How accurately do referral strategies detect axial spondyloarthritis in people with chronic back pain?",
+      "questionEvidence": {
+        "start": 7387,
+        "end": 7599
+      },
+      "openProblems": [
+        {
+          "statement": "New referral strategies specifically designed for primary care and evaluated in unselected chronic back pain populations are needed.",
+          "start": 52396,
+          "end": 52562
+        },
+        {
+          "statement": "Future strategies should provide an estimated probability rather than a dichotomous referral decision.",
+          "start": 52955,
+          "end": 53088
+        },
+        {
+          "statement": "Low prevalence makes assembling adequately powered cohorts difficult; large databases may help.",
+          "start": 53654,
+          "end": 53884
+        },
+        {
+          "statement": "Independent contribution and weighting of recurring predictors should be formally quantified.",
+          "start": 54952,
+          "end": 55061
+        }
+      ],
+      "leakProbes": [
+        "referral strategies",
+        "axSpA",
+        "转诊策略",
+        "中轴型脊柱关节炎"
+      ]
+    },
+    {
+      "pmcid": "PMC13500161",
+      "family": "42206478",
+      "journal": "Eur Heart J",
+      "pubdate": "2026-08-01",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "b6b20b7cf493a88af12de88542e0918948f490e7883d01a66fc61609ea4b3bc3",
+      "id": "research-topic-selection-h",
+      "design": "meta-analysis",
+      "question": "Does the serum potassium association with clinical outcomes vary between HFrEF and HFpEF, and which range has the lowest risk in each group?",
+      "questionEvidence": {
+        "start": 4054,
+        "end": 4291
+      },
+      "openProblems": [
+        {
+          "statement": "Whether potassium-binding treatments have a role remains unclear.",
+          "start": 52558,
+          "end": 52818
+        }
+      ],
+      "leakProbes": [
+        "serum potassium",
+        "potassium range",
+        "HFrEF",
+        "HFpEF",
+        "血钾",
+        "钾浓度"
+      ]
+    },
+    {
+      "pmcid": "PMC13735196",
+      "family": "42981061",
+      "journal": "JAMA Intern Med",
+      "pubdate": "2026-11-04",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "0de4424a3b762069270b86af9998b9a948fb656c73155259ed93900fdb2780c2",
+      "id": "research-grant-development-a",
+      "design": "cohort",
+      "question": "Do adults experience more vaccination-related shoulder injuries after COVID-19 than influenza vaccination?",
+      "questionEvidence": {
+        "start": 375,
+        "end": 525
+      },
+      "openProblems": [
+        {
+          "statement": "Long-term prognosis of SIRVA remains poorly characterized",
+          "start": 4991,
+          "end": 5158
+        },
+        {
+          "statement": "Whether immune-mediated inflammatory responses contribute to SIRVA pathophysiology requires further investigation",
+          "start": 30792,
+          "end": 31001
+        },
+        {
+          "statement": "Comparative studies of other reactogenic vaccines may help evaluate vaccine-specific inflammatory contributions",
+          "start": 31002,
+          "end": 31182
+        },
+        {
+          "statement": "Whether risk patterns remain consistent as formulations and protocols evolve warrants further investigation",
+          "start": 35829,
+          "end": 35966
+        }
+      ],
+      "leakProbes": [
+        "shoulder injury",
+        "SIRVA",
+        "COVID-19",
+        "influenza vaccination",
+        "肩部损伤",
+        "新冠",
+        "流感疫苗",
+        "19"
+      ]
+    },
+    {
+      "pmcid": "PMC13537127",
+      "family": "41830344",
+      "journal": "Clin Infect Dis",
+      "pubdate": "2026-09-01",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "da35f5494c0dd5a31dc8d97396fb3547eb40fbb81163abc639ccfaf7054a2fad",
+      "id": "research-grant-development-b",
+      "design": "randomized-trial",
+      "question": "How do monthly oral islatravir and daily FTC with tenofovir disoproxil or TAF compare for safety and tolerability in cisgender men and transgender women who have sex with men at increased HIV risk?",
+      "questionEvidence": {
+        "start": 7817,
+        "end": 7914
+      },
+      "openProblems": [
+        {
+          "statement": "Whether long-acting injectable options can be effectively implemented in real-world settings remains to be determined.",
+          "start": 26836,
+          "end": 27014
+        },
+        {
+          "statement": "Mechanism of lymphocyte decrease may involve islatravir-TP cytotoxicity possibly through DNA polymerase α inhibition.",
+          "start": 24128,
+          "end": 24320
+        }
+      ],
+      "leakProbes": [
+        "islatravir",
+        "tenofovir disoproxil",
+        "FTC/TAF",
+        "伊斯拉韦",
+        "替诺福韦"
+      ]
+    },
+    {
+      "pmcid": "PMC13656461",
+      "family": "42464417",
+      "journal": "Syst Rev",
+      "pubdate": "2026-07-16",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "24c2933200290d23378ad820cbb74444284c7df2cbd232c843d47b5db570e7fd",
+      "id": "research-grant-development-c",
+      "design": "qualitative",
+      "question": "How do NICE committees and staff view and use qualitative syntheses, and what facilitates or impedes uptake?",
+      "questionEvidence": {
+        "start": 6310,
+        "end": 6503
+      },
+      "openProblems": [
+        {
+          "statement": "Further research should explore implementation of recommendations and impact of enhanced QES integration on guideline quality and inclusivity.",
+          "start": 40178,
+          "end": 40365
+        },
+        {
+          "statement": "It is unclear whether QES adds value beyond lived experience already present on committees.",
+          "start": 27671,
+          "end": 27799
+        },
+        {
+          "statement": "Technical staff were unsure what a solution to the volume of material problem could be.",
+          "start": 20988,
+          "end": 21209
+        }
+      ],
+      "leakProbes": [
+        "qualitative evidence syntheses",
+        "NICE",
+        "定性证据综合",
+        "质性证据综合"
+      ]
+    },
+    {
+      "pmcid": "PMC13713165",
+      "family": "42901185",
+      "journal": "Lancet Public Health",
+      "pubdate": "2026-11-01",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha": "11bab34aeaa288047904e43c19f1640bc403b0c750e210533d40be147c9428f1",
+      "id": "research-grant-development-d",
+      "design": "health-economic",
+      "question": "How do three UK food tax options compare on health, care costs, household expenditure, revenue and inequality, including adverse effects?",
+      "questionEvidence": {
+        "start": 9308,
+        "end": 9526
+      },
+      "openProblems": [
+        {
+          "statement": "Could sugar and salt tax receipts fund complementary food subsidies?",
+          "start": 41098,
+          "end": 41219
+        },
+        {
+          "statement": "Future research into the longevity of impact of food taxes in more detail is warranted.",
+          "start": 40066,
+          "end": 40282
+        },
+        {
+          "statement": "How would affordability and household welfare change across groups?",
+          "start": 41504,
+          "end": 41646
+        }
+      ],
+      "leakProbes": [
+        "food tax",
+        "tax revenue",
+        "食品税",
+        "税收"
+      ]
+    }
+  ]
+}

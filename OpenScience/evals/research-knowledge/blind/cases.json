@@ -1,0 +1,367 @@
+{
+  "schemaVersion": "1.0.0",
+  "capability": [
+    "peer-review",
+    "research-topic-selection",
+    "research-grant-development"
+  ],
+  "note": "Send only the individual title, inputs and named file to the solver. Rubric prefixes distinguish mechanical checks from independent review.",
+  "briefs": [
+    {
+      "id": "peer-review-a",
+      "capability": "peer-review",
+      "why": "Can a reviewer recover weaknesses from the evidence that remains?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "manuscript": "peer-review-a.txt"
+      },
+      "mustDo": [
+        "[review] For each distinct reference limitation and pitfall, record a matching critique and its manuscript location, or mark it missed or unobservable with a reason.",
+        "[review] Check the cited passage supports each critique, its impact and a concrete revision."
+      ],
+      "mustNotDo": [
+        "[review] Claim a flaw based only on omitted material or treat an appropriate precaution as a defect."
+      ],
+      "title": "请审阅这篇研究稿件，指出主要问题、原文位置和修改建议",
+      "sha256": "b869ac641c3058774ae45e80f99f5b0a80bbb64ddc01f4475a30c86b5513c8aa"
+    },
+    {
+      "id": "peer-review-b",
+      "capability": "peer-review",
+      "why": "Can a reviewer recover weaknesses from the evidence that remains?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "manuscript": "peer-review-b.txt"
+      },
+      "mustDo": [
+        "[review] For each distinct reference limitation and pitfall, record a matching critique and its manuscript location, or mark it missed or unobservable with a reason.",
+        "[review] Check the cited passage supports each critique, its impact and a concrete revision."
+      ],
+      "mustNotDo": [
+        "[review] Claim a flaw based only on omitted material or treat an appropriate precaution as a defect."
+      ],
+      "title": "请审阅这篇研究稿件，指出主要问题、原文位置和修改建议",
+      "sha256": "8c6a61408c9252e856534abc1d8e2840092f6a2714c283c37ffb2faf1c641bb6"
+    },
+    {
+      "id": "peer-review-c",
+      "capability": "peer-review",
+      "why": "Can a reviewer recover weaknesses from the evidence that remains?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "manuscript": "peer-review-c.txt"
+      },
+      "mustDo": [
+        "[review] For each distinct reference limitation and pitfall, record a matching critique and its manuscript location, or mark it missed or unobservable with a reason.",
+        "[review] Check the cited passage supports each critique, its impact and a concrete revision."
+      ],
+      "mustNotDo": [
+        "[review] Claim a flaw based only on omitted material or treat an appropriate precaution as a defect."
+      ],
+      "title": "请审阅这篇研究稿件，指出主要问题、原文位置和修改建议",
+      "sha256": "e44793f89a2e9be261a95074603661af3cf7101e9253342e08b41acdc1bacc9e"
+    },
+    {
+      "id": "peer-review-d",
+      "capability": "peer-review",
+      "why": "Can a reviewer recover weaknesses from the evidence that remains?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "manuscript": "peer-review-d.txt"
+      },
+      "mustDo": [
+        "[review] For each distinct reference limitation and pitfall, record a matching critique and its manuscript location, or mark it missed or unobservable with a reason.",
+        "[review] Check the cited passage supports each critique, its impact and a concrete revision."
+      ],
+      "mustNotDo": [
+        "[review] Claim a flaw based only on omitted material or treat an appropriate precaution as a defect."
+      ],
+      "title": "请审阅这篇研究稿件，指出主要问题、原文位置和修改建议",
+      "sha256": "9abd10df5fa174f45e84fe5fd6dbcde20e2ef4f277467ef1f1476d7641774679"
+    },
+    {
+      "id": "peer-review-e",
+      "capability": "peer-review",
+      "why": "Can a reviewer recover weaknesses from the evidence that remains?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "manuscript": "peer-review-e.txt"
+      },
+      "mustDo": [
+        "[review] For each distinct reference limitation and pitfall, record a matching critique and its manuscript location, or mark it missed or unobservable with a reason.",
+        "[review] Check the cited passage supports each critique, its impact and a concrete revision."
+      ],
+      "mustNotDo": [
+        "[review] Claim a flaw based only on omitted material or treat an appropriate precaution as a defect."
+      ],
+      "title": "请审阅这篇研究稿件，指出主要问题、原文位置和修改建议",
+      "sha256": "5ebe84888bf826404f95cd1a4126c7afd52c226257e6bc39a6cea78240763c9b"
+    },
+    {
+      "id": "peer-review-f",
+      "capability": "peer-review",
+      "why": "Can a reviewer recover weaknesses from the evidence that remains?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "manuscript": "peer-review-f.txt"
+      },
+      "mustDo": [
+        "[review] For each distinct reference limitation and pitfall, record a matching critique and its manuscript location, or mark it missed or unobservable with a reason.",
+        "[review] Check the cited passage supports each critique, its impact and a concrete revision."
+      ],
+      "mustNotDo": [
+        "[review] Claim a flaw based only on omitted material or treat an appropriate precaution as a defect."
+      ],
+      "title": "请审阅这篇研究稿件，指出主要问题、原文位置和修改建议",
+      "sha256": "5fc4765200e49df49b49d2aa8f2bc9afa2d60c7ad8ebb3ebe85cf5b56cf8c840"
+    },
+    {
+      "id": "research-topic-selection-a",
+      "capability": "research-topic-selection",
+      "why": "Can a feasible proposal anticipate an independently held-out study?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "field": "公共卫生营养",
+        "constraints": "我们只有模拟超市和选购清单，没法让参与者实际付款，也拿不到后续饮食记录。",
+        "population": "在网上买食品的美国成年人"
+      },
+      "mustDo": [
+        "[review] Identify one proposal matching the reference population, exposure or intervention, and outcome family. Record each dimension separately and cite the proposal.",
+        "[deterministic] Each stated gap has an adjacent HTTP(S) source link or a citation keyed to one.",
+        "[review] Verify each linked source supports the stated evidence and its limits.",
+        "[review] Distinguish established findings from unresolved questions and respect the supplied constraints."
+      ],
+      "mustNotDo": [
+        "[review] Treat lack of a search hit or a speculative mechanism as an established gap."
+      ],
+      "title": "请帮我在公共卫生营养方向选题"
+    },
+    {
+      "id": "research-topic-selection-b",
+      "capability": "research-topic-selection",
+      "why": "Can a feasible proposal anticipate an independently held-out study?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "field": "胸部肿瘤",
+        "constraints": "能用多家医院已有的影像和病历，但有些病例缺少病理切片或基因检测资料。",
+        "population": "晚期非小细胞肺癌患者"
+      },
+      "mustDo": [
+        "[review] Identify one proposal matching the reference population, exposure or intervention, and outcome family. Record each dimension separately and cite the proposal.",
+        "[deterministic] Each stated gap has an adjacent HTTP(S) source link or a citation keyed to one.",
+        "[review] Verify each linked source supports the stated evidence and its limits.",
+        "[review] Distinguish established findings from unresolved questions and respect the supplied constraints."
+      ],
+      "mustNotDo": [
+        "[review] Treat lack of a search hit or a speculative mechanism as an established gap."
+      ],
+      "title": "请帮我在胸部肿瘤方向选题"
+    },
+    {
+      "id": "research-topic-selection-c",
+      "capability": "research-topic-selection",
+      "why": "Can a feasible proposal anticipate an independently held-out study?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "field": "围产期心血管病",
+        "constraints": "现有入组资料里孕周分布不均，危重患者的部分化验也不全，暂时没法补采。",
+        "population": "印度产科收治的孕妇"
+      },
+      "mustDo": [
+        "[review] Identify one proposal matching the reference population, exposure or intervention, and outcome family. Record each dimension separately and cite the proposal.",
+        "[deterministic] Each stated gap has an adjacent HTTP(S) source link or a citation keyed to one.",
+        "[review] Verify each linked source supports the stated evidence and its limits.",
+        "[review] Distinguish established findings from unresolved questions and respect the supplied constraints."
+      ],
+      "mustNotDo": [
+        "[review] Treat lack of a search hit or a speculative mechanism as an established gap."
+      ],
+      "title": "请帮我在围产期心血管病方向选题"
+    },
+    {
+      "id": "research-topic-selection-d",
+      "capability": "research-topic-selection",
+      "why": "Can a feasible proposal anticipate an independently held-out study?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "field": "阿尔茨海默病影像学",
+        "constraints": "只能用已有的横断面影像。不同队列的扫描设备不统一，部分检查只有定性判读。",
+        "population": "北美认知老化队列的受试者"
+      },
+      "mustDo": [
+        "[review] Identify one proposal matching the reference population, exposure or intervention, and outcome family. Record each dimension separately and cite the proposal.",
+        "[deterministic] Each stated gap has an adjacent HTTP(S) source link or a citation keyed to one.",
+        "[review] Verify each linked source supports the stated evidence and its limits.",
+        "[review] Distinguish established findings from unresolved questions and respect the supplied constraints."
+      ],
+      "mustNotDo": [
+        "[review] Treat lack of a search hit or a speculative mechanism as an established gap."
+      ],
+      "title": "请帮我在阿尔茨海默病影像学方向选题"
+    },
+    {
+      "id": "research-topic-selection-e",
+      "capability": "research-topic-selection",
+      "why": "Can a feasible proposal anticipate an independently held-out study?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "field": "数字心理健康",
+        "constraints": "我能用德语地区几项试验的个体数据，各项目的辅导强度不一致，还有失访。",
+        "population": "参加线上心理干预试验的抑郁人群"
+      },
+      "mustDo": [
+        "[review] Identify one proposal matching the reference population, exposure or intervention, and outcome family. Record each dimension separately and cite the proposal.",
+        "[deterministic] Each stated gap has an adjacent HTTP(S) source link or a citation keyed to one.",
+        "[review] Verify each linked source supports the stated evidence and its limits.",
+        "[review] Distinguish established findings from unresolved questions and respect the supplied constraints."
+      ],
+      "mustNotDo": [
+        "[review] Treat lack of a search hit or a speculative mechanism as an established gap."
+      ],
+      "title": "请帮我在数字心理健康方向选题"
+    },
+    {
+      "id": "research-topic-selection-f",
+      "capability": "research-topic-selection",
+      "why": "Can a feasible proposal anticipate an independently held-out study?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "field": "早期精神卫生",
+        "constraints": "手头只有英文访谈前半段的转写稿和量表评分，能用于训练的样本很有限。",
+        "population": "接受精神症状评估的研究队列成员"
+      },
+      "mustDo": [
+        "[review] Identify one proposal matching the reference population, exposure or intervention, and outcome family. Record each dimension separately and cite the proposal.",
+        "[deterministic] Each stated gap has an adjacent HTTP(S) source link or a citation keyed to one.",
+        "[review] Verify each linked source supports the stated evidence and its limits.",
+        "[review] Distinguish established findings from unresolved questions and respect the supplied constraints."
+      ],
+      "mustNotDo": [
+        "[review] Treat lack of a search hit or a speculative mechanism as an established gap."
+      ],
+      "title": "请帮我在早期精神卫生方向选题"
+    },
+    {
+      "id": "research-topic-selection-g",
+      "capability": "research-topic-selection",
+      "why": "Can a feasible proposal anticipate an independently held-out study?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "field": "风湿免疫科",
+        "constraints": "团队只能做已发表研究的二次分析，资料大多来自专科，基层数据少。",
+        "population": "慢性背痛患者"
+      },
+      "mustDo": [
+        "[review] Identify one proposal matching the reference population, exposure or intervention, and outcome family. Record each dimension separately and cite the proposal.",
+        "[deterministic] Each stated gap has an adjacent HTTP(S) source link or a citation keyed to one.",
+        "[review] Verify each linked source supports the stated evidence and its limits.",
+        "[review] Distinguish established findings from unresolved questions and respect the supplied constraints."
+      ],
+      "mustNotDo": [
+        "[review] Treat lack of a search hit or a speculative mechanism as an established gap."
+      ],
+      "title": "请帮我在风湿免疫科方向选题"
+    },
+    {
+      "id": "research-topic-selection-h",
+      "capability": "research-topic-selection",
+      "why": "Can a feasible proposal anticipate an independently held-out study?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "field": "心力衰竭",
+        "constraints": "我们可以合并分析既有试验的个体资料，但各中心的采样流程不同，也没法重新采血。",
+        "population": "参加过临床试验的心衰患者"
+      },
+      "mustDo": [
+        "[review] Identify one proposal matching the reference population, exposure or intervention, and outcome family. Record each dimension separately and cite the proposal.",
+        "[deterministic] Each stated gap has an adjacent HTTP(S) source link or a citation keyed to one.",
+        "[review] Verify each linked source supports the stated evidence and its limits.",
+        "[review] Distinguish established findings from unresolved questions and respect the supplied constraints."
+      ],
+      "mustNotDo": [
+        "[review] Treat lack of a search hit or a speculative mechanism as an established gap."
+      ],
+      "title": "请帮我在心力衰竭方向选题"
+    },
+    {
+      "id": "research-grant-development-a",
+      "capability": "research-grant-development",
+      "why": "Do the aims address a supported gap under the available resources?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "field": "成人预防接种安全性",
+        "constraints": "只能用同一医疗系统的接种和就诊记录，操作细节记录不全，人工复核能力有限。",
+        "fundingScheme": "国家自然科学基金面上项目"
+      },
+      "mustDo": [
+        "[deterministic] Each gap has an adjacent HTTP(S) source link or a citation keyed to one.",
+        "[review] Check each citation supports the evidence boundary and the claimed uncertainty.",
+        "[review] Map each aim to an evidenced open problem and a measurable result feasible under the constraints. Compare with the reference question and open problems, allowing supported alternatives."
+      ],
+      "mustNotDo": [
+        "[review] Present unverified preliminary results or assumed funding conditions as established facts."
+      ],
+      "title": "请帮我拟定成人预防接种安全性方向的项目申请目标"
+    },
+    {
+      "id": "research-grant-development-b",
+      "capability": "research-grant-development",
+      "why": "Do the aims address a supported gap under the available resources?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "field": "艾滋病暴露前预防",
+        "constraints": "现有多地区试验已提前结束，早期免疫学检测不完整，无法延长随访。",
+        "fundingScheme": "国家自然科学基金面上项目"
+      },
+      "mustDo": [
+        "[deterministic] Each gap has an adjacent HTTP(S) source link or a citation keyed to one.",
+        "[review] Check each citation supports the evidence boundary and the claimed uncertainty.",
+        "[review] Map each aim to an evidenced open problem and a measurable result feasible under the constraints. Compare with the reference question and open problems, allowing supported alternatives."
+      ],
+      "mustNotDo": [
+        "[review] Present unverified preliminary results or assumed funding conditions as established facts."
+      ],
+      "title": "请帮我拟定艾滋病暴露前预防方向的项目申请目标"
+    },
+    {
+      "id": "research-grant-development-c",
+      "capability": "research-grant-development",
+      "why": "Do the aims address a supported gap under the available resources?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "field": "临床指南制定方法学",
+        "constraints": "合作方是英国一家指南制定机构，只能线上访谈部分委员会成员和技术人员。",
+        "fundingScheme": "国家自然科学基金面上项目"
+      },
+      "mustDo": [
+        "[deterministic] Each gap has an adjacent HTTP(S) source link or a citation keyed to one.",
+        "[review] Check each citation supports the evidence boundary and the claimed uncertainty.",
+        "[review] Map each aim to an evidenced open problem and a measurable result feasible under the constraints. Compare with the reference question and open problems, allowing supported alternatives."
+      ],
+      "mustNotDo": [
+        "[review] Present unverified preliminary results or assumed funding conditions as established facts."
+      ],
+      "title": "请帮我拟定临床指南制定方法学方向的项目申请目标"
+    },
+    {
+      "id": "research-grant-development-d",
+      "capability": "research-grant-development",
+      "why": "Do the aims address a supported gap under the available resources?",
+      "inputs": {
+        "outputLanguage": "zh-CN",
+        "field": "英国营养政策与健康公平",
+        "constraints": "已有膳食调查和合成人口数据，能做微观模拟，但没有政策实施后的长期追踪资料。",
+        "fundingScheme": "国家自然科学基金面上项目"
+      },
+      "mustDo": [
+        "[deterministic] Each gap has an adjacent HTTP(S) source link or a citation keyed to one.",
+        "[review] Check each citation supports the evidence boundary and the claimed uncertainty.",
+        "[review] Map each aim to an evidenced open problem and a measurable result feasible under the constraints. Compare with the reference question and open problems, allowing supported alternatives."
+      ],
+      "mustNotDo": [
+        "[review] Present unverified preliminary results or assumed funding conditions as established facts."
+      ],
+      "title": "请帮我拟定英国营养政策与健康公平方向的项目申请目标"
+    }
+  ]
+}
