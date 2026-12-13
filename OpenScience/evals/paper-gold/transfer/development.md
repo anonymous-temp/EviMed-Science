@@ -149,3 +149,89 @@ the plan, per-case output and pin outside the solver mount. Missing cells
 remain assigned. A receipt omits account details, raw logs and project paths.
 It still contains the synthetic answer and belongs outside Git. This adapter
 cannot authorize a run or prove the authenticity of an untrusted controller.
+
+## Paired open answers
+
+The general task runner records what arrived. It cannot determine whether a
+calculation is supported by the cited inputs. Keep answer text, rubrics,
+assignments and both positive and negative calibration keys in the offline lab.
+Give each reader only the anonymized packet. Use distinct sessions without
+access to the result key. Compare the two reports with
+`adjudication.read_batch` and `reconcile`. Bind the optional third report to
+the same answer, prompt, criteria and limits for disputed items only.
+
+The checks reject reversed control keys, repeated assessments even after
+reordering, mismatched packets and incomplete rosters. Independently identical
+readings may be indistinguishable from a repeated report. Preserve these as
+unverified. Separate reports cannot prove independent model lineages. A
+matching quote is only a locator. Even one letter might match. A named
+omission is a reader assertion. Only independent readers can assess whether
+either actually supports the conclusion. Keep both sets of marks, including
+control failures. A third label that neither reader assigned stays disputed.
+
+Use `joint_pairs` with all planned identifiers, including those with no usable
+answer. Both members need verified delivery, a valid format, a matched result
+and supported reasoning. Keep reasons and value scores separate. A missing
+response cannot shrink the denominator. No observations yield a null rate.
+
+## Structured checks derived from the source reviews
+
+These functions use curated inputs. They never read an open-ended prompt,
+select a tool, assert novelty or suppress an answer. Each can be removed when
+the native evaluation library reproduces its counterexamples and controls.
+The registration, recruitment and publication checks extend source examples
+with reviewer-designed controls. The papers did not validate those extensions.
+
+* `registry_history.registry_history` separates a historical search from a
+  current question. A completed-review reconstruction (PMC10087877) and an
+  ongoing-study screen (PMC11355732) answer different questions. Supply a
+  stable study mapping, namespaced registry IDs, publication dates for versions,
+  assessment dates and the protocol's explicit mapping to ongoing, ended or
+  unknown. A cutoff includes the whole day. A search date bounds observation
+  even when the requested date is later. Versions posted later cannot backfill
+  a status at the cutoff. Same-day differences, even differing assessment dates,
+  stay unresolved. An optional recency limit also applies to ended trials and
+  may undercount them. A recorded status cannot establish current conduct,
+  eligibility, coverage of all registries or availability of an outcome.
+* `recruitment.recruitment` keeps enrollment per screened person distinct from
+  conditional enrollment, consent among invitees and target attainment
+  (PMC13723136 and PMC13276347). Supply one nested cohort with distinct people,
+  fully specified stage order and no enrollment among the unassessed.
+  Confirmed eligibility plus pending assessments bounds the possible denominator.
+  A possibly empty denominator is unavailable. The caller must document the
+  dated protocol behind each planned rule. The code cannot authenticate timing.
+  Retain all rules and departures. Expected enrollment at unchanged screening
+  yield is a scenario without a prediction interval. It cannot establish
+  feasibility elsewhere.
+* `publication_credit.country_credit` compares whole country participation,
+  equal fractional country credit and corresponding-author credit on the
+  same publications (PMC13809156 and PMC13409890). De-duplicate people before
+  supplying one country per corresponding author. Repeated affiliations in a
+  country count once. Distinct correspondents from that country count separately.
+  Repeated conflicting metadata, including a complete and incomplete version,
+  remain excluded from all three definitions. Report exclusions since complete
+  records may have different collaboration patterns.
+* The clinical matrix check in `../../clinical-methods/claim_context.py`
+  distinguishes the time of a relative effect from that of the target baseline.
+  In a synthetic six-month to 24-month transfer, checking one matching period
+  masked the other disagreement. This check uses harmonized structured fields.
+  Equivalent periods written differently can be flagged. Multiple candidates
+  need attribution, and an explicit scenario needs review. It cannot verify
+  prose or the scientific validity of extrapolation. Remove this comparison
+  when the source matrix natively binds both roles and handles ambiguous links.
+* `report_window.window_tables` constructs two feasible reporting tables
+  when a time cutoff divides an aggregate bucket. In a synthetic exercise,
+  both whole-year replacements missed a signal under the specified rule,
+  while another feasible allocation met it. The native engine calculates
+  each supplied table but cannot identify dates from annual totals.
+  Evaluate both witnesses with the same replay method and original threshold.
+  The bounds require strictly positive cells, independent placement of every
+  unresolved report, and no correction. Shared cases, extra margins or a
+  different interval convention require separate analysis. A constant decision
+  across the bounds can coexist with an unidentified point estimate. These
+  are report counts within an exercise and provide no estimate of incidence.
+
+Run the transfer command above and the clinical controls with
+`python3 -B -m pytest -q -p no:cacheprovider evals/clinical-methods`.
+No original article, personal data, external service or inference budget is
+needed for these new controls.

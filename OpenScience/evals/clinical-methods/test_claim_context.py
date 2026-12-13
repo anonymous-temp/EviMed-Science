@@ -123,3 +123,79 @@ def test_the_command_line_reads_a_delivered_matrix(tmp_path):
     out = subprocess.run([sys.executable, str(Path(__file__).with_name("claim_context.py")), str(path)],
                          capture_output=True, text=True, check=True)
     assert json.loads(out.stdout)["verdict"] == "findings"
+
+
+def horizon_example(relative_time, baseline_time, *, target="24 months", **extra):
+    # The effect and the target refer to the same contrast. Matching just the
+    # baseline period must not license a longer time frame for the ratio.
+    ratio = {"claimId": "ratio", "estimate": {**CONTEXT, "timepoint": relative_time, "measure": "risk ratio"}}
+    risk = {"claimId": "baseline", "estimate": {**CONTEXT, "timepoint": baseline_time, "scale": "absolute",
+                                                 "measure": "control risk"}}
+    target_claim = {"claimId": "derived", "claimType": "derived", "derivedFrom": ["ratio", "baseline"],
+                    "estimate": {**CONTEXT, "timepoint": target, "scale": "absolute",
+                                 "measure": "risk difference", **extra}}
+    return check_matrix({"claims": [ratio, risk, target_claim]})["results"][0]
+
+
+@pytest.mark.parametrize("relative,baseline,role", [("6 months", "24 months", "relative"),
+                                                     ("24 months", "6 months", "absolute")])
+def test_the_matching_input_cannot_hide_the_other_horizon(relative, baseline, role):
+    result = horizon_example(relative, baseline)
+    assert [(f["code"], f["role"]) for f in result["findings"]] == [("mixed_time_horizons", role)]
+
+
+def test_a_matched_conversion_has_two_compatible_periods_and_changes_measure():
+    result = horizon_example(" 24 MONTHS ", "24 months")
+    assert result["checked"] and not result["findings"]
+
+
+@pytest.mark.parametrize("relative,baseline", [(None, "24 months"), ("24 months", None)])
+def test_a_missing_horizon_is_explicitly_unchecked(relative, baseline):
+    result = horizon_example(relative, baseline)
+    assert not result["checked"] and result["unchecked"] and not result["findings"]
+
+
+def test_an_explicit_hypothetical_is_left_for_review_and_does_not_validate_the_assumption():
+    result = horizon_example("6 months", "24 months", timeAssumption="Assume the ratio stays constant")
+    assert not result["checked"] and not result["findings"]
+    assert "assumption" in result["unchecked"][0]
+
+
+def test_unrelated_measures_do_not_silently_count_as_a_correct_conversion():
+    result = horizon_example("24 months", "24 months", measure="unrelated")
+    assert [f["code"] for f in result["findings"]] == ["measure_differs_from_evidence"]
+
+
+def period_matrix():
+    return [
+        {"claimId": "r", "estimate": dict(CONTEXT, measure="relative risk", timepoint="6 months")},
+        {"claimId": "b", "estimate": dict(CONTEXT, measure="control risk", scale="absolute", timepoint="24 months")},
+        {"claimId": "d", "claimType": "derived", "derivedFrom": ["r", "b"],
+         "estimate": dict(CONTEXT, measure="risk difference", scale="absolute", timepoint="24 months")},
+    ]
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_a_repeated_source_id_is_ambiguous_in_either_order(reverse):
+    rows = period_matrix()
+    rows.append({"claimId": "r", "estimate": dict(rows[0]["estimate"], timepoint="24 months")})
+    report = check_matrix({"claims": rows[::-1] if reverse else rows})
+    assert report["fully_checked"] == 0 and report["verdict"] == "unchecked"
+
+
+@pytest.mark.parametrize("extra", [None, "risk difference"])
+def test_additional_outcomes_do_not_hide_an_incompatible_relative_risk(extra):
+    rows = period_matrix()
+    if extra:
+        rows[2]["derivedFrom"].append("extra")
+        rows.append({"claimId": "extra", "estimate": dict(rows[2]["estimate"], measure=extra)})
+    assert codes(check_matrix({"claims": rows}), "d") == {"mixed_time_horizons"}
+
+
+@pytest.mark.parametrize("ids", [[], ["r", "b", "absent"], ["r","r","b"], ["b", {}], "rb"])
+def test_missing_or_repeated_links_leave_the_conversion_unchecked(ids):
+    rows = period_matrix()
+    rows[0]["estimate"]["timepoint"] = "24 months"
+    rows[2]["derivedFrom"] = ids
+    report = check_matrix({"claims": rows})
+    assert report["fully_checked"] == 0 and report["verdict"] == "unchecked"

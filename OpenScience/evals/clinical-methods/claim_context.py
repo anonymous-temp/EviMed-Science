@@ -20,9 +20,13 @@ Fields read, all optional:
       outcomeConcept, timepoint, measure, scale}   scale is "relative" or "absolute"
   synthesized claim: studyCount (the number of independent studies the claim states)
   derived claim: derivedFrom (claim ids)
+  derived risk difference: estimate.timeAssumption may state an explicit
+      scenario for transferring an effect across follow-up periods. Review
+      this assumption separately. Use harmonized period labels for both inputs.
 """
 from __future__ import annotations
 
+from collections import Counter
 import json
 import sys
 from pathlib import Path
@@ -50,20 +54,61 @@ def _comparable(a: dict, b: dict, name: str) -> tuple[str, str] | None:
     return (left, right) if left and right else None
 
 
-def _inputs(claim: dict, by_id: dict) -> list[dict]:
+def _inputs(claim: dict, by_id: dict, unchecked: list[str]) -> list[dict]:
     """The evidence a claim stands on: its sources' records, or for a derived claim its input claims."""
     if claim.get("claimType") == "derived":
-        return [by_id[i] for i in claim.get("derivedFrom") or [] if isinstance(by_id.get(i), dict)]
+        links = claim.get("derivedFrom")
+        if not isinstance(links, list) or not links:
+            unchecked.append("missing input links")
+            return []
+        known = dict.fromkeys(i for i in links if isinstance(i, str) and i in by_id)
+        if len(known) != len(links):
+            unchecked.append("missing, repeated or ambiguous input link")
+        return [by_id[i] for i in known]
     if claim.get("claimType") == "synthesized":
         return [s for s in claim.get("supportingSources") or [] if isinstance(s, dict)]
     return []
+
+
+def _conversion_periods(claim, target, inputs, findings, unchecked):
+    """A claim can match the control period while its relative effect belongs to another period."""
+    if (claim.get("claimType") != "derived" or _norm(target.get("scale")) != "absolute"
+            or _norm(target.get("measure")) != "risk difference"):
+        return False
+    # Group by the two required roles. A third outcome matching the target
+    # time cannot stand in for either input to the conversion.
+    roles = {"relative": {"risk ratio", "relative risk", "odds ratio"}, "absolute": {"control risk"}}
+    periods = {role: [_norm(e.get("timepoint")) for e in inputs
+                      if _norm(e.get("scale")) == role and _norm(e.get("measure")) in measures]
+               for role, measures in roles.items()}
+    if not all(periods.values()):
+        if unchecked or any(not _norm(e.get("scale")) or not _norm(e.get("measure")) for e in inputs):
+            unchecked.append("unresolved conversion inputs")
+            return True
+        return False
+    horizon = _norm(target.get("timepoint"))
+    assumption = target.get("timeAssumption")
+    if isinstance(assumption, str) and assumption.strip():
+        unchecked.append("time extrapolation assumption needs independent review")
+        return True
+    for role, times in periods.items():
+        if len(times) > 1:
+            unchecked.append(f"multiple {role} inputs need attribution")
+        if not horizon or not all(times):
+            unchecked.append(f"missing period for the {role} input or target")
+        elif horizon not in times:
+            findings.append({"code": "mixed_time_horizons", "severity": "major", "role": role,
+                             "detail": f"{role} periods {sorted(set(times))}, target at {horizon!r}"})
+    return True
 
 
 def check_claim(claim: dict, by_id: dict) -> dict:
     claim_id = str(claim.get("claimId") or "?")
     findings: list[dict] = []
     unchecked: list[str] = []
-    inputs = _inputs(claim, by_id)
+    inputs = _inputs(claim, by_id, unchecked)
+    if not inputs and not unchecked:
+        unchecked.append("no supporting inputs")
 
     if claim.get("claimType") == "synthesized":
         ids = [_norm(s.get("studyId")) for s in inputs]
@@ -95,7 +140,10 @@ def check_claim(claim: dict, by_id: dict) -> dict:
                                  "detail": f"supporting sources report different {name}: {sorted(values)}"})
 
     if estimate and input_estimates:
+        conversion = _conversion_periods(claim, estimate, input_estimates, findings, unchecked)
         for name in CONTEXT_FIELDS:
+            if conversion and name in ("measure", "timepoint"):
+                continue
             pairs = [p for e in input_estimates if (p := _comparable(estimate, e, name))]
             if pairs and all(left != right for left, right in pairs):
                 findings.append({"code": f"{name}_differs_from_evidence", "severity": "major",
@@ -112,7 +160,8 @@ def check_claim(claim: dict, by_id: dict) -> dict:
 
 def check_matrix(matrix: dict) -> dict:
     claims = [c for c in (matrix or {}).get("claims") or [] if isinstance(c, dict)]
-    by_id = {str(c.get("claimId")): c for c in claims}
+    counts = Counter(c["claimId"] for c in claims if isinstance(c.get("claimId"), str) and c["claimId"].strip())
+    by_id = {c["claimId"]: c for c in claims if isinstance(c.get("claimId"), str) and counts[c["claimId"]] == 1}
     relational = [c for c in claims if c.get("claimType") in ("synthesized", "derived")]
     results = [check_claim(c, by_id) for c in relational]
     return {

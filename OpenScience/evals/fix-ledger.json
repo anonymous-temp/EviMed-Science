@@ -4437,13 +4437,103 @@
   },
   {
    "id": "R1213-MOUNT-PROOF",
-   "commit": null,
+   "commit": "cc858f2deaae5e8000152774e239baf0d02f1d29",
    "date": "2026-12-13",
    "subject": "check observed file digests against an independent assignment for each arm and cell",
    "class": "provenance",
    "source": ["changing both digest maps in a receipt could retain a perfect result"],
    "kind": "property",
    "test": "evals/paper-gold/transfer/test_paired.py::test_matching_fake_mount_digests_do_not_replace_the_controller_observation"
+  },
+  {
+   "id": "R1213-HORIZON",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "check the time of both effect and baseline before describing a derived risk difference",
+   "class": "statistics",
+   "source": ["matching only the baseline hid a six-month effect applied at 24 months"],
+   "kind": "property",
+   "test": "evals/clinical-methods/test_claim_context.py::test_the_matching_input_cannot_hide_the_other_horizon"
+  },
+  {
+   "id": "R1213-AMBIGUOUS-SOURCE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "keep ambiguous derived evidence links unchecked",
+   "class": "provenance",
+   "source": ["the last duplicate claim ID could silently replace an incompatible input"],
+   "kind": "property",
+   "test": "evals/clinical-methods/test_claim_context.py::test_a_repeated_source_id_is_ambiguous_in_either_order"
+  },
+  {
+   "id": "R1213-REREAD",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "reject the same marked report as a second or third vote",
+   "class": "provenance",
+   "source": ["a repeated report counted as two independent readers"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_adjudication.py::test_one_report_cannot_supply_two_votes"
+  },
+  {
+   "id": "R1213-CONTROL-KEY",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "compare expected calibration labels before combining readers",
+   "class": "provenance",
+   "source": ["opposite control keys qualified contradicting calibration marks"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_adjudication.py::test_readers_must_face_the_same_control_key"
+  },
+  {
+   "id": "R1213-JOINT-PAIR",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "keep planned pairs with missing answers in the denominator",
+   "class": "statistics",
+   "source": ["a response-level rate concealed incomplete pairs in open development exercises"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_adjudication.py::test_missing_pairs_never_improve_the_rate_and_disputes_never_fix_wrong_values"
+  },
+  {
+   "id": "R1213-COUNTRY-CREDIT",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "use the same publication set for country participation and correspondent credit",
+   "class": "statistics",
+   "source": ["country rank changes when the eligible population or unit changes"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_publication_credit.py::test_same_complete_case_subset_across_all_three_definitions"
+  },
+  {
+   "id": "R1213-RECRUITMENT",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "separate planned yield from retrospective conditional enrollment",
+   "class": "statistics",
+   "source": ["a higher conditional rate could obscure a missed screening target"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_recruitment.py::test_conditional_post_hoc_success_cannot_rescue_the_planned_endpoint"
+  },
+  {
+   "id": "R1213-REGISTRY",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "count registry versions available at the question date",
+   "class": "provenance",
+   "source": ["a historical review of completed trials cannot answer a current overlap question"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_registry_history.py::test_later_results_cannot_change_the_earlier_screen"
+  },
+  {
+   "id": "R1213-PARTIAL-BUCKET",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "construct both extremal tables for an unresolved reporting cutoff",
+   "class": "statistics",
+   "source": ["in a synthetic case, both whole-year substitutes miss a feasible signal under the requested rule"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_report_window.py::test_two_whole_year_substitutions_can_agree_and_miss_a_feasible_signal"
   }
  ]
 }
