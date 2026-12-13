@@ -4642,6 +4642,18 @@
    ],
    "kind": "property",
    "test": "scripts/ops/test/researchRelease.test.mjs::PROP-research-release: over seeded score matrices and protocols, assess() matches the exact non-regression and primary gain specification"
-  }
+  },
+ {
+  "id": "CMD1213-KNOWLEDGE-OBJECT-IDENTITY",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(knowledge): objects are tool-independent, open problems are statements, families follow registrations",
+  "class": "provenance",
+  "source": [
+   "Independent reader audit of 50 objects from the real archive (lane L9, 2026-12-13): tool tags wrong 23/50 (card-level tool cross-product), open problems were topic grab-bags 16/17, same-trial reports counted as separate families"
+  ],
+  "kind": "property",
+  "test": "evals/research-knowledge/test_knowledge.py::test_problems_merge_only_lexical_statements_despite_tools_topics_and_aliases"
+ }
  ]
 }
