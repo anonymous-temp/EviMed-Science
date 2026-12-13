@@ -102,6 +102,9 @@ if (command === "restart") {
   if (!state.restartDoesNotHelp) c.stale = false;
   save(); process.exit(0);
 }
+if (command === "exec" && args.includes("--check-research-services")) {
+  process.exit(state.researchServicesUnavailable ? 1 : 0);
+}
 if (command === "exec") {
   const [, name, ...rest] = args;
   if (rest[0] === "stat") {

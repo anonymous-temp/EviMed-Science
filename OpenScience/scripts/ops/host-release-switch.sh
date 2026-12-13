@@ -3,7 +3,7 @@
 #
 #   host-release-switch.sh <NEW_SHORT> [--no-prune | --plan]
 #
-# `--plan` moves `current`, prints which services would be recreated, and stops:
+# `--plan` temporarily moves `current`, then restores the serving link on exit:
 # the list is the thing to read before a switch that might touch PostgreSQL.
 #
 # What it holds, each line of it learnt the hard way (2026-09-14 .. 09-17):
@@ -92,12 +92,20 @@
 #      list and the services it would recreate; a normal run prints the list too.
 set -euo pipefail
 NEW="${1:?usage: host-release-switch.sh <NEW_SHORT> [--no-prune | --plan | --allow-active | --rollback] [--maintenance-request-id=ID]}"
-PRUNE=1; [ "${2:-}" = "--no-prune" ] && PRUNE=0
-PLAN=0; [ "${2:-}" = "--plan" ] && PLAN=1
-ALLOW_ACTIVE=0; for arg in "$@"; do [ "$arg" = "--allow-active" ] && ALLOW_ACTIVE=1; done
+PRUNE=1
+PLAN=0
+ROLLBACK=0
+ALLOW_ACTIVE=0
 MAINTENANCE_REQUEST_ID=""
-for arg in "$@"; do
-  case "$arg" in --maintenance-request-id=*) MAINTENANCE_REQUEST_ID="${arg#*=}" ;; esac
+for arg in "${@:2}"; do
+  case "$arg" in
+    --maintenance-request-id=*) MAINTENANCE_REQUEST_ID="${arg#*=}" ;;
+    --no-prune) PRUNE=0 ;;
+    --plan) PLAN=1 ;;
+    --allow-active) ALLOW_ACTIVE=1 ;;
+    --rollback) ROLLBACK=1 ;;
+    *) echo "unrecognized switch option"; exit 1 ;;
+  esac
 done
 if [ -n "$MAINTENANCE_REQUEST_ID" ]; then
   [[ "$MAINTENANCE_REQUEST_ID" =~ ^[a-zA-Z0-9._:-]{1,200}$ ]] || { echo "invalid maintenance request id"; exit 1; }
@@ -155,17 +163,19 @@ finish() {
 LIVE_TREE="$(readlink -f "${ROOT}/current" || true)"
 TARGET_TREE="$(readlink -f "$REL")"
 RESEARCH_PROOF="${ROOT}/shared/ops-source-${NEW}/qualification"
-ROLLBACK=0
-for arg in "$@"; do [ "$arg" != "--rollback" ] || ROLLBACK=1; done
+MR_SOURCES=""
 if [ "$ROLLBACK" = 1 ]; then
   [ "$PLAN" = 0 ] && [ -L "$ROOT/previous" ] && [ "$(readlink -f "$ROOT/previous")" = "$TARGET_TREE" ] \
     && [ -f "$LIVE_TREE/OpenScience/deploy/web/release-manifest.json" ] \
     || { echo "rollback requires the retained previous release"; exit 1; }
   PRUNE=0
 elif [ "$LIVE_TREE" != "$TARGET_TREE" ] && { [ -L "$ROOT/current" ] || [ -e "$ROOT/current" ] || [ "$ROOT" = /srv/evimed-science ]; }; then
-  node "$OPS_DIR/research-release.mjs" verify "$RESEARCH_PROOF/report.json" "$RESEARCH_PROOF/plan.json" \
-    "$LIVE_TREE/OpenScience/deploy/web/release-manifest.json" "$REL/OpenScience/deploy/web/release-manifest.json" \
+  qualification=$(node "$OPS_DIR/research-release.mjs" verify "$RESEARCH_PROOF/report.json" "$RESEARCH_PROOF/plan.json" \
+    "$LIVE_TREE/OpenScience/deploy/web/release-manifest.json" "$REL/OpenScience/deploy/web/release-manifest.json") \
     || { echo "research qualification missing or failed; current has not moved"; exit 1; }
+  MR_SOURCES=$(node -e 'const proof = JSON.parse(process.argv[1]); if (!proof.mrSources || proof.decision !== "eligible") process.exit(1); console.log(proof.mrSources)' "$qualification")
+  [ "$PLAN" = 1 ] || [ -n "$MAINTENANCE_REQUEST_ID" ] \
+    || { echo "an upgrade requires a named maintenance lease; current has not moved"; exit 1; }
 fi
 
 # Git-archive releases have no package installation. Prepare only the owned,
@@ -284,6 +294,19 @@ if [ "$PLAN" -eq 0 ] && [ "$ROLLBACK" = 0 ] && [ -n "$OUTGOING" ] && [ -d "$OUTG
   ln -sfn "$OUTGOING" "${ROOT}/previous.next"
   node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' "${ROOT}/previous.next" "${ROOT}/previous"
   echo "=== previous -> $(basename "$OUTGOING") ==="
+fi
+# Compose must resolve binds through current even during a plan. Leaving it
+# on the candidate makes a later upgrade look like an unqualified restart.
+# Restore the old target on normal exit and on a failed composition. Never
+# overwrite a different operator's move. Hold the deployment lock throughout.
+if [ "$PLAN" = 1 ] && [ -L "${ROOT}/current" ] && [ "$OUTGOING" != "$TARGET_TREE" ]; then
+  restore_after_plan() {
+    [ "$(readlink -f "${ROOT}/current")" = "$TARGET_TREE" ] || return 0
+    ln -sfn "$OUTGOING" "${ROOT}/current.next"
+    node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' "${ROOT}/current.next" "${ROOT}/current"
+    echo "=== plan restored current -> $(basename "$OUTGOING") ==="
+  }
+  trap restore_after_plan EXIT
 fi
 echo "=== current -> ${NEW} ==="
 ln -sfn "$REL" "${ROOT}/current.next"
@@ -431,6 +454,21 @@ if printf '%s\n' "${changed[@]:-}" "${restarted[@]:-}" | grep -qxE "open-science
     docker logs --since "$since" "$BACKUP_CONTAINER" 2>&1 | grep -qE '"event":"backup\.(completed|failed)"' && break
     sleep 5
   done
+fi
+# The web check validates adapter configuration. An empty reference index
+# can still leave all web checks green. Probe from the web network before
+# releasing a drain. Never obstruct recovery to the retained release.
+if [ "$ROLLBACK" = 0 ]; then
+  echo "=== verify research services before admission ==="
+  services_ready=0
+  for attempt in 1 2 3; do
+    if timeout "$EXEC_TIMEOUT" docker exec -i "$WEB_CONTAINER" node --input-type=module - --check-research-services "$MR_SOURCES" <"$OPS_DIR/research-services.mjs"; then
+      services_ready=1
+      break
+    fi
+    if [ "$attempt" != 3 ]; then sleep 5; fi
+  done
+  [ "$services_ready" = 1 ] || { echo "research services unavailable; maintenance has not been released, retain previous images and recover"; exit 1; }
 fi
 # A deployment wrapper acquires and drains this durable lease before moving
 # current. Release only its own lease, after the new application is healthy,

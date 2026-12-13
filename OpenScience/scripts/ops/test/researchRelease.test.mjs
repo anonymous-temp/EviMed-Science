@@ -45,6 +45,8 @@ test("a single bad observation stops the release, even with a higher primary sco
     (a,b) => b.started = "2000-01-01", (a,b,v) => v.usable = false, (a,b,v) => v.after[0] = false,
     (a,b,v) => v.before.pop(), (a,b,v) => v.candidate = a.run, (a,b,v) => v.after.fill(null), (a,b,v) => v.criticalErrors = 1,
     (a,b,v,r) => r.generalPassed.pop(), (a,b,v,r) => r.withinBudget = false,
+    (a,b,v,r) => delete r.mrSources, (a,b,v,r) => r.mrSources.candidate = "gwas_catalog",
+    (a,b,v,r) => r.mrSources.live = "opengwas", (a,b,v,r) => r.mrSources = { live: "", baseline: "", candidate: "" },
     (a,b,v,r) => r.ciPassed = false, (a,b,v,r) => r.ciRevision = a.binding.revision,
   ]) {
     const { report, ...rest } = fixture();
@@ -100,7 +102,7 @@ test("the CLI scores every standing brief from captures and refuses changed evid
   mkdirSync(path.join(dir, "checks"));
   const rationale = "Private test explanation";
   save("checks/general.json", { rationale, passed: report.review.generalPassed, independentReview: true });
-  save("checks/cost.json", { rationale, withinBudget: true });
+  save("checks/cost.json", { rationale, withinBudget: true, mrSources: report.review.mrSources });
   save("checks/ci.json", { rationale, revision: target.source.revision, passed: true });
   for (const { id, brief, total } of exercises) {
     const contract = parse(readFileSync(new URL("../../../capabilities/" + id + "/capability.yaml", import.meta.url), "utf8"));

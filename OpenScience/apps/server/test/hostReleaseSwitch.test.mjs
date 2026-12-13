@@ -78,6 +78,7 @@ if (command === "image" && args[1] === "inspect") {
   out(JSON.stringify(image)); process.exit(0);
 }
 if (command === "compose") {
+  if (args.includes("config") && state.planError) process.exit(1);
   if (args.includes("config")) { out(Object.entries(state.compose).map(([s, h]) => s + " " + h).join("\n") + "\n"); process.exit(0); }
   const up = args.indexOf("--no-deps");
   if (args.includes("up") && up >= 0) {
@@ -114,6 +115,9 @@ if (command === "restart") {
   c.startedAt = now();
   if (!state.restartDoesNotHelp) c.stale = false;
   save(); process.exit(0);
+}
+if (command === "exec" && args.includes("--check-research-services")) {
+  process.exit(state.researchServicesUnavailable ? 1 : 0);
 }
 if (command === "exec") {
   const [, name, ...rest] = args;
@@ -565,11 +569,22 @@ test("the switch names the release it replaces `previous`, a plan leaves `previo
     const planned = await runSwitch(root, ["--plan"]);
     assert.equal(planned.code, 0, planned.stdout + planned.stderr);
     await assert.rejects(() => readlink(path.join(root, "previous")), { code: "ENOENT" }, "a plan only looks");
-    // The plan moved `current` to look; the release kit moves it back before the real switch, as here.
-    await rm(path.join(root, "current"));
-    await symlink(path.join(root, "releases", before), path.join(root, "current"));
-    const switched = await runSwitch(root, ["--no-prune"]);
+    assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
+    const stateFile = path.join(root, "docker-state.json");
+    const state = JSON.parse(await readFile(stateFile, "utf8"));
+    await writeFile(stateFile, JSON.stringify({ ...state, planError: true }));
+    assert.notEqual((await runSwitch(root, ["--no-prune", "--plan"])).code, 0);
+    assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
+    await writeFile(stateFile, JSON.stringify(state));
+    for (const flags of [["--no-prune"], ["--allow-active"]]) {
+      const withoutDrain = await runSwitch(root, flags);
+      assert.notEqual(withoutDrain.code, 0);
+      assert.match(withoutDrain.stdout, /requires a named maintenance lease/);
+      assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
+    }
+    const switched = await runSwitch(root, ["--no-prune", "--maintenance-request-id=release-content-1"]);
     assert.equal(switched.code, 0, switched.stdout + switched.stderr);
+    assert.match(await readFile(path.join(root, "docker.log"), "utf8"), /--check-research-services gwas_catalog\+opengwas/);
     assert.match(switched.stdout, new RegExp(`=== previous -> ${before} ===[\\s\\S]*=== current -> ${NEW} ===`));
     assert.equal(path.basename(await readlink(path.join(root, "previous"))), before);
     assert.equal(path.basename(await realpath(path.join(root, "current"))), NEW);
@@ -608,7 +623,9 @@ test("a drained switch releases only its named maintenance lease after health an
     assert.equal(state.releasedMaintenance, "release-content-1");
     const calls = (await readFile(path.join(root, "docker.log"), "utf8")).split("\n");
     const release = calls.findIndex((line) => line.includes('action: "release"'));
-    assert.ok(release > calls.findIndex((line) => line.includes("/api/health")));
+    const research = calls.findIndex(line => line.includes("--check-research-services"));
+    assert.ok(research > calls.findIndex((line) => line.includes("/api/health")));
+    assert.ok(release > research);
     assert.ok(release < calls.indexOf(`restart ${PROJECT}-open-science-release-receipt-1`));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
@@ -632,7 +649,7 @@ test("a changed receipt scheduler starts after the maintenance lease is released
 });
 
 test("a maintenance switch refuses unknown activity and preserves the lease when health or release fails", { skip }, async () => {
-  for (const scenario of [{ activity: "unknown HTTP 503" }, { healthExit: 1 }, { maintenanceReleaseFails: true }]) {
+  for (const scenario of [{ activity: "unknown HTTP 503" }, { healthExit: 1 }, { researchServicesUnavailable: true }, { maintenanceReleaseFails: true }]) {
     const { root } = await host();
     try {
       const stateFile = path.join(root, "docker-state.json");

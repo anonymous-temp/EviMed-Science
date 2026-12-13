@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fixtureGitEnv } from "./deltaFixture.mjs";
 import { fileURLToPath } from "node:url";
 
 const ops = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -85,7 +86,8 @@ test("Step 0: a name that merely contains two dots is an ordinary file name, not
 
 test("make-delta-archive: the archive carries changed files, every deleted path (项目代码 included, unquoted) and the header", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "delta-archive-"));
-  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: dir, encoding: "utf8" });
+  const env = fixtureGitEnv(dir);
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { env, cwd: dir, encoding: "utf8" });
   try {
     git("init", "-q");
     for (const [file, text] of [["OpenScience/a.txt", "a\n"], ["OpenScience/gone.txt", "g\n"], ["项目代码/meta/start.py", "s\n"], ["项目代码/meta/keep.py", "k\n"], ["docs/old.md", "d\n"]]) {
@@ -98,7 +100,7 @@ test("make-delta-archive: the archive carries changed files, every deleted path 
     await rm(path.join(dir, "OpenScience/gone.txt")); await rm(path.join(dir, "项目代码/meta/start.py")); await rm(path.join(dir, "docs/old.md"));
     git("add", "-A"); git("commit", "-qm", "change");
     const out = path.join(dir, "..", `delta-${process.pid}.tgz`);
-    const made = await bash([makeArchive, base, out], { cwd: dir });
+    const made = await bash([makeArchive, base, out], { env, cwd: dir });
     assert.equal(made.code, 0, made.stderr);
     const listing = execFileSync("tar", ["-tzf", out], { encoding: "utf8" }).split("\n").filter(Boolean);
     assert.ok(listing.includes("src/OpenScience/a.txt") && listing.includes("src/项目代码/meta/new.py") && listing.includes("src/DELETED"), listing.join(","));
@@ -111,8 +113,28 @@ test("make-delta-archive: the archive carries changed files, every deleted path 
     assert.deepEqual(deleted.slice(1).filter(Boolean).sort(), ["OpenScience/gone.txt", "docs/old.md", "项目代码/meta/start.py"]);
     await rm(extract, { recursive: true, force: true }); await rm(out, { force: true });
     // Nothing changed: no archive, by name.
-    const empty = await bash([makeArchive, "HEAD", path.join(dir, "e.tgz")], { cwd: dir });
+    const empty = await bash([makeArchive, "HEAD", path.join(dir, "e.tgz")], { env, cwd: dir });
     assert.notEqual(empty.code, 0);
     assert.match(empty.stderr, /changes nothing/);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("delta fixture commits cannot use an inherited repository or index", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "git-isolation-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cwd = path.join(root, "fixture"), decoy = path.join(root, "outside");
+  await mkdir(cwd);
+  await mkdir(decoy);
+  const env = fixtureGitEnv(cwd, {
+    PATH: process.env.PATH, GIT_DIR: path.join(decoy, "git"),
+    GIT_WORK_TREE: decoy, GIT_INDEX_FILE: path.join(decoy, "index"),
+  });
+  const git = (...args) => execFileSync("git", args, { env, cwd, encoding: "utf8" });
+  git("init", "-q");
+  await writeFile(path.join(cwd, "test.txt"), "test");
+  git("add", "-A");
+  git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "test");
+  assert.deepEqual(await readdir(decoy), []);
+  assert.equal(git("ls-files").trim(), "test.txt");
+  assert.equal(git("rev-parse", "--git-dir").trim(), ".git");
 });

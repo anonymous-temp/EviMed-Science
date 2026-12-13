@@ -4566,6 +4566,26 @@
    "test": "scripts/ops/test/researchRelease.test.mjs::a single bad observation stops the release, even with a higher primary score"
   },
   {
+   "id": "R1213-DELTA-TEST-ISOLATION",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "isolate temporary repositories from inherited Git bindings in release tests",
+   "class": "guard",
+   "source": ["An inherited Git directory redirected temporary release test commits into the calling branch despite the disposable working directory"],
+   "kind": "property",
+   "test": "scripts/ops/test/applyReleaseDeletions.test.mjs::delta fixture commits cannot use an inherited repository or index"
+  },
+  {
+   "id": "R1213-RESEARCH-REFERENCES",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "verify the seven research service origins before releasing a deployment drain",
+   "class": "guard",
+   "source": ["32 web readiness checks passed while the staged pharmacy adapter without its reference index was unhealthy", "MR reported ready with different source access on the live and rehearsal stacks"],
+   "kind": "property",
+   "test": "scripts/ops/test/researchServices.test.mjs::a responding adapter without its reference index blocks admission"
+  },
+  {
    "id": "R1213-CAPSULE-ORDER",
    "commit": null,
    "date": "2026-12-13",

@@ -182,6 +182,9 @@ export function assess(report, incumbent, target, registration, now = Date.now()
     && ratios.every(r => Number.isFinite(r) && r > 0) ? (ratios[middle - 1] + ratios[middle]) / 2 : null;
   if (primary === "duration") gain = medianDurationRatio !== null && medianDurationRatio <= 0.90;
   if (!gain) issues.push("no-primary-gain");
+  const sources = review.mrSources;
+  if (!["gwas_catalog", "opengwas", "gwas_catalog+opengwas"].includes(sources?.live)
+    || sources.baseline !== sources.live || sources.candidate !== sources.live) issues.push("mr-source-parity");
   if (!hash(review.generalControls) || !sameSet(review.generalPassed, controls) || !hash(review.costAndLatency)
     || review.withinBudget !== true || review.ciRevision !== target.source.revision || !hash(review.ciEvidence)
     || review.ciPassed !== true || review.independentReview !== true) issues.push("controls");
@@ -212,7 +215,7 @@ async function main(args) {
       return { id, baseline, candidate, before, after, usable, criticalErrors, evidence: digest };
     });
     const review = { rows, generalControls: general.digest, generalPassed: general.passed,
-      costAndLatency: cost.digest, withinBudget: cost.withinBudget, ciEvidence: ci.digest,
+      costAndLatency: cost.digest, withinBudget: cost.withinBudget, mrSources: cost.mrSources, ciEvidence: ci.digest,
       ciRevision: ci.revision, ciPassed: ci.passed, independentReview: general.independentReview,
       registration: fingerprint(plan) };
     const report = { baseline: await inspectBatch(left), candidate: await inspectBatch(right), review };
@@ -224,7 +227,7 @@ async function main(args) {
     const [report, plan, before, after] = files.map(read);
     const result = assess(report, before, after, plan);
     if (result.decision !== "eligible") process.exitCode = 1;
-    return result;
+    return { ...result, mrSources: report.review.mrSources.live };
   }
   throw Error("usage: research-release.mjs checklist | inspect CAPTURES | register LIVE NEW PROTOCOL | compare BASE CANDIDATE REVIEW_DIR PLAN LIVE NEW | verify REPORT PLAN LIVE NEW");
 }

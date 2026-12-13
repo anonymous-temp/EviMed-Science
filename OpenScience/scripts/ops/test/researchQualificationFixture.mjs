@@ -19,6 +19,7 @@ export function fixture(target = { app: { releaseId: "new" }, source: { revision
   const review = { registration: digest(JSON.stringify(plan)), generalControls: digest("general"),
     generalPassed: ["conversation", "writing", "files", "spreadsheet", "code", "follow-up"],
     ciEvidence: digest("ci"), ciPassed: true, ciRevision: target.source.revision, independentReview: true,
+    mrSources: { live: "gwas_catalog+opengwas", baseline: "gwas_catalog+opengwas", candidate: "gwas_catalog+opengwas" },
     withinBudget: true, costAndLatency: digest("cost"),
     rows: exercises.map(({ id, total }, i) => ({ id, before: Array(total).fill(i !== 0), after: Array(total).fill(true), evidence: digest("review" + id),
       usable: true, criticalErrors: 0, baseline: baseline[i].run, candidate: candidate[i].run })) };

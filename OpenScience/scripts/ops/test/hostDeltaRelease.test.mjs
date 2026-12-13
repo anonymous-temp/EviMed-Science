@@ -5,6 +5,7 @@ import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat,
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fixtureGitEnv } from "./deltaFixture.mjs";
 import { fileURLToPath } from "node:url";
 
 process.umask(0o022);
@@ -16,7 +17,8 @@ const put = async (file, text = "x\n", mode = 0o644) => { await mkdir(path.dirna
 async function scene() {
   const base = await mkdtemp(path.join(await realpath(tmpdir()), "delta-release-"));
   const repo = path.join(base, "repo"), host = path.join(base, "host");
-  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: repo, encoding: "utf8" });
+  const env = fixtureGitEnv(repo);
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { env, cwd: repo, encoding: "utf8" });
   await mkdir(repo, { recursive: true });
   git("init", "-q");
   // The repository: the scripts the delta runs from the tree, the runtime Dockerfile pins, the sources.
@@ -39,7 +41,7 @@ async function scene() {
   // The host: the live release as it is checked out at OLD, plus what makes it the hand-cut kind.
   const live = path.join(host, "releases", OLD);
   await mkdir(live, { recursive: true });
-  execFileSync("bash", ["-c", `git archive ${old} | tar -x -C "${live}"`], { cwd: repo, stdio: "pipe" });
+  execFileSync("bash", ["-c", `git archive ${old} | tar -x -C "${live}"`], { env, cwd: repo, stdio: "pipe" });
   const prior = path.join(host, "releases/6a5b4ccbab21");
   await put(path.join(prior, "monitoring/prometheus.json"), "{\"from\":\"prior\"}\n");
   await mkdir(path.join(live, "OpenScience/deploy/web"), { recursive: true });
@@ -57,7 +59,7 @@ case "$1 $2" in
 esac
 `, 0o755);
   const archive = path.join(base, "delta.tgz");
-  execFileSync("bash", [path.join(ops, "make-delta-archive.sh"), old, archive], { cwd: repo, stdio: "pipe" });
+  execFileSync("bash", [path.join(ops, "make-delta-archive.sh"), old, archive], { env, cwd: repo, stdio: "pipe" });
   return { base, host, live, archive, repo };
 }
 
