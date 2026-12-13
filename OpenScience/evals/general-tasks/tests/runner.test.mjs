@@ -121,3 +121,18 @@ test('a Linux lab points at its staged Landlock launcher and refuses a missing o
     assert.ok(config.runnerFailureSignatures.includes('landlock-run: landlock is not enforced'));
   } finally { fs.rmSync(tree, { recursive: true, force: true }); }
 });
+
+test('the native control uses only registered persona variables on every preset', () => {
+  // DSH 0.2.1 moved the directory to the runtime context. An unknown variable
+  // prevents the first model request even when dispatch was accepted.
+  const supported = (prefix) => [...prefix.matchAll(/{{\s*([^{}]+?)\s*}}/g)]
+    .every(([, variable]) => ['model', 'provider'].includes(variable));
+  assert.ok(supported('On {{provider}}, running {{model}}.'));
+  assert.equal(supported('Working in {{cwd}}.'), false);
+  for (const file of ['evimed-universal.patch.yml', 'evimed-universal/agent.cordis.yml']) {
+    const original = fs.readFileSync(path.join(OS, 'packages/socket/presets', file), 'utf8');
+    const { text, replaced } = replacePersonaPrefix(original);
+    const prefix = text.split('\n').find((line) => line.trim() === NEUTRAL_PERSONA);
+    assert.ok(replaced && prefix && supported(prefix), file);
+  }
+});

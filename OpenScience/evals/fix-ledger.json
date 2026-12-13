@@ -4284,6 +4284,156 @@
    "source": ["development archive exposure review"],
    "kind": "property",
    "test": "evals/paper-gold/test_oa_evidence.py::test_metadata_only_reservation_is_not_isolated_from_citations_or_trials"
+  },
+  {
+   "id": "R1213-NATIVE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "remove the obsolete directory placeholder that stalled the neutral control before a kernel model request",
+   "class": "test-harness",
+   "source": ["two canceled automatic native controls"],
+   "kind": "property",
+   "test": "evals/general-tasks/tests/runner.test.mjs::the native control uses only registered persona variables on every preset"
+  },
+  {
+   "id": "R1213-MOUNT",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "compare source, mounted method and observed bytes after JSONB frontmatter serialization",
+   "class": "provenance",
+   "source": ["method delivery diagnostic"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_paired.py::test_wrong_or_missing_mounted_bytes_and_failed_startup_never_count_as_delivery"
+  },
+  {
+   "id": "R1213-STEM",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "exclude both members of a disputed question pair while retaining the original descriptive outcomes",
+   "class": "statistics",
+   "source": ["independent science review of the first scenario revision"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_paired.py::test_disputed_questions_exclude_the_whole_pair_without_erasing_raw_scores"
+  },
+  {
+   "id": "R1213-OPTIONS",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "break cyclic answer placement in synthetic transfer questions",
+   "class": "test-harness",
+   "source": ["position rule recovered every original answer index"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/scenarios/test_cases.py::test_position_rules_detect_the_v1_counterexample"
+  },
+  {
+   "id": "R1213-TIMELINE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "ensure trial reports allow enough calendar time for their last follow-up",
+   "class": "time",
+   "source": ["two publication dates predated follow-up"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/scenarios/test_cases.py::test_report_timelines_are_possible"
+  },
+  {
+   "id": "R1213-SCOPE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "never reinstate an excluded publication through search-only expansions",
+   "class": "provenance",
+   "source": ["independent bilingual search diagnostic"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_retrieval_review.py::test_search_text_never_changes_returned_evidence_or_restores_an_exclusion"
+  },
+  {
+   "id": "R1213-REASONS",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "keep unsupported reasoning visible even where numeric targets match",
+   "class": "statistics",
+   "source": ["two explanations falsely asserted disjoint recruitment windows"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_paired.py::test_a_correct_number_does_not_upgrade_a_partial_reason_or_a_misaligned_review"
+  },
+  {
+   "id": "R1213-EVENTS",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "do not add duplicate participants or impute an exact event union from participant overlap alone",
+   "class": "statistics",
+   "source": ["partial-identification check on two reports of one trial"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_overlap.py::test_bounds_are_attainable_and_exhaust_all_small_populations"
+  },
+  {
+   "id": "R1213-BANK",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "bind scientific review to the whole generated bank and the exact question source",
+   "class": "provenance",
+   "source": ["early review could carry a current digest with a superseded prompt"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_paired.py::test_matching_review_hash_cannot_launder_another_bank"
+  },
+  {
+   "id": "R1213-MISSING",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "keep the reviewed replies in an incomplete run and expose empty samples",
+   "class": "statistics",
+   "source": ["review join lost available replies after one missing cell"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_paired.py::test_missing_reply_preserves_other_reviews_and_zero_stays_unmeasured"
+  },
+  {
+   "id": "R1213-UNAVAILABLE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "distinguish expired evidence from a retrieval miss",
+   "class": "provenance",
+   "source": ["a stale strict target counted toward the ranking denominator"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_retrieval_review.py::test_expired_direct_target_is_unavailable_not_a_ranking_miss"
+  },
+  {
+   "id": "R1213-REGISTRATION",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "register a validated UTF-8 solver plan as a unit",
+   "class": "provenance",
+   "source": ["an interrupted write left an unusable destination"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_paired.py::test_interrupted_utf8_write_leaves_no_partially_registered_plan"
+  },
+  {
+   "id": "R1213-OBSERVER",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "separate observed empty mounts from absent observations across the runner boundary",
+   "class": "provenance",
+   "source": ["delivery fields previously existed only in local instrumentation"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_receipt.py::test_actual_observer_shape_distinguishes_missing_wrong_and_unopened_methods"
+  },
+  {
+   "id": "R1213-JOINT",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "condition event bounds on the actual union size when testing joint reachability",
+   "class": "statistics",
+   "source": ["the two attainable marginal ranges include impossible joint assignments"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_overlap.py::test_fixed_union_size_rules_out_unattainable_endpoint_combinations"
+  },
+  {
+   "id": "R1213-TERMS",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "return empty hits for a nonempty corpus without searchable terms",
+   "class": "statistics",
+   "source": ["zero mean length caused division by zero for punctuation-only records"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_retrieval.py::test_all_punctuation_records_have_no_searchable_terms"
   }
  ]
 }

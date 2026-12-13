@@ -122,5 +122,13 @@ claim until delivery is verified. An undelivered intervention tells us nothing a
   review issues first and leakage issues on the next attempt.
 - Whether a seeded candidate method mounts with learning off is a property of the tree under test. `delivery` measures it from
   `methodsLoaded` and does not assume it.
-- On 2026-12-13 only the synthetic example was built, validated and run through refusal controls (61 tests). No real items, no
-  arm runs and no model calls were made.
+- On 2026-12-13 the blind protocol ran its synthetic example and refusal controls only.
+  All model calls that day for the exercises below were separate development diagnostics.
+
+## Development diagnostics outside the blind protocol
+
+The [paired diagnostic](development.md) uses openly constructed problems and
+public, already exposed readings. Its input schema and arm labels are local to
+that exercise. Never merge its observations with the blind suites above. The
+separate [source index](retrieval.md) and [scenario bank](scenarios/README.md)
+have no production imports or publication path.
