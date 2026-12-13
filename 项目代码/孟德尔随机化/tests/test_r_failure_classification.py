@@ -26,13 +26,6 @@ from r_scripts import templates
 ROOT = Path(__file__).resolve().parents[1]
 R_LIBRARY = ROOT / ".r-lib"
 
-_TEMPLATE_ARGS = dict(
-    token_line='Sys.setenv(OPENGWAS_JWT="expired.jwt.value")',
-    exposure_id="ieu-a-2",
-    outcome_id="ieu-a-7",
-    thresholds="5e-08, 5e-06, 5e-05",
-)
-
 # Both OpenGWAS calls raise the message the API returns for an expired JWT;
 # everything else is the shipped template.
 _AUTH_STUB = """
@@ -50,8 +43,8 @@ extract_outcome_data <- function(...) NULL
 
 
 def _run_standard_template(tmp_path: Path, stub: str) -> subprocess.CompletedProcess:
-    script = templates.MR_STANDARD_TEMPLATE.format(
-        output_dir=str(tmp_path), **_TEMPLATE_ARGS
+    script = mr_executor._build_standard_script(
+        "ieu-a-2", "ieu-a-7", tmp_path, "expired.jwt.value", mr_executor.DEFAULT_PVAL_THRESHOLDS,
     )
     script = script.replace("library(TwoSampleMR)\n", "library(TwoSampleMR)\n" + stub, 1)
     script_path = tmp_path / "run.R"

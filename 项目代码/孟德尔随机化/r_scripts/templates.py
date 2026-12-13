@@ -3,6 +3,8 @@
 # [POS] r_scripts/templates.py - R script templates
 """R script templates for MR analysis."""
 
+from mr_agent.tools.mr_executor import _STAGE_TIMEOUT_SEC
+
 # --- Failure classification, shared by every template that reaches OpenGWAS ---
 
 # A refused JWT and an empty result set used to be the same artifact: every
@@ -66,6 +68,28 @@ sensitivity_skipped <- character(0)
 note_skip <- function(name, reason) {{
     sensitivity_skipped <<- c(sensitivity_skipped, paste0(name, ": ", reason))
     cat(sprintf("%s skipped: %s\\n", name, reason))
+}}
+stage_seconds <- c(""" + ", ".join(f"{key}={value:g}" for key, value in _STAGE_TIMEOUT_SEC.items()) + """)
+timed_out_stages <- character(0)
+optional_stage <- function(name, expr, on_failure=NULL) {{
+    seconds <- stage_seconds[[name]]
+    start <- proc.time()[["elapsed"]]
+    # R checks limits at interrupt points. Sleep and native code can return
+    # without an interrupt, so check elapsed time before accepting a result.
+    setTimeLimit(elapsed=seconds, transient=TRUE)
+    value <- tryCatch(force(expr), error=function(e) e,
+                      finally=setTimeLimit(cpu=Inf, elapsed=Inf, transient=FALSE))
+    failed <- inherits(value, "error")
+    expired <- proc.time()[["elapsed"]] - start >= seconds ||
+        (failed && grepl("elapsed time limit", conditionMessage(value), fixed=TRUE))
+    if (expired || failed) {{
+        if (expired) timed_out_stages <<- c(timed_out_stages, name)
+        reason <- if (expired) sprintf("not finished within %g s", seconds) else conditionMessage(value)
+        note_skip(name, reason)
+        if (!is.null(on_failure)) on_failure(reason, expired)
+        return(invisible(NULL))
+    }}
+    invisible(value)
 }}
 """
 
@@ -180,7 +204,7 @@ isq_gx <- function(beta_exposure, se_exposure) {{
 
 _SENSITIVITY_BLOCK = """
 # --- Radial MR ---
-tryCatch({{
+optional_stage("radial_mr", {{
     if (!runs("radial_mr")) {{
         # declined above, with its reason
     }} else if (!requireNamespace("RadialMR", quietly = TRUE)) {{
@@ -203,14 +227,12 @@ tryCatch({{
         write.csv(radial_df, file.path(output_dir, "radial.csv"),
             row.names=FALSE)
     }}
-}}, error = function(e) {{
-    note_skip("radial_mr", e$message)
 }})
 
 # --- Contamination mixture ---
 # The method is MendelianRandomization::mr_conmix, reached through an MRInput
 # object rather than loose vectors.
-tryCatch({{
+optional_stage("contamination_mixture", {{
     if (!runs("contamination_mixture")) {{
         # declined above, with its reason
     }} else if (!requireNamespace("MendelianRandomization", quietly = TRUE)) {{
@@ -233,8 +255,6 @@ tryCatch({{
         write.csv(conmix_df, file.path(output_dir, "conmix.csv"),
             row.names=FALSE)
     }}
-}}, error = function(e) {{
-    note_skip("contamination_mixture", e$message)
 }})
 """
 
@@ -246,68 +266,161 @@ tryCatch({{
 # has length zero") and the report said nothing about direction; the input a
 # test lacks is now written as the reason it was not computed.
 #
-# MR-PRESSO's outlier-corrected estimate and distortion test were computed and
-# dropped: only the global p and an outlier count were kept, and the count
-# compared p-value strings ("<0.064") with 0.05 in the locale's collation. The
-# corrected estimate, the variants it removed, and why there is none are now
-# written; the count is the set MR-PRESSO itself removed. NbDistribution is
-# sized so the Bonferroni-corrected outlier test can reach its threshold: with
-# 1000 draws and 64 variants its resolution was 0.064 and MR-PRESSO warned
-# "Outlier test unstable". Its run time grows with variants² × draws, so the
-# draws stop where the cost reaches that of the old fixed 1000 draws at 150
-# variants (about seven minutes of a per-pair R budget of fifteen); past it the
-# resolution is written beside the outliers instead of silently exceeding 0.05.
-_DIRECTION_AND_OUTLIER_BLOCK = """
-steiger_fields <- c("pval.exposure", "samplesize.exposure", "pval.outcome", "samplesize.outcome")
-steiger_values <- as.data.frame(lapply(steiger_fields, function(field) {{
-    if (field %in% names(dat)) suppressWarnings(as.numeric(dat[[field]])) else rep(NA_real_, nrow(dat))
-}}))
-names(steiger_values) <- steiger_fields
-steiger_absent <- steiger_fields[vapply(steiger_values, function(column) all(is.na(column)), logical(1))]
-steiger_rows <- complete.cases(steiger_values)
-steiger_scale <- "quantitative"
-write_steiger <- function(status, reason, verdict=NA, pval=NA, r2_exposure=NA, r2_outcome=NA) {{
-    write.csv(data.frame(status=status, reason=reason, n_variants=sum(steiger_rows),
-        scale=steiger_scale,
-        correct_causal_direction=verdict, steiger_pval=pval,
-        snp_r2.exposure=r2_exposure, snp_r2.outcome=r2_outcome),
-        file.path(output_dir, "steiger.csv"), row.names=FALSE)
+# Single-exposure MR-PRESSO 1.0 (rondolab/MR-PRESSO, R/mr_presso.R).
+# Retire this specialization when upstream passes the numerical and timing
+# probes in test_vector_presso.py within the optional stage budget.
+_PRESSO_BLOCK = """
+presso_loo <- function(x, y, w) {{
+    xy <- w * x * y
+    xx <- w * x^2
+    (sum(xy) - xy) / (sum(xx) - xx)
 }}
-# A binary trait's variance explained is defined on the liability scale, which
-# needs the case and control counts and the population prevalence
-# (TwoSampleMR::add_rsq -> get_r_from_lor when units = "log odds"). Without all
-# three, the p-value / sample-size approximation would treat the trait as
-# quantitative and understate the observed-scale r2 (BMI -> CHD with 6%
-# prevalence passes "correct direction" that way), so the test is declined.
-steiger_binary <- c(exposure = {exposure_binary}, outcome = {outcome_binary})
-steiger_blocked <- character(0)
-for (role in names(steiger_binary)) {{
-    if (!isTRUE(steiger_binary[[role]])) next
-    needed <- paste0(c("ncase.", "ncontrol.", "prevalence."), role)
-    usable <- needed[vapply(needed, function(name) {{
-        name %in% names(dat) && all(is.finite(suppressWarnings(as.numeric(dat[[name]]))))
-    }}, logical(1))]
-    if (length(usable) == length(needed)) {{
-        dat[[paste0("units.", role)]] <- "log odds"
-        steiger_scale <- "liability"
-    }} else {{
-        steiger_blocked <- c(steiger_blocked, sprintf(
-            "the %s is binary and its liability-scale r2 needs %s (missing: %s)",
-            role, paste(needed, collapse = ", "), paste(setdiff(needed, usable), collapse = ", ")))
+
+presso_bound <- function(p, resolution) {{
+    if (isTRUE(p == 0)) paste0("<", resolution) else p
+}}
+
+presso_distortion <- function(x, y, w, flagged, raw, corrected, draws, chunk) {{
+    # Upstream getRandomBias prepends the outliers, samples the remainder
+    # independently with replacement, then keeps only the first n - k rows.
+    # This odd truncation can even leave ONLY outliers in the simulated fit.
+    pool <- setdiff(seq_along(x), flagged)
+    fixed <- flagged[seq_len(min(length(pool), length(flagged)))]
+    count <- length(pool) - length(fixed)
+    xy <- w * x * y
+    xx <- w * x^2
+    fixed_xy <- sum(xy[fixed])
+    fixed_xx <- sum(xx[fixed])
+    bias <- (raw - corrected) / abs(corrected)
+    hits <- 0
+    for (start in seq.int(1L, draws, by=chunk)) {{
+        m <- min(chunk, draws - start + 1L)
+        if (count > 0L) {{
+            # The first element of each fresh permutation is uniform. Avoid
+            # generating discarded elements (same law, different RNG stream).
+            idx <- pool[sample.int(length(pool), count * m, replace=TRUE)]
+            b <- (fixed_xy + colSums(matrix(xy[idx], count))) /
+                 (fixed_xx + colSums(matrix(xx[idx], count)))
+        }} else {{
+            b <- rep(fixed_xy / fixed_xx, m)
+        }}
+        hits <- hits + sum(abs((raw - b) / abs(b)) > abs(bias))
     }}
+    list(`Outliers Indices`=flagged, `Distortion Coefficient`=100 * bias,
+         Pvalue=presso_bound(hits / draws, 1 / draws))
 }}
-# Every input the test lacks is named, the sample sizes included: the p-value
-# approximation and the Steiger z test both need samplesize.exposure and
-# samplesize.outcome whatever the scale.
-if (length(steiger_absent) > 0L) {{
-    steiger_blocked <- c(steiger_blocked, sprintf("no instrument has %s", paste(steiger_absent, collapse=", ")))
+
+presso_single <- function(data, draws, threshold=0.05) {{
+    n <- nrow(data)
+    if (n < 4L || n >= draws) stop("MR-PRESSO needs at least four variants and more draws than variants")
+    x <- abs(data$beta.exposure)
+    y <- data$beta.outcome * sign(data$beta.exposure)
+    sx <- data$se.exposure
+    sy <- data$se.outcome
+    w <- 1 / sy^2
+    loo <- presso_loo(x, y, w)
+    predicted <- loo * x
+    observed <- (y - predicted)^2
+    rss <- sum(w * observed)
+    if (!is.finite(rss)) stop("Non-finite leave-one-out RSS")
+    global_hits <- 0
+    hits <- numeric(n)
+    # Each column consumes one draw in package order using the script RNG.
+    # At 5000 variants a 32-column double matrix takes 1.28 MB.
+    chunk <- 32L
+    for (start in seq.int(1L, draws, by=chunk)) {{
+        m <- min(chunk, draws - start + 1L)
+        z <- matrix(rnorm(2L * n * m, c(x, predicted), c(sx, sy)), 2L * n)
+        xr <- z[seq_len(n), , drop=FALSE]
+        yr <- z[n + seq_len(n), , drop=FALSE]
+        xy <- w * xr * yr
+        xx <- w * xr^2
+        br <- (rep(colSums(xy), each=n) - xy) / (rep(colSums(xx), each=n) - xx)
+        global_hits <- global_hits + sum(colSums(w * (yr - br * xr)^2) > rss)
+        # Only the global test refits on the random exposures.
+        hits <- hits + rowSums((yr - loo * xr)^2 > observed)
+    }}
+    p <- global_hits / draws
+    tests <- list(`Global Test`=list(RSSobs=rss, Pvalue=presso_bound(p, 1 / draws)))
+    raw <- summary(lm(y ~ -1 + x, weights=w))$coefficients[1, ]
+    corrected <- rep(NA_real_, 4L)
+    if (p < threshold) {{
+        adj <- pmin(1, hits / draws * n)
+        # Upstream uses inclusive <= for variants, strict < for the global test.
+        flagged <- which(adj <= threshold)
+        tests$`Outlier Test` <- data.frame(RSSobs=observed,
+            Pvalue=replace(adj, adj == 0, paste0("<", n / draws)), row.names=row.names(data))
+        if (length(flagged) > 0L && length(flagged) < n) {{
+            corrected <- summary(lm(y ~ -1 + x, weights=w, subset=-flagged))$coefficients[1, ]
+            distortion <- presso_distortion(x, y, w, flagged, raw[[1]], corrected[[1]], draws, chunk)
+        }} else {{
+            label <- if (length(flagged)) "All SNPs considered as outliers" else "No significant outliers"
+            distortion <- list(`Outliers Indices`=label, `Distortion Coefficient`=NA, Pvalue=NA)
+        }}
+        tests$`Distortion Test` <- distortion
+    }}
+    main <- data.frame("beta.exposure", c("Raw", "Outlier-corrected"), rbind(raw, corrected),
+                       row.names=NULL)
+    names(main) <- c("Exposure", "MR Analysis", "Causal Estimate", "Sd", "T-stat", "P-value")
+    list(`Main MR results`=main, `MR-PRESSO results`=tests)
 }}
-if (length(steiger_blocked) > 0L) {{
-    steiger_reason <- paste(steiger_blocked, collapse = "; ")
-    write_steiger("not_computable", steiger_reason)
-    note_skip("steiger", paste("not computable:", steiger_reason))
-}} else {{
-    tryCatch({{
+"""
+
+# On 1.5 CPUs upstream took ~0.23 s/draw at 30 variants and ~1.5 s
+# at 78 (~40 min for 1560 draws, beyond the 900 s script limit).
+# Closed-form leave-one-out slopes now cost O(n) per draw. Record the
+# actual Bonferroni resolution even when the 20,000 draw cap binds.
+_DIRECTION_AND_OUTLIER_BLOCK = """
+optional_stage("steiger", {{
+    steiger_fields <- c("pval.exposure", "samplesize.exposure", "pval.outcome", "samplesize.outcome")
+    steiger_values <- as.data.frame(lapply(steiger_fields, function(field) {{
+        if (field %in% names(dat)) suppressWarnings(as.numeric(dat[[field]])) else rep(NA_real_, nrow(dat))
+    }}))
+    names(steiger_values) <- steiger_fields
+    steiger_absent <- steiger_fields[vapply(steiger_values, function(column) all(is.na(column)), logical(1))]
+    steiger_rows <- complete.cases(steiger_values)
+    steiger_scale <- "quantitative"
+    write_steiger <- function(status, reason, verdict=NA, pval=NA, r2_exposure=NA, r2_outcome=NA) {{
+        write.csv(data.frame(status=status, reason=reason, n_variants=sum(steiger_rows),
+            scale=steiger_scale,
+            correct_causal_direction=verdict, steiger_pval=pval,
+            snp_r2.exposure=r2_exposure, snp_r2.outcome=r2_outcome),
+            file.path(output_dir, "steiger.csv"), row.names=FALSE)
+    }}
+    # A binary trait's variance explained is defined on the liability scale, which
+    # needs the case and control counts and the population prevalence
+    # (TwoSampleMR::add_rsq -> get_r_from_lor when units = "log odds"). Without all
+    # three, the p-value / sample-size approximation would treat the trait as
+    # quantitative and understate the observed-scale r2 (BMI -> CHD with 6%
+    # prevalence passes "correct direction" that way), so the test is declined.
+    steiger_binary <- c(exposure = {exposure_binary}, outcome = {outcome_binary})
+    steiger_blocked <- character(0)
+    for (role in names(steiger_binary)) {{
+        if (!isTRUE(steiger_binary[[role]])) next
+        needed <- paste0(c("ncase.", "ncontrol.", "prevalence."), role)
+        usable <- needed[vapply(needed, function(name) {{
+            name %in% names(dat) && all(is.finite(suppressWarnings(as.numeric(dat[[name]]))))
+        }}, logical(1))]
+        if (length(usable) == length(needed)) {{
+            dat[[paste0("units.", role)]] <- "log odds"
+            steiger_scale <- "liability"
+        }} else {{
+            steiger_blocked <- c(steiger_blocked, sprintf(
+                "the %s is binary and its liability-scale r2 needs %s (missing: %s)",
+                role, paste(needed, collapse = ", "), paste(setdiff(needed, usable), collapse = ", ")))
+        }}
+    }}
+    # Every input the test lacks is named, the sample sizes included: the p-value
+    # approximation and the Steiger z test both need samplesize.exposure and
+    # samplesize.outcome whatever the scale.
+    if (length(steiger_absent) > 0L) {{
+        steiger_blocked <- c(steiger_blocked, sprintf("no instrument has %s", paste(steiger_absent, collapse=", ")))
+    }}
+    if (length(steiger_blocked) > 0L) {{
+        steiger_reason <- paste(steiger_blocked, collapse = "; ")
+        write_steiger("not_computable", steiger_reason)
+        note_skip("steiger", paste("not computable:", steiger_reason))
+    }} else {{
         steiger <- directionality_test(dat[steiger_rows, ])
         write_steiger("computed",
             if (all(steiger_rows)) "" else sprintf(
@@ -317,30 +430,23 @@ if (length(steiger_blocked) > 0L) {{
             steiger$snp_r2.exposure, steiger$snp_r2.outcome)
         cat(sprintf("Steiger (%s scale): correct_causal_direction=%s, p=%.4e\\n",
             steiger_scale, steiger$correct_causal_direction, steiger$steiger_pval))
-    }}, error = function(e) {{
-        write_steiger("failed", e$message)
-        note_skip("steiger", e$message)
-    }})
-}}
+    }}
+}}, on_failure=function(reason, expired) {{
+    if (exists("write_steiger")) {{
+        tryCatch(write_steiger("failed", reason), error=function(e) note_skip("steiger", e$message))
+    }}
+}})
 
-tryCatch({{
+optional_stage("mr_presso", {{
     if (!runs("mr_presso")) {{
         # declined above, with its reason
-    }} else if (!requireNamespace("MRPRESSO", quietly = TRUE)) {{
-        note_skip("mr_presso", "MRPRESSO package not installed")
     }} else {{
         presso_columns <- c("beta.outcome", "beta.exposure", "se.outcome", "se.exposure")
         presso_dat <- as.data.frame(dat)
         presso_dat <- presso_dat[complete.cases(presso_dat[, presso_columns]), ]
         presso_threshold <- 0.05
-        presso_draws <- max(1000L, min(as.integer(ceiling(nrow(presso_dat) / presso_threshold)),
-            as.integer(floor(150^2 * 1000 / nrow(presso_dat)^2))))
-        presso <- MRPRESSO::mr_presso(
-            BetaOutcome = "beta.outcome", BetaExposure = "beta.exposure",
-            SdOutcome = "se.outcome", SdExposure = "se.exposure",
-            OUTLIERtest = TRUE, DISTORTIONtest = TRUE,
-            data = presso_dat, NbDistribution = presso_draws,
-            SignifThreshold = presso_threshold)
+        presso_draws <- max(1000L, min(20000L, ceiling(nrow(presso_dat) / presso_threshold)))
+        presso <- presso_single(presso_dat, presso_draws, presso_threshold)
         presso_tests <- presso$`MR-PRESSO results`
         presso_main <- presso$`Main MR results`
         presso_raw <- presso_main[presso_main$`MR Analysis` == "Raw", ]
@@ -383,8 +489,6 @@ tryCatch({{
             corrected_reason = presso_reason),
             file.path(output_dir, "mrpresso.csv"), row.names=FALSE)
     }}
-}}, error = function(e) {{
-    note_skip("mr_presso", e$message)
 }})
 """
 
@@ -392,7 +496,7 @@ tryCatch({{
 
 _PLOT_BLOCK = """
 diagnostic_plots <- list()
-render_diagnostic <- function(name, make_plots, minimum_snps) {{
+render_diagnostic <- function(name, make_plots, minimum_snps, dependency="") {{
     old_files <- list.files(output_dir,
         pattern=paste0("^", name, "(-[0-9][0-9][0-9])?\\\\.(pdf|png)$"), full.names=TRUE)
     unlink(old_files)
@@ -406,8 +510,13 @@ render_diagnostic <- function(name, make_plots, minimum_snps) {{
             reason_code="insufficient_instruments", pages=0L)
         return(invisible(NULL))
     }}
+    if (dependency %in% timed_out_stages) {{
+        diagnostic_plots[[name]] <<- list(status="skipped", reason_code="stage_timeout",
+            stage=dependency, pages=0L)
+        return(invisible(NULL))
+    }}
     created <- character(0)
-    tryCatch({{
+    optional_stage(name, {{
         plots <- make_plots()
         if (!is.list(plots) || length(plots) == 0L ||
             !all(vapply(plots, inherits, logical(1), "ggplot"))) {{
@@ -428,19 +537,21 @@ render_diagnostic <- function(name, make_plots, minimum_snps) {{
         }}
         diagnostic_plots[[name]] <<- list(status="ready", reason_code="",
             pages=length(plots))
-    }}, error=function(e) {{
-        # Failed renders are diagnostics, never successfully generated figures.
+    }}, on_failure=function(reason, expired) {{
         unlink(created)
-        diagnostic_plots[[name]] <<- list(status="failed",
-            reason_code="plot_render_failed", pages=0L)
-        cat(sprintf("%s: plot_render_failed\\n", name))
+        diagnostic_plots[[name]] <<- if (expired) {{
+            list(status="skipped", reason_code="stage_timeout", stage=name, pages=0L)
+        }} else {{
+            list(status="failed", reason_code="plot_render_failed", pages=0L)
+        }}
     }})
 }}
 render_diagnostic("scatter_plot", function() mr_scatter_plot(mr_res, dat), 2L)
-res_single <- tryCatch(mr_singlesnp(dat), error=function(e) NULL)
-render_diagnostic("forest_plot", function() mr_forest_plot(res_single), 2L)
-render_diagnostic("funnel_plot", function() mr_funnel_plot(res_single), 2L)
-render_diagnostic("loo_plot", function() mr_leaveoneout_plot(mr_leaveoneout(dat)), 3L)
+res_single <- optional_stage("single_variant", mr_singlesnp(dat))
+render_diagnostic("forest_plot", function() mr_forest_plot(res_single), 2L, "single_variant")
+render_diagnostic("funnel_plot", function() mr_funnel_plot(res_single), 2L, "single_variant")
+res_loo <- if (nrow(dat) >= 3L) optional_stage("leave_one_out", mr_leaveoneout(dat)) else NULL
+render_diagnostic("loo_plot", function() mr_leaveoneout_plot(res_loo), 3L, "leave_one_out")
 write(toJSON(diagnostic_plots, auto_unbox=TRUE),
     file.path(output_dir, "diagnostic-plots.json"))
 """
@@ -578,7 +689,7 @@ mr_table <- mr_res
 # Two instruments: the inverse-variance weighted estimate and each instrument's
 # own Wald ratio (Wald 1940; first-order standard error se_out / |beta_exp|).
 if (k == 2L && nrow(mr_res) > 0) {{
-    tryCatch({{
+    optional_stage("per_instrument_wald_ratio", {{
         wald <- data.frame(
             id.exposure = dat$id.exposure, id.outcome = dat$id.outcome,
             outcome = dat$outcome, exposure = dat$exposure,
@@ -587,41 +698,49 @@ if (k == 2L && nrow(mr_res) > 0) {{
             se = dat$se.outcome / abs(dat$beta.exposure), stringsAsFactors = FALSE)
         wald$pval <- 2 * pnorm(abs(wald$b / wald$se), lower.tail = FALSE)
         mr_table <- rbind(mr_res[, names(wald)], wald)
-    }}, error = function(e) note_skip("per_instrument_wald_ratio", e$message))
+    }})
 }}
 mr_table <- add_intervals(mr_table)
 {or_lines}write.csv(mr_table, file.path(output_dir, "mr_results.csv"), row.names=FALSE)
 
-tryCatch({{
+# Checkpoint the primary analysis before any expensive sensitivity work.
+i2_gx <- if (k >= 3) isq_gx(dat$beta.exposure, dat$se.exposure) else NA_real_
+write_summary <- function(status) {{
+    summary <- list(
+        exposure_id="{exposure_label}", outcome_id="{outcome_label}",
+        n_instruments=k,
+        mean_f_statistic=mean(f_values),
+        i2_gx=if (is.na(i2_gx)) NULL else i2_gx,
+        pval_threshold=used_pval_threshold, pval_threshold_relaxed=used_pval_relaxed,
+        status=status, skipped_analyses=I(sensitivity_skipped))
+    path <- file.path(output_dir, "mr_summary.json")
+    tmp <- paste0(path, ".tmp")
+    write(toJSON(summary, auto_unbox=TRUE, null="null"), tmp)
+    if (!file.rename(tmp, path)) stop("Cannot publish MR summary")
+}}
+write_summary("partial")
+
+optional_stage("heterogeneity", {{
     het <- if (k >= 3) mr_heterogeneity(dat) else if (k == 2L) mr_heterogeneity(dat, method_list = c("mr_ivw")) else NULL
     if (!is.null(het)) write.csv(het, file.path(output_dir, "heterogeneity.csv"), row.names=FALSE)
-}}, error = function(e) note_skip("heterogeneity", e$message))
+}})
 
-tryCatch({{
+optional_stage("egger_intercept", {{
     if (runs("egger_intercept")) {{
         plt <- mr_pleiotropy_test(dat)
         write.csv(plt, file.path(output_dir, "pleiotropy.csv"), row.names=FALSE)
     }}
-}}, error = function(e) note_skip("egger_intercept", e$message))
+}})
 
-# I2GX is recorded whenever an MR-Egger row exists.
-i2_gx <- if (k >= 3) isq_gx(dat$beta.exposure, dat$se.exposure) else NA_real_
 """ + _DIRECTION_AND_OUTLIER_BLOCK + _SENSITIVITY_BLOCK + _PLOT_BLOCK + """
-summary <- list(
-    exposure_id="{exposure_label}", outcome_id="{outcome_label}",
-    n_instruments=k,
-    mean_f_statistic=mean(f_values),
-    i2_gx=if (is.na(i2_gx)) NULL else i2_gx,
-    pval_threshold=used_pval_threshold, pval_threshold_relaxed=used_pval_relaxed,
-    status="success", skipped_analyses=I(sensitivity_skipped))
-write(toJSON(summary, auto_unbox=TRUE, null="null"), file.path(output_dir, "mr_summary.json"))
+write_summary("success")
 cat("MR analysis completed successfully\\n")
 """
 
 # Every helper a block calls is defined here, once, before any block runs: a
 # block that is cut out of a template (a test, a replay) takes this prelude with
 # it and so never calls a function its script does not define.
-_PRELUDE = _ERROR_HANDLING_BLOCK + _SKIP_TRACKING_BLOCK + _INSTRUMENT_FLOOR_BLOCK + _INTERVAL_BLOCK + _ISQ_BLOCK
+_PRELUDE = _ERROR_HANDLING_BLOCK + _SKIP_TRACKING_BLOCK + _INSTRUMENT_FLOOR_BLOCK + _INTERVAL_BLOCK + _ISQ_BLOCK + _PRESSO_BLOCK
 
 _HEAD = """
 library(TwoSampleMR)

@@ -75,12 +75,18 @@ def diagnostic_plot_checks(result: MRAnalysisResult) -> dict:
         present_refs = {key: path for key, path in result.plots.items()
                         if diagnostic_artifact_name(key) == name or diagnostic_artifact_name(path) == name}
         if (isinstance(item, dict) and item.get("status") == "skipped"
-                and item.get("reason_code") == "insufficient_instruments"
-                and type(item.get("pages")) is int and item["pages"] == 0
-                and result.n_instruments < minimum):
-            checks[name] = ({"status": "failed", "reason": "skipped_plot_has_stale_artifacts"}
-                if present_files or present_refs else {"status": "skipped", "reason": "insufficient_instruments"})
-            continue
+                and type(item.get("pages")) is int and item["pages"] == 0):
+            reason = item.get("reason_code")
+            dependency = {"forest_plot": "single_variant", "funnel_plot": "single_variant",
+                          "loo_plot": "leave_one_out"}.get(name)
+            stage = item.get("stage")
+            timeout = (reason == "stage_timeout" and stage and stage in (name, dependency)
+                       and any(skip.startswith(f"{stage}: not finished within ") and skip.endswith(" s")
+                               for skip in result.skipped_analyses))
+            if timeout or (reason == "insufficient_instruments" and result.n_instruments < minimum):
+                checks[name] = ({"status": "failed", "reason": "skipped_plot_has_stale_artifacts"}
+                    if present_files or present_refs else {"status": "skipped", "reason": reason})
+                continue
         try:
             pages = item["pages"]
             if (item["status"] != "ready" or type(pages) is not int or not 1 <= pages <= 64):

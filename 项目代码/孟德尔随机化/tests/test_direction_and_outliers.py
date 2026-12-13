@@ -26,7 +26,7 @@ from r_scripts.templates import _DIRECTION_AND_OUTLIER_BLOCK, _PRELUDE, effect_f
 def _real_packages_installed() -> bool:
     if shutil.which("Rscript") is None:
         return False
-    probe = 'quit(status=if(all(sapply(c("TwoSampleMR","MRPRESSO","jsonlite"), requireNamespace, quietly=TRUE))) 0 else 77)'
+    probe = 'quit(status=if(all(sapply(c("TwoSampleMR","jsonlite"), requireNamespace, quietly=TRUE))) 0 else 77)'
     return subprocess.run(["Rscript", "--vanilla", "-e", probe], env=_r_subprocess_env()).returncode == 0
 
 
@@ -34,7 +34,7 @@ def _real_packages_installed() -> bool:
 ENGINES = [
     pytest.param("stand-in", marks=pytest.mark.skipif(shutil.which("Rscript") is None, reason="Rscript is unavailable")),
     pytest.param("real", marks=pytest.mark.skipif(not _real_packages_installed(),
-                                                   reason="TwoSampleMR, MRPRESSO or jsonlite is not installed")),
+                                                   reason="TwoSampleMR or jsonlite is not installed")),
 ]
 BOTH_ENGINES = pytest.mark.parametrize("engine", ENGINES)
 
@@ -296,22 +296,23 @@ def test_the_stand_in_returns_the_structure_the_package_documents(tmp_path):
     assert lines[3] == "Global Test"  # the outlier and distortion tests exist only after a significant global test
 
 
+@r_stub.requires_r
 def test_the_outlier_test_is_given_enough_draws_to_reach_its_threshold():
     # 64 variants with 1000 draws gave a Bonferroni resolution of 0.064, above
     # the 0.05 threshold, and MR-PRESSO warned "Outlier test unstable".
     block = _DIRECTION_AND_OUTLIER_BLOCK
 
-    def draws(n: int) -> int:
-        # The R expression, restated: enough draws for n / draws <= 0.05, never
-        # costing more than the old 1000 draws at 150 variants.
-        return max(1000, min(-(-n * 20 // 1), (150 ** 2 * 1000) // n ** 2))
-
-    assert "ceiling(nrow(presso_dat) / presso_threshold)" in block
-    assert "floor(150^2 * 1000 / nrow(presso_dat)^2)" in block
+    expr = next(line for line in block.splitlines() if "presso_draws <-" in line)
+    code = (
+        'presso_threshold <- 0.05\n'
+        'for (n in c(4, 20, 50, 64, 78, 100, 120, 150, 300, 1000, 1001, 5000)) {\n'
+        'presso_dat <- data.frame(i=seq_len(n))\n' + expr + '\ncat(presso_draws, " ")\n}'
+    )
+    actual = subprocess.check_output(["Rscript", "--vanilla", "-e", code], text=True, timeout=10)
+    assert [int(v) for v in actual.split()] == [
+        1000, 1000, 1000, 1280, 1560, 2000, 2400, 3000, 6000, 20000, 20000, 20000,
+    ]
     assert "outlier_resolution = nrow(presso_dat) / presso_draws" in block
-    assert draws(20) == 1000 and draws(64) == 1280 and draws(100) == 2000
-    assert draws(120) == 1562 and 120 / draws(120) > 0.05  # resolution written, not hidden
-    assert draws(300) == 1000
     # The outlier count is the set MR-PRESSO removed, never a string comparison
     # of its formatted p-values against 0.05 in the locale's collation.
     assert "Pvalue < 0.05" not in _DIRECTION_AND_OUTLIER_BLOCK

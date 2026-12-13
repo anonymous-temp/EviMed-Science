@@ -75,6 +75,16 @@ ANALYSIS_ERROR_CODES = frozenset({
 # slow; allow override via env var for tuning without code changes.
 _R_TIMEOUT_SEC = int(os.getenv("MR_R_TIMEOUT_SEC", "900"))
 
+# Keep time for primary estimates, I/O and the summary under shorter overrides.
+_STAGE_TIMEOUT_SEC = {
+    "per_instrument_wald_ratio": 60, "heterogeneity": 60, "egger_intercept": 60,
+    "steiger": 60, "mr_presso": 120, "radial_mr": 60, "contamination_mixture": 60,
+    "single_variant": 60, "leave_one_out": 60,
+    "scatter_plot": 60, "forest_plot": 60, "funnel_plot": 60, "loo_plot": 60,
+}
+_stage_scale = min(1.0, _R_TIMEOUT_SEC * 0.94 / sum(_STAGE_TIMEOUT_SEC.values()))
+_STAGE_TIMEOUT_SEC = {name: seconds * _stage_scale for name, seconds in _STAGE_TIMEOUT_SEC.items()}
+
 _r_env_cache: tuple[bool, str] | None = None
 _r_env_lock = threading.Lock()
 
@@ -87,7 +97,6 @@ REQUIRED_R_PACKAGES = (
     "TwoSampleMR",
     "ieugwasr",
     "jsonlite",
-    "MRPRESSO",
     "RadialMR",
     "MendelianRandomization",
     "ggplot2",
@@ -256,12 +265,24 @@ def run_mr_analysis(
     result.outcome_effect_type = outcome_effect_type
     result.exposure_effect_type = exposure_effect_type
     _drop_ratio_scale(result)
-    if not result.mr_results and not any(name in _output_identities(output_dir) and _output_identities(output_dir)[name] != previous.get(name) for name in ("selected-source-rows.csv", "harmonised-rows.csv")):
-        raise_for_source_failure(output_dir, previous=previous)
-    if not success:
-        result.analysis_status = "partial" if result.mr_results else "failed"
-        result.analysis_error_code = str(read_error_file(output_dir, previous=previous).get("code") or "analysis_failed")
+    _record_execution(result, success, output_dir, previous)
     return result
+
+
+def _record_execution(result: MRAnalysisResult, success: bool | None, output_dir: Path, previous: dict) -> None:
+    has_rows = any(result.module_status[key]["status"] == "observed"
+                   for key in ("selectedSourceRows", "harmonisedRows"))
+    if not result.mr_results and not has_rows:
+        error = raise_for_source_failure(output_dir, previous=previous)
+    elif not success:
+        error = read_error_file(output_dir, previous=previous)
+    if success:
+        return
+    timed_out = success is None
+    has_summary = timed_out and result.module_status.get("summary", {}).get("status") == "completed"
+    result.analysis_status = "partial" if result.mr_results or has_summary else "failed"
+    fallback = "mr_r_timeout" if timed_out else "analysis_failed"
+    result.analysis_error_code = str(error.get("code") or fallback)
 
 
 def _ld_format_args(population: str | None) -> dict[str, str]:
@@ -319,7 +340,7 @@ def _token_line(gwas_token: str) -> str:
     )
 
 
-def _execute_r_script(script: str, work_dir: Path) -> bool:
+def _execute_r_script(script: str, work_dir: Path) -> bool | None:
     """Execute R script safely using subprocess."""
     with tempfile.NamedTemporaryFile(
         mode="w", suffix=".R", dir=work_dir, delete=False
@@ -347,8 +368,8 @@ def _write_r_logs(work_dir: Path, stdout: str, stderr: str) -> None:
         logger.warning("Could not persist R transcript in %s: %s", work_dir, error)
 
 
-def _execute_r_file(script_path: Path, work_dir: Path) -> bool:
-    """Execute an existing entry without rewriting or deleting its code."""
+def _execute_r_file(script_path: Path, work_dir: Path) -> bool | None:
+    """True for success, False for ordinary failure, None for the outer deadline."""
     try:
         result = subprocess.run(
             ["Rscript", *_R_ISOLATION_FLAGS, str(script_path.resolve())],
@@ -371,7 +392,7 @@ def _execute_r_file(script_path: Path, work_dir: Path) -> bool:
         return True
     except subprocess.TimeoutExpired:
         logger.error(f"R script timed out ({_R_TIMEOUT_SEC}s)")
-        return False
+        return None
     except FileNotFoundError:
         logger.error("Rscript not found. Install R and TwoSampleMR.")
         return False
@@ -415,11 +436,7 @@ def run_mr_local(
         )
         success = _execute_r_script(r_script, output_dir)
     result = _parse_results(exp_id, out_id, parsed_dir, previous=previous)
-    if not result.mr_results and not any(name in _output_identities(parsed_dir) and _output_identities(parsed_dir)[name] != previous.get(name) for name in ("selected-source-rows.csv", "harmonised-rows.csv")):
-        raise_for_source_failure(parsed_dir, previous=previous)
-    if not success:
-        result.analysis_status = "partial" if result.mr_results else "failed"
-        result.analysis_error_code = str(read_error_file(parsed_dir, previous=previous).get("code") or "analysis_failed")
+    _record_execution(result, success, parsed_dir, previous)
     result.exposure_source_type = exposure_source.source_type
     result.outcome_source_type = outcome_source.source_type
     result.outcome_effect_type = outcome_source.effect_type
@@ -574,6 +591,8 @@ def _parse_summary(result: MRAnalysisResult, output_dir: Path) -> None:
     if isinstance(skipped, str):
         skipped = [skipped]
     result.skipped_analyses = [str(item) for item in skipped]
+    if isinstance(result.n_instruments, int) and result.n_instruments > 0:
+        result.module_status["summary"] = {"status": "completed"}
 
 
 def _parse_harmonisation_json(result: MRAnalysisResult, output_dir: Path) -> None:
@@ -1105,4 +1124,4 @@ def run_summary_forest(
         output_dir=out, result_csv_paths=paths_str, pair_labels=labels_str,
         **forest_format_args(kinds),
     )
-    return _execute_r_script(script, output_dir)
+    return bool(_execute_r_script(script, output_dir))
