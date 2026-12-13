@@ -252,10 +252,14 @@ def request_for(article, model):
     section_index = "\n".join(f"{section.id} [{section.start}:{section.end}] {section.title}"
                               for section in article.sections)
     user = f"Section index (character offsets in article):\n{section_index}\n\nArticle:\n{article.text}"
+    return json_request(model, SYSTEM_PROMPT, user)
+
+
+def json_request(model, system, user):
     return {
         "model": model, "temperature": 0, "thinking": {"type": "disabled"},
         "response_format": {"type": "json_object"}, "max_tokens": MAX_OUTPUT_TOKENS,
-        "messages": [{"role": "system", "content": SYSTEM_PROMPT},
+        "messages": [{"role": "system", "content": system},
                      {"role": "user", "content": user}],
     }
 
@@ -411,7 +415,7 @@ def now():
 
 class Run:
     """Serialize disk records and accounting while concurrent calls run outside the lock."""
-    def __init__(self, out, prices, cap, dry_run):
+    def __init__(self, out, prices, cap, dry_run, *, result_file="cards.jsonl"):
         self.out = out
         self.prices = prices
         self.cap = cap
@@ -423,10 +427,11 @@ class Run:
         self.completed = 0
         self.outcomes = Counter()
         self.sizing = []
+        self.results = out / result_file
         self.pending = out / "pending"
         self.pending.mkdir(exist_ok=True)
-        for name in ("cards.jsonl", "ledger.jsonl", "STATUS"):
-            (out / name).touch(exist_ok=True)
+        for path in (self.results, out / "ledger.jsonl", out / "STATUS"):
+            path.touch(exist_ok=True)
         sync_directory(out)
 
     def status(self, event, **fields):
@@ -445,7 +450,7 @@ class Run:
             else:
                 path.unlink()
         sync_directory(self.pending)
-        return {row["pmcid"]: row for row in read_rows(self.out / "cards.jsonl", repair=True)}
+        return {row["pmcid"]: row for row in read_rows(self.results, repair=True)}
 
     def reserve(self, row, attempt, prompt_bound):
         with self.lock:
@@ -483,7 +488,7 @@ class Run:
 
     def write_card(self, record):
         with self.lock:
-            append_line(self.out / "cards.jsonl", json_line(record))
+            append_line(self.results, json_line(record))
             self.completed += 1
             self.outcomes[record["status"]] += 1
             if "sizing" in record:
@@ -515,9 +520,25 @@ def extract_one(doc, archive, model, client, run):
         record["sizing"] = {"article_chars": len(article.text), "full_article_chars": len(article.full_text),
                             "prompt_chars": characters, "estimated_prompt_tokens": estimate,
                             "reserved_prompt_tokens": bound}
-    failure = None
+    reply = call_with_retries(doc, request, client, run, bound)
+    if reply is None:
+        return
+    if reply.outcome == "ok":
+        try:
+            card, dropped, status = verify_card(reply.raw, article)
+        except ValueError:
+            run.write_card(dict(record, reason="invalid_card"))
+            return
+        run.write_card(dict(record, card=card, dropped=dropped, status=status,
+                            reason="no_quote_backed_items" if status == "empty" else None))
+    else:
+        run.write_card(dict(record, reason=reply.outcome))
+
+
+def call_with_retries(row, request, client, run, bound):
+    last = None
     for attempt in range(1, 4):
-        ticket = run.reserve(doc, attempt, bound)
+        ticket = run.reserve(row, attempt, bound)
         if ticket is None:
             break
         started = time.monotonic()
@@ -528,21 +549,11 @@ def extract_one(doc, archive, model, client, run):
         run.settle(ticket, reply, round(time.monotonic() - started, 4))
         if reply.outcome == "cancelled_before_dispatch":
             break
-        if reply.outcome == "ok":
-            try:
-                card, dropped, status = verify_card(reply.raw, article)
-            except ValueError:
-                failure = "invalid_card"
-                break
-            run.write_card(dict(record, card=card, dropped=dropped, status=status,
-                                reason="no_quote_backed_items" if status == "empty" else None))
-            return
-        failure = reply.outcome
-        if not reply.retryable or attempt == 3 or run.stop:
+        last = reply
+        if reply.outcome == "ok" or not reply.retryable or attempt == 3 or run.stop:
             break
         time.sleep(2 ** (attempt - 1))
-    if failure is not None:
-        run.write_card(dict(record, reason=failure))
+    return last
 
 
 def rounded_summary(values):
@@ -566,33 +577,47 @@ def sizing_summary(rows, eligible, archive_total, prices):
             "projected_all_half_price_cny": str(per_article * archive_total / 2)}
 
 
-def run_batch(archive, out, client, *, model=DEFAULT_MODEL, base_url=DEFAULT_BASE_URL,
-              concurrency=16, cap=None, prices=Prices(), limit=None, sample="first",
-              dry_run=False, handle_signals=False):
-    docs, total = archive_docs(archive, sample)
+@contextmanager
+def open_run(out, state, prices, cap, dry_run, *, result_file="cards.jsonl"):
     out.mkdir(parents=True, exist_ok=True)
     with directory_fd(out) as fd:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        state = {"archive": str(archive.resolve()), "dry_run": dry_run, "model": model,
-                 "base_url": base_url, "schema": 1}
         config = out / "run.json"
         if config.exists() and strict_json(config.read_bytes()) != state:
             raise ValueError("output_run_mismatch")
         if not config.exists():
-            if any((out / name).exists() for name in ("cards.jsonl", "ledger.jsonl")):
+            if any((out / name).exists() for name in (result_file, "ledger.jsonl")):
                 raise ValueError("missing_run_config")
             write_state(config, state)
-        run = Run(out, prices, cap, dry_run)
-        handlers = {}
+        yield Run(out, prices, cap, dry_run, result_file=result_file)
 
-        def stop_handler(signum, _frame):
-            if not run.stop:
-                run.stop = signal.Signals(signum).name.lower()
 
+@contextmanager
+def stop_on_signals(run, enabled):
+    handlers = {}
+
+    def stop_handler(signum, _frame):
+        if not run.stop:
+            run.stop = signal.Signals(signum).name.lower()
+
+    try:
+        if enabled:
+            for signum in (signal.SIGINT, signal.SIGTERM):
+                handlers[signum] = signal.signal(signum, stop_handler)
+        yield
+    finally:
+        for signum, handler in handlers.items():
+            signal.signal(signum, handler)
+
+
+def run_batch(archive, out, client, *, model=DEFAULT_MODEL, base_url=DEFAULT_BASE_URL,
+              concurrency=16, cap=None, prices=Prices(), limit=None, sample="first",
+              dry_run=False, handle_signals=False):
+    docs, total = archive_docs(archive, sample)
+    state = {"archive": str(archive.resolve()), "dry_run": dry_run, "model": model,
+             "base_url": base_url, "schema": 1}
+    with open_run(out, state, prices, cap, dry_run) as run, stop_on_signals(run, handle_signals):
         try:
-            if handle_signals:
-                for signum in (signal.SIGINT, signal.SIGTERM):
-                    handlers[signum] = signal.signal(signum, stop_handler)
             run.status("started", eligible=len(docs), archived=total, dry_run=dry_run,
                        cap_cny=cap, price_in=prices.input, price_out=prices.output,
                        price_cache_hit=prices.cached, price_multiplier=prices.multiplier,
@@ -627,8 +652,6 @@ def run_batch(archive, out, client, *, model=DEFAULT_MODEL, base_url=DEFAULT_BAS
             raise
         finally:
             reason = run.stop or "completed"
-            for signum, handler in handlers.items():
-                signal.signal(signum, handler)
             run.status("stopped", reason=reason, completed=run.completed, charged_cny=run.spent)
 
         result = {"reason": reason, "completed": run.completed, "statuses": dict(run.outcomes),
