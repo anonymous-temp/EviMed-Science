@@ -60,6 +60,8 @@ BINDING_RELATIVE = 1e-12
 
 sys.path.insert(0, str(HERE.parent))
 from score_existing_methods import within_reference  # noqa: E402  (the Python port of tolerance.mjs, held to it by tolerance.test.mjs)
+sys.path.insert(0, str(HERE))
+import method_conformance  # noqa: E402  (method conformance: which method a re-executed receipt ran, against the admissible list)
 
 
 def canonical(value) -> bytes:
@@ -284,16 +286,23 @@ def _same_machine_values(claimed, observed: list[tuple[str, float]]) -> bool:
 def verify_receipt(receipt: dict) -> str:
     """Re-execute a receipt and hold every field it states to the re-execution (see SUPPORTING). A receipt that states a digest or a
     machine value the re-execution does not give is `failed`, even when its output digest is right."""
+    return reexecute(receipt)[0]
+
+
+def reexecute(receipt: dict) -> tuple[str, dict | None]:
+    """verify_receipt's status and, when it supports a number, the full result of the re-execution (the engine's own account of what it
+    computed, e.g. the meta engine's tau_estimator and the replay's haldaneAnscombeApplied). Nothing the receipt itself states is returned:
+    method_conformance reads what was executed from this result only."""
     kind = receipt.get('kind') if isinstance(receipt, dict) else None
     try:
         if kind == 'replay':
             recipe = receipt['recipe']
             if receipt.get('method') != recipe.get('method'):
-                return 'failed'
+                return 'failed', None
             again = _replay_module().execute(recipe, canonical(receipt['input']))
             stated = again['receipt']
             observed = [(m['key'], m['value']) for m in again['machineValues']]
-            status = 'replayed'
+            status, result = 'replayed', again['result']
         elif kind == 'engine-call' and _engine_call(str(receipt.get('method'))):
             call, code = _engine_call(receipt['method'])
             result = call(receipt['input'], receipt['parameters'])
@@ -301,11 +310,11 @@ def verify_receipt(receipt: dict) -> str:
             observed = list(_flatten(result))
             status = 'recomputed'
         else:
-            return 'claimed'
+            return 'claimed', None
     except Exception:  # noqa: BLE001  a receipt that cannot be re-executed is a failed receipt, whatever the cause
-        return 'failed'
+        return 'failed', None
     same = all(receipt.get(field) == stated[field] for field in ('inputDigest', 'outputDigest', 'codeDigest', 'environmentDigest'))
-    return status if same and _same_machine_values(receipt.get('machineValues'), observed) else 'failed'
+    return (status, result) if same and _same_machine_values(receipt.get('machineValues'), observed) else ('failed', None)
 
 
 # --- what a receipt was computed on ----------------------------------------------------------------------------------------------
@@ -589,11 +598,18 @@ def verify_cards(cards: list[dict], cases: list[dict], registration: dict, probl
         # A card is verified on references the independent implementation reproduces from the case's own input: a printed number
         # that its own counts do not give is a question about the reference, not evidence against the method.
         applied = [c for c in matched if c['expect']['decision'] == 'decline' or independent_receipt(c)['status'] == 'agrees']
-        outcomes = {c['id']: score_answer(c, answer(c, 'verified-method', [card], None))['outcome'] for c in applied}
+        outcomes, methods = {}, {}
+        for c in applied:
+            record = answer(c, 'verified-method', [card], None)
+            scored = score_answer(c, record)
+            outcomes[c['id']], methods[c['id']] = scored['outcome'], method_conformance.conformance(c, record, scored)['status']
         own = [p for p in problems if p.startswith(card['id'] + ':')]
+        verified = bool(applied) and all(o == 'correct' for o in outcomes.values()) and not own
+        # `verified` is the frozen numeric rule; `methodVerified` adds that every applied case executed an admissible method
         verification['cards'].append({'id': card['id'], 'digest': card['digest'], 'appliedTo': len(applied),
                                       'excludedReferenceNotReproduced': sorted(c['id'] for c in matched if c not in applied), 'outcomes': outcomes,
-                                      'verified': bool(applied) and all(o == 'correct' for o in outcomes.values()) and not own, 'problems': own})
+                                      'verified': verified, 'methodConformance': methods,
+                                      'methodVerified': verified and all(m in method_conformance.PASSING for m in methods.values()), 'problems': own})
     return verification
 
 
@@ -944,7 +960,14 @@ def read_jsonl(path: Path) -> list[dict]:
 
 
 def code_version() -> str:
-    return sha([hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in (__file__, *META_CODE, *SAFETY_CODE, *STATS_CODE)])
+    return sha([hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in (__file__, HERE / 'method_conformance.py', *META_CODE, *SAFETY_CODE, *STATS_CODE)])
+
+
+def numeric_card_digests(verification: dict, registration: dict) -> set[str]:
+    """Keep the numeric control pinned to the build and registration that produced its verification."""
+    if verification.get('registration') != sha(registration) or verification.get('codeVersion') != code_version():
+        raise ValueError('card_verification_mismatch: rerun verify-cards on this build and registration')
+    return {c['digest'] for c in verification['cards'] if c['verified'] is True}
 
 
 def main() -> int:
@@ -958,6 +981,9 @@ def main() -> int:
     p = sub.add_parser('validate-answers'); p.add_argument('--answers', type=Path, required=True); p.add_argument('--auto-bind-out', type=Path)
     p = sub.add_parser('score'); p.add_argument('--registration', type=Path, required=True); p.add_argument('--answers', action='append', default=[])
     p.add_argument('--cards-verification', type=Path); p.add_argument('--out', type=Path, required=True)
+    p = sub.add_parser('method-conformance', help='add the method dimension to an earlier report, written to a new file')
+    p.add_argument('--registration', type=Path, required=True); p.add_argument('--report', type=Path, required=True)
+    p.add_argument('--answers', action='append', default=[]); p.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
     cases = load_corpus()
     if args.command == 'register':
@@ -980,6 +1006,21 @@ def main() -> int:
     registration = json.loads(args.registration.read_text())
     if registration['corpusDigest'] != sha(cases):
         raise SystemExit('registration_corpus_changed: the corpus is not the one the roles were drawn on')
+    if args.command == 'method-conformance':
+        if args.out.exists() or args.out.resolve() == args.report.resolve():
+            raise SystemExit('method_conformance_out_exists: an earlier report is never rewritten')
+        answers = {}
+        for item in args.answers:
+            arm, path = item.split('=', 1)
+            records = [x for x in read_jsonl(Path(path)) if x.get('repeat', 0) == 0]
+            if arm not in ARMS or arm in answers or any(x.get('arm') != arm for x in records):
+                raise SystemExit(f'answers for {arm}: unknown, repeated or of another arm')
+            answers[arm] = {x['caseId']: x for x in records}
+        out = method_conformance.augment_report(json.loads(args.report.read_text()), cases, registration, answers)
+        args.out.write_text(json.dumps(out, indent=1, sort_keys=True) + '\n')
+        print(json.dumps({'joint': {a: j for a, j in out['methodConformance']['joint'].items()},
+                          'currentNumericOutcomeDiffers': out['methodConformance']['basis']['currentNumericOutcomeDiffers']}, indent=1))
+        return 0
     if args.command == 'bundle':
         chosen = [c for c in cases if args.role == 'all' or registration['roles'][c['researchFamily']] == args.role]
         lines = [json.dumps(bundle(c), ensure_ascii=False, sort_keys=True) for c in chosen]
@@ -998,7 +1039,7 @@ def main() -> int:
     verified = None
     if args.cards_verification:
         verification = json.loads(args.cards_verification.read_text())
-        verified = {c['digest'] for c in verification['cards'] if c['verified']}
+        verified = numeric_card_digests(verification, registration)
     if args.command == 'execute':
         if args.arm == 'verified-method' and verified is None:
             raise SystemExit('verified_method_needs_card_verification')
@@ -1028,12 +1069,17 @@ def main() -> int:
             continue
         rows[arm] = {c['id']: score_answer(c, answers[arm].get(c['id'])) for c in cases} if answers[arm] else {}
     independent = {c['id']: independent_receipt(c) for c in cases}
-    report = {'schema': 'paper-replication-report/2', 'registration': sha(registration), 'corpusDigest': registration['corpusDigest'], 'codeVersion': code_version(),
+    conformance_detail = method_conformance.annotate(cases, rows, answers)
+    report = {'schema': 'paper-replication-report/2', 'methodConformanceVersion': method_conformance.VERSION, 'registration': sha(registration), 'corpusDigest': registration['corpusDigest'], 'codeVersion': code_version(),
               'cards': {'loaded': [{'id': c['id'], 'digest': c['digest'], 'learnedFrom': c['learnedFrom'], 'verified': verified is not None and c['digest'] in verified} for c in cards],
                         'problems': problems},
               'independent': {'agrees': sum(r['status'] == 'agrees' for r in independent.values()), 'disagrees': sorted(i for i, r in independent.items() if r['status'] == 'disagrees'),
                               'notCovered': sorted(i for i, r in independent.items() if r['status'] in ('not-covered', 'could-not-run')), 'rows': independent},
               'arms': aggregate(cases, registration, rows, answers, independent), 'rows': rows}
+    # the method dimension, beside the frozen numeric blocks above (`arms` is unchanged): rows[arm][id].methodConformance, its per-number
+    # detail, and the joint score that counts a case only when the number is right and the method is admissible
+    report['methodConformance'] = {'admissible': method_conformance.admissible_record(), 'detail': conformance_detail,
+                                   'joint': method_conformance.joint(cases, registration, rows)}
     report['answersCards'] = {arm: {i: r['card'] for i, r in answers[arm].items() if r.get('card')} for arm in answers}
     report['paired'] = {}
     for arm in rows:

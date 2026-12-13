@@ -118,7 +118,8 @@ def test_reference_preservation_counts_cited_works_with_a_readable_record(tmp_pa
         {"id": "40051030", "pmid": "40051030", "abstract": "Of the 464 patients ..."},
         {"id": "42410327", "pmid": "42410327", "abstract": ""},
     ])
-    assert reference_preservation(thin) == {"cited": 3, "preserved": 1, "share": pytest.approx(1 / 3), "missing": ["31000417", "42410327"]}
+    assert reference_preservation(thin) == {"status": "measured", "metadataOnly": 1, "unmatched": 1,
+                                            "cited": 3, "preserved": 1, "share": pytest.approx(1 / 3), "missing": ["31000417", "42410327"]}
 
     full = _deliverable(tmp_path / "full", cited, [{"id": p, "pmid": p, "abstract": "text"} for p in cited])
     assert reference_preservation(full)["share"] == 1.0
@@ -194,3 +195,27 @@ def test_every_peer_review_brief_names_a_fixture_that_exists():
     for case in CASES:
         if "manuscript" in case:
             assert (HERE / case["manuscript"]).read_text(encoding="utf-8").strip(), case["id"]
+
+def test_topic_source_coverage_is_total_and_order_independent(tmp_path):
+    from itertools import permutations
+
+    cited = ["31000417", "40051030", "42410327"]
+    rows = [{"id": "r1", "pmid": cited[0], "abstract": "   ", "aiSummary": "summary"},
+            {"id": "r2", "pmid": cited[1], "passage": "An observed result."},
+            {"id": "r3", "pmid": cited[1]}]
+    for i, order in enumerate(permutations(rows)):
+        result = reference_preservation(_deliverable(tmp_path / str(i), cited, order))
+        assert result["cited"] == result["preserved"] + result["metadataOnly"] + result["unmatched"] == 3
+        assert result["preserved"] == result["metadataOnly"] == result["unmatched"] == 1
+        assert result["missing"] == [cited[0], cited[2]]
+
+
+def test_unreadable_records_are_not_a_measured_zero(tmp_path):
+    root = _deliverable(tmp_path / "partial", ["31000417"], [])
+    measured = reference_preservation(root)
+    assert measured["share"] == 0 and measured["unmatched"] == 1
+    for text in ["{", "null", "{}", "[null]"]:
+        (root / "evidence-records.json").write_text(text, encoding="utf-8")
+        result = reference_preservation(root)
+        assert result["status"] == "unreadable"
+        assert result["share"] is result["missing"] is None

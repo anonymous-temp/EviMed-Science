@@ -26,10 +26,9 @@ from evidence_floor import (  # noqa: E402  - resolved from this script's own di
     works_in,
 )
 
-REPORT = "research-topic-report.md"
+from topic_coverage import REPORT, RECORDS as EVIDENCE_RECORDS, source_coverage  # noqa: E402
 RUN_RECEIPT = "research-topic-run.json"
 PORTFOLIO = "research-portfolio.json"
-EVIDENCE_RECORDS = "evidence-records.json"
 REQUIRED_OUTPUTS = (REPORT, EVIDENCE_MAP, RUN_RECEIPT, PORTFOLIO, EVIDENCE_RECORDS)
 PROSE_OUTPUTS = (REPORT, EVIDENCE_MAP)
 # A candidate question, as the report is asked to head them. Counting headings
@@ -119,6 +118,18 @@ def main() -> int:
     warnings: list[str] = []
     metrics = check_topic_evidence(root, issues, warnings)
     report = read_text(root, REPORT)
+    coverage = source_coverage(report, root / EVIDENCE_RECORDS)
+    missing = coverage.pop("missing")
+    metrics["reportSourceText"] = coverage
+    if coverage["status"] == "unreadable":
+        warnings.append(f"Could not check cited source text. {EVIDENCE_RECORDS} must contain an array of records.")
+    elif missing:
+        warnings.append(
+            f"Report citations without saved source text: {coverage['metadataOnly']} metadata only, "
+            f"{coverage['unmatched']} unmatched. Examples: {', '.join(missing[:5])}. "
+            f"For reported numbers, preserve the returned abstract or supporting passage in {EVIDENCE_RECORDS}. "
+            "Identify unavailable evidence and narrow the claim when the text was not retrieved."
+        )
     candidates = len(CANDIDATE_HEADING.findall(report))
     metrics["candidateQuestions"] = candidates
     metrics.update(check_novelty_statements(root, REPORT, candidates, warnings))

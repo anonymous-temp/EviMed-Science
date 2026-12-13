@@ -1,0 +1,8 @@
+{
+ "schema": "transfer-exposure/1",
+ "round": "synthetic-2026-12",
+ "note": "Invented exposure ledger for the synthetic example: what this round has already shown to a solver or used to change the product.",
+ "entries": [
+  {"source": "invented pilot display", "identifiers": ["doi:10.99999/syn.exposed.0009", "pmid:99000009"], "titles": ["An invented exposed reference used in the earlier pilot"]}
+ ]
+}

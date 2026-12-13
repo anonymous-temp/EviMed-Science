@@ -1278,11 +1278,12 @@
       "origin": "capability",
       "version": "1.6.1",
       "source": {"kind":"release"},
-      "digest": "sha256:b1450af23d17b894385f027dd30367ae495a831c7d83a935b2fe597632c9222b",
+      "digest": "sha256:35075d032f6e22be52caa2cc7e52a07eaa6b011022255ecf1a589c1f3b130e58",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"scripts/evidence_floor.py","sha256":"93539711a11a4cc733a43b0844a212cfbfd0c574dad8bbf1f224e5a04286dd71"},
-        {"path":"scripts/preflight.py","sha256":"d85c8ccfe5f2e192c9c1d16a4da0dadfd77b89177d7a093215ddcbc0654bae96"}
+        {"path":"scripts/preflight.py","sha256":"42171f57b62dc5f446bea6b01731dbc0ff54eb03c2abb5d93b302c35de65cc6c"},
+        {"path":"scripts/topic_coverage.py","sha256":"6b4e86ed3f1c8bcd973e2516417a8b654d41a0909f0fbd1d5bb8c36480551316"}
       ],
       "dependencies": [
         {"kind":"platform-tool","name":"bibliometric_analysis","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},

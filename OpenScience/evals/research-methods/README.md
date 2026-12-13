@@ -10,7 +10,11 @@ Counterexamples and positive controls for the method gaps found in the
   Kleinberg burst detector, `analysis_methods`, topic identifier parser). An
   engine missing from the checkout is skipped and reported as unchecked.
 - `scoring.py`: `references <deliverable>` gives the share of cited works with a
-  readable record in `evidence-records.json`; `flaws <judgements.json>` gives
+  matching source text in `evidence-records.json`. The topic preflight uses
+  the same diagnostic. It separates metadata-only matches, absent matches,
+  unreadable inputs and an empty citation set. An AI summary alone earns no
+  credit. The advisory never blocks delivery and cannot establish whether a
+  source supports the cited claim. `flaws <judgements.json>` gives
   planted-flaw recall and false flags on the flaw-free control. No cases gives
   `null`, never a pass.
 - `fixtures/synthetic-cohort-control.txt`: the flaw-free counterpart of

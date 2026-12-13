@@ -4214,6 +4214,46 @@
    "source": ["PR 39 release review N2"],
    "kind": "property",
    "test": "apps/server/test/researchOutcome.test.mjs::a direct finish cannot call a queued or failed analysis successful"
+  },
+  {
+   "id": "R1213-TEXT",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "report the gap between a bibliographic match and retained source text",
+   "class": "provenance",
+   "source": ["Learning pilot, archived topic report"],
+   "kind": "property",
+   "test": "evals/research-methods/test_research_methods.py::test_topic_source_coverage_is_total_and_order_independent"
+  },
+  {
+   "id": "R1213-METHOD",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "require evidence for the method of every card used in the receiving track",
+   "class": "provenance",
+   "source": ["Learning pilot, numeric-only verification counterexample"],
+   "kind": "property",
+   "test": "evals/paper-gold/replication/replication.test.mjs::development must verify the method of every used card in the receiving track"
+  },
+  {
+   "id": "R1213-TRANSFER",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "require every assigned method, the frozen prompt and matching uploads to credit delivery",
+   "class": "provenance",
+   "source": ["Learning pilot, partial intervention counterexample"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_transfer.py::test_delivery_requires_all_seeds_the_exact_prompt_and_unchanged_uploads"
+  },
+  {
+   "id": "R1213-INTAKE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "reject an empty or duplicated inventory and quarantined discoveries",
+   "class": "empty-ok",
+   "source": ["Learning pilot, full-text intake controls"],
+   "kind": "property",
+   "test": "evals/paper-gold/test_evimed_fulltext.py::test_empty_or_duplicated_inventory_and_quarantined_discovery_are_refused"
   }
  ]
 }

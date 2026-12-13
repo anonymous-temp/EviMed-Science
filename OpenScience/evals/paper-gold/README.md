@@ -85,3 +85,35 @@ the separate source challenge. The minimum is 25. No arm qualifies. Model
 spend per case was unavailable and no zero cost is inferred. Synthetic probe
 identifiers were removed and the six affected baseline batches rerun before
 scoring. Report code digest prefix f1526d82, corpus 40022aa0.
+
+### Rechecking execution and preparing independent transfer items
+
+The numeric tables remain reproducible under `paper-replication-report/2`.
+With `methodConformanceVersion: 1`, the scorer also checks the executed method
+against the admissible choices for the case. It uses the result of replaying
+the receipt on the case's inputs. The method name supplied by the solver
+cannot establish a match. A DL estimate can equal a requested REML estimate.
+The Hine regression demonstrates why numeric agreement alone is insufficient.
+Keep mismatches separate from unknown variants and from inapplicable checks.
+An estimator inferred solely by fitting a printed result remains unknown.
+
+`decide.mjs` retains the former pooled decision under `legacy` for audit. Read
+`promotableTracks` and the individual tracks for the current decision. Each
+confirmed reproduction needs a correct number and a method match. A track
+using cards needs development verification of each applied card's method,
+bound to the registration and code. The publication floor and confidence
+bound apply separately per track. Reaching the independent family floor
+only establishes eligibility for a paired analysis. It makes no comparative
+claim. Keep prior exposed cases as regression controls.
+
+From OpenScience, reconcile an offline intake with
+`python3 -B evals/paper-gold/evimed_fulltext.py SCREENED QUEUE FOLDER --round ID --development PMCID ...`.
+The inputs are the screened EviMed records, the review queue CSV, and a local
+folder with manifest, source XML, pinned NLM metadata and version listings,
+and update checks. Redirect the JSON to a local exposure file. A candidate
+still needs review of overlap, rights, supplements and corrections. Keep
+full texts, answers and reviewer records outside Git.
+
+The [transfer lab](transfer/README.md) prepares isolated inputs for the
+existing general-tasks runner. A synthetic build checks the instrument only.
+Report losses at every step, including interventions that were never loaded.
