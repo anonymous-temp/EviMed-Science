@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, symlink, readdir, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, symlink, readdir, rm, utimes, writeFile as writeFileFs } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { plan, releaseImageTags, releasesHeldThroughCurrent, releasesNamedBy } from "../../../scripts/ops/release-retention.mjs";
+import { plan, preparationLockHeld, PREPARING_MS, releaseImageTags, releasesHeldThroughCurrent, releasesNamedBy } from "../../../scripts/ops/release-retention.mjs";
 
 /**
  * A releases directory holding the given ids, newest last.
@@ -17,7 +17,9 @@ async function releasesDir(ids) {
   const root = await mkdtemp(path.join(tmpdir(), "release-retention-"));
   const releases = path.join(root, "releases");
   await mkdir(releases);
-  for (const id of ids) await mkdir(path.join(releases, id));
+  // Releases on a host are days or weeks old; a fresh tree without a manifest would read as a build in progress.
+  const old = new Date(Date.now() - 30 * 86_400_000);
+  for (const id of ids) { await mkdir(path.join(releases, id)); await utimes(path.join(releases, id), old, old); }
   return releases;
 }
 
@@ -144,6 +146,8 @@ test("the release `previous` names is kept even when its tree carries no manifes
   }
   await symlink(path.join(dir, "55dd7e4731ab"), path.join(path.dirname(dir), "current"));
   await symlink(path.join(dir, "2d0ce012d547"), path.join(path.dirname(dir), "previous"));
+  const days = new Date(Date.now() - 3 * 86_400_000);
+  await utimes(path.join(dir, "2d0ce012d547"), days, days); // cut by hand days before: not a candidate in preparation
   const result = await plan(dir, 2, async () => new Set());
   assert.equal(result.releases[0], "2d0ce012d547", "a tree without a manifest still sorts oldest");
   assert.equal(result.keep.get("2d0ce012d547"), "previous");
@@ -160,24 +164,31 @@ test("PROP-release-retention: whatever the trees, links and mounts, the plan rem
       id: hex,
       // A manifest's build time, or none (a tree cut outside the release scripts).
       createdAt: fc.option(fc.integer({ min: Date.UTC(2026, 0, 1), max: Date.UTC(2027, 0, 1) }).map((ms) => new Date(ms).toISOString()), { nil: null }),
+      // How long ago the tree last changed: a tree without a manifest younger than PREPARING_MS is a build in progress.
+      ageMs: fc.integer({ min: 0, max: 3 * PREPARING_MS }),
     }), { minLength: 1, maxLength: 7, selector: (release) => release.id }),
     fc.nat(), fc.option(fc.nat(), { nil: null }), fc.integer({ min: 1, max: 4 }), fc.array(fc.nat(), { maxLength: 3 }),
     async (trees, currentPick, previousPick, keep, mountedPicks) => {
       const dir = await releasesDir(trees.map((tree) => tree.id));
       try {
+        const now = Date.now();
         for (const tree of trees) {
-          if (!tree.createdAt) continue;
-          await mkdir(path.join(dir, tree.id, "OpenScience/deploy/web"), { recursive: true });
-          await writeFile(path.join(dir, tree.id, "OpenScience/deploy/web/release-manifest.json"), JSON.stringify({ source: { createdAt: tree.createdAt } }));
+          if (tree.createdAt) {
+            await mkdir(path.join(dir, tree.id, "OpenScience/deploy/web"), { recursive: true });
+            await writeFile(path.join(dir, tree.id, "OpenScience/deploy/web/release-manifest.json"), JSON.stringify({ source: { createdAt: tree.createdAt } }));
+          }
+          const at = new Date(now - tree.ageMs);
+          await utimes(path.join(dir, tree.id), at, at);
         }
         const current = trees[currentPick % trees.length].id;
         const previous = previousPick === null ? null : trees[previousPick % trees.length].id;
         await symlink(path.join(dir, current), path.join(path.dirname(dir), "current"));
         if (previous) await symlink(path.join(dir, previous), path.join(path.dirname(dir), "previous"));
         const mounted = new Set(mountedPicks.map((pick) => trees[pick % trees.length].id));
-        const result = await plan(dir, keep, async () => mounted);
+        const result = await plan(dir, keep, async () => mounted, { now });
         const newest = new Set(result.releases.slice(-keep));
-        const expected = new Set(trees.map((tree) => tree.id).filter((id) => newest.has(id) || mounted.has(id) || id === current || id === previous));
+        const preparing = new Set(trees.filter((tree) => !tree.createdAt && tree.ageMs < PREPARING_MS).map((tree) => tree.id));
+        const expected = new Set(trees.map((tree) => tree.id).filter((id) => newest.has(id) || mounted.has(id) || preparing.has(id) || id === current || id === previous));
         assert.deepEqual(new Set(result.keep.keys()), expected);
         assert.deepEqual(new Set(result.remove), new Set(trees.map((tree) => tree.id).filter((id) => !expected.has(id))));
         assert.ok(!result.remove.includes(current) && !(previous && result.remove.includes(previous)));
@@ -326,4 +337,56 @@ test("retention invoked through the deployment current symlink executes its CLI"
   await symlink(path.dirname(script), path.join(root, "current"));
   await assert.rejects(promisify(execFile)(process.execPath, [path.join(root, "current/release-retention.mjs"), "invalid-command"]),
     error => error.code === 2 && /Usage: release-retention/.test(error.stderr));
+});
+
+test("a candidate still being prepared (no manifest yet, changed within the day) is kept; an old tree without one is not (2026-12-14)", async () => {
+  // Counterexample: at 05:00 CST the weekly timer (keep 2) removed 0e7ae9316056 thirteen minutes into its build, because a
+  // tree without a manifest sorts oldest and nothing else held it.
+  const ids = ["98dfc3158811", "44dd6db88a6c", "8db1bfdc3ec5", "561fecd0cb43", "0e7ae9316056", "86214a0d79a1"];
+  const dir = await releasesDir(ids);
+  try {
+    const built = { "98dfc3158811": "2026-12-11T23:00:00.000Z", "44dd6db88a6c": "2026-12-12T05:30:00.000Z", "8db1bfdc3ec5": "2026-12-12T09:00:00.000Z", "561fecd0cb43": "2026-12-12T10:00:00.000Z" };
+    for (const [id, createdAt] of Object.entries(built)) {
+      await mkdir(path.join(dir, id, "OpenScience/deploy/web"), { recursive: true });
+      await writeFileFs(path.join(dir, id, "OpenScience/deploy/web/release-manifest.json"), JSON.stringify({ source: { createdAt } }));
+    }
+    const now = Date.parse("2026-12-13T21:00:02.000Z");
+    await utimes(path.join(dir, "0e7ae9316056"), new Date(now - 13 * 60_000), new Date(now - 13 * 60_000));
+    await utimes(path.join(dir, "86214a0d79a1"), new Date(now - 3 * 86_400_000), new Date(now - 3 * 86_400_000));
+    await symlink(path.join(dir, "44dd6db88a6c"), path.join(path.dirname(dir), "current"));
+    await symlink(path.join(dir, "98dfc3158811"), path.join(path.dirname(dir), "previous"));
+    const result = await plan(dir, 2, async () => new Set(["44dd6db88a6c"]), { now });
+    assert.equal(result.keep.get("0e7ae9316056"), "preparing");
+    assert.ok(!result.remove.includes("0e7ae9316056"));
+    assert.deepEqual(result.remove, ["86214a0d79a1"], "control: a manifest-less tree three days old is still removed");
+  } finally {
+    await rm(path.dirname(dir), { recursive: true, force: true });
+  }
+});
+
+test("retention stands down while a build holds the preparation lock, and runs once it is released", { skip: process.platform !== "linux" }, async () => {
+  const dir = await releasesDir(["44dd6db88a6c"]);
+  const shared = path.join(path.dirname(dir), "shared");
+  await mkdir(shared);
+  const lock = path.join(shared, "candidate-deployment-preparation.lock");
+  try {
+    assert.equal(await preparationLockHeld(dir), false, "no lock file: no build");
+    await writeFileFs(lock, "");
+    assert.equal(await preparationLockHeld(dir), false, "a lock file nobody holds");
+    const { spawn } = await import("node:child_process");
+    // Its own process group: killing flock alone would leave the sleep it runs holding the inherited lock.
+    const holder = spawn("flock", ["-x", lock, "sleep", "5"], { stdio: "ignore", detached: true });
+    try {
+      let held = false;
+      for (let i = 0; i < 50 && !held; i += 1) { held = await preparationLockHeld(dir); if (!held) await new Promise((r) => setTimeout(r, 100)); }
+      assert.equal(held, true, "a build holding the lock is seen");
+    } finally {
+      const exited = new Promise((r) => holder.once("exit", r));
+      process.kill(-holder.pid, "SIGKILL");
+      await exited;
+    }
+    assert.equal(await preparationLockHeld(dir), false, "released: retention may run");
+  } finally {
+    await rm(path.dirname(dir), { recursive: true, force: true });
+  }
 });
