@@ -8570,11 +8570,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // running; with no runtime running there is nothing left to stop.
       //
       // What reaches a child. `session/cancel` stops the root's current turn;
-      // the kernel refuses it for a subagent-owned session, and its
-      // `subagents/interruptByParent` interrupts only continuable children
-      // (every child the socket starts is one-shot, and the method is on the
-      // seam manifest's deny list). A one-shot child ends with its owner: the
-      // socket cancels the children a cancelled root turn orphans. The answer
+      // the socket stops its own tracked activations. The unscoped
+      // subagents/interruptByUser RPC remains denied. The answer
       // lists the children this control plane knew of, marked `with-root`.
       if (pathname.startsWith("/api/agent-runs/") && pathname.endsWith("/cancel") && req.method === "POST") {
         const rawRunId = pathname.slice("/api/agent-runs/".length, -"/cancel".length);

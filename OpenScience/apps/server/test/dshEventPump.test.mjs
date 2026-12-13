@@ -296,6 +296,9 @@ test("a child announced without its mode is followed once the parent's catalogue
     callUnary: async (_runtime, method, payload) => {
       if (method !== "session/projections") return { ok: true, value: {} };
       lookups.push(payload.request.sessionId);
+      if (lookups.length === 1) return { ok: true, value: { asOfSeq: 8, values: { subagentCatalog: [
+        { id: "s-child", parentSessionId: "other", name: "agent-1", mode: "continuable" },
+      ] } } };
       return { ok: true, value: { asOfSeq: 9, values: { subagentCatalog: [{ id: "s-child", createdAt: 1790564989642, mode: "one-shot", label: "ADR 分析" }] } } };
     },
   });
@@ -310,7 +313,7 @@ test("a child announced without its mode is followed once the parent's catalogue
     data: { sessionId: "s-child", capability: "adr-analysis", label: "ADR 分析" },
   }));
   await waitFor(() => muxes[0].follow("s-child"), "a follow opened after the catalogue named the mode");
-  assert.deepEqual(lookups, ["s-root"], "the mode is read from the parent's own catalogue, once");
+  assert.deepEqual(lookups, ["s-root", "s-root"], "a conflicting parent cannot grant a mode");
   assert.equal(muxes[0].follow("s-child").address.mode, "one-shot");
   pump.detach(project);
 });

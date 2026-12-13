@@ -167,8 +167,29 @@
 - id: llm-deepseek-account
   disabled: true
 
-# The `account/*` wire methods and the OAuth callback the sign-in flow uses.
-- id: account-controller
+# Account RPCs moved to deepseek-account. No hosted provider inbox.
+- id: ui-account-notifications
+  disabled: true
+
+# MCP servers and credentials belong to the deployment.
+- id: mcp-manager
+  disabled: true
+
+# Only supervised subagent activations belong to a hosted run.
+- id: agent-team
+  disabled: true
+
+# Do not expose an unmetered alternative to the run's child budget.
+- id: tool-agent-team
+  disabled: true
+
+# Do not offer controls for the disabled team service.
+- id: ui-agent-team
+  disabled: true
+
+# Keep the curated Office skills and their image-tested Python environment.
+# office-kit remains available for document preview.
+- id: skill-office
   disabled: true
 
 # The settings page that starts the sign-in.

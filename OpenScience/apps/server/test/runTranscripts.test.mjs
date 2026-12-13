@@ -969,3 +969,14 @@ test('a partial capture does not mint a fork-seed proof on its persisted round t
     assert.equal(saved.messages.length, 1);
   });
 });
+
+test("catalogue v3 sibling names cannot grant a page address or override the parent", () => {
+  for (const parent of ["first", "second"]) {
+    const id = parent + "-child";
+    const [row] = subagentListItems({ values: { subagentCatalog: [{ id, name: "agent-1", mode: "continuable" }] } });
+    assert.deepEqual(subagentAddress(parent, row), { kind: "subagent", parentSessionId: parent, childSessionId: id, mode: "continuable" });
+    for (const extra of [{ mode: "external" }, { id: undefined }, { id: parent }, { parentSessionId: "other" }]) {
+      assert.equal(subagentAddress(parent, { ...row, ...extra }), null);
+    }
+  }
+});

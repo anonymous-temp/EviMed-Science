@@ -11,6 +11,7 @@
     "node": ">=22.22.0"
   },
   "devDependencies": {
+    "acorn": "8.17.0",
     "@evimed/domain": "workspace:*",
     "@evimed/harness-port": "workspace:*",
     "@deepseek-ai/cordis": "4.1.0"

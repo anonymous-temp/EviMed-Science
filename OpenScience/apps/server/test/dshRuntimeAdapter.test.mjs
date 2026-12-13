@@ -13,6 +13,8 @@ import {
   isAllowedWireMethod,
   mapWireError,
   normalizeTranscript,
+  subagentAddress,
+  subagentListItems,
   transcriptToLedgerMessages,
 } from "../src/dshRuntimeAdapter.mjs";
 
@@ -194,7 +196,11 @@ test("the method allow-list is derived from the seam manifest, and 0.1.1's dotte
   // automation tasks' and the session-state reads the page uses; the adapter calls `schedule/list` alone of them.
   // The patient-matching plugin adds its two status/cancel methods (allowed).
   // The memory bridge adds one read-only registration receipt method (allowed).
-  assert.equal(ALLOWED_WIRE_METHODS.size + DENIED_WIRE_METHODS.size, 203);
+  // rc.5 adds 36 methods and retires five. The adapter calls none of the additions.
+  assert.equal(ALLOWED_WIRE_METHODS.size + DENIED_WIRE_METHODS.size, 234);
+  for (const method of ["subagents/interruptByUser", "subagents/prompt", "officeKit/render", "officeKit/generation", "workspaceFiles/search", "mcpManager/probe", "agentTeams/setEnabled", "cuaAccess/revoke"]) {
+    assert.ok(DENIED_WIRE_METHODS.has(method), method);
+  }
   assert.ok(ALLOWED_WIRE_METHODS.has("patientMatching/status"));
   assert.ok(ALLOWED_WIRE_METHODS.has("patientMatching/cancel"));
   for (const method of ALLOWED_WIRE_METHODS) {
@@ -1164,4 +1170,31 @@ test("a kernel refusal carries its method and the kernel's own code as tokens, a
   assert.equal(odd.wire.kernelCode, null);
   assert.equal(wireClause(odd), " (kernel error on session/prompt)");
   assert.equal(wireClause(new Error("plain")), "");
+});
+
+test("a catalogued local child is identified by childId across event versions, never by a sibling name", () => {
+  const decode = (data) => decodeSessionFrame("parent", { type: "event", event: { type: "subagent/catalog", seq: 1, data } }).event;
+  for (const version of [0, 1, 2, 3]) {
+    const data = { version, childId: "durable", childCreatedAt: 1, mode: "continuable", label: "task", ...(version === 3 ? { name: "agent-1" } : {}) };
+    assert.equal(decode(data).childSessionId, "durable");
+    for (const childId of [undefined, "parent", 42]) assert.equal(decode({ ...data, childId }).type, "unknown");
+  }
+  for (const version of [2, 3]) {
+    assert.equal(decode({ version, name: "agent-1", mode: "external", childId: "remote" }).type, "unknown");
+  }
+});
+
+test("only an exact local child of the cataloguing parent has a readable address", () => {
+  for (const mode of ["continuable", "one-shot", "unknown"]) {
+    const row = { id: "child", name: "agent-1", mode, parentSessionId: "parent" };
+    const external = { ...row, mode: "external" };
+    assert.deepEqual(subagentListItems({ values: { subagentCatalog: [external, row] } }), [row]);
+    assert.deepEqual(subagentAddress("parent", row), {
+      kind: "subagent", parentSessionId: "parent", childSessionId: "child", mode,
+    });
+    for (const bad of [external, { ...row, parentSessionId: "other" }, { ...row, mode: undefined },
+      ...[undefined, "", 3, "parent"].map(id => ({ ...row, id }))]) {
+      assert.equal(subagentAddress("parent", bad), null);
+    }
+  }
 });

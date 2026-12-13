@@ -26,9 +26,9 @@ ARG TARGETARCH
 ARG BASE_REFRESH=unset
 # Every version below is derived from OpenScience/deps-version.json, as in
 # `Dockerfile`; the same test holds them equal.
-ARG DSH_VERSION=0.2.2-rc.1
+ARG DSH_VERSION=0.2.2-rc.5
 ARG DSH_CORDIS_VERSION=4.1.0
-ARG DSH_PUBLISHED_BEFORE=2026-11-04T09:23:20.561Z
+ARG DSH_PUBLISHED_BEFORE=2026-11-18T13:21:06.749Z
 ARG SOCKET_VERSION=0.1.0
 ARG NODE_VERSION=24.22.2
 ARG NODE_DIST_BASE=https://nodejs.org/dist

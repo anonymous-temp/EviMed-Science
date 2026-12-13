@@ -6164,7 +6164,7 @@ export class RuntimeManager {
    */
   async subagentAddressFor(project, parentSessionId, childSessionId) {
     const rows = await this.subagentCatalogue(project, parentSessionId);
-    const row = rows.find((item) => String(item?.id ?? item?.childSessionId ?? "") === String(childSessionId));
+    const row = rows.find((item) => (item?.id ?? item?.childSessionId) === childSessionId);
     return row ? subagentAddress(parentSessionId, row) : null;
   }
 

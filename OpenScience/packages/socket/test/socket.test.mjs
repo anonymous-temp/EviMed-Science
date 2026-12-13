@@ -154,14 +154,13 @@ test("the kernel's own sub-agent is under the run's child budgets, like a delega
   assert.match(/** @type {any} */ (busy).reason, /已有 2 个子代理在运行/);
   // No limit configured is no limit, as for a delegation.
   assert.equal(toolPolicy(call, state({ limits: { maxSteps: 0, maxTokens: 0, maxChildren: 0, maxConcurrentChildren: 0 }, budget: { steps: 0, tokens: 0, children: 99 }, runningChildren: 99 })).allow, true);
-  // From 0.2.1 the call answers with the child's id and the child works on: counted once when the call is admitted,
-  // working from the call's answer until the kernel's `subagent/end` (a call that failed started nothing).
+  // The answer names a sibling. The scoped lifecycle owns its running slot.
   const { NATIVE_CHILD_TOOL_DENY } = await import("../src/runPolicy.mjs");
   assert.ok(NATIVE_CHILD_TOOL_DENY.includes("present"), "the parent hands files to the user, not a child");
   const policy = await readFile(new URL("../plugins/run-policy.mjs", import.meta.url), "utf8");
   assert.match(policy, /if \(decision\.allow && call\.name === NATIVE_SUBAGENT_TOOL\) \{\n\s+entry\.budget\.children \+= 1/, "an admitted call is counted against the run's total");
   assert.match(policy, /nativeChildCalls\?\.delete\(String\(call\.callId/, "the call no longer counts once it answered");
-  assert.match(policy, /if \(childId\) trackNativeChild\(entry, childId\)/, "the child it started does, until it settles");
+  assert.match(policy, /onSubagentActivations\(ctx, trackNativeChild, /, "the lifecycle holds a child until settlement");
   assert.match(policy, /runningChildren: runningDelegations\(entry\)\.length \+ entry\.nativeChildCalls\.size \+ \(entry\.nativeChildren\?\.size \?\? 0\)/);
 });
 

@@ -32,7 +32,7 @@ const ENDPOINT_NAME = /^[a-zA-Z][a-zA-Z0-9]*\/[a-zA-Z][a-zA-Z0-9]*$/;
 /**
  * Namespaces the control plane may never call into, whatever the method.
  *
- * These are namespace bans, not whole-surface bans: `session/`, `subagents/`
+ * These are namespace bans, not whole-surface bans: `session/`
  * and `agentPresets/` are split down the middle (`session/list` is allowed,
  * `session/rename` is denied), so they are checked method by method by the
  * allow-list itself rather than by prefix.
@@ -45,9 +45,16 @@ const ENDPOINT_NAME = /^[a-zA-Z][a-zA-Z0-9]*\/[a-zA-Z][a-zA-Z0-9]*$/;
  * again: every namespace named here must actually appear in `wire.denied`.
  */
 // Only namespaces published by the pinned kernel belong in this inventory.
-// Retired namespaces (including agentTeams in 0.1.5) remain denied by the
+// Retired namespaces remain denied by the
 // browser boundary in runtimeUiSurface; do not invent RPCs to represent them.
 const CONTROL_PLANE_BANNED_NAMESPACES = Object.freeze([
+  "agentTeams",
+  "cuaAccess",
+  "deepseekChatImport",
+  "mcpManager",
+  "subagents",
+  "account",
+  "web",
   "settings",
   "credentials",
   "workspace",

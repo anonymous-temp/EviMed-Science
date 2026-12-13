@@ -115,7 +115,7 @@ async function assertWorkspacePath(method, payload, workspaceRoot, project) {
 const WORKSPACE_PATH_METHODS = new Set(RUNTIME_UI_WORKSPACE_PATH_METHODS);
 
 /** The file-panel calls that are a person opening one file (`observeFileOpen`). */
-const FILE_OPEN_METHODS = new Set(["workspaceFiles/read", "workspaceFiles/readAll", "workspaceFiles/readBytes", "officeToPdf/render"]);
+const FILE_OPEN_METHODS = new Set(["workspaceFiles/read", "workspaceFiles/readAll", "workspaceFiles/readBytes", "officeKit/render"]);
 
 /** Serve native Markdown media through the same descriptor-bound file boundary as the artifact reader.
  * @param {any} req @param {any} res @param {URL} url @param {any} project
@@ -328,7 +328,7 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
   }
   /**
    * The researcher opening a file in the kernel's own file panel is a use of the run that delivered it (`LearningEvidence.noteFileUse`): the
-   * panel reads it with `workspaceFiles/read`, `readAll` or `readBytes`, or renders an Office file (`officeToPdf/render`). A read of an asset a
+   * panel reads it with `workspaceFiles/read`, `readAll` or `readBytes`, or renders an Office file (`officeKit/render`). A read of an asset a
    * preview embeds (`readBytes` with a `baseFile`), a listing and a stat are not an opening. Called once the call has passed the path
    * confinement and immediately before it is forwarded, on both transports. An observation, not a check: it never refuses, nothing waits
    * for it, and a failure is the evidence ledger's.

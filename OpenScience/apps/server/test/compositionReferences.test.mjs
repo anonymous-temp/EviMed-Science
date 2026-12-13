@@ -350,10 +350,10 @@ test("the patch's override rows are collected as host-row references, not lost",
   // (0.2.1), disabled by value, with `subagent` carrying the run's concurrency budget.
   // `sandbox` joined on 2026-11-01: the row is configured with the runner that makes /dev/shm writable to a command.
   assert.deepEqual(hostRows.sort(), [
-    "account-controller", "agent-preset-registry", "deepseek-account", "desktop-product-telemetry", "evimed-synthetic-control", "evimed-virtual-cohort", "evimed-virtual-patient", "evimed-virtual-research-suite", "evimed-virtual-trial", "harness-dev-context", "hmr", "llm-deepseek-account", "loopx-driver", "loopx-goalbar", "loopx-init-command", "mcp-resources",
+    "agent-preset-registry", "agent-team", "deepseek-account", "desktop-product-telemetry", "evimed-synthetic-control", "evimed-virtual-cohort", "evimed-virtual-patient", "evimed-virtual-research-suite", "evimed-virtual-trial", "harness-dev-context", "hmr", "llm-deepseek-account", "loopx-driver", "loopx-goalbar", "loopx-init-command", "mcp-manager", "mcp-resources",
     "open-in-app", "openviking-memory-runtime", "otel", "plugin-manager", "plugin-package-inventory-deepseek",
     "preset-cordis", "preset-minimal", "preset-ptc", "preset-standard", "product-analytics", "sandbox", "schedule", "session-log-deepseek", "session-telemetry-otel",
-    "subagent", "terminal-controller", "tool-web", "tool-working-directory", "ui-open-in-app", "ui-plugin-manager", "ui-settings-account", "ui-sidebar-browser", "ui-sidebar-terminal",
+    "skill-office", "subagent", "terminal-controller", "tool-agent-team", "tool-web", "tool-working-directory", "ui-account-notifications", "ui-agent-team", "ui-open-in-app", "ui-plugin-manager", "ui-settings-account", "ui-sidebar-browser", "ui-sidebar-terminal",
     "web", "web-deepseek-api", "web-fetch-http", "web-runtime", "web-search-deepseek", "webserver",
   ]);
   assert.ok(collected.hostRowIds.size > 40, `the dumped host composition read as only ${collected.hostRowIds.size} rows`);

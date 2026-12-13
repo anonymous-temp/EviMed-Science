@@ -1178,13 +1178,11 @@ export async function startSubagent(ctx, request, parent, signal) {
       childId,
       delivery: 'caller',
       signal,
-      request: {
-        prompt: [{ type: 'text', text: request.prompt }],
-        parent,
-        outputSchema: request.outputSchema,
-        ...(request.agentOptions === undefined ? {} : { agentOptions: { ...request.agentOptions } }),
-        ...(request.maxDepth === undefined ? {} : { maxDepth: request.maxDepth }),
-      },
+      prompt: [{ type: 'text', text: request.prompt }],
+      parent,
+      outputSchema: request.outputSchema,
+      ...(request.agentOptions === undefined ? {} : { agentOptions: { ...request.agentOptions } }),
+      ...(request.maxDepth === undefined ? {} : { maxDepth: request.maxDepth }),
     })
   } finally {
     childCompositions.delete(childId)
@@ -1248,31 +1246,44 @@ export function installChildComposition(agent, fallback) {
 }
 
 /**
- * The child a `subagent` call started, from its result: the tool's canonical
- * value `{ kind: 'activation', subagentId }`, or the line it renders
- * (`started subagent <id>`) where only the text reached the observer.
- * @param {import('./src/types.mjs').ToolOutcome} outcome
- * @returns {string}
- */
-export function startedChildId(outcome) {
-  if (outcome.status !== 'completed') return ''
-  const value = /** @type {any} */ (outcome.structured)
-  if (value && typeof value === 'object' && value.kind === 'activation' && typeof value.subagentId === 'string') return value.subagentId
-  return /^started subagent (\S+)$/m.exec(outcome.text)?.[1] ?? ''
-}
-
-/**
- * A child of this composition settled: the kernel's `subagent/end` lifecycle
- * edge, published on the parent's scope after the child's resources are
- * released and after its settlement notice was handed to the parent (steered
- * into a working parent's next step, queued for an idle one). Every child, of
- * either tool, settles exactly once.
+ * rc.5 returns a sibling name, never an authority. Match lifecycle edges
+ * by residency, including cold resumes. A caller-delivered activation starts
+ * while its composition is reserved and has its own receipt and budget.
  * @param {any} ctx
- * @param {(childId: string, stopReason: string) => void} fn
- * @returns {() => void}
+ * @param {(rootId:string, childId:string, interrupt:()=>void)=>void} start
+ * @param {(childId:string)=>void} end
  */
-export function onSubagentSettled(ctx, fn) {
-  return ctx.on(SEAMS.events.subagentSettled, (/** @type {any} */ info) => fn(String(info?.id ?? ''), String(info?.stopReason ?? '')))
+export function onSubagentActivations(ctx, start, end) {
+  /** @type {Map<string, any>} */
+  const live = new Map()
+  const offStart = ctx.on(SEAMS.events.subagentStarted, (/** @type {any} */ info) => {
+    if (info?.local !== true || ![info.id, info.runId, info.parentSessionId, info.provider].every(value => typeof value === 'string' && value)
+      || live.has(info.id)) return
+    const { id, runId, parentSessionId, provider } = info
+    const epoch = { runId, parentSessionId, provider }
+    live.set(id, epoch)
+    if (childCompositions.has(id)) return
+    const agents = ctx.get('agents')
+    const child = agents.get(id)
+    if (!child || child.id !== id) return
+    const root = ctx.subagents.rootOf(child)
+    if (root === child || !root?.session?.id) return
+    start(root.session.id, id, () => {
+      // User authority carries no parent check. Neither a reused session id
+      // nor a different live agent in the same tree can inherit this stop.
+      if (live.get(id) !== epoch || agents.get(id) !== child || agents.get(root.id) !== root
+        || ctx.subagents.rootOf(child) !== root) return
+      ctx.subagents.interrupt(id, { kind: 'user' })
+    })
+  })
+  const offEnd = ctx.on(SEAMS.events.subagentSettled, (/** @type {any} */ info) => {
+    const epoch = live.get(info?.id)
+    if (!epoch || info.local !== true || epoch.runId !== info.runId || epoch.parentSessionId !== info.parentSessionId
+      || epoch.provider !== info.provider) return
+    live.delete(info.id)
+    end(info.id)
+  })
+  return () => { live.clear(); offEnd(); offStart() }
 }
 
 /**
@@ -1289,19 +1300,6 @@ export function stepIsSettlementOnly(payload) {
 
 /** The source a child's settlement notice carries (`@deepseek-ai/dsh-subagent`, `createSettlementMessage`). */
 export const SETTLEMENT_SOURCE_KIND = SEAMS.messageSourceKinds.subagentSettled
-
-/**
- * Stops one live child's current work because the person stopped its parent's
- * turn: the kernel's human authority, `{ kind: 'user', parentSessionId }` (the
- * other is an exact live ancestor agent, for a model-initiated stop). The
- * activation then settles like any other (its notice says it was stopped). A
- * child that already settled is a no-op.
- * @param {any} ctx @param {string} childId @param {string} parentSessionId
- * @returns {void}
- */
-export function interruptSubagent(ctx, childId, parentSessionId) {
-  ctx.subagents.interrupt(childId, { kind: 'user', parentSessionId })
-}
 
 /* -------------------------------------------------------- background jobs */
 

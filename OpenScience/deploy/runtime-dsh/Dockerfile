@@ -131,9 +131,9 @@ RUN bash /usr/local/lib/evimed/install-runtime.sh analysis
 # the whole-tree version assertion below verifies the resulting kernel closure
 # rather than trusting the date.
 ARG NPM_REGISTRY=https://registry.npmjs.org
-ARG DSH_VERSION=0.2.2-rc.1
+ARG DSH_VERSION=0.2.2-rc.5
 ARG DSH_CORDIS_VERSION=4.1.0
-ARG DSH_PUBLISHED_BEFORE=2026-11-04T09:23:20.561Z
+ARG DSH_PUBLISHED_BEFORE=2026-11-18T13:21:06.749Z
 COPY --from=install-phases /phases/kernel.sh /usr/local/lib/evimed/install-runtime.sh
 RUN bash /usr/local/lib/evimed/install-runtime.sh kernel
 

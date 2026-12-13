@@ -73,7 +73,6 @@ import {
   injectContext,
   installChildComposition,
   registerAgentSection,
-  interruptSubagent,
   isSubagentSession,
   listDirAt,
   onPreStep,
@@ -83,7 +82,7 @@ import {
   beforeClaimedToolResolution,
   onSessionEvent,
   onSessionStart,
-  onSubagentSettled,
+  onSubagentActivations,
   onToolObserved,
   onToolPolicy,
   onTurnEnd,
@@ -94,7 +93,6 @@ import {
   registeredToolNames,
   restrictAgentTools,
   startSubagent,
-  startedChildId,
   stepIsSettlementOnly,
   steerContext,
   stopJobQuietly,
@@ -1427,14 +1425,9 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
 
   // ---- the kernel's own sub-agents: a child is working until it settles ----
   //
-  // From 0.2.1 `subagent` answers with the child's id and the child works on as a managed activation; when it settles
-  // the kernel hands the root a settlement notice (steered into a working root's next step, queued — a turn of its
-  // own — for an idle one) and publishes `subagent/end`. The run holds each child it started from the call's answer to
-  // that edge, which is what the concurrency budget counts and what the root's turn waits for below.
-  /** @type {Map<string, Record<string, any>>} child session id -> the run state of the root that started it */
+  // A name can recur in every tree. Only scoped lifecycle pairs own work.
+  /** @type {Map<string, Record<string, any>>} */
   const nativeChildOwners = new Map()
-  /** Children that settled before their call's answer was observed; bounded, every settlement passes through. */
-  const settledEarly = new Set()
   /** Native children stopped at their wall-clock limit since this plugin started (`expireNativeChild`). */
   const nativeChildTimeouts = { count: 0 }
   /**
@@ -1448,32 +1441,29 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
     nativeChildTimeouts.count += 1
     diagnostics(entry.sessionId)?.degrade?.(`a sub-agent was stopped after ${Math.round(nativeChildMaxMs(config.childMaxMs) / 60_000)} min, its time limit: ${childId}`)
     try {
-      interruptSubagent(ctx, childId, entry.sessionId)
+      entry.nativeChildren.get(childId).interrupt()
     } catch (error) {
       diagnostics(entry.sessionId)?.degrade?.(`a sub-agent past its time limit was not stopped: ${errorMessage(error)}`)
     }
     void putRunMirror(ctx, entry, config.bundleVersion)
   }
-  /** @param {Record<string, any>} entry @param {string} childId */
-  const trackNativeChild = (entry, childId) => {
+  /** @param {string} rootId @param {string} childId @param {()=>void} interrupt */
+  const trackNativeChild = (rootId, childId, interrupt) => {
+    const entry = state.get(rootId)
+    if (!entry || entry.subagent || (!entry.rootActive && !entry.wakeSuppressed)) return
     entry.turnChildren?.add(childId)
-    if (settledEarly.delete(childId)) return
     entry.nativeChildren ??= new Map()
     // Each child's wall-clock limit (E2-liveness-2): the kernel bounds a child by nothing, so a child that never settles is stopped here.
     const limit = armChildLimit({ limitMs: nativeChildMaxMs(config.childMaxMs), expire: () => expireNativeChild(entry, childId) })
-    entry.nativeChildren.set(childId, { startedAt: new Date().toISOString(), limit })
+    entry.nativeChildren.set(childId, { startedAt: new Date().toISOString(), limit, interrupt })
     nativeChildOwners.set(childId, entry)
+    if (entry.wakeSuppressed) interrupt()
   }
-  ctx.effect(() => onSubagentSettled(ctx, (childId) => {
+  ctx.effect(() => onSubagentActivations(ctx, trackNativeChild, (childId) => {
     // A settled child runs no further step: what it inherited goes with it.
     unattendedChildren.release(childId)
     const entry = nativeChildOwners.get(childId)
-    if (!entry) {
-      // A delegation's child (collected by its own tool) or one whose call has not been observed yet.
-      settledEarly.add(childId)
-      if (settledEarly.size > 256) settledEarly.delete(settledEarly.values().next().value ?? '')
-      return
-    }
+    if (!entry) return
     nativeChildOwners.delete(childId)
     entry.nativeChildren?.get(childId)?.limit?.settle?.()
     entry.nativeChildren?.delete(childId)
@@ -1612,13 +1602,10 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
 
   // ---- record everything the run writes, for the completion scan ----------
   ctx.effect(() => onToolObserved(ctx, (call, outcome) => {
-    // A `subagent` call answers as soon as its child is accepted: from here the child is the one working, until the
-    // kernel says it settled (`onSubagentSettled` below). A call that failed started nothing.
+    // An answer releases admission even if the child already settled.
     if (call.name === NATIVE_SUBAGENT_TOOL) {
       const { entry } = ownedSessionState(call.sessionId)
       entry.nativeChildCalls?.delete(String(call.callId ?? ''))
-      const childId = startedChildId(outcome)
-      if (childId) trackNativeChild(entry, childId)
     }
     if (outcome.status !== 'completed') return
     // A successful gateway response proves that this account has research access.
@@ -1773,7 +1760,7 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
       // stopped (pre-step).
       for (const childId of [...(entry.nativeChildren?.keys() ?? [])]) {
         try {
-          interruptSubagent(ctx, childId, session.sessionId)
+          entry.nativeChildren.get(childId).interrupt()
         } catch (error) {
           diagnostics(session.sessionId)?.degrade?.(`a sub-agent was not stopped with its run: ${errorMessage(error)}`)
         }

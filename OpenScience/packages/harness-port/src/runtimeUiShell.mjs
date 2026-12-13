@@ -69,8 +69,9 @@ export const inject = ['slots'];
  * `data-composer-stat`, `data-composer-dock`, `data-conversation-scroll` and `data-turn-tail` are in the new bundles.
  * Re-read at 0.2.2-rc.1 (2026-11-04): every suffix the rules name is in the client bundles of this pin (`_brand`, `_goalId` and
  * `_hostStatus` in the brand and LoopX bundles they always were), and the frame was opened on a live kernel at 1440 and 390 px.
+ * Candidate 0.2.2-rc.5 retains the sampled markers by static inspection. Repeat both live walks before release.
  */
-export const GEOMETRY_KERNEL_PIN = '0.2.2-rc.1';
+export const GEOMETRY_KERNEL_PIN = '0.2.2-rc.5';
 
 /* >>> generated brand identity — run `pnpm tokens:css` <<< */
 /** @returns {{ path: string, light: string, dark: string }} */
