@@ -1,4 +1,5 @@
 import importlib.util
+from itertools import product
 import pathlib
 import unittest
 
@@ -223,6 +224,81 @@ class DrugAssessmentCompilerTests(unittest.TestCase):
             "scoreOrigin": "institutional_rubric",
             "ruleVersion": rule_version,
         } for candidate, value in (("drug-a", 8), ("drug-b", 6))]
+
+    def _compile_comparison(self, bases):
+        rows = self._scored_selection_rows()
+        for row, basis in zip(rows, bases):
+            row["comparisonBasis"] = basis
+        result = self.server.call_tool("drug_selection_evaluation", {
+            "action": "compile",
+            "candidateDrugs": ["drug-a", "drug-b"],
+            "indication": "observed-indication",
+            "selectionDomains": ["effectiveness"],
+            "scoringRubric": "Hospital formulary rubric.",
+            "scoringPolicyVersion": "v0",
+            "sourceInventory": [source("evidence-1")],
+            "domainAssessments": rows,
+        })
+        self.assertNotEqual(result["status"], "error", result)
+        return result["data"]
+
+    def test_indirect_ordering_requires_a_nonempty_common_comparator(self):
+        basis = {"endpoint": "mortality", "population": "adults", "timeWindow": "52 weeks", "directness": "indirect"}
+        variants = ("   ", "\t\n", "\u00a0", "\u2003\u3000", "placebo", " PLACEBO ", "\u2003Placebo\u00a0", "standard care")
+        for left, right in product(variants, repeat=2):
+            with self.subTest(left=left, right=right):
+                rows = self._scored_selection_rows()
+                for row, value in zip(rows, (left, right)):
+                    row["comparisonBasis"] = dict(basis, comparator=value)
+                verdict = self.server.drug_assessment._domain_comparability(rows, {})
+                common = bool(left.strip()) and left.strip().casefold() == right.strip().casefold()
+                self.assertEqual(verdict["state"] == "indirect_common_comparator", common)
+                self.assertEqual(verdict["comparable"] is True, common)
+
+    def test_selection_names_optional_basis_fields_that_prevent_ranking(self):
+        shared = {"comparator": "placebo", "endpoint": "mortality", "population": "adults", "timeWindow": "52 weeks"}
+        for field, directness in (("population", "indirect"), ("timeWindow", "indirect"), ("studyId", "direct")):
+            schema = self.server.COMPARISON_BASIS
+            self.assertNotIn(field, schema["required"])
+            self.assertIn("ranking", schema["properties"][field]["description"])
+            complete = dict(shared, directness=directness)
+            if directness == "direct":
+                complete["studyId"] = "shared-trial"
+            for omitted in ((0,), (1,), (0, 1), ()):
+                with self.subTest(field=field, omitted=omitted):
+                    bases = [complete.copy(), complete.copy()]
+                    for index in omitted:
+                        del bases[index][field]
+                    data = self._compile_comparison(bases)
+                    verdict = data["domainComparability"]["effectiveness"]
+                    self.assertEqual(verdict.get("missing", []), [field] if omitted else [])
+                    self.assertEqual(data["ranking"] is None, bool(omitted))
+                    self.assertEqual([entry["score"] for entry in data["conditionalScores"]], [8, 6])
+                    if omitted:
+                        self.assertTrue(any(field in reason for reason in data["rankingWithheldReasons"]))
+
+    def test_label_classification_names_missing_coverage_only_on_an_unconfirmed_mismatch(self):
+        schema = self.server.LABEL_COMPARISONS["items"]
+        self.assertNotIn("labelCoverage", schema["required"])
+        self.assertIn("Omitting", schema["properties"]["labelCoverage"]["description"])
+        for status, coverage in product(("match", "mismatch"), (None, "partial", "complete")):
+            with self.subTest(status=status, coverage=coverage):
+                row = {"dimension": "indication", "status": status, "jurisdiction": "China",
+                       "evidenceIds": ["label-1"], "rationale": "Observed label comparison."}
+                if coverage:
+                    row["labelCoverage"] = coverage
+                result = self.server.call_tool("offlabel_evidence_packet", {
+                    "action": "compile", "drug": "observed-drug", "proposedUse": "observed-use",
+                    "jurisdiction": "China", "sourceInventory": [source()], "labelComparisons": [row],
+                })
+                data = result["data"]
+                verdict = data["labelDimensions"]["indication"]
+                missing = status == "mismatch" and coverage is None
+                self.assertEqual(verdict.get("missing", []), ["labelCoverage"] if missing else [])
+                self.assertEqual(data["labelComparisons"], [row])
+                self.assertEqual(data["classification"] == "potentially_off_label", status == "mismatch" and coverage == "complete")
+                if missing:
+                    self.assertTrue(any("labelCoverage" in warning for warning in result["warnings"]))
 
     def test_selection_withholds_ranking_without_a_rubric_but_keeps_the_rest(self):
         result = self.server.call_tool("drug_selection_evaluation", {

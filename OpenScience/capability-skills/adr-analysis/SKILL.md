@@ -54,11 +54,9 @@ bookkeeping notices never justify discarding supported work.
 For an open-domain request that asks for a drug-safety analysis or structured
 pharmacovigilance report, call `mcp__evimed__drug_safety_analysis` with
 `action=capabilities`, then start the managed job with the drug and optional
-reaction terms. Record its job id and call `action=status` with `waitSeconds=45`
-until terminal: the call returns when the job's state changes or after 45 s, so
-it is the wait itself. Add no extra sleep. Stop on a terminal response, the
-engine deadline, or ten minutes without a change to `updatedAt`. Report the last
-observed state. A stale response alone does not prove a terminal failure.
+reaction terms. Record its job id and use it with `action=status`.
+When polling a queued or running job with `waitSeconds=45`, stop and report it as still running if `updatedAt` has not changed for ten minutes or the tool reports that the engine's wall-clock limit has passed.
+Use the tool's terminal state when it returns one.
 
 The managed job is the source of record for signals. The screening tool returns `data.signal` (the managed engine's own rule: at least three cases and either a ROR whose interval lower bound exceeds 1 or PRR ≥ 2 with a Yates chi-square ≥ 4; a table with a zero cell is corrected and says so in `data.zeroCellCorrection`, one with no cases is not estimable) and `data.signalRule`, which states that rule and that drug matching is on the reported product name (`medicinalproduct`), not the generic name: say both in the report. A broad endpoint is passed to the job as an explicit list of preferred terms; the job returns each term's row, the pooled `user-pooled` row and the overlap between terms, and the pooled row is a report-level endpoint, not a sum of the term rows. `mcp__evimed__adr_signal_analysis` is a
 screening read: its counts follow the scope in the `countScope` it returns

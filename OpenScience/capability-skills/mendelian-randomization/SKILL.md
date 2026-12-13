@@ -34,11 +34,9 @@ claim results the managed worker did not compute.
    with declared preclumped instruments.
 2. Start the job with the normalized exposure, outcome, language, direction and
    the explicit source objects below when using uploaded files.
-3. Read the result with `action=status`, that `jobId` and `waitSeconds=45`. The
-   call returns as soon as the job's state changes, so there is nothing to poll
-   on a timer; call again only when one has returned with the job still running.
-   The engine's own wall clock ends a job that overruns, so keep no call count of your own: stop at a terminal state, or when `updatedAt` has not moved for 10
-   minutes, and write down the state you saw.
+3. Read the result with `action=status` and that `jobId`.
+   When polling a queued or running job with `waitSeconds=45`, stop and report it as still running if `updatedAt` has not changed for ten minutes or the tool reports that the engine's wall-clock limit has passed.
+   Use the tool's terminal state when it returns one.
 4. **A source that cannot be reached ends the run's attempts on it.** When an
    answer names `mr_open_source_unavailable` for a host, do not start another job
    against that host in this run: a second attempt meets the same refusal and

@@ -39,11 +39,9 @@ This work takes many minutes. The person sees early what is under way and gets e
    reporting checklists (CONSORT, PRISMA, STROBE, TRIPOD, STARD, CARE, ARRIVE,
    COREQ, CHEERS, GRADE…) — those checklists as `rubrics`. With none named, the engine chooses for the design it detects.
    Keep the returned `jobId`: it is the only job id you may write down.
-3. Read the result with `action=status`, that `jobId` and `waitSeconds=45`. The
-   call returns as soon as the job's state changes, so there is nothing to poll
-   on a timer; call again only when one has returned with the job still running.
-   The engine's own wall clock ends a job that overruns, so keep no call count of your own: stop at a terminal state, or when `updatedAt` has not moved for 10
-   minutes, and write down the state you saw.
+3. Read the result with `action=status` and that `jobId`.
+   When polling a queued or running job with `waitSeconds=45`, stop and report it as still running if `updatedAt` has not changed for ten minutes or the tool reports that the engine's wall-clock limit has passed.
+   Use the tool's terminal state when it returns one.
 4. The report names the checklist or checklists that were applied (the result
    lists each with its items and the items that failed) and says whether the
    person chose them or the engine selected them for the design it found. It

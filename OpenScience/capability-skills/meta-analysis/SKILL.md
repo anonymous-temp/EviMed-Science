@@ -71,15 +71,10 @@ bookkeeping notices never justify discarding supported work.
    you lose the job id, repeat the identical request rather than a reworded one.
    A finished job, whatever its release status, is returned and never run again.
    While a job runs, a different request is refused with the running job's id.
-3. Call `action=status` with that job id and `waitSeconds=45`: the call returns
-   when the job's state changes or after 45 s, so it is the wait itself - add no
-   sleep or interval of your own. A queued or running response is not a completed
-   review. Do not manufacture interim study counts, effects, GRADE ratings,
-   figures, or conclusions.
-   The engine's own wall clock ends a job that overruns, so keep no call count
-   of your own. Treat the job as failed only on a terminal failure or when
-   `updatedAt` has not moved for 10 minutes, and record the state you observed
-   either way.
+3. Call `action=status` with that job id.
+   When polling a queued or running job with `waitSeconds=45`, stop and report it as still running if `updatedAt` has not changed for ten minutes or the tool reports that the engine's wall-clock limit has passed.
+   Do not manufacture interim study counts, effects, GRADE ratings, figures,
+   or conclusions.
 4. At the terminal response, record the exact `releaseStatus`, artifact paths,
    warnings, blockers, and next actions in `meta-analysis-run.json`. The
    terminal response is the answer to this request. A job that wrote its

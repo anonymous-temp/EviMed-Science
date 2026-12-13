@@ -1,8 +1,7 @@
 /**
  * A `node --test` reporter that writes one JSON line: how many tests the run
- * executed, passed, failed and skipped. `runServerTests.mjs` adds it beside the
- * visible reporter and fails a run that executed no test (E2 D5, E6 B2: a check
- * that runs nothing reads as green).
+ * executed, passed, failed and skipped, with reasons for fully skipped files.
+ * `runServerTests.mjs` adds it beside the visible reporter.
  *
  * Hidden knowledge (Node 22 and 24): a file that registers no test — or whose
  * tests a `--test-name-pattern` filters out — is still reported as one passing
@@ -16,7 +15,8 @@
 import path from "node:path";
 
 /**
- * @typedef {{ executed: number, passed: number, failed: number, skipped: number, files: number }} TestCounts
+ * @typedef {{ file: string, reasons: string[] }} UncheckedFile
+ * @typedef {{ executed: number, passed: number, failed: number, skipped: number, files: number, notChecked?: UncheckedFile[] }} TestCounts
  */
 
 /**
@@ -36,23 +36,44 @@ export function isFilePlaceholder(data) {
  */
 export function createTestCounter() {
   const counts = { executed: 0, passed: 0, failed: 0, skipped: 0, files: 0 };
+  /** @type {Set<string>} */
   const files = new Set();
+  /** @type {Set<string>} */
+  const executedFiles = new Set();
+  /** @type {Map<string, Set<string>>} */
+  const skips = new Map();
   return {
     add(event) {
       if (event.type !== "test:pass" && event.type !== "test:fail") return;
       const data = event.data ?? {};
-      if (typeof data.file === "string") files.add(data.file);
-      if (data.details?.type === "suite") return;
-      if (data.skip !== undefined || data.todo !== undefined) { counts.skipped += 1; return; }
+      const file = typeof data.file === "string" ? data.file : null;
+      if (file) files.add(file);
+      const suite = data.details?.type === "suite";
+      if (data.skip !== undefined || data.todo !== undefined) {
+        if (!suite) counts.skipped += 1;
+        if (file) {
+          const reasons = skips.get(file) ?? new Set();
+          reasons.add(typeof data.skip === "string" && data.skip ? data.skip : data.todo !== undefined ? "marked TODO" : "no skip reason given");
+          skips.set(file, reasons);
+        }
+        return;
+      }
+      if (suite) return;
       if (event.type === "test:pass") {
         if (isFilePlaceholder(data)) return;
         counts.passed += 1;
       } else {
         counts.failed += 1;
       }
+      if (file) executedFiles.add(file);
       counts.executed += 1;
     },
-    counts() { return { ...counts, files: files.size }; },
+    counts() {
+      const notChecked = [...skips]
+        .filter(([file]) => !executedFiles.has(file))
+        .map(([file, reasons]) => ({ file, reasons: [...reasons].sort() }));
+      return { ...counts, files: files.size, ...(notChecked.length ? { notChecked } : {}) };
+    },
   };
 }
 

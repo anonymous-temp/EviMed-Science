@@ -31,11 +31,9 @@ is to run it, read what it returned, and write the deliverable from that.
 2. Call `mcp__evimed__bibliometric_analysis` with `action=capabilities`, then
    `action=start` with only the declared inputs (no `waitSeconds` on either).
    Keep the returned `jobId`: it is the only job id you may write down.
-3. Read the result with `action=status` and that `jobId`, `waitSeconds=45`. The
-   call returns as soon as the job's state changes, so there is nothing to poll
-   on a timer; make a further call only when one has returned with the job still
-   running. The engine's own wall clock ends a job that overruns, so keep no call count of your own: stop at a terminal state, or when `updatedAt` has not
-   moved for 10 minutes, and write down the state you saw.
+3. Read the result with `action=status` and that `jobId`.
+   When polling a queued or running job with `waitSeconds=45`, stop and report it as still running if `updatedAt` has not changed for ten minutes or the tool reports that the engine's wall-clock limit has passed.
+   Use the tool's terminal state when it returns one.
 4. The engine reports the corpus it analysed (`corpus` in its result: the number
    PubMed matched, the number analysed, whether the set was cut and by what rule)
    and each module's state. Say both in the report: a corpus cut to the bound is a

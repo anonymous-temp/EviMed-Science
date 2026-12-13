@@ -286,6 +286,7 @@ def _label_dimensions(comparisons, jurisdiction):
             row for row in local
             if row["status"] == "mismatch" and row.get("labelCoverage") != "complete"
         ]
+        missing = []
         if not rows:
             state, reason = "not_compared", "No comparison row."
         elif not jurisdiction:
@@ -304,6 +305,9 @@ def _label_dimensions(comparisons, jurisdiction):
                     "a missing page or failed retrieval does not show the label lacks this use."
                     % ", ".join(sorted({row.get("labelCoverage") or "not stated" for row in unconfirmed}))
                 )
+                if any("labelCoverage" not in row for row in unconfirmed):
+                    missing.append("labelCoverage")
+                    reason += " Report labelCoverage as complete after reading the relevant sections in full to confirm a sourced mismatch."
             else:
                 state, reason = "mismatch", None
         elif decided == {"match"}:
@@ -315,6 +319,7 @@ def _label_dimensions(comparisons, jurisdiction):
         dimensions[dimension] = {
             "state": state,
             "reason": reason,
+            "missing": missing,
             "targetJurisdictionRows": local,
             "otherJurisdictionRows": foreign,
         }
@@ -416,9 +421,9 @@ def _compile_off_label(arguments):
             % ", ".join(foreign_only)
         )
     if unconfirmed:
-        warnings.append(
-            "A mismatch on %s rests on a label not read in full; a missing page, failed retrieval or unstated coverage is not evidence that the label lacks this use."
-            % ", ".join(unconfirmed)
+        warnings.extend(
+            "Label dimension %s: %s" % (dimension, dimensions[dimension]["reason"])
+            for dimension in unconfirmed
         )
     if conflicting:
         warnings.append(
@@ -751,12 +756,13 @@ def _basis_text(candidate, basis):
     )
 
 
-def _verdict(comparable, state, reason=None, directness=None, mappings_used=()):
+def _verdict(comparable, state, reason=None, directness=None, mappings_used=(), missing=()):
     return {
         "comparable": comparable,
         "state": state,
         "reason": reason,
         "directness": directness,
+        "missing": list(missing),
         "conceptMappingsUsed": sorted(set(mappings_used)),
     }
 
@@ -792,30 +798,33 @@ def _domain_comparability(rows, mappings):
         return _verdict(False, "mixed_facts_and_comparisons", (
             "Not comparable: some rows are label or product facts and others are comparisons (%s)." % listing
         ))
-    incomplete = [
-        "%s lacks %s" % (candidate, ", ".join(field for field in CLINICAL_BASIS_FIELDS if not _text(basis.get(field))))
-        for candidate, basis in bases
-        if any(not _text(basis.get(field)) for field in CLINICAL_BASIS_FIELDS)
-    ]
-    if incomplete:
+    direct = kinds == {"direct"}
+    fields = CLINICAL_BASIS_FIELDS if direct else ("comparator",) + CLINICAL_BASIS_FIELDS
+    basis_fields = (*fields, "studyId") if direct else fields
+    incomplete = {
+        field: [candidate for candidate, basis in bases if not _text(basis.get(field))]
+        for field in basis_fields
+    }
+    incomplete = {field: candidates for field, candidates in incomplete.items() if candidates}
+    if any(field in incomplete for field in fields):
         return _verdict(None, "basis_incomplete", (
-            "The comparison basis is incomplete (%s): endpoint, population and time window are needed before these rows "
-            "can be ordered, so they are not ordered." % "; ".join(incomplete)
-        ))
+            "The comparison basis is incomplete (%s). Supply the missing fields to check comparability for ranking."
+            % "; ".join("%s for %s" % (field, ", ".join(candidates)) for field, candidates in incomplete.items())
+        ), missing=incomplete)
     groups = {basis.get("comparableGroup") for _, basis in bases if basis.get("comparableGroup")}
     if len(groups) > 1:
         return _verdict(False, "declared_different_groups", (
             "Not comparable: the rows were declared in different comparable groups (%s)." % listing
         ))
-    if kinds == {"direct"}:
+    if direct:
         studies = {_text(basis.get("studyId")) for _, basis in bases}
         shared = set.intersection(*(set(row.get("evidenceIds") or []) for row in observed))
         if len(studies) != 1 or not all(studies) or not shared:
+            missing_note = " Missing studyId for %s." % ", ".join(incomplete["studyId"]) if incomplete else ""
             return _verdict(None, "direct_study_unconfirmed", (
-                "A direct comparison needs one shared trial identifier and one common cited source. "
-                "Keep separate trials side by side unless a common indirect basis is documented."
-            ))
-    fields = CLINICAL_BASIS_FIELDS if kinds == {"direct"} else ("comparator",) + CLINICAL_BASIS_FIELDS
+                "Supply a shared studyId and a common cited source to check whether the direct comparison supports ranking."
+                + missing_note
+            ), missing=incomplete)
     used, differing = set(), []
     for field in fields:
         keys = {}
@@ -835,7 +844,7 @@ def _domain_comparability(rows, mappings):
             "Not comparable: the rows differ in %s and are not ordered against each other (%s).%s"
             % (", ".join(differing), listing, note)
         ), mappings_used=used)
-    if kinds == {"direct"}:
+    if direct:
         return _verdict(True, "direct_comparison", directness="direct", mappings_used=used)
     return _verdict(True, "indirect_common_comparator", directness="indirect", mappings_used=used)
 

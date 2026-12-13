@@ -40,7 +40,9 @@
  * reported green. So the collection walks every subdirectory except `fixtures/`,
  * an empty collection is an error (an empty file list would make `node --test`
  * discover files by its own default glob), and each run carries a second, counting
- * reporter (`testCountReporter.mjs`): a run that executed zero tests fails by name.
+ * reporter (`testCountReporter.mjs`). Fully skipped files are reported as not
+ * checked. A run that executed zero tests fails unless every file explicitly
+ * skipped because the test database is not configured.
  *
  * @module runServerTests
  */
@@ -51,6 +53,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const testDirectory = new URL("../../apps/server/test/", import.meta.url);
+const noDatabaseReason = "OPEN_SCIENCE_TEST_POSTGRES_URL is not configured";
 
 /** How long one test may run before it is cancelled and reported by name. */
 export const DEFAULT_TEST_TIMEOUT_MS = 300_000;
@@ -167,7 +170,19 @@ export function runServerTests(args = [], { execute = spawnSync, env = process.e
       console.error(`server tests: the ${label} run (${names.length} files) left no test count, so it cannot be told from a run of nothing — failed.`);
       return result.status || 1;
     }
+    const notChecked = new Map((counted.notChecked ?? []).map(({ file, reasons }) => [path.relative(cwd, file), reasons]));
+    if (notChecked.size) {
+      console.warn(`server tests: not checked (${label}, ${notChecked.size} files)`);
+      for (const [file, reasons] of [...notChecked].sort(([left], [right]) => left.localeCompare(right))) {
+        console.warn(`  ${file} — ${reasons.join("; ")}`);
+      }
+    }
     if (counted.executed === 0) {
+      const allSkipForDatabase = !env.OPEN_SCIENCE_TEST_POSTGRES_URL && names.every((name) => {
+        const reasons = notChecked.get(path.join("test", name));
+        return reasons?.length === 1 && reasons[0] === noDatabaseReason;
+      });
+      if (allSkipForDatabase) return result.status;
       console.error(`server tests: the ${label} run collected ${names.length} files and executed no test (${counted.skipped} skipped) — a name pattern that matches nothing, or files that register no test, is not a pass.`);
       return result.status || 1;
     }
