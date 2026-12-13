@@ -84,6 +84,14 @@ def _knowledge_match(query: str) -> str:
     return " OR ".join(f'"{term}"' for term in dict.fromkeys(tokens))
 
 
+# How long one archive search may run. 2 s (the first value) interrupted the first query after the adapter started on a
+# cold page cache (staging, 2026-12-13: a 539 MB snapshot, first query "unavailable", the same query 0.97 s warm and the
+# slowest of six warm ones 1.6 s); a search that runs out of time is reported as such, never as a missing archive.
+KNOWLEDGE_SEARCH_SECONDS = 8.0
+# SQLite virtual-machine steps between deadline checks.
+KNOWLEDGE_PROGRESS_STEPS = 10_000
+
+
 def _knowledge_lookup(arguments: dict[str, Any] | None = None) -> dict[str, Any]:
     """Search without tool by default. A tool match is a weak article-level suggestion."""
     if arguments is not None:
@@ -102,8 +110,8 @@ def _knowledge_lookup(arguments: dict[str, Any] | None = None) -> dict[str, Any]
         if not path.is_absolute() or path.is_symlink() or not path.is_file():
             raise OSError("missing bundle")
         with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro&immutable=1", uri=True, timeout=2)) as db:
-            deadline = time.monotonic() + 2
-            db.set_progress_handler(lambda: time.monotonic() >= deadline, 10000)
+            deadline = time.monotonic() + KNOWLEDGE_SEARCH_SECONDS
+            db.set_progress_handler(lambda: time.monotonic() >= deadline, KNOWLEDGE_PROGRESS_STEPS)
             db.row_factory = sqlite3.Row
             meta = db.execute("SELECT source_schema, archive_digest, object_count, built_at, frozen_on "
                               "FROM meta WHERE source_schema IN ('research-knowledge/v1','research-knowledge/v2')").fetchone()
@@ -127,6 +135,18 @@ def _knowledge_lookup(arguments: dict[str, Any] | None = None) -> dict[str, Any]
                    for item in items for quote in item["evidence"]}
         if items and not sources:
             raise ValueError("missing sources")
+    except sqlite3.OperationalError as error:
+        if arguments is None or "interrupted" not in str(error):
+            if arguments is None:
+                return {"status": "unavailable"}
+            return dict(status="warning", summary="Research knowledge archive unavailable.",
+                        warnings=["The frozen bundle is missing or unreadable."],
+                        next_actions=["Report the archive as unavailable and continue with current sources."],
+                        data={"status": "unavailable", "items": []})
+        return dict(status="warning", summary="The archive search did not finish in time.",
+                    warnings=[f"The search was stopped after {KNOWLEDGE_SEARCH_SECONDS:g} s; nothing is known about matches."],
+                    next_actions=["Search again with fewer, more specific terms, or continue with current sources."],
+                    data={"status": "timeout", "items": []})
     except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
         if arguments is None:
             return {"status": "unavailable"}

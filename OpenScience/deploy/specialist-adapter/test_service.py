@@ -696,6 +696,14 @@ def test_research_knowledge_snapshot_is_optional_and_read_only(tmp_path, monkeyp
     for limit in range(1, 21):
         hits = search("the validation outcome analysis of in and", limit=limit)["data"]["items"]
         assert len(hits) == limit
+    # A search that runs out of time says so; it is neither an empty result nor a missing archive (2026-12-13 staging:
+    # the first query on a cold 539 MB snapshot passed the 2 s deadline and read as "unavailable").
+    monkeypatch.setattr(module, "KNOWLEDGE_SEARCH_SECONDS", 0.0)
+    monkeypatch.setattr(module, "KNOWLEDGE_PROGRESS_STEPS", 1)
+    slow = search("the validation outcome analysis of in and")
+    assert slow["status"] == "warning" and slow["data"] == {"status": "timeout", "items": []}
+    monkeypatch.setattr(module, "KNOWLEDGE_SEARCH_SECONDS", 8.0)
+    assert search("the validation outcome analysis of in and")["data"]["items"], "control: in time, the same search answers"
     for invalid in ({"limit": 0}, {"limit": 21}, {"limit": True}, {"since": "2024"},
                     {"kind": "finding"}, {"tool": []}, {"query": "a" * 513}):
         assert client.post(endpoint, json={"query": "bias", **invalid}, headers=headers).status_code == 422
