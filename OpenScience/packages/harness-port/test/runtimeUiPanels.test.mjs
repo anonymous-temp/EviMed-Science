@@ -404,3 +404,21 @@ test('the research file title separates partial delivery from the first file tim
   assert.match(html, /部分完成，以下文件可用 · 首个文件用时 12 秒/);
   assert.match(html, /data-evimed-files="run-1"/);
 });
+
+test('the closing answer carries the platform verdict even when every file was presented natively', () => {
+  const f = column();
+  const findings = ['引用无法解析 · 第 1 行', '引用无法解析 · 第 2 行', '引用无法解析 · 第 3 行'];
+  for (const [verification, label] of [['unverified', '核验未通过'], ['unchecked', '核验未完成'], ['clean', '已核验'], ['not_reached', '未进入核验'], [null, '']]) {
+    for (const presented of [true, false]) {
+      const mustFix = verification === 'unverified' ? findings : [];
+      f.kit.hub.deliver('run-state', { ...DELIVERED, verification, mustFix,
+        artifacts: ['report.md'], unverifiedArtifacts: [], presentedFiles: presented ? ['report.md'] : [] });
+      const html = renderStatic(f.answerRow().component, answerProps().props);
+      assert.equal(html.includes('data-evimed-file="report.md"'), !presented);
+      assert.equal(html.includes('data-evimed-verification'), Boolean(label));
+      if (label) assert.ok(html.includes('>' + label + '<'));
+      for (const item of findings) assert.equal(html.includes(item), mustFix.includes(item));
+      assert.ok(!renderStatic(f.answerRow().component, answerProps({ turns: [1, 2, 3] }).props).includes('data-evimed-verification'));
+    }
+  }
+});

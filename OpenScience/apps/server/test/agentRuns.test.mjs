@@ -10239,3 +10239,71 @@ test("LG6 startup adoption settles a run stranded at the ledger ceiling by rotat
   assert.ok((await stat(file(1))).size > 0);
   assert.deepEqual(await restarted.adoptRunningRuns([project]), { adopted: 0, unreadable: 0 });
 });
+
+test("a completed report edit marks each retained copy on the delivered bytes without withholding files", async () => {
+  const old = "国家医保乙类身份有公开资料支持";
+  const revised = "医保身份尚未核实";
+  const prefix = "deliverables/drug/";
+  const paths = ["evaluation-summary.json", "evidence-snapshot.json", "evidence-table.csv", "delivery-summary.md"];
+  for (const mask of [0, 1, 2, 4, 7, 8, 15]) {
+    await withSpecialistRun(async ({ project, dispatch, appendHistory, binding, store }) => {
+      await dispatch("turn_revision");
+      const value = (bit) => mask & bit ? old : revised;
+      const documents = {
+        "note.md": revised,
+        [paths[0]]: JSON.stringify({ decision: value(1) }),
+        [paths[1]]: JSON.stringify({ gaps: [value(2)] }),
+        [paths[2]]: `key,claim\r\n"trial,1","${value(4)}"\r\n`,
+        [paths[3]]: `# Summary\n- ${value(8)}\n`,
+        "revision-notes.md": old,
+      };
+      await mkdir(path.join(project.workspaceDir, prefix), { recursive: true });
+      for (const [name, body] of Object.entries(documents)) await writeFile(path.join(project.workspaceDir, prefix, name), body);
+      appendHistory([
+        { type: "tool", tool: "edit", state: { status: "completed", input: { file_path: prefix + "note.md", old_string: old, new_string: revised } } },
+        { type: "text", text: "All checks passed." },
+      ]);
+      const result = await store.reconcileSession(project, binding.sessionId);
+      assert.equal(result.status, "succeeded");
+      for (const name of Object.keys(documents)) assert.ok(result.artifacts.includes(prefix + name), name);
+      const expected = paths.filter((_, index) => mask & (1 << index)).map(name => prefix + name).sort();
+      const notices = result.qualityNotices.filter(item => item.code === "run_revision_copy");
+      assert.deepEqual(notices.map(item => item.file).sort(), expected);
+      assert.equal(result.verification, mask ? "unverified" : null);
+      assert.equal(result.research.verification, mask ? "unverified" : "clean");
+      for (const item of notices) {
+        assert.equal(item.severity, "must-fix");
+        assert.ok(item.detail.includes(path.basename(item.file)));
+        assert.ok(!JSON.stringify(item).includes(old));
+      }
+    });
+  }
+});
+
+test("revision evidence is local to a professional package and unreadable checks remain unchecked", async () => {
+  const old = "A withdrawn assertion";
+  for (const mode of ["foreign", "ordinary", "malformed", "withdrawn", "failed-edit"]) {
+    const fixture = mode === "ordinary" ? withAnswerModeRun : withSpecialistRun;
+    await fixture(async ({ project, dispatch, appendHistory, binding, store }) => {
+      await dispatch("revision_scope");
+      for (const folder of ["a", "b"]) await mkdir(path.join(project.workspaceDir, "deliverables", folder), { recursive: true });
+      const report = "deliverables/a/note.md";
+      const summary = `deliverables/${mode === "foreign" ? "b" : "a"}/summary.json`;
+      await writeFile(path.join(project.workspaceDir, report), "Revised report");
+      await writeFile(path.join(project.workspaceDir, summary), mode === "malformed" ? "{" : JSON.stringify({ decision: old }));
+      const record = mode === "withdrawn" ? "\n```removed-claims\n" + JSON.stringify([old]) + "\n```" : "";
+      await writeFile(path.join(project.workspaceDir, "deliverables/a/revision-notes.md"), old + record);
+      appendHistory([
+        { type: "tool", tool: "edit", state: { status: ["failed-edit", "withdrawn"].includes(mode) ? "error" : "completed",
+          input: { file_path: report, old_string: old, new_string: "Revised report" } } },
+        { type: "text", text: "Done." },
+      ]);
+      const result = await store.reconcileSession(project, binding.sessionId);
+      assert.equal(result.status, "succeeded", mode);
+      assert.ok(result.artifacts.includes(summary), mode);
+      assert.equal(result.verification, mode === "malformed" ? "unchecked" : mode === "withdrawn" ? "unverified" : null, mode);
+      assert.equal(result.qualityNotices.some(item => item.code === "run_revision_copy"), mode === "withdrawn", mode);
+      assert.equal(result.qualityNotices.some(item => item.code === "run_revision_unchecked"), mode === "malformed", mode);
+    });
+  }
+});

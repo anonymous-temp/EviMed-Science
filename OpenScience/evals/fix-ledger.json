@@ -4817,6 +4817,19 @@
   "kind": "property",
   "test": "evals/research-knowledge/test_knowledge.py::test_open_problem_structured_merge_property",
   "note": "Pinned counterexamples: test_pinned_counterexamples_generic_open_problems_across_different_questions_never_merge; test_extraction.py::test_pinned_counterexample_jats_alternatives_and_boxed_text_section_attribution. Positive controls: test_positive_control_genuine_multifamily_open_problem_merges; test_positive_control_plain_paragraphs_match_reference_byte_for_byte (7,095/7,095 plain archive articles byte-identical). Full archive: 211,568 -> 211,574 objects (6 lexical-only multi-family problems split), 396 articles need re-extraction for broken quotes."
+ },
+ {
+  "id": "CMD1213-REVISION-COPIES-AND-VERDICT",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(delivery): the closing answer carries the platform's verification verdict, and text a revision withdrew is checked in every companion file",
+  "class": "provenance",
+  "source": [
+   "Release battery 2026-12-13 (independent review, critical; the live release makes the same classes of error): off-label-analysis replied that validation succeeded while run.json outcome.verification was unverified with three must-fix notices; comprehensive-drug-evaluation removed an unsupported reimbursement claim from report.md but evaluation-summary.json and evidence-snapshot.json kept it"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/revisionCopies.test.mjs::a withdrawn value is checked in every companion regardless of file order or edit mechanism",
+  "note": "Counterexample: the withdrawn reimbursement claim left in evaluation-summary.json after report.md changed (apps/server/test/agentRuns.test.mjs checks the terminal ledger and continued delivery). Verdict beside the answer: packages/harness-port/test/runtimeUiPanels.test.mjs::the closing answer carries the platform verdict even when every file was presented natively (unverified with three must-fix items). Positive control: a consistent package gets no finding and no change in delivery."
  }
  ]
 }

@@ -2564,6 +2564,7 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
         '第一次不通过是常态：按 issues 修好，再提交，直到 ok。ok 之后交付物已成立，不需要再提交，除非审查标了「需回应」的发现；建议和之后的小改动不必重新提交，回执按最终文件生成。契约种类由计划派生，不需要你传。',
         '审查发现里标了「需回应」的，下次提交时在 responses 里逐条回应：改了回 fixed，不改回 declined 并写一句理由；审查只读 responses，写进 revision-notes.md 的不算回应。',
         '本轮对话结束前文件都还能改；回执与冻结在本轮结束时才发生。',
+        '修订结论时同步核对所有摘要、表格和数据文件。用脚本修订时，可在 revision-notes.md 的 removed-claims 代码块中用 JSON 字符串数组列出应从整包撤回的完整原句或单元格值。',
       ].join(' '),
       parameters: {
         deliverableId: { type: 'string', required: true, description: '计划中的交付物 id。' },
@@ -2695,7 +2696,12 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
         const review = await requestReview(judged.entry, item, call, judged.digest)
         const reviewed = withReview(withAnswers, review)
         // The sentence the call ends on: what, if anything, is still required.
-        return { ...reviewed, data: { ...(reviewed.data ?? {}), next: settledNote(review) } }
+        // A receipt answers this submission only. The server judges the final bytes after turn/end.
+        const delivery = item.contractKind === FILE_DELIVERABLE_KIND ? {} : {
+          deliveryVerification: 'pending',
+          scope: '本次提交检查的结果仅适用于当前版本。最终交付核验在本轮结束后进行，回复中不要宣称整包已通过核验。',
+        }
+        return { ...reviewed, data: { ...(reviewed.data ?? {}), ...delivery, next: settledNote(review) } }
       },
     })
   }

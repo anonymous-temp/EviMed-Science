@@ -651,6 +651,9 @@ test("a plan spanning two capabilities delegates twice, and each child submits o
   const appraisalAccepted = await f.asChild("child-appraise")("evimed_submit_deliverable", { deliverableId: "d-appraise" });
   assert.equal(appraisalAccepted.value?.ok, true, JSON.stringify(appraisalAccepted.value));
   assert.equal(appraisalAccepted.value.data.contractKind, "appraisal-table");
+  for (const submitted of [bibAccepted, appraisalAccepted]) {
+    assert.equal(submitted.value.data.deliveryVerification, "pending", "a submission cannot certify the final delivery");
+  }
 
   // Neither child may submit the other capability's item. Both directions are
   // checked: a binding that leaked in one direction only would still lose a

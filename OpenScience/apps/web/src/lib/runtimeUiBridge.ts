@@ -59,6 +59,7 @@ export interface FrameRunState {
   state?: string;
   phase?: string | null;
   verification?: string | null;
+  mustFix?: string[];
   title?: string | null;
   progress?: Record<string, unknown> | null;
   claimSummary?: Record<string, unknown> | null;
@@ -138,6 +139,11 @@ function fileTiming(run: WebAgentRun): { firstFileSeconds?: number } {
 export function runStateFromRecord(run: WebAgentRun): FrameRunState {
   const record = run as WebAgentRun & { title?: string | null; progress?: Record<string, unknown> | null;
     claimSummary?: Record<string, unknown> | null; deliverables?: FrameDeliverable[]; updatedAt?: string };
+  // A successful turn alone says nothing about verification. Only the research record can supply a clean mark.
+  const mark = run.verification ?? run.research?.verification ?? null;
+  const mustFix = (run.qualityNotices ?? []).flatMap(item =>
+    typeof item === "object" && item?.severity === "must-fix"
+      ? [[item.title, item.detail].filter(Boolean).join(" · ")] : []);
   const progress = record.progress && typeof record.progress === "object"
     ? record.progress
     : { deliverables: record.deliverables ?? deliverablesFromPlan(run), startedAt: run.startedAt ?? null, updatedAt: run.finishedAt ?? run.startedAt ?? null };
@@ -150,7 +156,8 @@ export function runStateFromRecord(run: WebAgentRun): FrameRunState {
     sessionId: run.sessionId,
     state: run.status,
     phase: run.phase ?? null,
-    verification: run.verification ?? null,
+    verification: mark === "clean" && mustFix.length ? "unverified" : mark,
+    mustFix,
     title: record.title ?? run.question ?? null,
     progress,
     claimSummary: record.claimSummary ?? null,

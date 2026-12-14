@@ -1,3 +1,4 @@
+import { REMOVED_CLAIMS_FENCE, revisionCopies } from "../../../packages/domain/src/revisionCopies.mjs";
 import { mergeRecallReceipt } from './memoryRecallReceipt.mjs';
 import { sourcePrivacyOf } from '@evimed/domain';
 import { sourceReceiptState } from './memorySourceReceipts.mjs';
@@ -78,6 +79,7 @@ import {
   capabilityBriefTask,
   capabilityTitle,
   connectorForMissingCode,
+  deliverableIdOfPath,
   gateIssueSeverity,
   isContractKind,
   isMcpToolName,
@@ -2856,6 +2858,73 @@ async function outputFormatNotices(project, files) {
     finally { await opened?.handle.close().catch(() => {}); }
   }
   return notices;
+}
+
+/** Ephemeral edit witnesses. The ledger only receives file locations.
+ * @param {any[]} messages @param {string} root */
+function revisionEdits(messages, root) {
+  /** @type {{file: string, before: string}[]} */
+  const edits = [];
+  for (const message of messages) for (const part of message.parts ?? []) {
+    if (part.type !== "tool" || part.tool !== "edit" || part.state?.status !== "completed") continue;
+    const input = part.state.input;
+    if (typeof input?.old_string !== "string") continue;
+    const file = workspaceRelativeCandidate(input.file_path ?? input.filePath ?? input.path, root);
+    if (file && [".md", ".markdown", ".txt"].includes(path.extname(file).toLowerCase())
+      && path.basename(file) !== workspaceLayout.revisionNotesFile) edits.push({ file, before: input.old_string });
+  }
+  return edits;
+}
+
+/**
+ * Check final files after repair and receipt refresh, including summaries omitted
+ * by the manifest. Never open a path supplied by notes or by an edit argument.
+ * @param {any} project @param {string[]} artifacts @param {{file: string, before: string}[]} edits
+ */
+async function deliveryRevisionNotices(project, artifacts, edits) {
+  const formats = new Set([".md", ".markdown", ".txt", ".json", ".jsonl", ".csv", ".tsv"]);
+  /** @type {Map<string, string[]>} */
+  const packages = new Map();
+  for (const file of artifacts) {
+    if (!formats.has(path.extname(file).toLowerCase())) continue;
+    const id = deliverableIdOfPath(file);
+    const prefix = id ? `${workspaceLayout.deliverablesDir}/${id}/` : "";
+    if (!packages.has(prefix)) packages.set(prefix, []);
+    packages.get(prefix)?.push(file.slice(prefix.length));
+  }
+  const notices = [];
+  let unchecked = false;
+  let remaining = 8 * 1024 * 1024;
+  for (const [prefix, names] of packages) {
+    const own = edits.filter(edit => edit.file.startsWith(prefix) && names.includes(edit.file.slice(prefix.length)));
+    // Most revision notes are prose. Read them first and skip the other files
+    // unless an actual withdrawal or an observed edit calls for comparison.
+    const notes = workspaceLayout.revisionNotesFile;
+    if (!own.length && !names.includes(notes)) continue;
+    const files = new Map();
+    const ordered = names.includes(notes) ? [notes, ...names.filter(name => name !== notes)] : names;
+    for (const name of ordered) {
+      if (!own.length && name !== notes && !files.get(notes)?.includes(REMOVED_CLAIMS_FENCE)) break;
+      let opened;
+      try {
+        opened = await openScopedFileNoFollow(project.workspaceDir, path.join(project.workspaceDir, prefix + name));
+        if (!opened.stat.isFile() || opened.stat.size > remaining) { unchecked = true; continue; }
+        remaining -= opened.stat.size;
+        const bytes = await readStableFileHandle(opened.handle, opened.stat);
+        files.set(name, new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      } catch { unchecked = true; }
+      finally { await opened?.handle.close().catch(() => {}); }
+    }
+    if (own.length > 128) unchecked = true;
+    const audit = revisionCopies(files, own.slice(0, 128).map(({ file, before }) => ({ path: file.slice(prefix.length), before })));
+    unchecked ||= audit.unchecked;
+    for (const copy of audit.copies) {
+      const file = prefix + copy.path;
+      const detail = `${file} · ${copy.location}`;
+      notices.push(runNotice("run_revision_copy", detail, { severity: "must-fix", file, detail }));
+    }
+  }
+  return { notices, unchecked };
 }
 
 async function readRequiredFile(project, relative, freshSince = null, excludedDeliverableIds = new Set()) {
@@ -7217,6 +7286,22 @@ export class AgentRunStore {
     if (normalized.artifacts.length || normalized.unverifiedArtifacts.length) {
       const runs = await this.list(project);
       const current = runs.find((item) => item.id === runId);
+      // A cross-file finding changes only the mark and reader notices, never
+      // the repair budget, file list or receipt. On recovery notes still work.
+      if (current && normalized.status === "succeeded" && !terminal.answered && !isOrdinaryRun(current, this.loadedAgentRegistry)) {
+        const audit = await deliveryRevisionNotices(project, [...normalized.artifacts, ...normalized.unverifiedArtifacts], terminal.revisionEdits ?? [])
+          .catch(() => ({ notices: [], unchecked: true }));
+        if (audit.notices.length) normalized.verification = "unverified";
+        if (audit.unchecked) {
+          normalized.verification ??= "unchecked";
+          audit.notices.push(runNotice("run_revision_unchecked", "部分文件未完成修订核对"));
+        }
+        if (audit.notices.length) {
+          const held = normalized.qualityNotices;
+          normalized.qualityNotices = normalizeQualityNotices([...held.filter(n => n.severity !== "advice"), ...audit.notices,
+            ...held.filter(n => n.severity === "advice")]);
+        }
+      }
       const end = terminal.finishedAt ?? this.now().toISOString();
       if (current && overlappingRuns({ ...current, finishedAt: end }, runs).length) {
         const text = "同一项目中有其他任务与本次运行同时进行。未明确记录归属的文件可能混入或遗漏，请核对项目文件及来源。";
@@ -8433,6 +8518,8 @@ export class AgentRunStore {
     return this.finishInternal(project, run.id, { ...terminal,
       // Said to the funnel so it does not look twice: it reads the workspace itself for the paths that did not.
       ordinaryChecked: terminal.status === "succeeded",
+      ...(terminal.status === "succeeded" && !answeredTurn && artifacts.length
+        ? { revisionEdits: revisionEdits(allRunAssistants, runtimeWorkspaceRoot) } : {}),
       // For the run's research outcome (`decideRunResearchOutcome` / `#researchFacts`): whether the turn answered in prose
       // or delivered another capability, when each file was handed over, and what the engine records said.
       ...(answeredTurn ? { answered: true } : {}),
