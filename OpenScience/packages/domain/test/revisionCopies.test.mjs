@@ -46,7 +46,7 @@ test('ordinary notes, undone edits, qualified values and unreadable revisions do
   files.set('summary.json', '{')
   files.set('table.csv', original)
   assert.deepEqual(revisionCopies(files, [edit]), {
-    copies: [{ path: 'table.csv', location: '第 1 条记录，第 1 列' }], unchecked: true,
+    copies: [{ path: 'table.csv', location: '第 1 条记录，第 1 列（共 1 处）' }], unchecked: true,
   })
 })
 
@@ -63,4 +63,27 @@ test('repeated table values cannot hide a later file and locations do not copy t
     assert.equal(result.unchecked, false)
     assert.ok(!JSON.stringify(result).includes(original))
   }
+})
+
+test('short edit identities and fragments of withdrawals are not independent claims', () => {
+  const shared = ['Aspirin', 'NCT01234567', 'empagliflozin', '阿司匹林', '0', '🧪'.repeat(13)]
+  let controls = 0
+  for (const value of shared) for (const script of [true, false]) {
+    for (const before of [value, `${value} was supported by the original source.`]) {
+      const files = new Map([
+        ['report.md', correction],
+        ['summary.json', JSON.stringify([value])],
+        ['table.csv', `id\n"${value}"`],
+        [notes, script ? '```removed-claims\n' + JSON.stringify([before]) + '\n```' : ''],
+      ])
+      const edits = script ? [] : [{ path: 'report.md', before }]
+      assert.deepEqual(revisionCopies(files, edits), { copies: [], unchecked: false }, value)
+      controls++
+      if (before !== value) {
+        files.set('summary.json', JSON.stringify([before]))
+        assert.deepEqual(revisionCopies(files, edits).copies.map(copy => copy.path), ['summary.json'])
+      }
+    }
+  }
+  assert.equal(controls, 24)
 })

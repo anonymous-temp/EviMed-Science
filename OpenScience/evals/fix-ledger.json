@@ -4843,6 +4843,19 @@
   "kind": "property",
   "test": "scripts/ops/test/throwawayAccount.test.mjs::a deletion whose answer was lost and whose next try finds no account is a deletion only when the account's own sign-in is refused",
   "note": "Positive cases: a transport error, 502 or 504 followed by 404 user_not_found and a sign-in refused as invalid_credentials. Counterexamples: a 404 on the first try, and a 404 whose sign-in still succeeds, stay failures."
+ },
+ {
+  "id": "CMD1213-COMPANION-REPAIR-AND-SHORT-SPANS",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(delivery): a stale companion copy is sent back within the repair rounds left, and short edited names are not read as withdrawn claims",
+  "class": "provenance",
+  "source": [
+   "Follow-up to CMD1213-REVISION-COPIES-AND-VERDICT (a2eff5888): the companion check ran only after all repairs, so a stale copy was reported but never repaired; and a completed edit of a short value such as a drug name that legitimately stays in a table and a JSON file marked a consistent package unverified (two findings)"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/revisionCopies.test.mjs::short edit identities and fragments of withdrawals are not independent claims",
+  "note": "Minimum 14 Unicode code points for edit and explicit withdrawal witnesses: 0/24 consistent synthetic packages marked, 12/12 full withdrawn sentences detected. Repair path: apps/server/test/agentRuns.test.mjs::companion reconciliation spends only available content rounds and grades the final bytes (production runs with OPEN_SCIENCE_GATE_REPAIR_ROUNDS=0, so there only the final check applies)."
  }
  ]
 }

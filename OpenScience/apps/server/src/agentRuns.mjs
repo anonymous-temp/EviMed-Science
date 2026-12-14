@@ -2561,8 +2561,8 @@ function toolFailureNotices(failures, outcome) {
   });
 }
 
-/** @param {any} issues @param {any} shrinkage @param {boolean} revisionRequired */
-function clinicalEvidenceRepairPrompt(issues, shrinkage = null, revisionRequired = true) {
+/** @param {any} issues @param {any} shrinkage @param {boolean} revisionRequired @param {boolean} [hasCompanions] */
+function clinicalEvidenceRepairPrompt(issues, shrinkage = null, revisionRequired = true, hasCompanions = false) {
   const bounded = issues
     .filter((issue) => typeof issue === "string" && issue.trim())
     .slice(0, 40)
@@ -2576,7 +2576,9 @@ function clinicalEvidenceRepairPrompt(issues, shrinkage = null, revisionRequired
     "When a capability child wrote the package, this resumed root session is its authenticated repair successor. Continue from the existing files and preserved sources; do not delegate any file or source to another child.",
     ...measured,
     ...(revisionRequired ? ["This deliverable was delivered by an earlier turn and its bytes are frozen under a receipt. Before changing any file, call evimed_revise_deliverable with the deliverable id and this server verdict as the reason. The server has already retained the delivered bytes outside the runtime workspace; the tool opens a new revision, after which you must repair and resubmit the new bytes."] : []),
-    "Revise the named files in the existing academic package in place: clinical-evidence-report.md or clinical-evidence-matrix.json.",
+    hasCompanions
+      ? "Revise the named report, matrix or companion files in the existing academic package in place."
+      : "Revise the named files in the existing academic package in place: clinical-evidence-report.md or clinical-evidence-matrix.json.",
     "Patch clinical-evidence-report.md with the edit tool, changing only the lines the issues name. Do not rewrite it with the write tool: replacing the whole file regenerates it from what you still hold in context, which after a long run is a compressed recollection, so the report comes back shorter and you cannot tell that it did. Measured across four production repairs, every whole-file rewrite lost content — one shed 1,863 characters and the next 4,125 — while targeted edits held the report steady and ended slightly longer.",
     "The same applies to the matrix: change what an issue names and leave the rest alone, preserving already valid evidence and source metadata. Rewriting it whole is warranted only when its structure is what the issue rejects, such as JSON that no longer parses.",
     "The matrix must remain strict JSON. Escape embedded quotation marks correctly instead of changing scientific wording to work around JSON syntax.",
@@ -2628,8 +2630,9 @@ function clinicalEvidenceRepairPrompt(issues, shrinkage = null, revisionRequired
  * @param {any} agent the capability record, for its own required outputs
  * @param {readonly string[]} issues
  * @param {boolean} revisionRequired
+ * @param {boolean} [reconcileOnly]
  */
-function specialistRepairPrompt(agent, issues, revisionRequired = false) {
+function specialistRepairPrompt(agent, issues, revisionRequired = false, reconcileOnly = false) {
   const bounded = issues
     .filter((issue) => typeof issue === "string" && issue.trim())
     .slice(0, 40)
@@ -2643,7 +2646,9 @@ function specialistRepairPrompt(agent, issues, revisionRequired = false) {
     .map((output) => output.path)
     .slice(0, 20);
   return [
-    `The server-side delivery gate rejected this ${agent?.id ?? "capability"} package.`,
+    reconcileOnly
+      ? "The server found possible stale copies in companion files after revision."
+      : `The server-side delivery gate rejected this ${agent?.id ?? "capability"} package.`,
     "When a capability child wrote the package, this resumed root session is its authenticated repair successor. Continue from the existing files; do not delegate any file to another child.",
     ...(revisionRequired ? ["This deliverable was delivered by an earlier turn and its bytes are frozen under a receipt. Before changing any file, call evimed_revise_deliverable with the deliverable id and this server verdict as the reason. The server has already retained the delivered bytes outside the runtime workspace; the tool opens a new revision, after which you must repair and resubmit the new bytes."] : []),
     ...(required.length ? [`Revise the existing package in place. Its required deliverables are: ${required.join(", ")}.`] : ["Revise the existing package in place."]),
@@ -2877,7 +2882,7 @@ function revisionEdits(messages, root) {
 }
 
 /**
- * Check final files after repair and receipt refresh, including summaries omitted
+ * Check current files before a repair and after receipt refresh, including summaries omitted
  * by the manifest. Never open a path supplied by notes or by an edit argument.
  * @param {any} project @param {string[]} artifacts @param {{file: string, before: string}[]} edits
  */
@@ -4012,6 +4017,11 @@ async function specialistCompletionOutcome(
  * @returns {Promise<import('@evimed/domain').DeliveryReceipt|null>}
  */
 export async function readDeliveryReceipt(project, run = null) {
+  return (await readVerifiedDelivery(project, run))?.receipt ?? null;
+}
+
+// Keep the resolved file list for callers that need it as well as the receipt.
+async function readVerifiedDelivery(project, run) {
   const validated = await readValidatedReceipt(project, receiptRunIds(run));
   if (!validated) return null;
   // Another run's receipt is no receipt. Only native turns were ever checked
@@ -4023,7 +4033,7 @@ export async function readDeliveryReceipt(project, run = null) {
   // the project-wide file older runs wrote is still read for a run without one.
   if (run && !run.nativeTurn && run.id && validated.runId !== run.id) return null;
   const receipt = run?.nativeTurn ? scopeNativeReceipt(validated, run) : validated;
-  return receipt ? (await verifiedReceiptArtifacts(project, receipt)).receipt : null;
+  return receipt ? verifiedReceiptArtifacts(project, receipt) : null;
 }
 
 /** Exact receipt for an explicit capture repair. Unlike delivery's partial recovery, no changed file is omitted.
@@ -4350,7 +4360,7 @@ function receiptNotices(entries, projection) {
  * (`run_repair_not_dispatched`) and goes on to the same delivery decision as a
  * package that was never sent back, which ships what is on disk. It is only
  * reached when server repair rounds are on (`OPEN_SCIENCE_GATE_REPAIR_ROUNDS`,
- * default 0): with none, `canRepair` is false before this is called.
+ * default 0): with none, no repair is dispatched.
  */
 async function snapshotAcceptedPackageForRepair(project, run, runtimeGeneration = null) {
   const receipt = await readDeliveryReceipt(project, run);
@@ -7286,8 +7296,7 @@ export class AgentRunStore {
     if (normalized.artifacts.length || normalized.unverifiedArtifacts.length) {
       const runs = await this.list(project);
       const current = runs.find((item) => item.id === runId);
-      // A cross-file finding changes only the mark and reader notices, never
-      // the repair budget, file list or receipt. On recovery notes still work.
+      // Recheck the delivered bytes after all repairs. On recovery notes still work.
       if (current && normalized.status === "succeeded" && !terminal.answered && !isOrdinaryRun(current, this.loadedAgentRegistry)) {
         const audit = await deliveryRevisionNotices(project, [...normalized.artifacts, ...normalized.unverifiedArtifacts], terminal.revisionEdits ?? [])
           .catch(() => ({ notices: [], unchecked: true }));
@@ -7952,6 +7961,20 @@ export class AgentRunStore {
       allRunAssistants.flatMap((message) => artifactCandidates(message, runtimeWorkspaceRoot)),
     )].slice(0, maxArtifacts).sort();
     let artifacts = await existingArtifacts(project, candidates, run, ownEnd?.time);
+    // Use the same attribution for repair and delivery, including companions
+    // written by shell. Take a fresh inventory after receipt reconciliation.
+    const deliveryFiles = async (receiptFiles = []) => {
+      const presented = await existingArtifacts(project, allRunAssistants.flatMap(message => presentedCandidates(message, runtimeWorkspaceRoot)));
+      const outputStartedAt = Date.parse(run.startedAt);
+      const written = await writtenDeliverableFiles(project, Number.isFinite(outputStartedAt) ? outputStartedAt : null, ownEnd?.time ?? null, excludedDeliverableIds).catch(() => []);
+      // Another conversation of this project was at work in the same workspace: what only the workspace saw is this run's when the run
+      // itself names it (`withoutOtherSessionsFiles`). A receipt and a `present` call are witnesses of their own and are not asked.
+      const others = overlappingRuns({ ...run, finishedAt: ownEnd?.time ? new Date(ownEnd.time).toISOString() : this.now().toISOString() }, await this.list(project))
+        .filter((/** @type {any} */ other) => other.sessionId !== run.sessionId);
+      const ownFiles = (/** @type {string[]} */ files) => withoutOtherSessionsFiles(files, others, allRunAssistants);
+      const files = [...new Set([...artifacts, ...receiptFiles, ...await existingArtifacts(project, ownFiles(written), run, ownEnd?.time, true), ...presented])].slice(0, maxArtifacts).sort();
+      return { files, presented, ownFiles };
+    };
     // Whether the control plane itself ran the full evidence gate over the
     // bytes on disk and found nothing. Only then may a package the run never
     // got a receipt for go out without a mark.
@@ -8012,14 +8035,15 @@ export class AgentRunStore {
       engineState = completion.engineState ?? null;
       serverGateClean = !completion.errorCode && !completion.qualityUnchecked
         && (await this.agentRegistry)?.get?.(run.effectiveAgentId)?.completionChecks?.includes("evidenceClaimsTraceable") === true;
-      if (completion.errorCode) {
-        const repairSender = this.clinicalRepairSenders.get(run.id);
-        // Read here and written below, across awaits. Safe because a run's
-        // whole evaluation is single-flight (`reconcileSession` hands every
-        // concurrent caller the evaluation already in flight), so no second
-        // reader can see the count between the two — the lock this
-        // read-modify-write needs, and the reason it has no other.
-        const repairAttempts = this.clinicalRepairAttempts.get(run.id) ?? 0;
+      const repairSender = this.clinicalRepairSenders.get(run.id);
+      // reconcileSession is single-flight per run across the awaits below.
+      const repairAttempts = this.clinicalRepairAttempts.get(run.id) ?? 0;
+      const contentRoundAvailable = repairAttempts < this.maxClinicalRepairAttempts && typeof repairSender === "function";
+      let repairNotRun = "";
+      let repairNotRunCode = "";
+      const canCheckCopies = contentRoundAvailable && !answeredTurn && !otherCapabilityDelivered;
+      const currentDelivery = completion.errorCode ? null : await readVerifiedDelivery(project, run);
+      if (completion.errorCode || canCheckCopies) {
         // A rejection whose every issue is one structural fact — the deliverable
         // did not parse, or a required file is not there — teaches the run one
         // thing, not N. On 2026-08-26 a single JSON syntax error came back as 24
@@ -8060,20 +8084,29 @@ export class AgentRunStore {
         // order a run to patch files it was never asked to write. That line
         // already has the right behaviour for a citation it cannot vouch for:
         // deliver the answer and mark it unverified.
-        const repairAgent = (await this.agentRegistry)?.get?.(run.effectiveAgentId, { products: deliveryProducts(run) });
+        const registry = await this.agentRegistry;
+        const repairAgent = registry?.get?.(run.effectiveAgentId, { products: deliveryProducts(run) });
         const fileDeliverable = repairAgent?.completionChecks?.includes("requiredOutputsExist") === true;
-        const canRepair = fileDeliverable
+        const gateRepair = fileDeliverable
           && repairableEvidencePackageErrorCodes.has(completion.errorCode)
           && Array.isArray(completion.qualityIssues)
           && completion.qualityIssues.length > 0
           && (structuralRound || repairAttempts < this.maxClinicalRepairAttempts)
           && typeof repairSender === "function";
-        // Why a repair that was due did not happen, when it did not. The
-        // package is still what it was, so it goes on to the same delivery
-        // decision as one that was never sent back, with this said first.
-        let repairNotRun = "";
-        let repairNotRunCode = "";
-        if (canRepair) {
+        // A stale copy can use an available content round or accompany a
+        // gate repair. It cannot open a structural round or override a refusal.
+        /** @type {string[]} */
+        let revisionIssues = [];
+        if (canCheckCopies && fileDeliverable && (!completion.errorCode || gateRepair) && !isOrdinaryRun(run, registry)) {
+          try {
+            const verified = gateRepair ? await readVerifiedDelivery(project, run) : currentDelivery;
+            const { files } = await deliveryFiles(verified && !verified.mismatched.length ? verified.artifacts : []);
+            const audit = await deliveryRevisionNotices(project, files, revisionEdits(allRunAssistants, runtimeWorkspaceRoot));
+            revisionIssues = audit.notices.map(notice =>
+              `Reconcile retained values with the revised report, preserving supported evidence: ${JSON.stringify(notice.text)}`);
+          } catch { /* Finalization independently checks what actually ships. */ }
+        }
+        if (gateRepair || revisionIssues.length) {
           let revision;
           let repairRefusal = "";
           try {
@@ -8087,7 +8120,8 @@ export class AgentRunStore {
             repairNotRun = `The accepted package could not be preserved outside the runtime workspace before repair (${String(error?.message ?? error).slice(0, 300)}), so no revision was authorized.`;
           }
           if (revision) {
-            if (structuralRound) this.clinicalStructuralRepairAttempts.set(run.id, structuralAttempts + 1);
+            // As with advisories, a mixed round is no longer purely structural.
+            if (structuralRound && !revisionIssues.length) this.clinicalStructuralRepairAttempts.set(run.id, structuralAttempts + 1);
             else this.clinicalRepairAttempts.set(run.id, repairAttempts + 1);
             // The count has to reach the ledger here rather than at the end: the
             // maps are deleted in `finishInternal`, so a run that finishes takes
@@ -8113,9 +8147,10 @@ export class AgentRunStore {
               const previous = sizes.length > 0 && beforeRepair > 0 && beforeRepair < sizes[0]
                 ? { startSize: sizes[0], currentSize: beforeRepair, lost: sizes[0] - beforeRepair }
                 : null;
-              const repair = await sendRepair(repairSender, run.effectiveAgentId === "clinical-evidence-synthesis"
-                ? clinicalEvidenceRepairPrompt(completion.qualityIssues, previous, revision.revisionRequired)
-                : specialistRepairPrompt(repairAgent, completion.qualityIssues, revision.revisionRequired), this.repairRetryDelaysMs);
+              const issues = gateRepair ? [...completion.qualityIssues, ...revisionIssues] : revisionIssues;
+              const repair = await sendRepair(repairSender, gateRepair && run.effectiveAgentId === "clinical-evidence-synthesis"
+                ? clinicalEvidenceRepairPrompt(issues, previous, revision.revisionRequired, revisionIssues.length > 0)
+                : specialistRepairPrompt(repairAgent, issues, revision.revisionRequired, !gateRepair), this.repairRetryDelaysMs);
               if (repair.accepted) return run;
               // Not silent: see `sendRepair`.
               repairRefusal = repairDispatchFailure(repair.failures);
@@ -8126,6 +8161,8 @@ export class AgentRunStore {
             repairNotRun = repairRefusal;
           }
         }
+      }
+      if (completion.errorCode) {
         // The findings with their identity (C2), and why a repair that was due
         // did not happen, when it did not.
         const notices = [
@@ -8167,25 +8204,23 @@ export class AgentRunStore {
         if (Array.isArray(completion.qualityNotices) && completion.qualityNotices.length > 0) {
           terminal.qualityNotices = [...(terminal.qualityNotices ?? []), ...completion.qualityNotices];
         }
+        if (repairNotRun) {
+          terminal.qualityNotices = [...(terminal.qualityNotices ?? []), runNotice("run_repair_not_dispatched", repairNotRun)];
+        }
         // The model can spend its last local attempt, repair the returned issue
         // in place, and then discover that the ceiling prevents the corrected
         // bytes from writing a receipt. The server has just run the same domain
         // gate over those current bytes and accepted them; failing the run now
         // would discard a valid package over missing bookkeeping. Send one
         // bounded, same-run request whose only job is to submit unchanged bytes.
-        const repairSender = this.clinicalRepairSenders.get(run.id);
-        const repairAttempts = this.clinicalRepairAttempts.get(run.id) ?? 0;
-        const currentReceipt = await readDeliveryReceipt(project, run);
         const projection = await readRunStateProjection(project, project.workspaceDir, run);
         const unaccepted = projection.state === "read" && Array.isArray(projection.projection?.plan?.items)
           ? projection.projection.plan.items.filter((item) => item?.status !== "accepted" && Number(item?.attempts ?? 0) > 0)
           : [];
-        const canResubmit = run.effectiveAgentId === "clinical-evidence-synthesis"
+        const canResubmit = !repairNotRun && run.effectiveAgentId === "clinical-evidence-synthesis"
           && completion.artifacts.length > 0
-          && !currentReceipt
-          && unaccepted.length > 0
-          && repairAttempts < this.maxClinicalRepairAttempts
-          && typeof repairSender === "function";
+          && !currentDelivery
+          && unaccepted.length > 0 && contentRoundAvailable;
         if (canResubmit) {
           this.clinicalRepairAttempts.set(run.id, repairAttempts + 1);
           this.clinicalRepairBaselineCursors.set(run.id, messageId(assistants.at(-1)));
@@ -8487,15 +8522,8 @@ export class AgentRunStore {
     // untouched. Held back until here so no verdict above reads a file this only adds.
     let outputs = { files: /** @type {string[]} */ ([]), presented: /** @type {string[]} */ ([]), notices: /** @type {any[]} */ ([]) };
     if (terminal.status === "succeeded") {
-      const presented = await existingArtifacts(project, allRunAssistants.flatMap(message => presentedCandidates(message, runtimeWorkspaceRoot)));
-      const outputStartedAt = Date.parse(run.startedAt);
-      const written = await writtenDeliverableFiles(project, Number.isFinite(outputStartedAt) ? outputStartedAt : null, ownEnd?.time ?? null, excludedDeliverableIds).catch(() => []);
-      // Another conversation of this project was at work in the same workspace: what only the workspace saw is this run's when the run
-      // itself names it (`withoutOtherSessionsFiles`). A receipt and a `present` call are witnesses of their own and are not asked.
-      const others = overlappingRuns({ ...run, finishedAt: ownEnd?.time ? new Date(ownEnd.time).toISOString() : this.now().toISOString() }, await this.list(project))
-        .filter((/** @type {any} */ other) => other.sessionId !== run.sessionId);
-      const ownFiles = (/** @type {string[]} */ files) => withoutOtherSessionsFiles(files, others, allRunAssistants);
-      artifacts = [...new Set([...artifacts, ...await existingArtifacts(project, ownFiles(written), run, ownEnd?.time, true), ...presented])].slice(0, maxArtifacts).sort();
+      const { files, presented, ownFiles } = await deliveryFiles();
+      artifacts = files;
       if (presented.length) terminal.presentedFiles = presented;
       try {
         outputs = await ordinaryConversationOutputs({ project, run, registry: await this.agentRegistry, assistants: allRunAssistants, runtimeWorkspaceRoot, endTime: ownEnd?.time, answered: answeredTurn, excludedDeliverableIds });

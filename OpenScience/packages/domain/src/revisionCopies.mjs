@@ -3,6 +3,17 @@ import { workspaceLayout } from './workspaceLayout.mjs'
 
 export const REMOVED_CLAIMS_FENCE = '```removed-claims'
 
+// A standalone edit may only rename a drug or trial. Exact scalar equality
+// alone then implicates every table that still lists it. Require a literal
+// longer than the 13-code-point identifiers in the regression set. Bound
+// allocation even for whole-file replacements (two UTF-16 units per point).
+const minWithdrawalLength = 14
+
+/** @param {string} value */
+function isWithdrawalCandidate(value) {
+  return value.length >= 2 * minWithdrawalLength || Array.from(value).length >= minWithdrawalLength
+}
+
 /**
  * Compare one deliverable's current text with literal withdrawals. DSH edit
  * supplies the old span. For script edits the writer can record the spans in
@@ -19,8 +30,9 @@ export function revisionCopies(files, edits) {
   let unchecked = false
   for (const { path, before } of edits) {
     const final = files.get(path)
+    const value = before.trim()
     if (final == null) unchecked = true
-    else if (before.trim() && !final.includes(before.trim())) withdrawn.add(before.trim())
+    else if (isWithdrawalCandidate(value) && !final.includes(value)) withdrawn.add(value)
   }
   const notes = files.get(workspaceLayout.revisionNotesFile) ?? ''
   const lines = notes.includes(REMOVED_CLAIMS_FENCE) ? notes.split('\n') : []
@@ -32,8 +44,8 @@ export function revisionCopies(files, edits) {
       const values = JSON.parse(lines.slice(start, i).join('\n'))
       if (i === lines.length || !Array.isArray(values)) { unchecked = true; continue }
       for (const value of values) {
-        if (typeof value === 'string' && value.trim()) withdrawn.add(value.trim())
-        else unchecked = true
+        if (typeof value !== 'string' || !value.trim()) unchecked = true
+        else if (isWithdrawalCandidate(value.trim())) withdrawn.add(value.trim())
       }
     } catch { unchecked = true }
   }
@@ -53,7 +65,7 @@ export function revisionCopies(files, edits) {
         count++
       }
     } catch { unchecked = true }
-    if (count) copies.push({ path, location: count === 1 ? first : `${first}等 ${count} 处` })
+    if (count) copies.push({ path, location: `${first}（共 ${count} 处）` })
   }
   return { copies, unchecked }
 }
