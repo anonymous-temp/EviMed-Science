@@ -3898,6 +3898,9 @@ export class RuntimeManager {
     // lists as mounted, instead of selecting every capsule again per read.
     this.lastMountedCapsuleMethods = new Map();
     this.starts = new Map();
+    // Read-only controller probes are safe to abandon on account deletion. A launch or cleanup must still
+    // settle under its own controller deadline before stop can release the project.
+    this.startChecks = new Map();
     /**
      * A kernel between its launch and its registration, by project key: the token file it was given, so the plugins that call a gateway
      * while the kernel boots (the memory plugin's MCP client connects as it is mounted) are not refused as a runtime nobody knows. Measured on
@@ -3929,9 +3932,9 @@ export class RuntimeManager {
     this.workloadTokenWriter = workloadTokenWriter;
     this.setWorkloadTimer = setWorkloadTimer;
     this.clearWorkloadTimer = clearWorkloadTimer;
-    /** @type {(project: any, status: any, errorCode?: string, options?: { by?: 'user' | 'platform' | null }) => any} */
+    /** @type {(project: any, status: any, errorCode?: string, options?: { by?: 'user' | 'platform' | null, detachedWhileIdle?: boolean }) => any} */
     this.onRuntimeStop = onRuntimeStop;
-    /** @type {(project: Record<string, any>, options?: { by?: 'user' | 'platform' | null, event?: string | null }) => Promise<void>} */
+    /** @type {(project: Record<string, any>, options?: { by?: 'user' | 'platform' | null, event?: string | null, idleOnly?: boolean }) => Promise<void>} */
     this.onRuntimeStopping = onRuntimeStopping;
     /** @type {(project: any, sessionId: any) => any} */
     this.onSessionAbort = onSessionAbort;
@@ -4743,9 +4746,14 @@ export class RuntimeManager {
     }
   }
 
+  startCheckSignal() {
+    const startup = this.runtimeStartScope.getStore();
+    return startup?.open ? this.startChecks.get(startup.key)?.signal : undefined;
+  }
+
   async controllerHealth() {
     if (!this.runtimeController) return null;
-    const health = await this.runtimeController.health();
+    const health = await this.runtimeController.health(this.startCheckSignal());
     // What the controller says about its own release manifest is evidence: it
     // is kept for the readiness check (`controllerReleaseManifest`) and never
     // refuses the call that asked.
@@ -4808,7 +4816,7 @@ export class RuntimeManager {
   async dockerInfo() {
     if (this.runtimeController) {
       await this.controllerHealth();
-      return this.runtimeController.dockerInfo();
+      return this.runtimeController.dockerInfo(this.startCheckSignal());
     }
     const result = spawnSync(
       this.config.runtimeContainerBin,
@@ -4855,7 +4863,7 @@ export class RuntimeManager {
   }
 
   async inspectRuntimeImage() {
-    if (this.runtimeController) return this.runtimeController.inspectRuntimeImage();
+    if (this.runtimeController) return this.runtimeController.inspectRuntimeImage(this.startCheckSignal());
     if (this.config.runtimeSandboxMode !== 'docker') return null;
     const result = spawnSync(this.config.runtimeContainerBin, ['image', 'inspect', '--format', '{{.Id}}', this.config.runtimeContainerImage], { encoding: 'utf8', timeout: 5000, maxBuffer: 65536 });
     if (result.status !== 0 || !/^sha256:[a-f0-9]{64}$/.test(result.stdout.trim())) throw new HttpError(503, 'runtime_image_unavailable', 'The runtime image is unavailable.');
@@ -5302,6 +5310,7 @@ export class RuntimeManager {
     });
     startupScope.promise = started;
     this.starts.set(key, started);
+    this.startChecks.set(key, new AbortController());
     try {
       const runtime = await started;
       if (creationSkipped) return runtime;
@@ -5341,6 +5350,7 @@ export class RuntimeManager {
     } finally {
       if (this.starts.get(key) === started) {
         this.starts.delete(key);
+        this.startChecks.delete(key);
         this.startProgress.delete(key);
         this.openingStarts.delete(key);
         this.dispatchStarts.delete(key);
@@ -5568,6 +5578,7 @@ export class RuntimeManager {
     let child;
     try {
       if (contextGeneration) await this.assertSharedDesired(project, contextGeneration);
+      this.assertOwnerNotRetired(project);
       child = await observe("provider_launch", () => this.independentWork(() => this.provider.launch(project, plan, { port, password })));
       for (const item of plan.degraded ?? []) this.noteStartFinding(project, `${String(item.feature).replace(/[^a-z0-9]+/gi, "_")}_not_mounted`, { code: item.code });
       // The personal generation was not mounted, so it is not recorded as mounted for this runtime.
@@ -6979,11 +6990,12 @@ export class RuntimeManager {
    * @param {Record<string, any>} project
    * @param {'user' | 'platform' | null} [by] who asked for the stop (`stop`'s `by`)
    * @param {string | null} [event] stop reason (`stopIdleRuntime`'s `event`)
+   * @param {boolean} [idleOnly] a running ledger entry will veto this stop
    * @returns {Promise<void>}
    */
-  async notifyRuntimeStopping(project, by = null, event = null) {
+  async notifyRuntimeStopping(project, by = null, event = null, idleOnly = false) {
     try {
-      await this.onRuntimeStopping(project, { by, event });
+      await this.onRuntimeStopping(project, { by, event, idleOnly });
     } catch (error) {
       noteIsolatedFailure("evimed_runtime_stopping_notify_failures_total", error);
     }
@@ -7000,7 +7012,7 @@ export class RuntimeManager {
   notifyRuntimeStop(project, runtime, status, errorCode, by = null) {
     if (!runtime.stopNotification) {
       runtime.stopNotification = Promise.resolve()
-        .then(() => this.onRuntimeStop(project, status, errorCode, { by }))
+        .then(() => this.onRuntimeStop(project, status, errorCode, { by, ...(runtime.detachedWhileIdle ? { detachedWhileIdle: true } : {}) }))
         .catch(() => {});
     }
     return runtime.stopNotification;
@@ -7356,7 +7368,7 @@ export class RuntimeManager {
       if (busy || this.runtimes.get(key) !== runtime || (!evenIfConnected && connected(key))) return;
       // The ledger's view too: a run it still calls running is closed as
       // cancelled by the stop, whatever the kernel says (see `hasRunningRuns`).
-      if (await this.hasRunningRuns(runtime.project).catch(() => true)) return;
+      if (await this.hasRunningRuns(runtime.project).catch(() => true) || this.runtimes.get(key) !== runtime) return;
       await this.stopIdleRuntime(runtime.project, { event: "yielded", evenIfConnected }).catch(() => {});
     };
     for (const entry of mine) {
@@ -7570,7 +7582,7 @@ export class RuntimeManager {
         return true;
       };
       if (this.runtimeStops.has(key) || !await idle()) return pending('runtime_busy');
-      // stopIdleRuntime performs no idle check of its own. The proof above and its final guard are both required.
+      // Source cleanup also requires the generation and admission checks above and in the final guard.
       if (runtime && !await this.stopIdleRuntime(project, { event: 'source_conversation_deleted', evenIfConnected: true, guard: () => idle(true) })) return pending('stop_unconfirmed');
       await guard();
       if (this.runtimes.has(key) || this.starts.has(key) || this.runtimeStops.has(key) || this.failedRuntimeStops.has(key)) return pending('stop_unconfirmed');
@@ -8229,6 +8241,9 @@ export class RuntimeManager {
     if (pendingStart && this.contextTransactionHeld(project)) {
       throw new HttpError(409, "runtime_busy", "Release the current transaction before waiting for runtime startup to stop.");
     }
+    if (pendingStart && this.retiredOwners.has(String(project.userId))) {
+      this.startChecks.get(key)?.abort(new HttpError(410, "account_deleted", "This account is being deleted."));
+    }
     const stopped = await this.withRuntimeStop(project, async () => {
       const current = () => this.runtimes.get(key) ?? this.failedRuntimeStops.get(key)?.runtime ?? null;
       if (!requested) {
@@ -8289,6 +8304,7 @@ export class RuntimeManager {
     for (const key of this.evimedWorkloadRefreshTimers.keys()) this.clearEviMedWorkloadRefresh(key);
     const pending = [...new Set([...this.starts.values(), ...[...this.coldStartAttempts.values()].map(attempt => attempt.promise)])];
     this.starts.clear();
+    this.startChecks.clear();
     await Promise.allSettled(pending);
     for (const key of this.runtimeActivity.keys()) this.clearIdleTimer(key);
     this.runtimeActivity.clear();
@@ -9315,16 +9331,29 @@ export class RuntimeManager {
     const generation = this.runtimeGeneration(project);
     return this.withRuntimeStop(project, async () => {
       if (this.runtimes.get(key) !== runtime) return false;
-      await this.notifyRuntimeStopping(project, null, event);
+      const forced = errorCode === RUNTIME_YIELDED_CODE && this.isBackgroundKey(key);
+      await this.notifyRuntimeStopping(project, null, event, !forced);
       await runtime.workloadWritePending?.catch(() => {});
-      if (this.runtimes.get(key) !== runtime||!await guard()) return false;
-      this.runtimes.delete(key);
+      if (this.runtimes.get(key) !== runtime || !await guard()) return false;
+      // Pre-stop observations and token writes can take seconds. Serialize only the last ledger read and
+      // detachment with reserveRun, never provider I/O. A forced platform job yield has its own terminal code.
+      const detached = await withProjectStorageMutation(project, async () => {
+        if (!forced && await this.hasRunningRuns(project).catch(() => true) !== false) return false;
+        if (this.runtimes.get(key) !== runtime || (!evenIfConnected && (this.runtimeActivity.get(key)?.activeProxies ?? 0) > 0)) return false;
+        runtime.detachedWhileIdle = !forced;
+        runtime.closedByManager = true;
+        this.runtimes.delete(key);
+        return true;
+      });
+      if (!detached) {
+        if (this.runtimes.get(key) === runtime) this.scheduleIdleStop(project);
+        return false;
+      }
       this.deactivateModelGatewayRuntime(runtime);
       this.clearIdleTimer(key);
       this.clearQuotaMonitor(key);
       this.clearEviMedWorkloadRefresh(key);
       this.runtimeActivity.delete(key);
-      runtime.closedByManager = true;
       await this.closeCapturedRuntime(project, runtime, "canceled", generation, errorCode);
       await appendRuntimeEvent(project, event, {
         kind: runtime.kind, sandboxMode: runtime.sandboxMode ?? "mock", networkMode: runtime.networkMode ?? null,

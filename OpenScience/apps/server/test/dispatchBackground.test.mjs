@@ -2,6 +2,7 @@
 // prompt and everything behind it go on in the run's own task. Properties, not examples: whatever the wake and the prompt do, the run is
 // never left starting, a cancel before the prompt stops the prompt, and the baseline cursor is on the ledger before the prompt goes out.
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,6 +10,7 @@ import test, { after } from "node:test";
 
 import { AgentRunStore, orphanedNativeTurn } from "../src/agentRuns.mjs";
 import { HttpError } from "../src/security.mjs";
+import { ControlPlaneDatabase } from "../src/controlPlaneDatabase.mjs";
 
 // The deadlines under test are unreferenced timers (`deadline.mjs`: a pending deadline must not keep a stopping server alive), and a
 // test that waits only for one holds nothing else: on Node 22 the event loop then ends mid-test ("Promise resolution is still pending
@@ -103,11 +105,11 @@ async function runScenario(/** @type {any} */ { store, project, ledger }, /** @t
     assert.equal(prompts, 0, `a cancel before the prompt stops the prompt: ${tag}`);
     return;
   }
-  if (scenario.baseline === "hangs") { assert.equal(final.errorCode, "dispatch_timeout", tag); assert.equal(prompts, 0, tag); return; }
+  if (scenario.baseline === "hangs") { assert.equal(final.errorCode, "dispatch_timeout", tag); assert.equal(final.errorSubCode, "runtime_never_started", tag); assert.equal(prompts, 0, tag); return; }
   if (scenario.baseline === "throws") { assert.equal(final.errorCode, "runtime_unavailable", tag); assert.equal(prompts, 0, tag); return; }
   assert.deepEqual(order.slice(0, 2), ["baseline", "prompt"], tag);
   if (scenario.prompt === "ok") { assert.equal(final.status, "running", tag); assert.equal(final.dispatchStatus, "accepted", tag); }
-  if (scenario.prompt === "hangs") { assert.equal(final.errorCode, "dispatch_timeout", tag); assert.equal(final.status, "failed", tag); }
+  if (scenario.prompt === "hangs") { assert.equal(final.errorCode, "dispatch_timeout", tag); assert.equal(final.errorSubCode, undefined, tag); assert.equal(final.status, "failed", tag); }
   if (scenario.prompt === "definitive") { assert.equal(final.errorCode, "runtime_context_pending", tag); assert.equal(final.status, "failed", tag); }
   if (scenario.prompt === "not-accepted") { assert.equal(final.errorCode, "runtime_prompt_rejected", tag); assert.equal(final.status, "failed", tag); }
   // A lost connection after the prompt may have gone out: not failed, handed to the monitor.
@@ -184,4 +186,135 @@ test("B2-5: a native turn with no end is settled only when the runtime it began 
   // The pinned case of the finding: idle and silent for ten minutes in the same runtime (an attended question waiting for its answer).
   check("startup_a", "startup_a", 10 * 60_000);
   for (let count = 0; count < 300; count += 1) check(pick(random, ids), pick(random, ids), Math.floor(random() * 4 * 60_000));
+});
+
+test("a silent startup cannot hold a reservation through admission, baseline or admission drain", { timeout: 6000 }, async () => {
+  let cases = 0;
+  for (const wait of ["admission", "baseline", "drain"]) {
+    for (const end of ["expire", "sweep", "cancel", "close"]) {
+      const timeout = end === "expire" || end === "sweep";
+      let clock = Date.parse("2026-12-14T02:41:00Z");
+      await withStore({ now: () => new Date(clock), dispatchStepTimeoutMs: end === "expire" ? 150 : 600_000 }, async ({ store, project, ledger }) => {
+        let release, reached;
+        const gate = new Promise(resolve => { release = resolve; });
+        const waiting = new Promise(resolve => { reached = resolve; });
+        let prompts = 0;
+        const input = { sessionId: "ses_silent", dispatchId: "d_silent", question: "q", automated: true };
+        store.readSessionHistory = async (_p, _s, { wake }) => {
+          if (!wake) throw new HttpError(409, "runtime_not_running", "not running");
+          reached();
+          await gate;
+          return [];
+        };
+        const admit = async work => {
+          if (wait === "admission") { reached(); await gate; }
+          try { await work(); }
+          finally { if (wait === "drain") await never(); }
+        };
+        const run = await store.dispatch(project, input, async () => { prompts++; }, { background: true, admit });
+        const tail = store.dispatchTails.get(run.id).promise;
+        try {
+          await waiting;
+          const [pending] = await store.list(project);
+          assert.equal(pending.phase, "reserved");
+          assert.equal(await store.recordProgress(project, pending), null);
+          if (end === "sweep") {
+            clock += 35 * 60_000;
+            await store.sweepLifecycle([project]);
+          }
+          if (end === "cancel") await store.cancelRun(project, run.id, { by: "user" });
+          if (end === "close") await store.closeProject(project);
+          await tail;
+          const replay = await store.replayDispatch(project, input);
+          assert.equal(replay.id, run.id);
+          assert.equal(replay.status, timeout ? "failed" : "canceled");
+          assert.equal(replay.errorCode, timeout ? "dispatch_timeout" : "runtime_canceled");
+          if (timeout) assert.equal(replay.errorSubCode, "runtime_never_started");
+          assert.equal(store.dispatchOwners.has(run.id) || store.dispatchTails.has(run.id), false);
+          assert.equal((await store.activeRuns(project)).length, 0);
+        } finally { release(); }
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(prompts, 0, "even late admission cannot send");
+        assert.equal((await ledger()).filter(row => row.event === "finished").length, 1);
+        cases++;
+      });
+    }
+  }
+  assert.equal(cases, 12);
+});
+
+test("the startup failure is written outside the returned request's closed transaction", async () => {
+  const db = new ControlPlaneDatabase({ databasePoolMax: 1, databaseConnectionTimeoutMs: 500 }, { pool: new EventEmitter() });
+  const client = {};
+  db.checkedOutClients.add(client);
+  await withStore({ dispatchStepTimeoutMs: 60, independentWork: work => db.withoutTransactionClient(work) }, async ({ store, project }) => {
+    store.sourceDeletion = { ledger: { deletedIds: async () => { db.transactionScope(); return []; } } };
+    store.readSessionHistory = never;
+    const run = await db.withTransactionClient(client, () => store.dispatch(project,
+      { sessionId: "ses_scope", dispatchId: "d_scope", question: "q", automated: true }, never,
+      { background: true, admit: work => db.withoutTransactionClient(work) }));
+    await store.dispatchTails.get(run.id).promise;
+    const [ended] = await store.list(project);
+    assert.equal(ended.status, "failed");
+    assert.equal(ended.errorSubCode, "runtime_never_started");
+  });
+});
+
+test("startup recovery at the budget boundary is absorbing, even with a late wake and repeated sweeps", async () => {
+  const began = Date.parse("2026-12-14T02:41:00Z");
+  const budget = 600_000;
+  for (const elapsed of [budget - 1, budget, 35 * 60_000]) {
+    let clock = began;
+    let finishes = 0, prompts = 0, release;
+    const options = { dispatchStepTimeoutMs: budget, now: () => new Date(clock), onRunFinished: async () => { finishes++; } };
+    await withStore(options, async ({ store, project, ledger }) => {
+      const wake = new Promise(resolve => { release = resolve; });
+      store.readSessionHistory = () => wake;
+      const input = { sessionId: "ses_restart", dispatchId: "d_restart", question: "q", automated: true };
+      const run = await store.dispatch(project, input, async () => { prompts++; }, { background: true });
+      const tail = store.dispatchTails.get(run.id).promise;
+      clock += elapsed;
+      const restarted = new AgentRunStore(store.researchSessions, { ...options, model: store.model });
+      try {
+        await Promise.all([restarted.reconcileSession(project, input.sessionId, run.id), restarted.sweepLifecycle([project])]);
+        release([]);
+        await tail;
+        await restarted.sweepLifecycle([project]);
+        const ended = await restarted.replayDispatch(project, input);
+        assert.equal(ended.status, "failed");
+        assert.equal(ended.errorCode, elapsed < budget ? "dispatch_interrupted" : "dispatch_timeout");
+        if (elapsed >= budget) assert.equal(ended.errorSubCode, "runtime_never_started");
+        assert.equal(finishes, 1);
+        assert.equal(prompts, 0);
+        assert.equal((await ledger()).filter(row => row.event === "finished").length, 1);
+      } finally { release([]); await restarted.closeAll(); }
+    });
+  }
+});
+
+test("normal and slow starts with an owned event keep their turn past the startup budget", async () => {
+  const budget = 600_000;
+  for (const elapsed of [0, budget - 1]) {
+    let clock = Date.parse("2026-12-14T02:41:00Z");
+    const history = [];
+    await withStore({ dispatchStepTimeoutMs: budget, now: () => new Date(clock), readSessionHistory: async (_p, _s, { wake }) => {
+      if (wake) clock += elapsed;
+      return history;
+    } }, async ({ store, project }) => {
+      const input = { sessionId: "ses_live", dispatchId: "d_live", question: "q", automated: true };
+      const run = await store.dispatch(project, input, async (_session, record) => {
+        history.push({ info: { id: "message", role: "user", source: "user", sourceRequestId: record.kernelRequestIds[0], turnStartSeq: 1 }, parts: [] });
+        await store.recordProgress(project, record);
+        clock += budget;
+        await store.sweepLifecycle([project]);
+        return { accepted: true };
+      }, { background: true });
+      await store.dispatchTails.get(run.id).promise;
+      await store.sweepLifecycle([project]);
+      const live = await store.reconcileSession(project, input.sessionId, run.id);
+      assert.equal(live.status, "running");
+      assert.equal(live.dispatchStatus, "accepted");
+      assert.equal(live.observedMessages, 1);
+    });
+  }
 });
