@@ -4,10 +4,11 @@ import argparse
 from collections import Counter, defaultdict
 from pathlib import Path
 import re
+import subprocess
 import sys
 import unicodedata
 
-from extract import json_line, read_rows
+from extract import json_line, read_rows, strict_json
 from knowledge import evidence, records, replace_lines
 
 INDEX_FILE = "index.json"
@@ -27,8 +28,23 @@ def tokenize(text):
             yield word
 
 
+def object_records(path):
+    if path.suffix != ".zst":
+        yield from read_rows(path)
+        return
+    # Stream the campaign's compressed object archive without a second copy.
+    with subprocess.Popen(["zstd", "-qdc", "--", str(path)], stdout=subprocess.PIPE) as process:
+        with process.stdout as stream:
+            for line in stream:
+                if not line.endswith(b"\n"):
+                    raise ValueError("partial_jsonl_record")
+                yield strict_json(line)
+        if process.wait():
+            raise ValueError("invalid_zstd_objects")
+
+
 def searchable_objects(path):
-    for obj in read_rows(path):
+    for obj in object_records(path):
         title = obj["name"]
         variants = list(obj.get("variants", []))
         if obj["kind"] == "method":

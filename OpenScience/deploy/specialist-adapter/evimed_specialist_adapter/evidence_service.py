@@ -117,9 +117,14 @@ def _knowledge_lookup(arguments: dict[str, Any] | None = None) -> dict[str, Any]
                               "FROM meta WHERE source_schema IN ('research-knowledge/v1','research-knowledge/v2')").fetchone()
             if meta is None:
                 raise ValueError("unsupported bundle")
+            archive = dict(meta)
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='source_notice_check'").fetchone():
+                check = db.execute("SELECT notices_sha256, notices_checked_at, notices_checked_from "
+                                   "FROM source_notice_check").fetchone()
+                archive.update(dict(check))
             db.execute("SELECT terms, tool, kind, latest, item FROM knowledge LIMIT 0")
             if arguments is None:
-                return {"status": "available", **dict(meta)}
+                return {"status": "available", **archive}
             # v1 snapshots have one scalar slug. Retire this branch after all volumes use v2.
             tool_match = ("tool=:tool" if meta["source_schema"] == "research-knowledge/v1"
                           else "EXISTS (SELECT 1 FROM json_each(knowledge.tool) WHERE value=:tool)")
@@ -154,11 +159,15 @@ def _knowledge_lookup(arguments: dict[str, Any] | None = None) -> dict[str, Any]
                     warnings=["The frozen bundle is missing or unreadable."],
                     next_actions=["Report the archive as unavailable and continue with current sources."],
                     data={"status": "unavailable", "items": []})
-    data = dict(status="ok" if items else "empty", archive=dict(meta), items=items)
+    data = dict(status="ok" if items else "empty", archive=archive, items=items)
     if not items:
         return dict(status="warning", summary="No matches in the frozen archive.", data=data,
                     warnings=["An empty archive search cannot establish novelty."],
                     next_actions=["Report the empty result and check current literature."])
+    data["sourceStatusMeaning"] = (
+        "Absent means no linked PubMed notice was found for the contributing articles at the archive check date."
+        if "notices_checked_at" in archive else "This snapshot carries no publication-notice check metadata."
+    )
     return dict(status="success", summary="Frozen archive matches counted by study family.",
                 data=data, sources=list(sources.values()))
 

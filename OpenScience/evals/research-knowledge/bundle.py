@@ -11,6 +11,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 import zlib
 
+from corrections import SourceNotices
 from extract import json_line, strict_json, sync_directory
 from index import searchable_objects, tokenize
 from knowledge import PMCID, card_items
@@ -33,7 +34,7 @@ class ExemplarError(ValueError):
     pass
 
 
-def index_cards(db, cards):
+def index_cards(db, cards, notices=None):
     db.execute("CREATE TABLE cards(pmcid TEXT PRIMARY KEY, digest_pair BLOB, offset INTEGER) WITHOUT ROWID")
     db.execute("CREATE TABLE reports(key BLOB, pmcid TEXT, quote BLOB, "
                "PRIMARY KEY(key, pmcid, quote)) WITHOUT ROWID")
@@ -58,6 +59,8 @@ def index_cards(db, cards):
                 if strict_json(prior.readline()) != row:
                     raise ValueError("conflicting_verified_cards")
                 continue
+            if notices is not None:
+                notices.add_card(row)
             for kind, raw, _, item in card_items((row,)):
                 db.execute("INSERT OR IGNORE INTO reports VALUES (?,?,?)",
                            (json_line((kind, raw)), pmcid, packed((item["quote"], item.get("section")))))
@@ -69,7 +72,7 @@ def index_cards(db, cards):
     return digest.hexdigest()
 
 
-def document(entry, work):
+def document(entry, work, notices=None):
     obj, name, statement, variants = entry
     kind = obj["kind"]
     work.execute("DELETE FROM matched_reports")
@@ -87,24 +90,32 @@ def document(entry, work):
                              url=f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/"))
     if not evidence:
         raise ExemplarError("missing_exemplar")
+    source_status = notices.status(obj, variants) if notices and notices.by_article else None
+    if source_status and source_status["status"] == "retracted":
+        # The condensed statement and support still incorporate this source.
+        # Removing a displayed quote alone would leave that contribution intact.
+        return None
     report_count, = work.execute("SELECT count(DISTINCT pmcid) FROM matched_reports").fetchone()
     item = dict(id=obj["id"], kind=kind, suggested_tools=obj["suggested_tools"], name=name, statement=statement,
                 topics=obj["topics"], family_count=obj["support"], report_count=report_count,
                 years=obj["years"], evidence=evidence)
+    if source_status:
+        item["sourceStatus"] = source_status
     fields = [name, statement, *variants, *obj["topics"], *(row["quote"] for row in evidence)]
     terms = " ".join(term for field in dict.fromkeys(fields) for term in tokenize(field))
     slugs = json.dumps(sorted(obj["suggested_tools"]))
     return terms, slugs, kind, obj["years"][1], json.dumps(item, ensure_ascii=False, sort_keys=True)
 
 
-def object_rows(objects, reports):
+def object_rows(objects, reports, notices=None):
     for position, entry in enumerate(searchable_objects(objects)):
         try:
-            row = document(entry, reports)
+            row = document(entry, reports, notices)
         except ExemplarError as error:
             # Report exemplar failures in the same ID order as the output rows.
             row = str(error)
-        yield entry[0]["id"], position, packed(row)
+        if row is not None:
+            yield entry[0]["id"], position, packed(row)
 
 
 def ordered_documents(work):
@@ -116,11 +127,15 @@ def ordered_documents(work):
         yield row
 
 
-def build_bundle(cards, objects, out, *, frozen_on=None):
+def build_bundle(cards, objects, out, *, frozen_on=None, notices_path=None):
     if not cards.is_file() or not objects.is_file():
         raise ValueError("missing_input")
-    if out.resolve() in (cards.resolve(), objects.resolve()):
+    inputs = [cards, objects]
+    if notices_path is not None:
+        inputs.extend((notices_path, notices_path.with_suffix(".meta.json")))
+    if any(out.resolve() == path.resolve() for path in inputs):
         raise ValueError("output_is_input")
+    notices = SourceNotices(notices_path) if notices_path is not None else None
     out.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out.parent, prefix=f".{out.name}.") as temp:
         path = Path(temp) / "bundle.sqlite"
@@ -130,10 +145,10 @@ def build_bundle(cards, objects, out, *, frozen_on=None):
                          "PRIMARY KEY(id, position)) WITHOUT ROWID")
             reports_path = Path(temp) / "reports.sqlite"
             with scratch_db(reports_path) as reports:
-                archive_digest = index_cards(reports, cards)
+                archive_digest = index_cards(reports, cards, notices)
                 reports.execute("CREATE TABLE matched_reports(pmcid TEXT, quote BLOB, "
                                 "PRIMARY KEY(pmcid, quote)) WITHOUT ROWID")
-                work.executemany("INSERT INTO objects VALUES (?,?,?)", object_rows(objects, reports))
+                work.executemany("INSERT INTO objects VALUES (?,?,?)", object_rows(objects, reports, notices))
             reports_path.unlink()
             epoch = os.environ.get("SOURCE_DATE_EPOCH")
             built = datetime.fromtimestamp(int(epoch), timezone.utc) if epoch else datetime.now(timezone.utc)
@@ -145,6 +160,12 @@ def build_bundle(cards, objects, out, *, frozen_on=None):
                            "built_at TEXT, frozen_on TEXT)")
                 db.execute("INSERT INTO meta VALUES (:source_schema,:archive_digest,:object_count,:built_at,:frozen_on)",
                            meta)
+                if notices and notices.by_article:
+                    db.execute("CREATE TABLE source_notice_check(notices_sha256 TEXT, notices_checked_at TEXT, "
+                               "notices_checked_from TEXT)")
+                    db.execute("INSERT INTO source_notice_check VALUES "
+                               "(:notices_sha256,:notices_checked_at,:notices_checked_from)", notices.meta)
+                    meta.update(notices.meta)
                 db.execute("CREATE VIRTUAL TABLE knowledge USING fts5(terms, tool UNINDEXED, kind UNINDEXED, "
                            "latest UNINDEXED, item UNINDEXED)")
                 db.executemany("INSERT INTO knowledge VALUES (?,?,?,?,?)", ordered_documents(work))
@@ -159,6 +180,8 @@ if __name__ == "__main__":
     parser.add_argument("--objects", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--frozen-on", type=date.fromisoformat)
+    parser.add_argument("--notices", type=Path, help="Publication notice JSONL with its adjacent coverage receipt")
     args = parser.parse_args()
     print(json.dumps(build_bundle(args.cards, args.objects, args.out,
-                                  frozen_on=args.frozen_on.isoformat() if args.frozen_on else None)))
+                                  frozen_on=args.frozen_on.isoformat() if args.frozen_on else None,
+                                  notices_path=args.notices)))

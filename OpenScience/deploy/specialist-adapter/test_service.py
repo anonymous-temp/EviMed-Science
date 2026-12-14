@@ -627,6 +627,8 @@ def test_research_knowledge_snapshot_is_optional_and_read_only(tmp_path, monkeyp
     monkeypatch.syspath_prepend(str(lab))
     from bundle import build_bundle
     from condense import condense
+    from corrections import write_notices
+    from knowledge import records
 
     monkeypatch.setenv("EVIMED_MCP_ROOT", str(root / "runtime/mcp/evimed-research"))
     path = tmp_path / "research-knowledge.sqlite"
@@ -715,3 +717,22 @@ def test_research_knowledge_snapshot_is_optional_and_read_only(tmp_path, monkeyp
         legacy.execute("UPDATE knowledge SET tool='meta-analysis'")
     assert search("validation", **filters)["data"]["items"] == [item]
     assert search("validation", tool="analysis")["data"]["status"] == "empty"
+    assert "sourceStatus" not in item
+    assert "no publication-notice check metadata" in result["data"]["sourceStatusMeaning"]
+
+    articles = {str(index): row["pmcid"] for index, row in enumerate(records(cards), start=1)}
+    pmid, pmcid = next((pmid, pmcid) for pmid, pmcid in articles.items()
+                      if pmcid not in {quote["pmcid"] for quote in item["evidence"]})
+    checked = {source: [] for source in articles}
+    notice = dict(kind="corrected", noticePmid="101", noticeDate="2026-12")
+    checked[pmid] = [notice]
+    fetched = "2026-12-14T01:00:00+00:00"
+    write_notices(tmp_path, articles, [dict(fetchedAt=fetched, checked=checked)])
+    meta = build_bundle(cards, tmp_path / "objects.jsonl", path, notices_path=tmp_path / "notices.jsonl")
+    data = search("validation", **filters)["data"]
+    flagged, = data["items"]
+    assert flagged == {**item, "sourceStatus": dict(status="corrected", notices=[
+        dict(pmid=pmid, pmcid=pmcid, **notice, fetchedAt=fetched)
+    ])}
+    assert data["archive"] == meta
+    assert "no linked PubMed notice was found" in data["sourceStatusMeaning"]

@@ -114,3 +114,51 @@ unconfigured. The read-only route distinguishes unavailable files from empty
 matches. BM25 ranks lexical matches, including Chinese bigrams, without translation.
 The latest year filter preserves full family and report counts and up to eight
 linked quotations. Use current literature to check gaps and conflicts.
+
+### Publication notices
+
+Before rebuilding an archive snapshot, freeze a dated PubMed notice check.
+Use a fresh cache for each planned check date and reuse that cache after an
+interruption. The scan requires a manifest with one unique PMID and PMCID per
+article. It sends the PMIDs and the research-lab tool identifier to PubMed
+EFetch, with no contact details. A cache saves only identifiers, notice dates
+and fetch timestamps. It reserves requests before dispatch and stops before
+100 attempts. An interrupted batch can be fetched again within the remaining
+budget. A complete check emits `notices.jsonl` and `notices.meta.json` with its
+SHA-256, checked PMCIDs and first and last fetch times. Keep the two files together.
+
+```bash
+python3 -B evals/research-knowledge/corrections.py --manifest ARCHIVE/manifest.jsonl \
+  --cache NOTICE_CACHE --out DATED_CHECK_DIR
+python3 -B evals/research-knowledge/bundle.py --cards CARDS --objects KNOWLEDGE/objects.jsonl.zst \
+  --notices DATED_CHECK_DIR/notices.jsonl --out KNOWLEDGE/research-knowledge.sqlite \
+  --frozen-on YYYY-MM-DD
+python3 -B evals/research-knowledge/trace.py PMC123 --manifest ARCHIVE/manifest.jsonl \
+  --cards CARDS --objects KNOWLEDGE/objects.jsonl.zst --notices DATED_CHECK_DIR/notices.jsonl \
+  --families KNOWLEDGE/families.json --bundle KNOWLEDGE/research-knowledge.sqlite
+python3 -B evals/research-knowledge/trace.py --counts --cards CARDS \
+  --objects KNOWLEDGE/objects.jsonl.zst --notices DATED_CHECK_DIR/notices.jsonl
+```
+
+Compressed object input streams through the `zstd` binary. Only notices linked
+from the affected article are attributed to it. The inverse link on the notice
+itself points to a different article. A PubMed `Retracted Publication` tag also
+counts as a retraction when no linked notice ID is available.
+
+An object is excluded when any of its contributing articles is retracted,
+because its aggregate statement and counts incorporate that contribution.
+Correction and concern flags preserve the object and disclose the contributing
+notices. If both exist, `sourceStatus.status` is `concern` and `sourceStatus.notices`
+contains both kinds. Each notice carries the affected article identifiers,
+the linked notice PMID and date when available, and its fetch timestamp.
+For a bundle carrying the check metadata, an absent `sourceStatus` means the
+check found no qualifying PubMed notice for the contributing articles at that
+date. PubMed links do not establish the effect of a correction or independently
+evaluate the paper. For a complete check with zero notices, the receipt records
+coverage and the SQLite bytes remain identical to a build without notices.
+
+The trace lists object IDs and kinds, the specified source's family and the
+object's family count. With `--bundle`, it inspects the published items and
+reports present, flagged, excluded or missing objects. With `--counts`, it
+computes expected disposition without creating a snapshot. Counts by notice
+kind can overlap.
