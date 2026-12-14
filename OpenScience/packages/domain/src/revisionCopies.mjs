@@ -70,6 +70,38 @@ export function revisionCopies(files, edits) {
   return { copies, unchecked }
 }
 
+/** @typedef {{ edits: readonly {path: string, before: string}[], notes?: string | null }} RevisionWitnesses */
+
+/**
+ * Submission uses the gate's current files, plus an optional notes witness
+ * outside the manifest. Match the final delivery scan's text formats, edit
+ * count and byte ceiling. Only an observed copy needs a repair here. The
+ * server independently marks incomplete checks against the delivered bytes.
+ * @param {Map<string, string>} files
+ * @param {RevisionWitnesses} revision
+ */
+export function submittedRevisionCopies(files, revision) {
+  const notes = workspaceLayout.revisionNotesFile
+  const record = files.get(notes) ?? revision.notes
+  const edits = revision.edits.filter(edit => files.has(edit.path)).slice(0, 128)
+  if (!edits.length && !record?.includes(REMOVED_CLAIMS_FENCE)) return []
+  const encoder = new TextEncoder()
+  let remaining = 8 * 1024 * 1024
+  const current = new Map()
+  const names = [...files.keys()].filter(path => path !== notes).sort()
+  if (record != null) names.unshift(notes)
+  for (const name of names.slice(0, 64)) {
+    if (!['.md', '.markdown', '.txt', '.json', '.jsonl', '.csv', '.tsv'].some(ext => name.toLowerCase().endsWith(ext))) continue
+    const body = name === notes ? record : files.get(name)
+    if (body == null || body.length > remaining) continue
+    const bytes = encoder.encode(body).length
+    if (bytes > remaining) continue
+    remaining -= bytes
+    current.set(name, body)
+  }
+  return revisionCopies(current, edits).copies
+}
+
 /**
  * Decoded scalar identities, including escaped values, quoted CSV and list items.
  * Locations contain no withdrawn text or arbitrary JSON keys from a private file.

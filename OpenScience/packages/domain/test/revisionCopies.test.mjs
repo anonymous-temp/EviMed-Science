@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { revisionCopies } from '../src/revisionCopies.mjs'
+import { revisionCopies, submittedRevisionCopies } from '../src/revisionCopies.mjs'
 
 const original = '国家医保乙类身份有公开资料支持'
 const correction = '医保身份未核实'
@@ -26,7 +26,11 @@ test('a withdrawn value is checked in every companion regardless of file order o
         if (stale) expected.push(file)
         files.set(file, render(stale ? original : correction))
       }
-      const result = revisionCopies(reverse ? new Map([...files].reverse()) : files, script ? [] : [edit])
+      const ordered = reverse ? new Map([...files].reverse()) : files
+      const edits = script ? [] : [edit]
+      const result = revisionCopies(ordered, edits)
+      const submitted = submittedRevisionCopies(ordered, { edits })
+      assert.deepEqual(submitted, [...result.copies].sort((a, b) => a.path.localeCompare(b.path)))
       assert.equal(result.unchecked, false)
       assert.deepEqual(result.copies.map(item => item.path).sort(), expected.sort())
       cases++
@@ -86,4 +90,31 @@ test('short edit identities and fragments of withdrawals are not independent cla
     }
   }
   assert.equal(controls, 24)
+})
+
+test('submission checks use the final text, file and edit bounds and count UTF-8 bytes', () => {
+  const files = () => new Map([['report.md', correction], ['summary.json', JSON.stringify({ decision: original })]])
+  const unrelated = { path: 'report.md', before: 'Another unrelated sentence.' }
+  for (const inside of [true, false]) {
+    const expected = inside ? ['summary.json'] : []
+    const edits = [...Array(inside ? 127 : 128).fill(unrelated), edit]
+    assert.deepEqual(submittedRevisionCopies(files(), { edits }).map(item => item.path), expected)
+    const many = files()
+    for (let i = 0; i < (inside ? 62 : 63); i++) many.set(`a${i}.md`, correction)
+    assert.deepEqual(submittedRevisionCopies(many, { edits: [edit] }).map(item => item.path), expected)
+    const large = files()
+    const used = new TextEncoder().encode([...large.values()].join('')).byteLength
+    large.set('a.txt', 'x'.repeat(8 * 1024 * 1024 - used + Number(!inside)))
+    assert.deepEqual(submittedRevisionCopies(large, { edits: [edit] }).map(item => item.path), expected)
+  }
+  for (const length of [13, 14]) {
+    const before = '🧪'.repeat(length)
+    const submitted = files()
+    submitted.set('summary.json', JSON.stringify([before]))
+    submitted.set('summary.pdf', before)
+    const record = '```removed-claims\n' + JSON.stringify([before]) + '\n```'
+    for (const revision of [{ notes: record, edits: [] }, { edits: [{ path: 'report.md', before }] }]) {
+      assert.deepEqual(submittedRevisionCopies(submitted, revision).map(item => item.path), length === 14 ? ['summary.json'] : [])
+    }
+  }
 })

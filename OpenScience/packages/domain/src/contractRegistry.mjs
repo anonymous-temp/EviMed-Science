@@ -13,10 +13,11 @@
 
 import { checkIdOf, clinicalEvidenceAdvisoryNotes, clinicalEvidenceCheckIds, clinicalEvidencePackageErrorCode, clinicalSafetyRuleHits, quoteIsPresent, reportSectionShares, validateClinicalEvidencePackage, citationIntegrityIssues, runtimeLeakageLine, verificationGateMetrics } from './clinicalEvidence.mjs'
 import { CONTRACT_KINDS, isContractKind, isClinicalContractKind } from './contractKinds.mjs'
-import { FILE_FORMAT_CODES, fileFormatIssues, fileFormatOf } from './fileDeliverable.mjs'
+import { FILE_DELIVERABLE_KIND, FILE_FORMAT_CODES, fileFormatIssues, fileFormatOf } from './fileDeliverable.mjs'
 import { clinicalSafetyCautionHits, matchedClinicalTriggers, matchedHighRiskEntities } from './safetyRules.mjs'
 import { appraisalTableFindings } from './appraisalContract.mjs'
 import { csvRecords } from './csvRecords.mjs'
+import { submittedRevisionCopies } from './revisionCopies.mjs'
 import { statisticalAnalysisFindings } from './statisticalAnalysisContract.mjs'
 import { datasetScopingFindings } from './datasetScopingContract.mjs'
 import { GENE_EXPRESSION_CHECK_IDS, geneExpressionFindings } from './geneExpression.mjs'
@@ -67,6 +68,7 @@ export const GATE_CHECK_IDS = Object.freeze([
   // source the snapshot or the platform's retrieval record holds. It ran only
   // on the control plane until 2026-09-28, where the run never saw it.
   'cited-sources-recorded',
+  'revision-copy',
   // A manifest's `citationsResolvable`: a link a reader cannot follow (no
   // valid address, credentials, an address inside this deployment) is
   // required; one over plain HTTP is a notice. Control plane only until
@@ -198,6 +200,7 @@ export const GATE_CHECK_IDS = Object.freeze([
  * @property {number} [staleEvidenceCount]
  * @property {string} [finalReplyText]
  * @property {readonly string[]} [checks]        the manifest's `produces[].checks` for this contract
+ * @property {import('./revisionCopies.mjs').RevisionWitnesses} [revisionWitnesses] Current submission only.
  * @property {readonly Record<string, any>[]} [retrievedSources]  what this run's retrieval tools returned (the platform's record)
  * @property {string | null} [publicUrl]          the deployment's configured public URL, when the caller has it (an EviMed card page is recognised by its path anyway)
  */
@@ -941,8 +944,8 @@ export function runGate(input) {
  * The checks a capability manifest declares beside its outputs, applied to
  * the verdict its contract kind's validator reached.
  *
- * `citedSourcesRecorded` is the one that decides anything here. It used to be
- * applied by the control plane alone, after the run had ended, so a run could
+ * Retained copies and unrecorded citations both require repair during the turn.
+ * The citation check used to run on the control plane alone, so a run could
  * pass every submission and still be delivered `unverified` over findings it
  * was never shown (2026-09-27, the dapagliflozin evaluation). Its unrecorded
  * link is `required` for the same reason the control plane calls it must-fix:
@@ -959,6 +962,11 @@ function withManifestChecks(verdict, input) {
   const extra = [
     ...(checks.includes('citationsResolvable') ? citationAddressIssues(input) : []),
     ...(checks.includes('citedSourcesRecorded') ? citedSourceIssues(input) : []),
+    ...(input.revisionWitnesses && input.contractKind !== FILE_DELIVERABLE_KIND
+      ? submittedRevisionCopies(input.files, input.revisionWitnesses).map(({ path, location }) =>
+        issue('run_revision_copy', `${path} · ${location}仍保留修订前的表述。请对照修订后的报告，修正不一致处后重新提交。`,
+          { path, check: 'revision-copy', severity: 'required' }))
+      : []),
   ].filter((item) => !raised.has(item.message))
   if (!extra.length) return verdict
   const blocked = extra.some((item) => item.severity === 'required')
