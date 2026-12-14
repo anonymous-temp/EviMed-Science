@@ -12,6 +12,7 @@ import asyncio
 import hashlib
 import inspect
 import json
+from datetime import datetime
 import random
 import re
 import sys
@@ -219,7 +220,17 @@ def run_case(case: dict, *, narrative: bool, delay_seed=None, workdir=None, mode
 
     service.report_generator.generate = generate
     service.report_generator._generate_chapter = chapter
+    # The cover prints the day the report was written, and the fixtures hold digests of whole reports: the day is held at
+    # the one the fixtures were captured on (2026-12-11), or every digest changes at midnight (it did, on 2026-12-12).
+    from core import new_report_generator as report_module
+
+    class CapturedDay(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 11, 12, 0, 0, tzinfo=tz)
+
     patches = [
+        (report_module, "datetime", CapturedDay),
         (llm_service, "analyze_query_structure", understand), (llm_service, "complete", complete),
         (task_service_module, "search_internal_db_with_status", internal),
         (service.pubmed_service, "search_with_subqueries", pubmed),

@@ -3452,6 +3452,18 @@
    "kind": "property",
    "test": "apps/server/test/dispatchBackground.test.mjs::a silent startup cannot hold a reservation through admission, baseline or admission drain",
    "note": "Counterexample: an owned reserved dispatch with unreadable progress after 35 simulated minutes and no admission callback -> one terminal failure dispatch_timeout/runtime_never_started, no live reservation. Idle eviction race: apps/server/test/dispatchStartup.test.mjs::idle eviction cannot take a run reserved during the stop or cancel the next runtime's dispatch. Controls: normal and slow starts, idle release, tool activity, unreadable ledger, restart boundaries."
+  },
+  {
+   "id": "TOPIC-report-day-held",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "the topic engine's report-path fixtures hold the day the cover prints",
+   "class": "time",
+   "source": [
+    "PR #38 CI test (科研选题, 3.10): 81 failures, the same on main from 2026-12-12 00:53Z; the cover prints datetime.now() and the fixtures hold whole-report digests captured 2026-12-11"
+   ],
+   "kind": "not-property-testable",
+   "reason": "test-harness"
   }
  ]
 }
