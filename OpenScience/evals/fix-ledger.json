@@ -4882,6 +4882,19 @@
   "kind": "property",
   "test": "evals/research-knowledge/blind/driver.test.mjs::a dispatch refused as admission-busy is asked again with the same id, a bounded number of times; another refusal is final",
   "note": "Positive control: busy twice then accepted -> three dispatches with one id, run observed. Counterexamples: a different 409 (account_budget_exhausted) is not retried; busy past the bound fails after 1 + N tries."
+ },
+ {
+  "id": "CMD1213-RESERVED-FOREVER",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(runs): a dispatch whose runtime never starts or is reclaimed ends with its own code, and its admission and reservation never outlive it",
+  "class": "lifecycle",
+  "source": [
+   "2026-12-14 02:41-03:54Z on the production host: under saturation, runs whose runtime never started or disappeared stayed running/reserved with runtime_not_running (staging 35 min, production 5 runs), and production then refused every new prompt with 409 runtime_prompt_admission_busy until the web container was restarted at 03:53:51Z"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/dispatchBackground.test.mjs::a silent startup cannot hold a reservation through admission, baseline or admission drain",
+  "note": "Counterexample: an owned reserved dispatch with unreadable progress after 35 simulated minutes and no admission callback -> one terminal failure dispatch_timeout/runtime_never_started, no live reservation. Idle eviction race: apps/server/test/dispatchStartup.test.mjs::idle eviction cannot take a run reserved during the stop or cancel the next runtime's dispatch. Controls: normal and slow starts, idle release, tool activity, unreadable ledger, restart boundaries."
  }
  ]
 }

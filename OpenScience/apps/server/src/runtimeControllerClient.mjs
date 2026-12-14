@@ -149,10 +149,14 @@ export class RuntimeControllerClient {
         const error = signal?.reason instanceof Error
           ? signal.reason
           : new DOMException("Runtime controller request aborted.", "AbortError");
+        finish(reject, error);
         request.destroy(error);
       };
       const timer = setTimeout(() => {
-        request.destroy(controllerError("runtime_controller_timeout", "Runtime controller request timed out.", 504));
+        // Settling does not depend on a later socket error, including while the response body is stalled.
+        const error = controllerError("runtime_controller_timeout", "Runtime controller request timed out.", 504);
+        finish(reject, error);
+        request.destroy(error);
       }, timeoutMs);
       request.once("error", (error) => {
         if (error instanceof HttpError || error?.name === "AbortError") {
@@ -297,24 +301,24 @@ export class RuntimeControllerClient {
   cancelExecution(identity) { return this.request("POST", "/v1/extensions/tool/cancel", { kind: "execute", identity }, { timeoutMs: this.callTimeouts.extensionTool }); }
   executionStatus(identity) { return this.request("POST", "/v1/extensions/tool/status", { identity }); }
 
-  async health() {
-    const result = await this.request("GET", "/v1/health");
+  async health(signal = undefined) {
+    const result = await this.request("GET", "/v1/health", null, { signal });
     if (result.protocolVersion !== RUNTIME_CONTROLLER_PROTOCOL_VERSION) {
       throw controllerError("runtime_controller_protocol_mismatch", "Runtime controller protocol version does not match the API.");
     }
     return result;
   }
 
-  dockerInfo() {
-    return this.request("GET", "/v1/docker/info");
+  dockerInfo(signal = undefined) {
+    return this.request("GET", "/v1/docker/info", null, { signal });
   }
 
   inspectPatientMatchingWorker() {
     return this.request("GET", "/v1/patient-matching/worker");
   }
 
-  inspectRuntimeImage() {
-    return this.request("GET", "/v1/docker/runtime-image");
+  inspectRuntimeImage(signal = undefined) {
+    return this.request("GET", "/v1/docker/runtime-image", null, { signal });
   }
 
   /** @param {any} project @param {number} port @param {string} password @param {string} [capsuleGatewayUrl]

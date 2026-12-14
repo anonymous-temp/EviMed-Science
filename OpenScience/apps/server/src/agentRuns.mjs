@@ -1644,6 +1644,8 @@ export function pendingQuestionCall(history) {
 
 /** How long the hooks of a finished run (inbox, learning, billing settle) are waited for before `finishInternal` returns without them. */
 const RUN_FINISHED_HOOK_DEADLINE_MS = 120_000;
+// Keep the registered retry message and outcome; the subcode distinguishes startup from a prompt in flight.
+const STARTUP_TIMEOUT = Object.freeze({ errorCode: "dispatch_timeout", errorSubCode: "runtime_never_started" });
 
 /**
  * Whether a native turn with no `turn/end` can never get one (B2-5, 2026-12-10): the runtime it began in is gone, replaced by another
@@ -5203,7 +5205,7 @@ export class AgentRunStore {
     /** Projects whose ledger could not be read when their running runs were last adopted, retried by every sweep (C-24). @type {Map<string, any>} */
     this.adoptionPending = new Map();
     // A dispatch that answered before its runtime was up goes on in a task of its own (`dispatch`, `background`). Each of its two
-    // steps - reading the baseline (which wakes the runtime) and sending the prompt - has this deadline, so a start that hangs
+    // steps - admission through baseline capture, then sending the prompt - has this deadline, so a start that hangs
     // settles the run as failed instead of leaving it starting for ever (config `agentRunDispatchStepTimeoutMs`).
     this.dispatchStepTimeoutMs = options.dispatchStepTimeoutMs ?? 10 * 60_000;
     // A dispatch whose prompt may have gone out (`dispatchStatus: "unknown"`) and that the kernel's own log never shows - no input with the
@@ -5212,7 +5214,7 @@ export class AgentRunStore {
     this.unseenDispatchGraceMs = options.unseenDispatchGraceMs ?? 15 * 60_000;
     /** Stops the kernel's turn of a session, for a run cancelled while its prompt was in flight. @type {((project: any, sessionId: string) => Promise<unknown>) | null} */
     this.stopKernelTurn = typeof options.stopKernelTurn === "function" ? options.stopKernelTurn : null;
-    /** runId -> the task still carrying a background dispatch, and what stops it. @type {Map<string, { promise: Promise<void>, abort: () => void }>} */
+    /** runId -> the task still carrying a background dispatch, and what stops it. @type {Map<string, { promise: Promise<void>, abort: () => void, expire: () => void, pendingFor: (project: any) => boolean }>} */
     this.dispatchTails = new Map();
     /**
      * How the monitor waits between polls: `(ms, onWake) => Promise`, where
@@ -5610,6 +5612,14 @@ export class AgentRunStore {
     const deletedSources = new Set(this.sourceDeletion ? await this.sourceDeletion.ledger.deletedIds(project) : []);
     return [...(await this.readRuns(project)).values()]
       .filter(includeManaged ? isResearcherOwnedWork : isResearcherRun).filter(run => !deletedSources.has(run.sessionId)).map(run => structuredClone(run));
+  }
+
+  /** Storage-only occupancy check for the final idle-stop decision under the reservation lock.
+   * It exposes no run data and needs no source-deletion or recall database connection. @param {any} project */
+  async hasRunningRuns(project) {
+    const { events, prefix } = await this.sharedLedgerSnapshot(project);
+    for (const run of foldEvents(events, prefix?.runs).values()) if (run.status === "running") return true;
+    return false;
   }
 
   /**
@@ -6280,7 +6290,9 @@ export class AgentRunStore {
       }
     }
     if (background) {
-      this.startDispatchTail(project, record, session, sendPrompt, { sessionId, waitForRoom: input.waitForRoom === true, admit });
+      // Admission detaches its own callback. Its caller (including failure settlement) must also leave the request's
+      // transaction: once the response returns, even list() can reject on a closed source-deletion ledger scope.
+      this.independentWork(() => this.startDispatchTail(project, record, session, sendPrompt, { sessionId, waitForRoom: input.waitForRoom === true, admit }));
       return record;
     }
     try {
@@ -6304,6 +6316,7 @@ export class AgentRunStore {
       // `failed` through the catch below, which is what releases the hold. A hold that could not be placed never
       // stops research.
       try { await this.bounded(() => this.onRunReserved(project, record), deadlineMs); } catch { /* billing failing never stops a run */ }
+      if (signal?.aborted) return record;
       const result = await this.bounded(() => sendPrompt(session, record), deadlineMs);
       if (result?.accepted === false) {
         throw new HttpError(502, "runtime_prompt_rejected", "Runtime rejected the prompt before accepting it.");
@@ -6359,6 +6372,11 @@ export class AgentRunStore {
     return deadlineMs ? withDeadline(work, deadlineMs, "dispatch_timeout") : work();
   }
 
+  /** The reservation time survives process restarts. @param {any} run */
+  startupDeadlineOf(run) {
+    return Date.parse(run.createdAt) + this.dispatchStepTimeoutMs;
+  }
+
   /**
    * The rest of a background dispatch, in a task of its own (`dispatch`, `background`).
    * @param {any} project @param {any} record @param {any} session @param {(session: any, run: any, repairText?: string | null) => Promise<any>} sendPrompt
@@ -6367,35 +6385,68 @@ export class AgentRunStore {
   startDispatchTail(project, record, session, sendPrompt, { sessionId, waitForRoom, admit }) {
     const controller = new AbortController();
     const deadlineMs = this.dispatchStepTimeoutMs;
+    // Admission can wait before invoking work or drain a nested startup after work throws. The deadline must
+    // wake both the admitted callback and its caller. Only the pre-prompt wait can be abandoned safely.
+    let waiting = true;
+    const interrupted = new Promise((resolve, reject) => {
+      controller.signal.addEventListener("abort", () => {
+        if (!waiting) return;
+        if (controller.signal.reason instanceof DeadlineError) reject(controller.signal.reason);
+        else resolve(null);
+      }, { once: true });
+    });
+    const expire = () => {
+      if (waiting) controller.abort(new DeadlineError(STARTUP_TIMEOUT.errorSubCode, deadlineMs));
+    };
+    const timer = setTimeout(expire, Math.max(0, this.startupDeadlineOf(record) - this.now().getTime()));
+    timer.unref();
     const work = async () => {
       if (controller.signal.aborted) return;
-      // The cursor the run's own messages are read after, taken before the prompt goes out (and so before the runtime can answer
-      // it): this is what wakes the runtime, and with every slot taken it stands in line for one.
-      const baselineCursor = await withDeadline(() => this.captureBaseline(project, sessionId, { waitForRoom }), deadlineMs, "dispatch_timeout");
+      const baselineCursor = await Promise.race([this.captureBaseline(project, sessionId, { waitForRoom }), interrupted]);
       if (controller.signal.aborted) return;
+      waiting = false;
+      clearTimeout(timer);
       const noted = await this.recordBaseline(project, record.id, baselineCursor);
       if (noted.status !== "running" || controller.signal.aborted) return;
       await this.sendDispatch(project, record, session, sendPrompt, { sessionId, deadlineMs, signal: controller.signal });
     };
     const task = (async () => {
       try {
-        await (admit ? admit(work) : work());
+        await Promise.race([admit ? admit(work) : work(), interrupted]);
       } catch (error) {
-        // Before the prompt: nothing was sent, so the run is settled failed with the error's own code (or a deadline's). After it,
-        // `sendDispatch` has already settled or handed the run on; this only makes sure no run is left `starting`.
-        const current = (await this.list(project).catch(() => [])).find((item) => item.id === record.id);
+        // An admission that calls back late must never send. A prompt that may have gone out belongs to
+        // sendDispatch and its monitor. A controller timeout before the baseline is a startup failure too.
+        controller.abort();
+        const current = (await this.readRuns(project)).get(record.id);
         if (current?.status === "running" && (current.baselinePending === true || current.dispatchStatus === "dispatching")) {
-          const code = error instanceof DeadlineError ? error.code
-            : typeof error?.code === "string" && error.code ? error.code : "internal_error";
-          await this.markDispatch(project, record.id, "rejected").catch(() => {});
-          await this.finishInternal(project, record.id, { status: "failed", errorCode: code, artifacts: [] }).catch(() => {});
+          const code = typeof error?.code === "string" && error.code ? error.code : "internal_error";
+          const timedOut = current.baselinePending && [STARTUP_TIMEOUT.errorSubCode, "runtime_controller_timeout", "runtime_start_timeout"].includes(code);
+          await this.markDispatch(project, record.id, "rejected");
+          await this.finishInternal(project, record.id, { status: "failed", artifacts: [],
+            ...(timedOut ? STARTUP_TIMEOUT : { errorCode: code }) });
         }
       } finally {
+        clearTimeout(timer);
         this.dispatchOwners.delete(record.id);
         this.dispatchTails.delete(record.id);
       }
-    })();
-    this.dispatchTails.set(record.id, { promise: task, abort: () => controller.abort() });
+    })().catch(error => {
+      noteIsolatedFailure("evimed_agent_run_dispatch_settlement_failures_total", error);
+      this.scheduleMonitor(project, record.id);
+    });
+    this.dispatchTails.set(record.id, { promise: task, abort: () => controller.abort(), expire,
+      pendingFor: candidate => waiting && candidate.userId === project.userId && candidate.id === project.id });
+  }
+
+  /** An account being deleted may have a dispatch in admission and no runtime to stop yet.
+   * Only a pending baseline proves that no prompt was sent. @param {any} project */
+  async cancelPendingStarts(project) {
+    const pending = [...this.dispatchTails].filter(([, tail]) => tail.pendingFor(project));
+    for (const [, tail] of pending) tail.abort();
+    for (const [id, tail] of pending) {
+      await tail.promise;
+      await this.cancelRun(project, id, { by: "user" });
+    }
   }
 
   /** Stops the background task of a run (a cancel, a close): it sends nothing further. @param {string} runId */
@@ -7827,8 +7878,14 @@ export class AgentRunStore {
       // Started and answered before its runtime was up, and its baseline was never read: while its own task is on it, there is
       // nothing of the run's to observe; with no task left (the process restarted) nothing was ever sent - the baseline comes
       // before the prompt - and the run is over.
-      if (this.dispatchOwners.has(run.id) || this.dispatchTails.has(run.id)) return run;
-      return this.finishInternal(project, run.id, { status: "failed", errorCode: "dispatch_interrupted", artifacts: [] });
+      const expired = this.now().getTime() >= this.startupDeadlineOf(run);
+      const tail = this.dispatchTails.get(run.id);
+      if (tail || this.dispatchOwners.has(run.id)) {
+        if (expired) tail?.expire();
+        return run;
+      }
+      return this.finishInternal(project, run.id, { status: "failed",
+        ...(expired ? STARTUP_TIMEOUT : { errorCode: "dispatch_interrupted" }), artifacts: [] });
     }
     const baselineCursor = run.baselineCursor ?? null;
     let history;
@@ -9230,7 +9287,7 @@ export class AgentRunStore {
         // record it just returned, not the stale pre-reconciliation snapshot;
         // otherwise the same counters look new on every poll and a dead run
         // reaches the global timeout instead of the stall threshold.
-        const moved = await this.recordProgress(project, reconciled).catch(() => null);
+        const moved = reconciled.baselinePending ? null : await this.recordProgress(project, reconciled).catch(() => null);
         if (moved === true) idlePolls = 0;
         else if (moved === false) idlePolls += 1;
         // A stall threshold is a guess about what "long enough that nothing
@@ -9843,6 +9900,10 @@ export class AgentRunStore {
       if (Number.isFinite(startedMs)) oldest = Math.max(oldest ?? 0, nowMs - startedMs);
       const runProject = await this.resolveRunProject(project, run).catch(() => null);
       if (!runProject) { this.lifecycle.adoptionProjectUnresolved += 1; continue; }
+      // Check startup even with an owner. A stale sweep cannot abort a prompt: expire only acts before the baseline.
+      if (run.baselinePending && nowMs >= this.startupDeadlineOf(run)) {
+        this.dispatchTails.get(run.id)?.expire();
+      }
       // A dispatch still starting is its own task's; a run already observed has its monitor.
       if (this.dispatchOwners.has(run.id) || this.dispatchTails.has(run.id)) continue;
       if (nowMs >= this.runDeadlineOf(run)) {
