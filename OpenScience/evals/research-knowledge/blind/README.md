@@ -73,10 +73,10 @@ python3 -B "$b/score.py" "$work/filled-reviews.json" "$work/review-key/key.json"
 Set `BLIND_MANUSCRIPT_CLEARANCE` to a private JSON file mapping case IDs to
 the exact SHA-256 digests of manuscripts manually reviewed and cleared of
 personal details for external submission. Cases without that clearance are
-logged and skipped. The frozen `peer-review-e` file contains a contact email.
-Exclude that version from both arms. A corrected manuscript requires a new
-frozen hash and a recorded corpus revision before it can be submitted. The
-other manuscripts require the same privacy review. Optional case IDs after
+logged and skipped. The builder removes e-mail addresses from every
+manuscript (the first freeze of `peer-review-e` printed a data-availability
+contact address; it was rebuilt on 2026-12-14 and only its hash changed).
+Review each manuscript for other personal details before clearing it. Optional case IDs after
 `"$work"` select a subset. Use the same eligible IDs in both arms.
 
 The cap is per invocation. Run arms serially to keep their combined cap at
