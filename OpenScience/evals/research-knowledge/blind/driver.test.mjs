@@ -13,6 +13,7 @@ const mock = `
   const terminal = { id: "blind-run", sessionId: "blind-session", status: "succeeded", artifacts: ["review.md"] };
   let toolReads = 0;
   const dispatches = [];
+  let reads = 0;
   globalThis.fetch = async (url, options) => {
     const address = new URL(url);
     assert.equal(address.hostname, "offline.invalid");
@@ -40,7 +41,12 @@ const mock = `
         status = 202;
         data = terminal;
         break;
-      case "/api/commands/read_artifact": data = { data: "Offline artifact", encoding: "utf8" }; break;
+      case "/api/commands/read_artifact":
+        reads++;
+        if (process.env.BLIND_TEST_READ === "flaky" && reads === 1) throw new TypeError("fetch failed");
+        if (process.env.BLIND_TEST_READ === "missing") { status = 404; data = null; break; }
+        data = { data: "Offline artifact", encoding: "utf8" };
+        break;
       case "/api/research-sessions/blind-session/history?runId=blind-run&include=tools":
         toolReads++;
         data = {
@@ -65,7 +71,7 @@ const mock = `
   };
 `;
 
-function fixture(t, mode, dispatch = "") {
+function fixture(t, mode, dispatch = "", read = "") {
   const work = mkdtempSync(path.join(os.tmpdir(), "blind-driver-"));
   t.after(() => rmSync(work, { force: true, recursive: true }));
   const outfile = path.join(work, "results");
@@ -75,7 +81,7 @@ function fixture(t, mode, dispatch = "") {
   writeFileSync(loader, mock);
   writeFileSync(prompt, "Standalone prompt\n");
   writeFileSync(requestFile, "");
-  const env = { ...process.env, BLIND_TEST_REQUESTS: requestFile, BLIND_TEST_TRACE: mode, BLIND_TEST_DISPATCH: dispatch };
+  const env = { ...process.env, BLIND_TEST_REQUESTS: requestFile, BLIND_TEST_TRACE: mode, BLIND_TEST_DISPATCH: dispatch, BLIND_TEST_READ: read };
   const run = (args) => execFileSync(process.execPath, ["--import", loader, driver, "--capability", "peer-review",
     "--base", "https://offline.invalid", "--session", "blind-session", ...args], { env, timeout: 5000, stdio: "pipe" });
   return { run, outfile, prompt, requests: () => readFileSync(requestFile, "utf8").trim().split("\n").filter(Boolean) };
@@ -125,4 +131,18 @@ test("a dispatch refused as admission-busy is asked again with the same id, a bo
   const always = fixture(t, "preserved", "always-busy");
   assert.throws(() => always.run(base(always)));
   assert.equal(count(always), 4);
+});
+
+test("a deliverable read whose answer never came is asked again within the capture deadline; a 404 is final", t => {
+  const reads = (f) => f.requests().filter(route => route === "/api/commands/read_artifact").length;
+  const flaky = fixture(t, "preserved", "", "flaky");
+  flaky.run(["--brief-id", "read-fixture", "--prompt-file", flaky.prompt, "--results-dir", flaky.outfile]);
+  assert.equal(readFileSync(path.join(flaky.outfile, "deliverable/review.md"), "utf8"), "Offline artifact");
+  assert.equal(reads(flaky), 2, "the first read failed at the transport and was asked once more");
+  const record = JSON.parse(readFileSync(path.join(flaky.outfile, "run.json"), "utf8"));
+  assert.equal(record.artifactCapture.complete, true);
+  // Counterexample: a file the server answers 404 for is not asked again.
+  const missing = fixture(t, "preserved", "", "missing");
+  try { missing.run(["--brief-id", "read-fixture", "--prompt-file", missing.prompt, "--results-dir", missing.outfile]); } catch {}
+  assert.equal(reads(missing), 1);
 });

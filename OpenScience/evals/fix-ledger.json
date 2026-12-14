@@ -4961,6 +4961,19 @@
   "eval": "evals/capability-audit/fixtures/method-guidance.json#research-method-guidance",
   "test": "packages/socket/test/skillBodies.test.mjs::each paired research case has a reachable method section after skill capping",
   "note": "Seven new paired cases; round-1 wording that could read as a mandate (feasibility, estimand) was softened. Live effect to be measured by the next paired battery and the blind briefs."
+ },
+ {
+  "id": "CMD1213-ARTIFACT-READ-RETRY",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(ops): the acceptance driver asks again for a deliverable whose read never answered, within the capture deadline",
+  "class": "error-mapping",
+  "source": [
+   "Release 2 battery 2026-12-14: three finished baseline runs on production (clinical-evidence-synthesis, research-grant-development, meta-analysis after 116 min) were recorded as incomplete captures because single 10 s reads of their deliverables from the dev box returned no answer (status 0) over a slow link"
+  ],
+  "kind": "property",
+  "test": "evals/research-knowledge/blind/driver.test.mjs::a deliverable read whose answer never came is asked again within the capture deadline; a 404 is final",
+  "note": "Counterexample: a dropped first read used to mark the file failed; now the second read captures it. Positive control: a 404 is not asked again. Reads are read-only, so repeating them is safe; at most three tries, 30 s each, inside the overall capture deadline."
  }
  ]
 }

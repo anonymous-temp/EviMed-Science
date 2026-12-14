@@ -626,8 +626,18 @@ async function observe(account, { harness, text, followUps }) {
         capture.failed.push({ path: relative, reason: "unsafe_artifact_path" });
         continue;
       }
-      const read = await pollApi("/api/commands/read_artifact", { method: "POST", body: JSON.stringify({ path: relative }),
-        signal: AbortSignal.timeout(Math.max(1, Math.min(10_000, remaining))) });
+      // Reading a file is read-only, so a read whose answer never came (status 0) or that the server could not
+      // finish (5xx) is asked again within the capture deadline (2026-12-14: release-2 baseline packages read as
+      // incomplete captures over a slow link). Any other answer is the file's answer.
+      let read = { status: 0, body: null };
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        const left = captureDeadline - Date.now();
+        if (left <= 0) break;
+        read = await pollApi("/api/commands/read_artifact", { method: "POST", body: JSON.stringify({ path: relative }),
+          signal: AbortSignal.timeout(Math.max(1, Math.min(30_000, left))) });
+        if (read.status !== 0 && read.status < 500) break;
+        if (attempt < 3) say(`reading ${relative} did not complete (${read.status}); asking again`);
+      }
       const payload = read.body?.data;
       // What the server sent, as bytes: UTF-8 text as its text, anything else (a Word file, a PDF, a figure) as base64.
       /** @type {Buffer | null} */
