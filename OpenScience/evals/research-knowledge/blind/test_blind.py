@@ -170,3 +170,21 @@ def test_enriched_families_reserve_early_reports_and_are_required_in_full(tmp_pa
         path.write_text(json.dumps(mapping))
         with pytest.raises(ValueError, match="Unknown family"):
             split(source, database, tmp_path, path)
+
+
+def test_manuscripts_leave_without_email_addresses():
+    # Pinned counterexample: peer-review-e's data-availability statement printed a contact e-mail (2026-12-14).
+    from build_cases import without_contact_addresses
+    import random
+    rng = random.Random(1214)
+    alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+    for _ in range(500):
+        local = "".join(rng.choice(alphabet + "._%+-") for _ in range(rng.randint(1, 12))).strip(".") or "x"
+        host = ".".join("".join(rng.choice(alphabet) for _ in range(rng.randint(1, 8))) for _ in range(rng.randint(1, 3)))
+        tld = "".join(rng.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(rng.randint(2, 6)))
+        text = "Access (contact: A. Person, %s@%s.%s). Consent." % (local, host, tld)
+        assert "@" not in without_contact_addresses(text)
+    assert "@" not in without_contact_addresses("contact: alexandra.martiniuk@sydney.edu.au")
+    # Positive control: ordinary manuscript text, including a bare at-sign, is unchanged.
+    plain = "Odds ratio 0.49 (95% CI 0.30-0.80); n = 12 @ baseline; see Table 2."
+    assert without_contact_addresses(plain) == plain

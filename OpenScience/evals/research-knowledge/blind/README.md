@@ -55,3 +55,68 @@ An independent reviewer records evidence locations and per-item decisions
 for both arms. Link presence is mechanical. Source support, scientific fit
 and whether an omitted weakness was observable require judgment. Treat a later
 publication as one example among potentially valid proposals.
+
+## Running the paired acceptance
+
+Use Node 22 and a private, operator-owned directory outside Git. The
+following commands are for the campaign operator. Prepare can run offline.
+
+```sh
+umask 077
+python3 -B "$b/prepare.py" "$work/prepared"
+BLIND_CONCURRENCY=3 "$b/run.sh" control "$control_base" "$work"
+BLIND_CONCURRENCY=3 "$b/run.sh" candidate "$candidate_base" "$work"
+python3 -B "$b/pack.py" "$work" candidate control --seed 1213
+python3 -B "$b/score.py" "$work/filled-reviews.json" "$work/review-key/key.json"
+```
+
+Set `BLIND_MANUSCRIPT_CLEARANCE` to a private JSON file mapping case IDs to
+the exact SHA-256 digests of manuscripts manually reviewed and cleared of
+personal details for external submission. Cases without that clearance are
+logged and skipped. The frozen `peer-review-e` file contains a contact email.
+Exclude that version from both arms. A corrected manuscript requires a new
+frozen hash and a recorded corpus revision before it can be submitted. The
+other manuscripts require the same privacy review. Optional case IDs after
+`"$work"` select a subset. Use the same eligible IDs in both arms.
+
+The cap is per invocation. Run arms serially to keep their combined cap at
+three. The launcher checks UTC before each new driver starts and stops
+launching during weekday 01:00–04:00 and 06:00–10:00 UTC. Its waiting cases
+can be picked up by rerunning the command at the next allowed time. The arm
+base URL is pinned to its first invocation. Each attempt has a private log
+under `runs/<arm>/<case>/attempt-*/` and one completion line goes to
+`<arm>.log`. The driver allows 90 minutes to observe each run.
+
+Resume skips every recorded terminal outcome, including a failure or
+cancellation. An earlier pending outcome or missing record permits a new
+attempt in a fresh account. A normal timeout goes through the driver's
+cancellation and account deletion. SIGINT, SIGTERM and SIGHUP stop new
+launches and give active drivers time for that cleanup. After an abrupt
+machine or process loss, inspect the prior attempt's log and confirm
+account cleanup before spending on unfinished cases. Driver exit 4 means
+account deletion failed and needs operator attention. Keep logs, raw run
+records and snapshots private.
+
+Share only `review-packet/` with the independent reviewer. The packet
+contains the prompt inputs, case rubric, source ranges in the gold
+reference, and X/Y answer files and captured deliverables. Copy
+`review-template.json` to `filled-reviews.json`. Record true for an item
+that passed, including a `mustNotDo` behavior the response avoided.
+Use an empty list when an arm has no critical errors and cite evidence in
+the rationale. A missing transcript is unknown. An empty messages array
+is an observed empty answer. A terminal failed or canceled run remains
+reviewable if evidence is available.
+
+Freeze the rubric judgments before consulting `review-key/key.json`.
+The operator can then copy its `knowledgeToolUsed` values into the review.
+True means the trace recorded a call, even if the call failed. False
+requires a complete trace. Null means the trace was unavailable or
+incomplete without a recorded call. The score uses the tool observations
+in the key directly. A missing terminal pair or untouched review is
+listed as excluded. A partly filled rubric raises an error.
+
+A pair first favors the arm without critical errors, then the arm with
+more rubric items passed. Equal results tie. Wins refer to the first
+arm supplied to `pack.py`. The two-sided exact sign test uses only
+non-tied pairs. Per-capability rows with no scored pairs have a null
+p-value. Inspect any partial or unscored cases before drawing conclusions.

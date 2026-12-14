@@ -3,9 +3,9 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 from string import ascii_lowercase
-import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -238,7 +238,16 @@ def redact(article, sections):
         removed.append(dict(kind=kind, start=section.start, end=section.end,
                             sha256=digest(text[section.start:section.end])))
         cursor = section.end
-    return "".join(pieces) + text[cursor:], removed
+    return without_contact_addresses("".join(pieces) + text[cursor:]), removed
+
+
+# A manuscript goes to an outside model, so contact details printed in the article (a data-availability
+# "contact:" e-mail, 2026-12-14 peer-review-e) leave it. E-mail addresses are a format, matched as one.
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+
+
+def without_contact_addresses(text):
+    return EMAIL.sub("[e-mail removed]", text)
 
 
 def evidence(item, text):
