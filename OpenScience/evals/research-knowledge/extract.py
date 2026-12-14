@@ -615,8 +615,16 @@ def stop_on_signals(run, enabled):
 
 def run_batch(archive, out, client, *, model=DEFAULT_MODEL, base_url=DEFAULT_BASE_URL,
               concurrency=16, cap=None, prices=Prices(), limit=None, sample="first",
-              dry_run=False, handle_signals=False):
+              dry_run=False, handle_signals=False, pmcids=None):
     docs, total = archive_docs(archive, sample)
+    if pmcids is not None:
+        # A re-extraction names its articles exactly (e.g. those whose quotes a parser fix moved); an unknown or
+        # held PMCID is an input error, not a silent skip.
+        wanted = set(pmcids)
+        known = {doc["pmcid"] for doc in docs}
+        if not wanted or not wanted <= known:
+            raise ValueError("pmcids must be a nonempty subset of the archive's eligible articles")
+        docs = [doc for doc in docs if doc["pmcid"] in wanted]
     state = {"archive": str(archive.resolve()), "dry_run": dry_run, "model": model,
              "base_url": base_url, "schema": 1}
     with open_run(out, state, prices, cap, dry_run) as run, stop_on_signals(run, handle_signals):
@@ -691,6 +699,7 @@ def main():
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--pmcids", type=Path, help="JSON list of PMCIDs to extract (into a fresh --out)")
     args = parser.parse_args()
     if (args.limit is not None and args.limit < 0) or not 1 <= args.concurrency <= 64:
         parser.error("limit must be nonnegative and concurrency must be 1–64")
@@ -703,7 +712,8 @@ def main():
         client = FakeClient() if args.dry_run else ProviderClient(args.base_url)
         summary = run_batch(args.archive, args.out, client, model=args.model, base_url=args.base_url,
                             concurrency=args.concurrency, cap=args.max_cny, prices=prices,
-                            limit=args.limit, sample=args.sample, dry_run=args.dry_run, handle_signals=True)
+                            limit=args.limit, sample=args.sample, dry_run=args.dry_run, handle_signals=True,
+                            pmcids=json.loads(args.pmcids.read_text()) if args.pmcids else None)
     except (OSError, ValueError, sqlite3.Error, ArithmeticError):
         # Exceptions from input files can contain source or endpoint data.
         print("Extraction could not start or finish. Check output access, run configuration and archive integrity.",

@@ -653,3 +653,21 @@ def test_positive_control_plain_paragraphs_match_reference_byte_for_byte():
         pmc36 = build_article(read_xml(DEFAULT_ARCHIVE / "bodies/PMC10868104.xml.zst"))
         assert "Since the values we are interested in, π^k(j) and π^k(i,j)" in pmc36.full_text
         assert "\\documentclass" not in pmc36.full_text
+
+
+def test_a_named_reextraction_calls_exactly_those_articles(tmp_path, use_fixture_xml):
+    archive = fixture_archive(tmp_path / "archive", 6, held={"PMC6"})
+    calls = []
+
+    def fake(request):
+        calls.append(request)
+        return FakeClient()(request)
+
+    run_batch(archive, tmp_path / "named", fake, dry_run=True, pmcids=["PMC2", "PMC5"])
+    rows = list(read_rows(tmp_path / "named" / "cards.jsonl"))
+    assert sorted(row["pmcid"] for row in rows) == ["PMC2", "PMC5"] and len(calls) == 2
+    # Counterexamples: a held or unknown article, or an empty list, is refused before any call.
+    for bad in (["PMC6"], ["PMC99"], [], ["PMC1", "PMC99"]):
+        with pytest.raises(ValueError):
+            run_batch(archive, tmp_path / f"bad-{len(bad)}-{'-'.join(bad)}", fake, dry_run=True, pmcids=bad)
+    assert len(calls) == 2
