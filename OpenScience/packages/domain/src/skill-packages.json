@@ -1158,8 +1158,10 @@
       "origin": "capability",
       "version": "2.5.1",
       "source": {"kind":"release"},
-      "digest": "sha256:eac35c9f99498e6edd74726a6d91f11ce740926b2ccb3153f2edfa58ee71646c",
+      "digest": "sha256:40ee4c2dbca3ce5c3222085eca0e2f80ac2d7845f6e1d53e1495bf9c7dfd7666",
       "digestAlgorithm": "release-directory-v1",
+      "scripts": [{"path":"scripts/compare_regimen.py","sha256":"ae3e6d4509ee617a256c04a93a8ebba716144e6193046fde42e47d8da8e41855"}],
+      "references": [{"path":"references/regimen-comparison.md","sha256":"991052f29e4751add7520f8c33036a6e2d8274fc1155836e0924868a5dbdfa21"}],
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"clinical_trial_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
