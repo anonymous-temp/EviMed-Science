@@ -8,6 +8,9 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { sealProfileSeed } from './profile-seed.mjs';
 
+// The 673-package rc.5 Linux x64 archive inventory reconstructs 100,488 entries.
+// Leave 24% for packaging differences while bounding the whole physical walk.
+const MAX_INSTALLATION_ENTRIES = 125_000;
 const MAX_ARCHIVE = 2 * 1024 * 1024;
 const metadataFile = '/opt/evimed/runtime-deps-version.json';
 const cacheRoot = '/opt/evimed/runtime-security';
@@ -79,7 +82,7 @@ export function yamlInstallation(root, name = 'js-yaml') {
   function visit(dir, depth) {
     if (depth > 24) fail('installation depth');
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (++entries > 100000) fail('installation entry bound');
+      if (++entries > MAX_INSTALLATION_ENTRIES) fail('installation entry bound');
       const full = path.join(dir, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) visit(full, depth + 1);

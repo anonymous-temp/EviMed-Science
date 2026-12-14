@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { gzipSync } from 'node:zlib';
 import test from 'node:test';
 import tar from 'tar-stream';
-import { securityYamlPin, extractVerifiedYamlPackage, patchYamlInstallation, verifyYamlInstallation } from '../../../deploy/runtime-dsh/runtime-yaml-security.mjs';
+import { yamlInstallation, securityYamlPin, extractVerifiedYamlPackage, patchYamlInstallation, verifyYamlInstallation } from '../../../deploy/runtime-dsh/runtime-yaml-security.mjs';
 const pin = securityYamlPin(new URL('../../../deps-version.json', import.meta.url));
 const require = createRequire(import.meta.resolve('eslint/package.json'));
 const installed = path.dirname(require.resolve('js-yaml/package.json'));
@@ -19,6 +19,28 @@ async function archive(entries) {
 }
 function fixture(t) { const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'runtime-yaml-security-')));t.after(() => fs.rmSync(root, { recursive: true, force: true }));return root; }
 function put(dir, value) { fs.mkdirSync(dir, { recursive: true });fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(value)); }
+test('the installation bound counts directories and skipped links across the entire rc.5 tree', t => {
+  const root = fixture(t);
+  put(root, { name: 'js-yaml', version: pin.version });
+  const [manifest] = fs.readdirSync(root, { withFileTypes: true });
+  // Generate directory listings instead of allocating 125,000 inodes on each CI runner.
+  const directory = name => ({ name, isSymbolicLink: () => false, isDirectory: () => true });
+  const links = Array.from({ length: 999 }, (_, i) => ({ name: 'link-' + i, isSymbolicLink: () => true }));
+  const branches = Array.from({ length: 125 }, (_, i) => directory(String(i)));
+  let listing;
+  const read = t.mock.method(fs, 'readdirSync', dir => dir === root ? listing : links);
+  try {
+    // Each full branch costs one directory plus 999 links. The remainder is at the root.
+    for (const count of [100_001, 100_488, 124_999, 125_000, 125_001]) {
+      const remaining = count - 1;
+      listing = [...branches.slice(0, Math.floor(remaining / 1000)), ...links.slice(0, remaining % 1000), manifest];
+      if (count <= 125_000) assert.equal(yamlInstallation(root).yaml.length, 1);
+      else assert.throws(() => yamlInstallation(root), /runtime_yaml_security: installation entry bound/);
+    }
+  } finally {
+    read.mock.restore();
+  }
+});
 // Archive SRI in these relocation controls is synthetic. Separate Linux controls acquire the production-SRI tar.
 test('complete replacement preserves provider/native bytes, works and is idempotent', t => {
   const root = fixture(t), official = path.join(root, 'official'), modules = path.join(root, 'node_modules');
