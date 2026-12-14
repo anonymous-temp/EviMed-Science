@@ -389,6 +389,66 @@ class SpecialistJobContractTests(unittest.TestCase):
                 self.assertEqual(result["status"], "error")
                 self.assertEqual(result["error"]["code"], "specialist_input_invalid")
 
+    def test_drug_safety_job_validates_role_route_and_forwards_scope_audit(self):
+        root = self.install_fake_specialist("drug_safety_analysis")
+        for invalid in (
+            {"suspectRoles": []},
+            {"suspectRoles": ["UNKNOWN"]},
+            {"suspectRoles": "PS"},
+            {"administrationRoutes": "ORAL"},
+            {"administrationRoutes": [""]},
+        ):
+            with self.subTest(invalid=invalid):
+                bad = self.jobs.call("drug_safety_analysis", {"action": "start", "drug": "osimertinib", **invalid})
+                self.assertEqual(bad["status"], "error")
+                self.assertEqual(bad["error"]["code"], "specialist_input_invalid")
+
+        (root / "evimed_runner.py").write_text(
+            "import json, sys\n"
+            "from pathlib import Path\n"
+            "args = sys.argv\n"
+            "req = json.loads(Path(args[args.index('--request') + 1]).read_text(encoding='utf-8'))\n"
+            "out = Path(args[args.index('--output-dir') + 1])\n"
+            "(out / 'job-request.json').write_text(json.dumps(req, ensure_ascii=False), encoding='utf-8')\n"
+            "(out / 'result.json').write_text(json.dumps({\n"
+            "  'status': 'succeeded', 'request': 'job-request.json',\n"
+            "  'scope': {\n"
+            "    'requested': {'suspectRoles': ['PS'], 'administrationRoutes': ['oral']},\n"
+            "    'applied': {'suspectRoles': ['PS', 'SS']},\n"
+            "    'unsupported': [{'filter': 'suspectRoles', 'code': 'role_ps_ss_not_separable', 'reason': 'PS/SS merged'}],\n"
+            "    'exact': False,\n"
+            "  }\n"
+            "}), encoding='utf-8')\n",
+            encoding="utf-8",
+        )
+        start_args = {
+            "action": "start",
+            "drug": "osimertinib",
+            "drugAliases": ["Osimertinib", "AZD9291", "泰瑞沙", "TAGRISSO"],
+            "suspectRoles": ["PS"],
+            "administrationRoutes": ["ORAL"],
+            "studyDateFrom": "2023-01-01",
+            "studyDateTo": "2025-12-31",
+            "backgroundDateFrom": "2016-01-01",
+            "backgroundDateTo": "2025-12-31",
+        }
+        with mock.patch.object(self.jobs.subprocess, "Popen", return_value=mock.Mock()):
+            started = self.jobs.call("drug_safety_analysis", start_args)
+        self.assertEqual(started["status"], "warning", started)
+        job_id = started["data"]["jobId"]
+        state_path = self.workspace / "drug-safety-runs" / ".jobs" / (job_id + ".json")
+        self.assertEqual(self.jobs._run_job(str(state_path)), 0)
+        done = self.jobs.status_job("drug_safety_analysis", {"jobId": job_id})
+        self.assertEqual(done["status"], "success", done)
+        paths = {item["path"] for item in done["artifacts"]}
+        self.assertIn(f"drug-safety-runs/{job_id}/output/job-request.json", paths)
+        self.assertIn(f"drug-safety-runs/{job_id}/output/request.json", paths)
+        self.assertEqual(done["data"]["scope"]["exact"], False)
+        self.assertEqual(done["data"]["scope"]["requested"]["suspectRoles"], ["PS"])
+        self.assertEqual(done["data"]["scope"]["applied"]["suspectRoles"], ["PS", "SS"])
+        self.assertEqual(done["data"]["scope"]["unsupported"][0]["code"], "role_ps_ss_not_separable")
+        self.assertTrue(any("role_ps_ss_not_separable" in w for w in done.get("warnings", [])))
+
     def test_managed_model_environment_emits_fixed_gateway_reasoning_policy(self):
         os.environ["EVIMED_MODEL_GATEWAY_POLICY"] = "disabled"
         environment = self.jobs._model_environment()

@@ -200,6 +200,77 @@ def test_drug_safety_request_accepts_an_optional_bounded_indication(tmp_path, mo
         module._validated_arguments({"action": "start", "manuscript": "paper.md", "indication": "x"})
 
 
+def test_drug_safety_request_validates_roles_routes_and_surfaces_scope_audit(tmp_path, monkeypatch) -> None:
+    import pytest
+    from test_job_receipts import _complete
+
+    module, client, secret, workspace = _load_service(tmp_path, monkeypatch, kind="drug-safety-analysis")
+    agent = tmp_path / "agent"
+    marker = agent / "safety_agent" / "analysis" / "pipeline.py"
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("# safety marker\n", encoding="utf-8")
+
+    # Role and route validation on start arguments.
+    valid = {
+        "action": "start",
+        "drug": "osimertinib",
+        "drugAliases": ["Osimertinib", "AZD9291", "泰瑞沙", "TAGRISSO"],
+        "suspectRoles": ["PS"],
+        "administrationRoutes": ["ORAL"],
+        "studyDateFrom": "2023-01-01",
+        "studyDateTo": "2025-12-31",
+        "backgroundDateFrom": "2016-01-01",
+        "backgroundDateTo": "2025-12-31",
+    }
+    assert module._validated_arguments(valid) == valid
+    for invalid in (
+        {"suspectRoles": []},
+        {"suspectRoles": ["INVALID"]},
+        {"suspectRoles": "PS"},
+        {"administrationRoutes": "ORAL"},
+        {"administrationRoutes": [""]},
+    ):
+        with pytest.raises(ValueError):
+            module._validated_arguments({**valid, **invalid})
+
+    # Stub runner that writes job-request.json alongside safety-report.md and returns
+    # structured scope.requested / scope.applied / scope.unsupported (no O_EXCL collision with request.json).
+    (agent / "evimed_runner.py").write_text(
+        "import argparse, json\n"
+        "from pathlib import Path\n"
+        "p = argparse.ArgumentParser(); p.add_argument('--request'); p.add_argument('--output-dir'); a = p.parse_args()\n"
+        "req = json.loads(Path(a.request).read_text(encoding='utf-8'))\n"
+        "out = Path(a.output_dir)\n"
+        "(out / 'job-request.json').write_text(json.dumps(req, ensure_ascii=False), encoding='utf-8')\n"
+        "(out / 'safety-report.md').write_text('# Report\\n', encoding='utf-8')\n"
+        "(out / 'result.json').write_text(json.dumps({\n"
+        "  'status': 'succeeded', 'request': 'job-request.json',\n"
+        "  'scope': {\n"
+        "    'requested': {'suspectRoles': ['PS'], 'administrationRoutes': ['oral']},\n"
+        "    'applied': {'suspectRoles': ['PS', 'SS'], 'routeBinding': 'report_contains_route_approximation'},\n"
+        "    'unsupported': [{'filter': 'suspectRoles', 'code': 'role_ps_ss_not_separable', 'reason': 'PS/SS merged'}],\n"
+        "    'exact': False,\n"
+        "  }\n"
+        "}), encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    start_args = {k: v for k, v in valid.items() if k != "action"}
+    code, job_id, status = _complete(
+        module, client, secret, start_args, monkeypatch, "/api/v1/evimed/drug-safety-analysis"
+    )
+    assert code == 0 and status["status"] == "success", status
+    artifact_paths = {row["path"] for row in status["artifacts"]}
+    prefix = f"drug-safety-runs/{job_id}/output/"
+    assert f"{prefix}job-request.json" in artifact_paths
+    assert f"{prefix}request.json" in artifact_paths
+    assert json.loads((workspace / f"{prefix}job-request.json").read_text(encoding="utf-8")) == start_args
+    assert status["data"]["scope"]["exact"] is False
+    assert status["data"]["scope"]["requested"]["suspectRoles"] == ["PS"]
+    assert status["data"]["scope"]["applied"]["suspectRoles"] == ["PS", "SS"]
+    assert status["data"]["scope"]["unsupported"][0]["code"] == "role_ps_ss_not_separable"
+    assert any("role_ps_ss_not_separable" in w for w in status.get("warnings", []))
+
+
 def test_http_topic_job_persists_the_validated_request(tmp_path, monkeypatch) -> None:
     module, client, secret, workspace = _load_service(tmp_path, monkeypatch, kind="research-topic-selection")
     marker = tmp_path / "agent" / "services" / "task_service.py"

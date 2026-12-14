@@ -19,6 +19,11 @@ from pathlib import Path
 
 from safety_agent import number_display
 from safety_agent.analysis.models import AnalysisResult
+from safety_agent.analysis.scope import (
+    build_scope_audit,
+    frozen_faers_capabilities,
+    openfda_live_capabilities,
+)
 from safety_agent.core.config import get_settings
 from safety_agent.core.logging import configure_logging, get_logger
 from safety_agent.report.docx_export import export_docx, export_pdf
@@ -157,6 +162,16 @@ def module_ledger(result: AnalysisResult) -> dict[str, dict]:
         entry("ok", f"fitted prior {result.gps_prior_id}") if result.gps_prior_fitted
         else entry("degraded", "unfitted starting prior; EBGM/EB05 are reported, not used to decide")
     )
+    audit = _scope_audit(result)
+    unsupported = audit.get("unsupported") or []
+    modules["scopeEnforcement"] = (
+        entry(
+            "degraded",
+            "; ".join(f"{item['code']}: {item['reason']}" for item in unsupported),
+        )
+        if unsupported
+        else entry("ok")
+    )
     return modules
 
 
@@ -220,8 +235,36 @@ def _evidence_entry(result: AnalysisResult, entry) -> dict:
     return entry("ok")
 
 
+def _scope_audit(result: AnalysisResult) -> dict:
+    """Return the pipeline's scope audit, or derive a deterministic fallback."""
+    if result.scope_audit:
+        return result.scope_audit
+    caps = (
+        frozen_faers_capabilities()
+        if result.data_source == "frozen_faers"
+        else openfda_live_capabilities(
+            supports_role_filter=result.suspect_binding != "target_name_only"
+            or set(result.suspect_roles) == {"PS", "SS", "C", "I"}
+        )
+    )
+    return build_scope_audit(
+        caps,
+        drug_query=result.drug_query,
+        drug_normalized=result.drug_normalized,
+        requested_roles=result.suspect_roles,
+        requested_routes=result.administration_routes,
+        study_date_from=result.study_date_from,
+        study_date_to=result.study_date_to,
+        background_date_from=result.background_date_from,
+        background_date_to=result.background_date_to,
+        indication=result.indication,
+        drug_field_used=result.drug_field_used,
+    )
+
+
 def effective_scope(result: AnalysisResult) -> dict:
-    """The scope the numbers were computed under (not an echo of the request)."""
+    """The scope the numbers were computed under, plus requested/applied/unsupported."""
+    audit = _scope_audit(result)
     return {
         "dataSource": result.data_source,
         "drugNormalized": result.drug_normalized,
@@ -230,10 +273,16 @@ def effective_scope(result: AnalysisResult) -> dict:
         "suspectBinding": result.suspect_binding,
         "suspectRoles": list(result.suspect_roles),
         "administrationRoutes": list(result.administration_routes),
+        "routeBinding": audit["applied"]["routeBinding"],
         "studyDateFrom": result.study_date_from,
         "studyDateTo": result.study_date_to,
         "backgroundDateFrom": result.background_date_from,
         "backgroundDateTo": result.background_date_to,
+        "requested": audit["requested"],
+        "applied": audit["applied"],
+        "unsupported": audit["unsupported"],
+        "exact": audit["exact"],
+        "sources": audit["sources"],
         **(
             {
                 "indication": result.indication,

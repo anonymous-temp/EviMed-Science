@@ -55,7 +55,7 @@
   "multidrug_publication_anchors_file": "multidrug_publication_anchors.json",
   "multidrug_publication_anchors_sha256": "7793e6d7fd72bddbdf8a09ccd99aea4a5ed55828f91122031b0f01168705663f",
   "analysis_coverage_matrix_file": "analysis_coverage_matrix.json",
-  "analysis_coverage_matrix_sha256": "151e207930ca8dc6b587f83a6849f18c9aefd888f3e74865a7eca3c1c3a9342f",
+  "analysis_coverage_matrix_sha256": "a0450f8b09d2cd37457ebcea313e0dac1cba50b36a37d261adc8a84bf4d5c260",
   "class_publication_anchors_file": "class_publication_anchors.json",
   "class_publication_anchors_sha256": "c20fdcebf68ad798e9da4c086563a4aa3662b5e3de54645d7655659f89f8c679"
 }

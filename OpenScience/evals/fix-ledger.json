@@ -4791,6 +4791,19 @@
   "kind": "property",
   "test": "evals/research-knowledge/test_corrections.py::test_all_contributing_reports_determine_bundle_status",
   "note": "Pinned counterexample: a retracted article that contributes an exact variant to a condensed object whose displayed quote comes from another article; the object is excluded. Positive controls: a corrected article keeps its objects with sourceStatus; a disjoint object stays; a zero-notice build keeps the snapshot bytes."
+ },
+ {
+  "id": "CMD1213-ADR-ROLE-ROUTE-SCOPE",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(adr): a drug-safety job applies role and route on the matched drug, and records what it was asked, what it applied and what its source cannot do",
+  "class": "provenance",
+  "source": [
+   "Release battery 2026-12-13, adr-analysis (independent review, critical; the live release makes the same class of error): a PS-only, oral cohort was requested and a PS+SS aggregate without same-drug role or route binding was delivered; the job request payload was not in the deliverable, so requested vs applied filters could not be audited"
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_role_route_scope_properties.py",
+  "note": "Pinned counterexamples: the drug as SS with another drug PS, and the drug IV with another drug oral, are excluded from a PS-only oral cohort on the frozen FAERS paths. Positive control: a PS oral row is included. openfda_live (production today) cannot separate PS from SS or bind role/route to the same drug object; it now reports role_ps_ss_not_separable and same_drug_object_*_unsupported under scope.unsupported instead of reading as applied. An exact PS-only cohort in production needs a frozen FAERS snapshot (FAERS_SNAPSHOT_PATH)."
  }
  ]
 }

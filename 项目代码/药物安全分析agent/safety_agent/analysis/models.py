@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import math
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, computed_field
 
@@ -254,6 +254,11 @@ class AnalysisResult(BaseModel):
     ] = "report_contains_suspect_approximation"
     suspect_roles: list[str] = Field(default_factory=lambda: ["PS", "SS"])
     administration_routes: list[str] = Field(default_factory=list)
+    route_binding: Literal[
+        "none", "same_drug_object", "report_contains_route_approximation"
+    ] = "none"
+    #: Machine-readable requested vs applied vs unsupported scope record per source.
+    scope_audit: dict[str, Any] = Field(default_factory=dict)
     study_date_from: str | None = None
     study_date_to: str | None = None
     background_date_from: str | None = None

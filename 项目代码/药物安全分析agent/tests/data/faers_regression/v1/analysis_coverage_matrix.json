@@ -140,6 +140,8 @@
         "suspect_binding",
         "suspect_roles",
         "administration_routes",
+        "route_binding",
+        "scope_audit",
         "study_date_from",
         "study_date_to",
         "background_date_from",
@@ -165,7 +167,8 @@
         "tests/test_faers_frozen.py",
         "tests/test_pipeline.py",
         "tests/test_api.py",
-        "tests/test_report.py"
+        "tests/test_report.py",
+        "tests/test_role_route_scope_properties.py"
       ]
     },
     {

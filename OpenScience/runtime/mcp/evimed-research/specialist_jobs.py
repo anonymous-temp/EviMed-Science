@@ -471,12 +471,29 @@ def start_job(tool_name, arguments, execution_context=None):
                 not isinstance(item, str) or not item.strip() or len(item) > 200 for item in value
             ):
                 raise SpecialistJobError("specialist_input_invalid", "resourceConstraints must be at most 20 nonempty strings of at most 200 characters")
-    if tool_name == "drug_safety_analysis" and "indication" in arguments and (
-        not isinstance(arguments["indication"], str)
-        or not arguments["indication"].strip()
-        or len(arguments["indication"]) > 200
-    ):
-        raise SpecialistJobError("specialist_input_invalid", "indication must be a nonempty string of at most 200 characters")
+    if tool_name == "drug_safety_analysis":
+        if "indication" in arguments and (
+            not isinstance(arguments["indication"], str)
+            or not arguments["indication"].strip()
+            or len(arguments["indication"]) > 200
+        ):
+            raise SpecialistJobError("specialist_input_invalid", "indication must be a nonempty string of at most 200 characters")
+        if "suspectRoles" in arguments:
+            roles = arguments["suspectRoles"]
+            if (
+                not isinstance(roles, list)
+                or not 1 <= len(roles) <= 4
+                or any(not isinstance(item, str) or item not in {"PS", "SS", "C", "I"} for item in roles)
+            ):
+                raise SpecialistJobError("specialist_input_invalid", "suspectRoles must be 1 to 4 FAERS role codes (PS, SS, C, I)")
+        if "administrationRoutes" in arguments:
+            routes = arguments["administrationRoutes"]
+            if (
+                not isinstance(routes, list)
+                or len(routes) > 20
+                or any(not isinstance(item, str) or not item.strip() or len(item) > 200 for item in routes)
+            ):
+                raise SpecialistJobError("specialist_input_invalid", "administrationRoutes must be at most 20 nonempty strings")
     for required in spec["required"]:
         if not str(arguments.get(required) or "").strip():
             raise SpecialistJobError("specialist_input_required", "%s requires %s." % (spec["label"], required))
@@ -622,6 +639,29 @@ def _abandon_lost_job(spec, state_path, state):
     return state
 
 
+def _scope_audit(value):
+    if not isinstance(value, dict):
+        return None
+    requested = value.get("requested")
+    applied = value.get("applied")
+    unsupported = value.get("unsupported")
+    if not (isinstance(requested, dict) and isinstance(applied, dict) and isinstance(unsupported, list)):
+        return None
+    clean_unsupported = [
+        item for item in unsupported[:16]
+        if isinstance(item, dict) and isinstance(item.get("code"), str) and isinstance(item.get("reason"), str)
+    ]
+    record = {
+        "requested": requested,
+        "applied": applied,
+        "unsupported": clean_unsupported,
+        "exact": bool(value.get("exact")) if isinstance(value.get("exact"), bool) else len(clean_unsupported) == 0,
+    }
+    if isinstance(value.get("sources"), dict):
+        record["sources"] = value["sources"]
+    return record
+
+
 def status_job(tool_name, arguments):
     spec = SPECS[tool_name]
     job_id = str(arguments.get("jobId") or "").strip()
@@ -683,6 +723,15 @@ def status_job(tool_name, arguments):
         }
     if job_status != "succeeded":
         raise SpecialistJobError("specialist_job_state_invalid", "Specialist job state has an unsupported status.")
+    scope = _scope_audit(state.get("scope"))
+    warnings = []
+    if scope and scope.get("unsupported"):
+        codes = ", ".join(str(item["code"]) for item in scope["unsupported"])
+        warnings.append(
+            "Requested scope filters could not be fully enforced by the active data source (%s). "
+            "Report the exact requested vs applied scope and do not claim unsupported filters were enforced."
+            % codes
+        )
     return {
         "status": "success",
         "summary": "%s job %s completed." % (spec["label"], job_id),
@@ -690,9 +739,11 @@ def status_job(tool_name, arguments):
             "jobId": job_id,
             "jobStatus": job_status,
             **({"elapsedSeconds": job_heartbeat.duration(state)} if job_heartbeat.duration(state) is not None else {}),
+            **({"scope": scope} if scope else {}),
         },
         "sources": [_source(spec, job_id)],
         "artifacts": state.get("artifacts") or [],
+        **({"warnings": warnings} if warnings else {}),
     }
 
 
@@ -864,7 +915,15 @@ def _run_job(state_path):
         state.update({"status": "failed", "updatedAt": _now(), "finishedAt": _now(), "returnCode": completed.returncode, "retryable": False, "error": str(result.get("error") or "%s did not produce a successful result." % spec["label"])})
         _atomic_json(state_path, state)
         return 1
-    state.update({"status": "succeeded", "updatedAt": _now(), "finishedAt": _now(), "returnCode": completed.returncode, "artifacts": _collect_artifacts(workspace, output_root)})
+    scope = _scope_audit(result.get("scope"))
+    state.update({
+        "status": "succeeded",
+        "updatedAt": _now(),
+        "finishedAt": _now(),
+        "returnCode": completed.returncode,
+        "artifacts": _collect_artifacts(workspace, output_root),
+        **({"scope": scope} if scope is not None else {}),
+    })
     _atomic_json(state_path, state)
     return 0
 

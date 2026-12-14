@@ -41,6 +41,12 @@ from safety_agent.analysis.models import (
     UnresolvedReaction,
 )
 from safety_agent.analysis.overview import OverviewBuilder
+from safety_agent.analysis.scope import (
+    ALL_FAERS_ROLES,
+    build_scope_audit,
+    frozen_faers_capabilities,
+    openfda_live_capabilities,
+)
 from safety_agent.analysis.top_pt_filter import REACTION, is_non_adr, pt_category
 from safety_agent.analysis.year_filter_check import collapsed_years
 from safety_agent.core.exceptions import (
@@ -337,9 +343,14 @@ class AnalysisPipeline:
             )
             drug_field_used = "frozen_normalized"
             drug_search = LiveDrugScope(drug_name=drug_norm.normalized).name_clause(self._drug_field)
-            notes.append(
-                "信号统计使用冻结 FAERS 逐报告快照;药名与 ROLE_COD 在同一药品对象上精确匹配。"
-            )
+            if self._drug_routes:
+                notes.append(
+                    "信号统计使用冻结 FAERS 逐报告快照;药名、ROLE_COD 与给药途径在同一药品对象上精确匹配。"
+                )
+            else:
+                notes.append(
+                    "信号统计使用冻结 FAERS 逐报告快照;药名与 ROLE_COD 在同一药品对象上精确匹配。"
+                )
             if self._indication:
                 self._set_stratum(
                     "not_computed_frozen_tier",
@@ -378,10 +389,16 @@ class AnalysisPipeline:
                 )
             except NoResults:
                 overview = None
-            if self._ps_only:
+            if self._live_characterization():
                 notes.append(
                     "openFDA live 聚合仅表示报告同时含目标药和 suspect 药,无法保证二者属于同一 drug 对象;"
                     "该口径为报告级近似,不是 PS-only。"
+                )
+            elif not self._ps_only and self._suspect_roles < ALL_FAERS_ROLES:
+                notes.append(
+                    "当前 live 数据源未启用药品角色过滤,请求的角色限定("
+                    + "、".join(sorted(self._suspect_roles))
+                    + ")未生效。"
                 )
             if self._drug_routes:
                 notes.append(
@@ -487,6 +504,47 @@ class AnalysisPipeline:
                 "openFDA 计数来自多个 FAERS 数据版本(" + "、".join(releases) + "),"
                 "版本核对未能完成,缓存中的旧版本答案未被替换。"
             )
+        study_from_iso = (
+            snapshot_scope.date_from.isoformat()
+            if snapshot_scope is not None and snapshot_scope.date_from
+            else _iso_date(self._study_date_from)
+        )
+        study_to_iso = (
+            snapshot_scope.date_to.isoformat()
+            if snapshot_scope is not None and snapshot_scope.date_to
+            else _iso_date(self._study_date_to)
+        )
+        bg_from_iso = (
+            snapshot_scope.background_date_from.isoformat()
+            if snapshot_scope is not None and snapshot_scope.background_date_from
+            else _iso_date(self._background_date_from or self._study_date_from)
+        )
+        bg_to_iso = (
+            snapshot_scope.background_date_to.isoformat()
+            if snapshot_scope is not None and snapshot_scope.background_date_to
+            else _iso_date(self._background_date_to or self._study_date_to)
+        )
+        source_caps = (
+            frozen_faers_capabilities(
+                supports_route_filter=getattr(self._faers_snapshot, "schema_version", "2") != "1"
+            )
+            if snapshot_scope is not None
+            else openfda_live_capabilities(supports_role_filter=self._ps_only)
+        )
+        scope_audit = build_scope_audit(
+            source_caps,
+            drug_query=drug,
+            drug_normalized=drug_norm.normalized,
+            requested_aliases=self._drug_aliases,
+            requested_roles=self._suspect_roles,
+            requested_routes=self._drug_routes,
+            study_date_from=study_from_iso,
+            study_date_to=study_to_iso,
+            background_date_from=bg_from_iso,
+            background_date_to=bg_to_iso,
+            indication=self._indication,
+            drug_field_used=drug_field_used,
+        )
         return AnalysisResult(
             drug_query=drug,
             drug_normalized=drug_norm.normalized,
@@ -524,26 +582,12 @@ class AnalysisPipeline:
                 else self._live_roles()
             ),
             administration_routes=list(self._drug_routes),
-            study_date_from=(
-                snapshot_scope.date_from.isoformat()
-                if snapshot_scope is not None and snapshot_scope.date_from
-                else _iso_date(self._study_date_from)
-            ),
-            study_date_to=(
-                snapshot_scope.date_to.isoformat()
-                if snapshot_scope is not None and snapshot_scope.date_to
-                else _iso_date(self._study_date_to)
-            ),
-            background_date_from=(
-                snapshot_scope.background_date_from.isoformat()
-                if snapshot_scope is not None and snapshot_scope.background_date_from
-                else _iso_date(self._background_date_from or self._study_date_from)
-            ),
-            background_date_to=(
-                snapshot_scope.background_date_to.isoformat()
-                if snapshot_scope is not None and snapshot_scope.background_date_to
-                else _iso_date(self._background_date_to or self._study_date_to)
-            ),
+            route_binding=scope_audit["applied"]["routeBinding"],
+            scope_audit=scope_audit,
+            study_date_from=study_from_iso,
+            study_date_to=study_to_iso,
+            background_date_from=bg_from_iso,
+            background_date_to=bg_to_iso,
             snapshot_id=provenance.snapshot_id if provenance else None,
             snapshot_source=provenance.source if provenance else None,
             snapshot_sha256=provenance.sha256 if provenance else None,
@@ -565,6 +609,27 @@ class AnalysisPipeline:
     def _interpretation_scope(self, snapshot_scope, drug_field_used: str, frozen: bool) -> dict:
         """The facts that decide how a ratio may be read, for the narrative model."""
         provenance = self._faers_snapshot.provenance if self._faers_snapshot else None
+        source_caps = (
+            frozen_faers_capabilities(
+                supports_route_filter=getattr(self._faers_snapshot, "schema_version", "2") != "1"
+            )
+            if frozen
+            else openfda_live_capabilities(supports_role_filter=self._ps_only)
+        )
+        audit = build_scope_audit(
+            source_caps,
+            drug_query="",
+            drug_normalized="",
+            requested_aliases=self._drug_aliases,
+            requested_roles=self._suspect_roles,
+            requested_routes=self._drug_routes,
+            study_date_from=_iso_date(self._study_date_from),
+            study_date_to=_iso_date(self._study_date_to),
+            background_date_from=_iso_date(self._background_date_from or self._study_date_from),
+            background_date_to=_iso_date(self._background_date_to or self._study_date_to),
+            indication=self._indication,
+            drug_field_used=drug_field_used,
+        )
         return {
             "data_source": "frozen_faers" if frozen else "openfda_live",
             "suspect_binding": (
@@ -573,6 +638,8 @@ class AnalysisPipeline:
                 else "target_name_only"
             ),
             "suspect_roles": sorted(self._suspect_roles) if frozen else self._live_roles(),
+            "route_binding": audit["applied"]["routeBinding"],
+            "scope_unsupported": audit["unsupported"],
             "study_window": [_iso_date(self._study_date_from), _iso_date(self._study_date_to)],
             "background_window": [_iso_date(self._background_date_from), _iso_date(self._background_date_to)],
             "drug_field_used": drug_field_used,

@@ -149,6 +149,15 @@ def signal_provenance(result: AnalysisResult) -> dict[str, str]:
         # The FAERS release the live counts came from (openFDA meta.last_updated).
         "openfda_last_updated": ",".join(result.openfda_last_updated),
         "suspect_binding": result.suspect_binding,
+        "route_binding": result.route_binding,
+        "scope_exact": str(
+            bool(result.scope_audit.get("exact", result.data_source == "frozen_faers"))
+        ).lower(),
+        "scope_unsupported": "|".join(
+            str(item.get("code", ""))
+            for item in (result.scope_audit.get("unsupported") or ())
+            if item.get("code")
+        ),
         "study_date_from": result.study_date_from or "",
         "study_date_to": result.study_date_to or "",
         "background_date_from": result.background_date_from or "",
@@ -255,6 +264,14 @@ def _section_overview(add, result: AnalysisResult) -> None:
     add(f"- **药名/角色绑定**:{result.suspect_binding}")
     if result.administration_routes:
         add(f"- **给药途径**:{'、'.join(result.administration_routes)}")
+        if result.route_binding != "none":
+            add(f"- **给药途径绑定**:{result.route_binding}")
+    unsupported_filters = result.scope_audit.get("unsupported") or []
+    if unsupported_filters:
+        summary = "；".join(
+            f"{item['code']}({item['reason']})" for item in unsupported_filters
+        )
+        add(f"- **数据源未支持的请求过滤**:{summary}")
     if result.study_date_from or result.study_date_to:
         add(
             f"- **研究时间窗**:{result.study_date_from or 'open'} 至 "
@@ -635,6 +652,11 @@ def _section_limitations(add, result: AnalysisResult) -> None:
         else:
             limitations.append(
                 "live 队列只按目标药名筛选,未限定该药在报告中的 PS/SS/C/I 角色。"
+            )
+        if result.administration_routes:
+            limitations.append(
+                "openFDA live 聚合无法把目标药名与给药途径绑定到同一 patient.drug[] 元素;"
+                "给药途径过滤为报告级近似,不代表目标药本身经该途径给药。"
             )
         limitations.append(
             "2×2 单元格来自可变的 live count 查询;数据库更新后数值可能漂移。"

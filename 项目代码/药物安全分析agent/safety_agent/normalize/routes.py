@@ -188,12 +188,18 @@ def resolve_routes(values: tuple[str, ...] | list[str]) -> tuple[str, ...]:
 def route_match_forms(value: str) -> frozenset[str]:
     """Every casefolded stored form one requested route may take.
 
-    The requested text itself, each resolved code, and each code's label —
-    a frozen snapshot holds whichever form its source used.
+    The requested text itself, each resolved code, each code's label, and any
+    closed-vocabulary alias whose resolved code set is contained in ``codes``
+    (so "ORAL", "048" and "PO" match each other, and "IV" and "Intravenous"
+    match each other, without widening "042" to "040"/"041").
     """
     codes = resolve_route(value)
+    code_set = set(codes)
+    aliases = {
+        key for key, mapped in _INDEX.items() if set(mapped) <= code_set
+    }
     return frozenset(
-        {_key(value), *codes, *(_key(ROUTE_LABELS[code]) for code in codes)}
+        {_key(value), *codes, *(_key(ROUTE_LABELS[code]) for code in codes), *aliases}
     )
 
 

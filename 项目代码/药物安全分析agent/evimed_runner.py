@@ -81,10 +81,19 @@ def _write_result(output_dir: Path, value: dict) -> None:
 
 def run(request_path: Path, output_dir: Path) -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
+    request_work_file: Path | None = None
     try:
         request = json.loads(request_path.read_text(encoding="utf-8"))
         if not isinstance(request, dict):
             raise ValueError("request.json must be a JSON object")
+        # Persist the job's own request payload as an auditable work file inside
+        # output_dir (distinct from the adapter-owned output_root/request.json so
+        # isolated O_EXCL publication never collides).
+        request_work_file = output_dir / "job-request.json"
+        request_work_file.write_text(
+            json.dumps(request, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
         drug = str(request.get("drug") or "").strip()
         if not drug:
             raise ValueError("drug is required")
@@ -134,6 +143,7 @@ def run(request_path: Path, output_dir: Path) -> int:
                 artifacts.get("pdf"),
                 artifacts.get("csv"),
                 artifacts.get("provenance"),
+                request_work_file,
             )
             if path is not None
         ]
@@ -143,6 +153,40 @@ def run(request_path: Path, output_dir: Path) -> int:
             if provenance_path is not None
             else {}
         )
+        effective = provenance.get("scope", {})
+        request_echo = {
+            "drugAliases": list(aliases or ()),
+            "suspectRoles": list(roles or ()),
+            "administrationRoutes": list(routes or ()),
+            **scope_dates,
+            **({"indication": indication} if indication is not None else {}),
+        }
+        scope_payload = {
+            **request_echo,
+            "requested": effective.get("requested")
+            if isinstance(effective, dict) and "requested" in effective
+            else {
+                "drug": drug,
+                "reactions": reactions,
+                **request_echo,
+            },
+            "applied": effective.get("applied", {})
+            if isinstance(effective, dict)
+            else {},
+            "unsupported": effective.get("unsupported", [])
+            if isinstance(effective, dict)
+            else [],
+            **(
+                {"exact": effective["exact"]}
+                if isinstance(effective, dict) and "exact" in effective
+                else {}
+            ),
+            **(
+                {"sources": effective["sources"]}
+                if isinstance(effective, dict) and "sources" in effective
+                else {}
+            ),
+        }
         _write_result(
             output_dir,
             {
@@ -151,6 +195,7 @@ def run(request_path: Path, output_dir: Path) -> int:
                 "reactions": reactions,
                 "report": "safety-report.md",
                 "signals": "signals.csv",
+                "request": request_work_file.name,
                 "artifacts": names,
                 "modules": provenance.get("modules", {}),
                 "degraded": any(
@@ -170,21 +215,26 @@ def run(request_path: Path, output_dir: Path) -> int:
                 "dataLastUpdated": provenance.get("openfda_last_updated", ""),
                 # What the numbers were computed under (normalized drug, the
                 # name fields searched, the roles and windows the tier applied).
-                "effectiveScope": provenance.get("scope", {}),
-                # The request as received.
-                "scope": {
-                    "drugAliases": list(aliases or ()),
-                    "suspectRoles": list(roles or ()),
-                    "administrationRoutes": list(routes or ()),
-                    **scope_dates,
-                    **({"indication": indication} if indication is not None else {}),
-                },
+                "effectiveScope": effective,
+                # The request as received, plus structured requested/applied/unsupported.
+                "scope": scope_payload,
             },
         )
         return 0
     except Exception as error:
         traceback.print_exc()
-        _write_result(output_dir, {"status": "failed", "error": str(error)})
+        _write_result(
+            output_dir,
+            {
+                "status": "failed",
+                "error": str(error),
+                **(
+                    {"request": request_work_file.name}
+                    if request_work_file is not None and request_work_file.is_file()
+                    else {}
+                ),
+            },
+        )
         return 1
 
 
