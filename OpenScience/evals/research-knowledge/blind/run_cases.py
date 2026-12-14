@@ -20,6 +20,10 @@ ARM_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 
 
 def dispatch_allowed(now):
+    # The owner can lift the weekday spending windows for one run (2026-12-14: "不要都等着了，赶紧都全部执行完");
+    # the override is an explicit environment value, logged by run.sh, never a default.
+    if os.environ.get("BLIND_OWNER_LIFTED_WINDOWS") == "1":
+        return True
     return now.weekday() >= 5 or not (1 <= now.hour < 4 or 6 <= now.hour < 10)
 
 

@@ -210,7 +210,7 @@ test("an interrupted script deletes its account before it exits, then closes wha
 });
 
 test("a deletion whose answer was lost and whose next try finds no account is a deletion only when the account's own sign-in is refused", async () => {
-  const gone = { status: 404, body: { code: "user_not_found" }, cookies: [] };
+  for (const gone of [{ status: 404, body: { code: "user_not_found" }, cookies: [] }, { status: 404, body: { code: "project_not_found" }, cookies: [] }]) {
   const refused = { status: 401, body: { code: "invalid_credentials" }, cookies: [] };
   for (const lost of [new Error("headers timeout"), { status: 504, body: null, cookies: [] }, { status: 502, body: null, cookies: [] }]) {
     let tries = 0;
@@ -229,5 +229,6 @@ test("a deletion whose answer was lost and whose next try finds no account is a 
       [`POST ${LOGIN_ROUTE}`]: login });
     const account = await openThrowawayAccount({ base: BASE, send, prefix: "acc", say: () => {}, signals: false, attempts: 2, sleep: async () => {} });
     assert.equal((await account.close()).deleted, false);
+  }
   }
 });

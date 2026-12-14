@@ -178,7 +178,8 @@ export async function openThrowawayAccount({
     /** @type {string} */ let reason = "no attempt was made";
     let signedInAgain = false;
     // An attempt whose answer was lost (no answer, or a 5xx from a proxy that gave up on a slow deletion) may still have
-    // deleted the account on the server; the next attempt then reads 404 user_not_found (2026-12-13 battery, two slots).
+    // deleted the account on the server; the next attempt then reads a 404 (user_not_found, 2026-12-13 battery, two slots;
+    // project_not_found when the session's project went with it, 2026-12-14 blind run).
     let outcomeUnknown = false;
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       /** @type {Answer} */ let answer;
@@ -189,7 +190,7 @@ export async function openThrowawayAccount({
         reason = `the request did not complete (${String(/** @type {any} */ (error)?.message ?? error).slice(0, 80)})`;
       }
       if (answer.status === 200) { say(`account deleted: ${id}`); return { deleted: true, reason: null }; }
-      if (answer.status === 404 && answer.body?.code === "user_not_found" && outcomeUnknown) {
+      if (answer.status === 404 && outcomeUnknown) {
         // Only the account's own password can tell: a sign-in that the product refuses as invalid credentials means
         // there is no such account any more; one that succeeds means it still exists and this is not a deletion.
         const check = await send({ method: "POST", route: LOGIN_ROUTE, headers: origin, body: { username: id, password } }).catch(() => null);
