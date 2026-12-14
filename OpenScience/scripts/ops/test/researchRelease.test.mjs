@@ -20,7 +20,9 @@ test("twelve usable tools and a predeclared gain can qualify, no gain cannot", (
   assert.equal(verdict.primary, "delivery");
   assert.equal(verdict.why, "delivery 11/12 -> 12/12");
   assert.deepEqual(verdict.checks, { before: 118 - exercises[0].total, after: 118, total: 118 });
-  assert.deepEqual(verdict.tools[roster[0]], { before: 0, after: exercises[0].total, total: exercises[0].total });
+  assert.deepEqual(verdict.tools[roster[0]], { before: 0, after: exercises[0].total, total: exercises[0].total,
+    critical: { before: 0, after: 0, added: 0, shared: 0 } });
+  assert.equal(verdict.sharedCriticalErrors, 0);
   assert.equal(Object.keys(verdict.tools).length, 12);
   assert.equal(verdict.medianDurationRatio, null);
   assert.deepEqual(verdict.issues, []);
@@ -55,6 +57,11 @@ test("a single bad observation stops the release, even with a higher primary sco
     (a,b) => b.model = "other", (a,b) => b.binding.releaseId = "old", a => a.failures.push("incomplete-capture"), a => a.failures.push("unobserved"),
     (a,b) => b.started = "2000-01-01", (a,b,v) => v.usable = false, (a,b,v) => { v.after[0] = false; v.after[1] = false; },
     (a,b,v) => v.before.pop(), (a,b,v) => v.candidate = a.run, (a,b,v) => v.after.fill(null), (a,b,v) => v.criticalErrors = 1,
+    (a,b,v) => { v.criticalErrors = 1; v.criticalErrorsBefore = 1; v.newCriticalErrors = 1; },
+    (a,b,v) => { v.criticalErrors = 2; v.criticalErrorsBefore = 1; v.newCriticalErrors = 0; },
+    (a,b,v) => { v.criticalErrors = 1; v.criticalErrorsBefore = 1; v.newCriticalErrors = 2; },
+    (a,b,v) => delete v.criticalErrorsBefore, (a,b,v) => delete v.newCriticalErrors, (a,b,v) => v.newCriticalErrors = -1,
+    (a,b,v) => v.criticalErrorsBefore = 0.5,
     (a,b,v,r) => r.generalPassed.pop(), (a,b,v,r) => r.withinBudget = false,
     (a,b,v,r) => delete r.mrSources, (a,b,v,r) => r.mrSources.candidate = "gwas_catalog",
     (a,b,v,r) => r.mrSources.live = "opengwas", (a,b,v,r) => r.mrSources = { live: "", baseline: "", candidate: "" },
@@ -64,6 +71,28 @@ test("a single bad observation stops the release, even with a higher primary sco
     mutate(report.baseline[1], report.candidate[1], report.review.rows[1], report.review);
     assert.equal(judge({ report, ...rest }).decision, "hold", String(mutate));
   }
+});
+
+test("a critical error the baseline also makes is listed for repair, one the baseline lacks holds the release", () => {
+  // Positive control: the same two critical errors on both arms leave the release eligible and are counted.
+  const shared = fixture();
+  Object.assign(shared.report.review.rows[1], { criticalErrors: 2, criticalErrorsBefore: 2, newCriticalErrors: 0 });
+  Object.assign(shared.report.review.rows[2], { criticalErrors: 1, criticalErrorsBefore: 3, newCriticalErrors: 0 });
+  const kept = judge(shared);
+  assert.equal(kept.decision, "eligible", kept.issues.join());
+  assert.equal(kept.sharedCriticalErrors, 3);
+  assert.deepEqual(kept.tools[roster[1]].critical, { before: 2, after: 2, added: 0, shared: 2 });
+  // Counterexample: one of the candidate's errors has no counterpart on the baseline.
+  const added = fixture();
+  Object.assign(added.report.review.rows[1], { criticalErrors: 2, criticalErrorsBefore: 2, newCriticalErrors: 1 });
+  const held = judge(added);
+  assert.equal(held.decision, "hold");
+  assert.ok(held.issues.includes(roster[1] + ":quality"), held.issues.join());
+  // A review that claims more shared errors than the baseline has is inconsistent, not lenient.
+  const overclaimed = fixture();
+  Object.assign(overclaimed.report.review.rows[1], { criticalErrors: 3, criticalErrorsBefore: 2, newCriticalErrors: 0 });
+  assert.equal(judge(overclaimed).decision, "hold");
+  assert.equal(judge(overclaimed).tools[roster[1]].critical, null);
 });
 
 test("acceptance reads the artifact bytes, including the engine terminal state", async t => {
@@ -140,7 +169,7 @@ test("the CLI scores every standing brief from captures and refuses changed evid
       proofs.push(runSha256);
     }
     save("checks/" + id + ".json", { baseline: proofs[0], candidate: proofs[1], before: Array(total).fill(id !== roster[0]),
-      after: Array(total).fill(true), usable: true, criticalErrors: 0, rationale });
+      after: Array(total).fill(true), usable: true, criticalErrors: 0, criticalErrorsBefore: 0, newCriticalErrors: 0, rationale });
   }
   const compare = () => run("compare", "baseline", "candidate", "checks", "plan", "live", "target");
   const result = compare();

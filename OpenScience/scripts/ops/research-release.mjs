@@ -196,7 +196,7 @@ export function assess(report, incumbent, target, registration, now = Date.now()
   const ratios = [];
   const tools = {};
   let beforeSum = 0, afterSum = 0, totalChecks = 0, allChecksComplete = true;
-  let toolGain = false;
+  let toolGain = false, sharedCritical = 0;
   for (const { id, brief, total } of exercises) {
     totalChecks += total;
     const a = baseline.find(r => r.id === id), b = candidate.find(r => r.id === id), v = review.rows.find(r => r.id === id);
@@ -211,14 +211,22 @@ export function assess(report, incumbent, target, registration, now = Date.now()
     const hasBefore = complete(v.before), hasAfter = complete(v.after);
     const beforeCount = hasBefore ? v.before.filter(Boolean).length : null;
     const afterCount = hasAfter ? v.after.filter(Boolean).length : null;
-    tools[id] = { before: beforeCount, after: afterCount, total };
+    // A critical error blocks only when the baseline answer to the same brief does not make it too:
+    // shared ones go to the repair list, the gate keeps a release from adding any.
+    const count = n => Number.isSafeInteger(n) && n >= 0;
+    const critical = count(v.criticalErrors) && count(v.criticalErrorsBefore) && count(v.newCriticalErrors)
+      && v.newCriticalErrors <= v.criticalErrors && v.criticalErrors - v.newCriticalErrors <= v.criticalErrorsBefore
+      ? { before: v.criticalErrorsBefore, after: v.criticalErrors, added: v.newCriticalErrors, shared: v.criticalErrors - v.newCriticalErrors }
+      : null;
+    if (critical) sharedCritical += critical.shared;
+    tools[id] = { before: beforeCount, after: afterCount, total, critical };
     if (hasBefore && hasAfter) {
       beforeSum += beforeCount;
       afterSum += afterCount;
     } else {
       allChecksComplete = false;
     }
-    if (v.baseline !== a.run || v.candidate !== b.run || v.usable !== true || v.criticalErrors !== 0
+    if (v.baseline !== a.run || v.candidate !== b.run || v.usable !== true || !critical || critical.added !== 0
       || !hash(v.evidence) || !hasBefore || !hasAfter || afterCount < beforeCount - tolerance) {
       issues.push(id + ":quality");
     } else if (primary === id && v.after.some((passed, i) => passed && !v.before[i]) && afterCount > beforeCount) {
@@ -272,6 +280,7 @@ export function assess(report, incumbent, target, registration, now = Date.now()
     candidate: usableCandidate,
     checks,
     tools,
+    sharedCriticalErrors: sharedCritical,
     medianDurationRatio,
     issues,
   };
@@ -297,8 +306,8 @@ async function main(args) {
     const plan = read(registration);
     const general = evidence("general"), cost = evidence("cost"), ci = evidence("ci");
     const rows = roster.map(id => {
-      const { baseline, candidate, before, after, usable, criticalErrors, digest } = evidence(id);
-      return { id, baseline, candidate, before, after, usable, criticalErrors, evidence: digest };
+      const { baseline, candidate, before, after, usable, criticalErrors, criticalErrorsBefore, newCriticalErrors, digest } = evidence(id);
+      return { id, baseline, candidate, before, after, usable, criticalErrors, criticalErrorsBefore, newCriticalErrors, evidence: digest };
     });
     const review = { rows, generalControls: general.digest, generalPassed: general.passed,
       costAndLatency: cost.digest, withinBudget: cost.withinBudget, mrSources: cost.mrSources, ciEvidence: ci.digest,

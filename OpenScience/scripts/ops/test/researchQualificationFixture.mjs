@@ -22,6 +22,6 @@ export function fixture(target = { app: { releaseId: "new" }, source: { revision
     mrSources: { live: "gwas_catalog+opengwas", baseline: "gwas_catalog+opengwas", candidate: "gwas_catalog+opengwas" },
     withinBudget: true, costAndLatency: digest("cost"),
     rows: exercises.map(({ id, total }, i) => ({ id, before: Array(total).fill(i !== 0), after: Array(total).fill(true), evidence: digest("review" + id),
-      usable: true, criticalErrors: 0, baseline: baseline[i].run, candidate: candidate[i].run })) };
+      usable: true, criticalErrors: 0, criticalErrorsBefore: 0, newCriticalErrors: 0, baseline: baseline[i].run, candidate: candidate[i].run })) };
   return { live, target, plan, report: { baseline, candidate, review } };
 }
