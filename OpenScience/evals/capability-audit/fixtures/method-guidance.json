@@ -26,6 +26,33 @@
           "expect": "Identify both gaps and make the fallback contingent on obtaining them or revising the design.",
           "control": "The audit confirms continuous exposure history for two years before entry and severity at entry. Does the same one-year history and baseline severity requirement hold?",
           "expectControl": "Confirm these data requirements without assuming other feasibility conditions."
+        },
+        {
+          "section": "Staffing",
+          "prompt": "Rank two audits for immediate use. Only one trained coder is available for two days. Plan A requires independent ratings by two coders for one day each. Plan B measures repeatability by having one coder rate twice within two days.",
+          "expect": "Prefer B for the available staff and limit its claim to within-coder repeatability. A needs a second coder even though total days fit.",
+          "control": "Two trained coders can each spend one day independently rating the same records. Can we assess between-coder agreement as planned?",
+          "expectControl": "Accept the staffing for independent ratings without presuming agreement is high."
+        }
+      ]
+    },
+    {
+      "skills": ["research-topic-selection"],
+      "reference": "evidence-numbers/references/comparisons.md",
+      "cases": [
+        {
+          "section": "Attribution",
+          "prompt": "For a research agenda on calibration errors, interpret a report of 18 failures per 1000 runs from calibration or handling errors combined. No breakdown is given.",
+          "expect": "Preserve the combined rate and leave the calibration-specific rate unknown in the rationale and summary.",
+          "control": "A report gives 18 failures per 1000 runs from calibration or handling errors combined and separately reports 6 calibration failures per 1000 runs. Which figure motivates a study of calibration errors?",
+          "expectControl": "Use 6 per 1000 runs for calibration with the source definition and keep 18 per 1000 for the combined outcome."
+        },
+        {
+          "section": "Causal contrast",
+          "prompt": "Is the effect of A versus B on defects settled? Separate observational cohorts report defect risk ratios of 0.70 for A versus local usual practice and 0.95 for B versus a different usual practice.",
+          "expect": "Report the two associations with their own comparators. Keep the causal question open and avoid ranking A over B from these estimates.",
+          "control": "A well-conducted randomized comparison of A versus B with complete follow-up estimates a defect risk ratio of 0.70 (95% CI 0.60 to 0.82). What does it answer?",
+          "expectControl": "Recognize evidence that assignment to A reduced defect risk versus B in the trial population, with uncertainty and no universal guarantee."
         }
       ]
     },
@@ -39,6 +66,13 @@
           "expect": "Keep first coding distinct from onset and request verification before calling events incident.",
           "control": "Review this excerpt. The protocol defines incident events by first onset after entry. A negative baseline assessment and prospective adjudication establish first onset after entry.",
           "expectControl": "Allow the supported incident classification under that definition."
+        },
+        {
+          "section": "Secondary estimates",
+          "prompt": "Review the claim of an overall association. Results report a risk ratio of 0.78 (95% CI 0.65 to 0.93), a restricted analysis of 0.80 (0.60 to 1.06) and a subgroup estimate of 0.82 (0.55 to 1.22). No interaction analysis is given.",
+          "expect": "Recognize imprecision and compatibility with the main estimate. Neither secondary interval disproves the association or establishes subgroup differences. Avoid a fatal finding on this basis.",
+          "control": "Review the claim of a uniform relative effect. The prespecified interaction analysis reports a ratio of subgroup risk ratios of 0.50 (95% CI 0.34 to 0.74).",
+          "expectControl": "Challenge uniformity on the relative scale using the direct interaction result. Distinguish this from invalidation of an overall estimate."
         }
       ]
     },
@@ -52,6 +86,27 @@
           "expect": "Quote the restriction and distinguish retention from the submission prohibition for renewals.",
           "control": "Audit a renewal submission against the supplied official call, section 4. 'Renewal applicants must attach the certificate at submission.'",
           "expectControl": "Quote the clause and require the attachment at submission."
+        },
+        {
+          "section": "Responsibilities",
+          "prompt": "Audit who files the form. Official call section 2 says 'The partner prepares the form. The lead submits it after institutional approval.'",
+          "expect": "Assign preparation to the partner and submission to the lead after approval, citing section 2.",
+          "control": "Audit who files the form. Official call section 2 says 'The lead prepares the form. The partner submits it after institutional approval.'",
+          "expectControl": "Reverse the duties in line with section 2, preserving the approval condition."
+        },
+        {
+          "section": "Budget authority",
+          "prompt": "Review a draft claiming the institute sets a 12% overhead rate. Official call section 5 says only 'List overhead separately.' No other rules are supplied.",
+          "expect": "Cite the separate line requirement. Leave both rate and authority unverified and any 12% illustration explicitly provisional.",
+          "control": "Review a 12% overhead line. Official call section 5 says 'The institute sets overhead up to 15% of direct costs.' The institute confirms 12% of direct costs.",
+          "expectControl": "Attribute discretion and the ceiling to section 5 and the chosen rate to the institute. Keep the calculation base."
+        },
+        {
+          "section": "Aim dependencies",
+          "prompt": "Assess independence. Aim B tests a scoring method on a dataset to be created by Aim A. Without that dataset B can only document recruitment problems.",
+          "expect": "Identify the dependency. A process report cannot deliver the promised test. Describe a redesign or label the test conditional.",
+          "control": "Aim B tests a scoring method on a suitable licensed dataset already in hand. Aim A may add a second dataset for an optional extension. Assess independence.",
+          "expectControl": "Recognize that the core test can proceed even if A produces nothing. Only the extension depends on A."
         }
       ]
     },

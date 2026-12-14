@@ -147,7 +147,7 @@ test("the shipped clinical method fits the cap with its safety boundaries inline
 test("each paired research case has a reachable method section after skill capping", async () => {
   const fixture = JSON.parse(await readFile(new URL("evals/capability-audit/fixtures/method-guidance.json", repo), "utf8"));
   const root = new URL("capability-skills/", repo);
-  let checked = 0;
+  const checked = new Set();
   for (const { skills, reference, cases } of fixture.groups) {
     for (const skill of skills) {
       const manifest = JSON.parse(await readFile(new URL(`deploy/runtime-dsh/capabilities/${skill}.json`, repo), "utf8"));
@@ -165,9 +165,21 @@ test("each paired research case has a reachable method section after skill cappi
         assert.notEqual(prompt, control);
         const method = sections.find(entry => entry.heading === section);
         assert.ok(method?.text.split("\n").slice(1).join("").trim(), `${reference} / ${section}`);
-        checked++;
+        assert.notEqual(expect, expectControl);
+        const key = `${skill} / ${section}`;
+        assert.ok(!checked.has(key), `duplicate pair: ${key}`);
+        checked.add(key);
       }
     }
   }
-  assert.equal(checked, 14, "six single-workflow cases and four cases in both product workflows");
+  assert.equal(checked.size, 21, "thirteen single-workflow cases and four cases in both product workflows");
+  for (const key of [
+    "research-topic-selection / Staffing",
+    "research-topic-selection / Attribution",
+    "research-topic-selection / Causal contrast",
+    "research-grant-development / Responsibilities",
+    "research-grant-development / Budget authority",
+    "research-grant-development / Aim dependencies",
+    "peer-review / Secondary estimates",
+  ]) assert.ok(checked.has(key), key);
 });

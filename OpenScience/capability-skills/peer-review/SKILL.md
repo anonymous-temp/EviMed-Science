@@ -69,7 +69,7 @@ parsed), or a methodological or statistical error. Each carries its location,
 its effect on validity, reproducibility or interpretation, and the smallest
 revision that would resolve it.
 
-Before relabeling an outcome, check [onset and ascertainment](references/classification.md).
+Before relabeling outcomes or grading apparent conflicts, check [timing and secondary estimates](references/classification.md).
 
 Preserve the selected reporting rubrics and every evidence location. Separate
 confirmed defects from uncertain findings caused by parsing or retrieval

@@ -4947,6 +4947,20 @@
   "kind": "property",
   "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_G3b_every_price_decision_date_order_resolves_only_when_the_price_applied",
   "note": "Pinned: test_drug_assessment.py::test_G3b_pinned_superseded_bid_price_and_positive_control (old compiler resolved, new unresolved; ranking and composite score withheld on a superseded price, computed on a current one). Language classes: evals/capability-audit/fixtures/drug-method-guidance.json with packages/socket/test/drugMethodGuidance.test.mjs; meta engine prompt rule: 项目代码/meta/tests/test_practice_implications_prompt.py. Compiler 1.6.0 -> 1.7.0."
+ },
+ {
+  "id": "CMD1213-METHOD-GUIDANCE-2",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(skills): topic, grant and review methods check resources, attribution, causal language, call roles, budget sources, design independence and null intervals",
+  "class": "model-language",
+  "source": [
+   "1b battery independent reviews: research-topic-selection 3 new critical errors (two-analyst coding beyond stated staff, all missed sessions attributed to transport, observational association read as certain benefit), research-grant-development 3 (CV upload responsibility on the wrong party, indirect costs presented as settled rules, a design contradicting its independence claim), peer-review 1 (subgroup intervals including the null turned into a fatal contradiction)"
+  ],
+  "kind": "eval",
+  "eval": "evals/capability-audit/fixtures/method-guidance.json#research-method-guidance",
+  "test": "packages/socket/test/skillBodies.test.mjs::each paired research case has a reachable method section after skill capping",
+  "note": "Seven new paired cases; round-1 wording that could read as a mandate (feasibility, estimand) was softened. Live effect to be measured by the next paired battery and the blind briefs."
  }
  ]
 }

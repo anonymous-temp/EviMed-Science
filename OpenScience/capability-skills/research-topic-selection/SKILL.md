@@ -172,6 +172,8 @@ agenda thin:
 
 ## The novelty ledger
 
+Before ruling out a gap, check [what the cited figures and comparisons support](../evidence-numbers/references/comparisons.md).
+
 Every candidate question gets: **what already answers it, at what n, in which
 population, published where and when — and what precisely is left.** Three
 outcomes, all legitimate, each stated out loud:
@@ -197,10 +199,11 @@ found and on what it rests. A registry that was not searched or did not answer
 leaves the overlap check open: write that, not "none registered".
 
 Words stay within what the evidence shows: one observational study does not
-"settle" a question, a non-significant result is "no association observed",
-not "unrelated", and "the only setting where this can be measured" needs a
-source. A falsification criterion must be estimable: excluding the exposed days
-removes the exposure it would test. A threshold you set yourself (a minimum
+"settle" a causal question. Describe the estimate and uncertainty even when
+the interval includes the null. A claim that this is the only setting where
+measurement is possible needs a source. A falsification criterion must be
+estimable: excluding the exposed days removes the exposure it would test.
+A threshold you set yourself (a minimum
 sample, an event count) is labelled the proposal's own with its inputs;
 prediction-model validation size is driven by events, not patients.
 
@@ -210,7 +213,7 @@ question. Separate a proposed hypothesis or method from an established finding;
 a registry entry or protocol establishes a planned study, not an observed effect.
 If the relevant registry is unavailable, record the unresolved overlap check.
 
-For proposed studies, check [estimands, interactions and fallback feasibility](references/design.md).
+Before ranking designs, check [estimands, interactions, data and staffing](references/design.md).
 
 ## Proportional evidence coverage
 

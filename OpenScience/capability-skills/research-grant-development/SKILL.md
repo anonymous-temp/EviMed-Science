@@ -65,8 +65,8 @@ written as such.
 The quote is not bureaucracy. **A rule invented, half-remembered, or carried
 over from a different call has no quote to give** — and that is the single most
 common way a proposal is built against requirements the funder never stated.
-If no passage supports a rule, mark it unverified and proceed on a stated
-assumption. Do not supply the rule from another programme.
+Check [eligibility, attachments, responsibilities and budget authority](references/call-rules.md).
+Keep unsupported rules unverified. Use stated assumptions only for planning.
 
 ## Then the aims
 
@@ -87,10 +87,8 @@ overall objective. Two to four aims, each with:
 hypothesis or objective · rationale · design · measurable outcome · success
 criterion · alternative strategy · contribution
 
-**Each aim must still be worth doing if another aim fails**, unless the
-mechanism explicitly funds a sequential programme. An aim that only makes sense
-after Aim 1 succeeds turns one risk into the whole proposal's risk, and a
-reviewer will say so.
+Design aims to stand alone unless the mechanism explicitly funds a sequential
+programme. Test [aim dependencies](references/call-rules.md) before claiming independence.
 
 ## Approach, and the three things not to invent
 
@@ -172,8 +170,6 @@ no date is a plan item; one with no measurable outcome is a wish. Both are
 rejected.
 
 ## grant-audit.md
-
-Verify [eligibility and attachment rules](references/call-rules.md) against the official passage.
 
 Map **every** requirement id from `call-requirements.json` to where the proposal
 answers it. Name the id literally — the contract checks coverage by id, and it
