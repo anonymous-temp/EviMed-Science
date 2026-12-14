@@ -23,6 +23,10 @@ Extract the ordered regimen and every relevant label regimen from the retrieved
 label text. Attach the verbatim label passage (`sourceQuote`, verified with
 `mcp__evimed__locate_quote`) to every label regimen and, where distinct, to
 individual label fields. Omit unknown fields rather than guessing them.
+Include applicable titration and maintenance passages even when they give only
+dose adjustment steps. Record an administration frequency only where the label
+specifies it for that regimen. The interval between dose increases is a
+titration interval and does not describe how often each dose is taken.
 
 ```json
 {
@@ -58,6 +62,15 @@ individual label fields. Omit unknown fields rather than guessing them.
       "singleDose": { "amount": 850, "unit": "mg" },
       "frequency": { "timesPerDay": 1 },
       "route": "oral"
+    },
+    {
+      "id": "adult-titration",
+      "evidenceId": "nmpa-label-1",
+      "jurisdiction": "China (NMPA)",
+      "labelVersion": "2024-01-15",
+      "population": "adult",
+      "phase": "titration",
+      "sourceQuote": "根据疗效和耐受性，每周将每日剂量增加500mg。"
     },
     {
       "id": "adult-maximum",
@@ -116,13 +129,20 @@ individual label fields. Omit unknown fields rather than guessing them.
 
 Each of the six comparator dimensions (`singleDose`, `frequency`, `dailyAmount`, `maximum`, `route`, `duration`) returns one of:
 
-- `match`: exact equality or containment within an applicable label bound (for `dailyAmount`, only when the schedule also fits).
-- `mismatch`: outside all applicable label values/ranges, exceeds a maximum, or uses a frequency not present on any applicable label regimen.
-- `within-range-but-different-schedule`: the computed daily amount equals a labelled daily amount or lies inside the labelled daily range, but the ordered frequency does not match any applicable labelled schedule.
+- `match`: exact equality or containment within an applicable label bound. A `dailyAmount` match can coexist with an `unclear` frequency when the label gives only the daily amount. A coupled regimen match requires a supported schedule when the order specifies one.
+- `mismatch`: outside all applicable label values/ranges or exceeds a maximum. A frequency mismatch requires explicit applicable schedules that all exclude the ordered frequency.
+- `within-range-but-different-schedule`: the computed daily amount equals a labelled daily amount or lies inside the labelled daily range and the applicable label schedule differs. This verdict is used for `dailyAmount`.
 - `unclear`: ordered or label value is missing, units are incompatible, a conditional regimen cannot be evaluated, or a calendar duration boundary overlaps.
+
+For frequency, an explicit schedule admitting the order on any applicable row
+gives `match`. If there is no such match, an applicable dosing row with missing
+or unusable frequency leaves the frequency `unclear`. A row with an unresolved
+condition likewise leaves the comparison `unclear` if its frequency is
+unspecified, unusable, or admits the order. Maximum-only rows and rows ruled out
+by population, phase, or a false condition do not supply frequency evidence.
 
 Read `labelComparisonGuidance` from `regimen-comparison.json` when populating `labelComparisons` for `mcp__evimed__offlabel_evidence_packet` (`action: compile`):
 
 - Copy `labelComparisonGuidance.<axis>.status` (`match`, `mismatch`, or `unclear`) for `dose`, `frequency`, `route`, and `duration`.
 - Never report `frequency` as `match` because `dailyAmount` is within bounds or equals a label total under a different schedule.
-- In the worked metformin example above (`500 mg` three times daily = `1,500 mg/day` for `6 months`), `singleDose` is `match` (`500 mg`), `maximum` is `match` (`1,500 <= 2,550 mg/day`), `frequency` is `mismatch` (`3/day` vs `2/day` and `1/day`; the `>2,000 mg/day` TID condition evaluates `false`), `dailyAmount` is `within-range-but-different-schedule`, and `duration` is `unclear` (unlabelled).
+- In the worked example above (`500 mg` three times daily = `1,500 mg/day` for `6 months`), `frequency` is `unclear` because the titration row leaves the schedule unspecified. The `>2,000 mg/day` condition evaluates `false` at this dose. If the order explicitly specifies the initial phase, `frequency` is `mismatch` against the applicable initial schedules of `2/day` and `1/day`.

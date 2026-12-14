@@ -27,7 +27,7 @@ import sys
 from typing import Any
 
 
-COMPARATOR_VERSION = "1.0.0"
+COMPARATOR_VERSION = "1.0.1"
 
 VERDICT_MATCH = "match"
 VERDICT_MISMATCH = "mismatch"
@@ -1225,8 +1225,15 @@ def compare_regimen(payload: dict[str, Any]) -> dict[str, Any]:
             )
             reg_checks["singleDose"] = {"verdict": v, "reason": r, "arithmetic": a, "sourceQuote": lbl_single.get("sourceQuote")}
 
-        if not is_max_phase and lbl_freq["status"] == "ok" and ord_freq["status"] == "ok":
-            v, r, a = _compare_freq(ord_freq, lbl_freq)
+        if not is_max_phase and ord_freq["status"] == "ok":
+            if lbl_freq["status"] == "ok":
+                v, r, a = _compare_freq(ord_freq, lbl_freq)
+            elif lbl_freq["status"] == "invalid":
+                v, r = VERDICT_UNCLEAR, lbl_freq["reason"]
+                a = f"{reg_id} has an invalid label frequency ({r})"
+            else:
+                v, r = VERDICT_UNCLEAR, "missing_label_frequency"
+                a = f"{reg_id} does not specify a label frequency"
             reg_checks["frequency"] = {"verdict": v, "reason": r, "arithmetic": a, "sourceQuote": lbl_freq.get("sourceQuote")}
 
         if not is_max_phase and lbl_daily["status"] == "ok" and ord_daily["status"] == "ok":
@@ -1234,12 +1241,11 @@ def compare_regimen(payload: dict[str, Any]) -> dict[str, Any]:
                 ord_daily["minBase"], ord_daily["family"], ord_daily["baseUnit"], lbl_daily, per_day=True
             )
             # If daily amount matches/lies inside this regimen's daily dose, check schedule concordance!
-            if v == VERDICT_MATCH and lbl_freq["status"] == "ok" and ord_freq["status"] == "ok":
-                fv, _, fa = _compare_freq(ord_freq, lbl_freq)
-                if fv == VERDICT_MISMATCH:
-                    v = VERDICT_WITHIN_RANGE_DIFF_SCHEDULE
-                    r = "within_daily_range_schedule_mismatch"
-                    a = f"{a}, but schedule differs ({fa})"
+            frequency_check = reg_checks.get("frequency")
+            if v == VERDICT_MATCH and frequency_check and frequency_check["verdict"] == VERDICT_MISMATCH:
+                v = VERDICT_WITHIN_RANGE_DIFF_SCHEDULE
+                r = "within_daily_range_schedule_mismatch"
+                a = f"{a}, but schedule differs ({frequency_check['arithmetic']})"
             reg_checks["dailyAmount"] = {"verdict": v, "reason": r, "arithmetic": a, "sourceQuote": lbl_daily.get("sourceQuote")}
 
         # Maximum checks (daily and/or single ceiling)
@@ -1429,6 +1435,8 @@ def compare_regimen(payload: dict[str, Any]) -> dict[str, Any]:
     # Core F4 invariant: frequency is "match" ONLY when an applicable label regimen
     # explicitly specifies a frequency matching the ordered frequency. Daily amount
     # agreement or being within bounds NEVER grants a frequency match.
+    # An applicable row without a usable frequency leaves the schedule unclear
+    # when other applicable rows only specify differing schedules.
     dim_freq = _aggregate_simple_dimension(
         ordered_field=ord_freq,
         missing_ordered_reason="missing_ordered_frequency",
@@ -1661,8 +1669,14 @@ def _aggregate_simple_dimension(
             "sourceQuotes": _dedup_quotes([r["sourceQuote"] for r, _ in invalid_label_fields]),
         }
     if mismatches:
-        # If an unclear-condition regimen could have matched, report unclear rather than false mismatch
-        if any(dim_key in r["checks"] and r["checks"][dim_key]["verdict"] == VERDICT_MATCH for r in unclear_cond_regs):
+        # An unresolved condition can hide a matching schedule or a schedule
+        # the label leaves unspecified.
+        blocking_verdicts = (VERDICT_MATCH, VERDICT_UNCLEAR) if dim_key == "frequency" else (VERDICT_MATCH,)
+        unresolved = [
+            r for r in unclear_cond_regs
+            if dim_key in r["checks"] and r["checks"][dim_key]["verdict"] in blocking_verdicts
+        ]
+        if unresolved:
             return {
                 "verdict": VERDICT_UNCLEAR,
                 "reason": "conditional_regimen_unresolved",
@@ -1670,7 +1684,9 @@ def _aggregate_simple_dimension(
                 "arithmetic": "; ".join(c["arithmetic"] for c in mismatches) + "; conditional label regimen could not be evaluated",
                 "matchedRegimenIds": [],
                 "comparedRegimens": compared,
-                "sourceQuotes": quotes,
+                "sourceQuotes": _dedup_quotes(quotes + [
+                    r["condition"].get("sourceQuote") or r["sourceQuote"] for r in unresolved
+                ]),
             }
         return {
             "verdict": VERDICT_MISMATCH,
@@ -1841,19 +1857,7 @@ def _aggregate_daily_amount(
     for reg in applicable_dosing_regs:
         if "dailyAmount" not in reg["checks"]:
             continue
-        check = dict(reg["checks"]["dailyAmount"])
-        # If this regimen gave a daily range without its own frequency, yet other applicable
-        # regimens specify schedules and ordered frequency mismatches all of them, keep
-        # within-range-but-different-schedule rather than granting a plain match.
-        if (
-            check["verdict"] == VERDICT_MATCH
-            and reg["_parsed"]["frequency"]["status"] != "ok"
-            and dim_freq["verdict"] == VERDICT_MISMATCH
-        ):
-            check["verdict"] = VERDICT_WITHIN_RANGE_DIFF_SCHEDULE
-            check["reason"] = "within_daily_range_schedule_mismatch"
-            check["arithmetic"] = f"{check['arithmetic']}, but ordered frequency mismatches labelled schedules ({dim_freq['arithmetic']})"
-
+        check = reg["checks"]["dailyAmount"]
         entry = entry_fn(reg, check)
         compared.append(entry)
         if check["verdict"] == VERDICT_MATCH:

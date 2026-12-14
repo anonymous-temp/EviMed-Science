@@ -161,6 +161,79 @@ def test_F4_pinned_counterexample_500mg_tid_never_matches_frequency():
     assert out_maint["dimensions"]["maximum"]["verdict"] == cr.VERDICT_MATCH
 
 
+@pytest.mark.parametrize("label_phase", ("titration", "maintenance"))
+@pytest.mark.parametrize(
+    "scope",
+    ("unspecified-phase", "same-phase", "initial", "other-population", "true-condition", "false-condition", "unresolved-condition"),
+)
+@pytest.mark.parametrize(
+    ("frequency", "frequency_quote", "expected"),
+    (
+        pytest.param(None, "", cr.VERDICT_UNCLEAR, id="unspecified-schedule"),
+        pytest.param({"interval": 8}, "", cr.VERDICT_UNCLEAR, id="unusable-schedule"),
+        pytest.param(
+            {"minTimesPerDay": 2, "maxTimesPerDay": 3}, " Give in two or three divided doses.",
+            cr.VERDICT_MATCH, id="explicit-admits-order",
+        ),
+        pytest.param(
+            {"timesPerDay": 2}, " Give in two divided doses.",
+            cr.VERDICT_MISMATCH, id="explicit-excludes-order",
+        ),
+    ),
+)
+def test_C1_frequency_requires_an_applicable_explicit_schedule(label_phase, scope, frequency, frequency_quote, expected):
+    """Pin 500 mg TID at 1,500 mg/day and exhaust phase, scope and schedule alternatives."""
+    ordered = {
+        "singleDose": {"amount": 500, "unit": "mg"},
+        "frequency": {"timesPerDay": 3},
+        "population": "adult",
+    }
+    if scope == "same-phase":
+        ordered["phase"] = label_phase
+    elif scope == "initial":
+        ordered["phase"] = "initial"
+
+    phase_label = {
+        "id": f"adult-{label_phase}",
+        "phase": label_phase,
+        "population": "pediatric" if scope == "other-population" else "adult",
+        "sourceQuote": "Adjust by 500 mg at weekly intervals up to 2,550 mg/day." + frequency_quote,
+    }
+    if frequency is not None:
+        phase_label["frequency"] = frequency
+    if scope in ("true-condition", "false-condition"):
+        phase_label["condition"] = {
+            "field": "dailyDose", "operator": ">",
+            "amount": 1000 if scope == "true-condition" else 2000, "unit": "mg",
+        }
+    if scope == "true-condition":
+        phase_label["dailyDose"] = {"min": 1000, "max": 2000, "unit": "mg"}
+        phase_label["sourceQuote"] += " The daily dose for this phase ranges from 1,000 to 2,000 mg."
+    elif scope == "unresolved-condition":
+        phase_label["condition"] = {"field": "duration", "operator": ">", "amount": 1, "unit": "week"}
+
+    out = cr.compare_regimen({"ordered": ordered, "labelRegimens": [*_metformin_label_regimens(), phase_label]})
+    dim = out["dimensions"]["frequency"]
+    if scope in ("initial", "other-population", "false-condition"):
+        expected = cr.VERDICT_MISMATCH
+    elif scope == "unresolved-condition" and expected == cr.VERDICT_MATCH:
+        expected = cr.VERDICT_UNCLEAR
+
+    assert dim["verdict"] == expected
+    assert out["labelComparisonGuidance"]["frequency"]["status"] == expected
+    if scope in ("unspecified-phase", "same-phase", "true-condition") and expected == cr.VERDICT_UNCLEAR:
+        assert phase_label["sourceQuote"] in dim["sourceQuotes"]
+        assert any(
+            entry["regimenId"] == phase_label["id"] and entry["verdict"] == cr.VERDICT_UNCLEAR
+            for entry in dim["comparedRegimens"]
+        )
+        assert out["dimensions"]["dailyAmount"]["verdict"] != cr.VERDICT_WITHIN_RANGE_DIFF_SCHEDULE
+        assert out["coupledRegimenMatch"]["matched"] is False
+    if scope == "true-condition":
+        expected_daily = cr.VERDICT_WITHIN_RANGE_DIFF_SCHEDULE if expected == cr.VERDICT_MISMATCH else cr.VERDICT_MATCH
+        assert out["dimensions"]["dailyAmount"]["verdict"] == expected_daily
+
+
 def test_F4_positive_control_500mg_bid_matches_every_dimension():
     """Positive control: 500 mg twice daily vs label 500 mg twice daily matches on every dimension."""
     payload = {

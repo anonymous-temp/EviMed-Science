@@ -4921,6 +4921,19 @@
   "kind": "property",
   "test": "evals/general-tasks/tests/test_judges.py::test_xlsx_budget_totals_each_measure_once_in_both_orientations",
   "note": "Counterexample: SUM(revenue, costs, profit) beside a valid annual column. Positive control: the baseline workbook passes; clearing the wrong row passes."
+ },
+ {
+  "id": "CMD1213-REGIMEN-TITRATION",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(off-label): a label schedule that does not state the frequency, or a titration phase that admits the order, gives an unclear frequency, never a mismatch",
+  "class": "statistics",
+  "source": [
+   "1b battery off-label review (new critical C1): the comparator added in 004931af2 turned an unspecified titration frequency into a definite third mismatch for 500 mg three times daily (1,500 mg/day), ignoring the applicable titration row"
+  ],
+  "kind": "property",
+  "test": "evals/drug-evidence-quality/test_offlabel_regimen.py::test_C1_frequency_requires_an_applicable_explicit_schedule",
+  "note": "Counterexample: phase not stated + titration row without frequency -> unclear (was mismatch). Positive controls: an explicit initial-phase schedule still gives mismatch; 500 mg twice daily against the same still matches."
  }
  ]
 }
