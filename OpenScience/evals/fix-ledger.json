@@ -4934,6 +4934,19 @@
   "kind": "property",
   "test": "evals/drug-evidence-quality/test_offlabel_regimen.py::test_C1_frequency_requires_an_applicable_explicit_schedule",
   "note": "Counterexample: phase not stated + titration row without frequency -> unclear (was mismatch). Positive controls: an explicit initial-phase schedule still gives mismatch; 500 mg twice daily against the same still matches."
+ },
+ {
+  "id": "CMD1213-PRICE-DATE-AND-DRUG-METHODS",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(drug-tools): a price that no longer applied at the decision date cannot resolve economics, and four drug workflows check normalisation, subgroup evidence, guideline coverage and review-only claims",
+  "class": "provenance",
+  "source": [
+   "1b battery independent reviews (new critical errors without a baseline counterpart): comprehensive-drug-evaluation marked economics resolved from a price whose supplier was disqualified before the decision date; adr-analysis skipped term normalisation and split overlapping endpoints into separate jobs; meta-analysis manuscript gave perioperative medication advice; drug-selection named a subgroup first choice without within-subgroup comparative evidence; off-label narrowed a guideline threshold against its own text"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_G3b_every_price_decision_date_order_resolves_only_when_the_price_applied",
+  "note": "Pinned: test_drug_assessment.py::test_G3b_pinned_superseded_bid_price_and_positive_control (old compiler resolved, new unresolved; ranking and composite score withheld on a superseded price, computed on a current one). Language classes: evals/capability-audit/fixtures/drug-method-guidance.json with packages/socket/test/drugMethodGuidance.test.mjs; meta engine prompt rule: 项目代码/meta/tests/test_practice_implications_prompt.py. Compiler 1.6.0 -> 1.7.0."
  }
  ]
 }

@@ -123,6 +123,7 @@ about it from its own files. Never regenerate, re-narrate or restyle the
 manuscript or any of its sections in the conversation: rewriting it took about
 nine minutes on a measured run and added nothing the engine had not written.
 A defect you find in it is named in the cover below, not fixed by a rewrite.
+For practice advice in it, read [practice implications](references/practice-implications.md).
 
 Write `meta-analysis-report.md` as a short cover over that manuscript (about
 one page), a navigation and interpretation layer, not a second review:

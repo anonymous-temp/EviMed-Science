@@ -34,7 +34,7 @@ all deliverables in Simplified Chinese. Preserve official product names,
 database fields, statistical symbols, identifiers, and source titles where
 translation would reduce traceability.
 
-Normalize drug and event terms before querying. Prefer traceable evidence with
+Normalize drug and event terms before querying, and send several endpoints to one job; read [query terms and endpoints](references/endpoints.md). Prefer traceable evidence with
 stable source identifiers and retrieval dates. Separate spontaneous-reporting
 signals from clinical evidence, describe important limitations, and never infer
 incidence from a reporting database. Use the declared EviMed tools only; do not

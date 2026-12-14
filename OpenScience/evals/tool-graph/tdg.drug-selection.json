@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "drug-selection",
-  "version": "sha256:055d6dae39d87ecacf276a8151adfb868b7810abc8c583cf766adb47dfa244b4",
+  "version": "sha256:ac83cd9b037a91b64ce498a1a4f983837b164cae99d3f87f90ef4852860792bd",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 39,
@@ -1148,6 +1148,11 @@
                 "type": "string",
                 "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
               },
+              "priceSupersededOn": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "description": "The first date the price no longer applied (supplier disqualified, tender or listing replaced); omit when no later decision is known. When decisionDate is given, economics stays unresolved for a price dated after that date or superseded on or before it."
+              },
               "dosageBasis": {
                 "type": "string",
                 "minLength": 1,
@@ -1199,6 +1204,11 @@
                 "date": {
                   "type": "string",
                   "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "supersededOn": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                  "description": "The first date this price no longer applied (supplier disqualified, tender or listing replaced); omit when no later decision is known."
                 },
                 "sourceType": {
                   "type": "string",

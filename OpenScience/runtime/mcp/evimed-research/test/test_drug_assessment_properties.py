@@ -711,5 +711,103 @@ class LabelStatusIsLocalAndCompleteR1212OL(unittest.TestCase):
         self.assertEqual(data["classification"] == "potentially_off_label", grounded)
 
 
+class PriceCurrencyAtDecisionDateG3b(unittest.TestCase):
+    """cmd-1213 G3b: a price that did not apply on the decision date cannot resolve economics.
+
+    The oracle compares calendar dates (datetime.date), not the compiler's
+    string order. Counterexample from the 1b battery: economics compiled as
+    resolved on a bid price whose supplier had been disqualified before the
+    decision date. Positive control: the same complete context with a price
+    that still applied.
+    """
+
+    DATES = ("2024-11-01", "2025-06-01", "2026-10-15", "2027-01-01")
+    CONTEXT = {"currency": "CNY", "dosageBasis": "10 mg daily", "treatmentDuration": "1 year",
+               "jurisdiction": "China", "perspective": "payer"}
+    ROWS = [{"domain": d, "status": "mixed", "evidenceIds": ["e1"], "rationale": "Observed."}
+            for d in ("effectiveness", "safety", "applicability", "economics")]
+
+    @staticmethod
+    def expected(price_date, superseded_on, decision_date):
+        from datetime import date
+        price, until = date.fromisoformat(price_date), superseded_on and date.fromisoformat(superseded_on)
+        if until and until <= price:
+            return False
+        if not decision_date:
+            return True
+        decision = date.fromisoformat(decision_date)
+        return price <= decision and not (until and until <= decision)
+
+    def resolve(self, price_date, superseded_on, decision_date):
+        context = {**self.CONTEXT, "priceDate": price_date}
+        if superseded_on:
+            context["priceSupersededOn"] = superseded_on
+        extra = {"decisionDate": decision_date} if decision_date else {}
+        return SERVER.call_tool("comprehensive_drug_evaluation", {
+            "action": "compile", "drug": "x", "indication": "y", "sourceInventory": [source()],
+            "domainAssessments": self.ROWS, "economicContext": context, **extra,
+        })["data"]["economicsResolution"]
+
+    def test_G3b_every_price_decision_date_order_resolves_only_when_the_price_applied(self):
+        cases = 0
+        for price_date in self.DATES:
+            for superseded_on in (None,) + self.DATES:
+                for decision_date in (None,) + self.DATES:
+                    cases += 1
+                    result = self.resolve(price_date, superseded_on, decision_date)
+                    applies = self.expected(price_date, superseded_on, decision_date)
+                    label = (price_date, superseded_on, decision_date)
+                    self.assertEqual(result["status"], "resolved" if applies else "unresolved", label)
+                    self.assertEqual(result["missingInputs"], [], label)
+                    self.assertEqual(bool(result["priceDateProblems"]), not applies, label)
+                    if not applies:
+                        self.assertEqual(result["decisionDateCheck"], "failed", label)
+                    elif decision_date:
+                        self.assertEqual(result["decisionDateCheck"], "price_applies_on_decision_date", label)
+                    else:
+                        # Unchecked is reported as unchecked, never as a pass.
+                        self.assertEqual(result["decisionDateCheck"], "not_checked_no_decision_date", label)
+        self.assertEqual(cases, 4 * 5 * 5)
+
+    def test_G3b_pinned_superseded_bid_price_and_positive_control(self):
+        failed = self.resolve("2024-11-01", "2025-06-01", "2026-10-15")
+        self.assertEqual(failed["status"], "unresolved")
+        self.assertEqual(failed["priceDateProblems"], ["price_not_valid_at_decision_date"])
+        later = self.resolve("2027-01-01", None, "2026-10-15")
+        self.assertEqual(later["priceDateProblems"], ["price_dated_after_decision_date"])
+        control = self.resolve("2024-11-01", None, "2026-10-15")
+        self.assertEqual(control, {"status": "resolved", "missingInputs": [], "priceDateProblems": [],
+                                   "decisionDateCheck": "price_applies_on_decision_date"})
+
+    def test_G3b_a_superseded_price_row_withholds_the_ranking_and_a_current_one_does_not(self):
+        context = {**self.CONTEXT, "priceDate": "2026-03-01"}
+        rubric = [{"domain": "economics", "weight": 1, "scaleMin": 0, "scaleMax": 10, "direction": "lower_is_better"}]
+        rows = [selection_row(c, "economics", s, comparisonBasis=FACT_BASIS) for c, s in (("drug-a", 4), ("drug-b", 6))]
+        for superseded_on, ranked in ((None, True), ("2026-06-01", False)):
+            prices = [
+                {"candidate": "drug-a", "price": 10, "unit": "per tablet", "date": "2026-03-01", "sourceType": "tender"},
+                {"candidate": "drug-b", "price": 12, "unit": "per tablet", "date": "2026-03-01", "sourceType": "tender"},
+            ]
+            if superseded_on:
+                prices[1]["supersededOn"] = superseded_on
+            data = compile_selection(rows, ["economics"], rubricDomains=rubric, scoringPolicyVersion="p1",
+                                     economicContext=context, priceRows=prices, decisionDate="2026-10-15")["data"]
+            self.assertEqual(data["ranking"] is not None, ranked, data["rankingWithheldReasons"])
+            self.assertEqual(data["economicsResolution"]["status"], "resolved" if ranked else "unresolved")
+            if not ranked:
+                self.assertTrue(any("drug-b the price no longer applied" in item for item in data["rankingWithheldReasons"]))
+
+    def test_G3b_a_score_is_withheld_on_a_superseded_price_and_computed_on_a_current_one(self):
+        domains = ["effectiveness", "economics"]
+        rows = [{"domain": d, "status": "favorable", "evidenceIds": ["e1"], "rationale": "Observed.", "score": 6,
+                 **rule_fields()} for d in domains]
+        for superseded_on, computed in ((None, True), ("2025-06-01", False)):
+            context = {**self.CONTEXT, "priceDate": "2024-11-01"}
+            if superseded_on:
+                context["priceSupersededOn"] = superseded_on
+            data = compile_comprehensive(rows, domains, scoringPolicyVersion="p1", scoringRubric="Institutional rubric.",
+                                         economicContext=context, decisionDate="2026-10-15")["data"]
+            self.assertEqual(data["scoreStatus"], "computed" if computed else "withheld", data["scoreWithheldReasons"])
+
 if __name__ == "__main__":
     unittest.main()

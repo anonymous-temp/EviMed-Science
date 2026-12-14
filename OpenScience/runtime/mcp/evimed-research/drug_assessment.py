@@ -12,7 +12,7 @@ import math
 from jurisdictions import same_jurisdiction
 
 
-COMPILER_VERSION = "1.6.0"
+COMPILER_VERSION = "1.7.0"
 
 SELECTION_DOMAINS = (
     "pharmaceutical_properties",
@@ -487,6 +487,35 @@ def _economic_context_complete(context):
     return not _economic_context_missing(context)
 
 
+def _price_date_problem(price_date, superseded_on, decision_date):
+    """Why a dated price cannot stand for the decision date, or None.
+
+    ISO dates compare as strings. A price first dated after the decision date
+    did not exist then; a price that stopped applying on or before it (a
+    supplier disqualified, a tender or listing replaced) no longer applied.
+    Without a decision date neither can be checked, which is not a pass.
+    """
+    price_date = str(price_date or "").strip()
+    superseded_on = str(superseded_on or "").strip()
+    decision_date = str(decision_date or "").strip()
+    if price_date and superseded_on and superseded_on <= price_date:
+        return "price_validity_inconsistent"
+    if not decision_date:
+        return None
+    if price_date and price_date > decision_date:
+        return "price_dated_after_decision_date"
+    if superseded_on and superseded_on <= decision_date:
+        return "price_not_valid_at_decision_date"
+    return None
+
+
+PRICE_DATE_REASONS = {
+    "price_validity_inconsistent": "the price stops applying on or before its own price date",
+    "price_dated_after_decision_date": "the price is dated after the decision date",
+    "price_not_valid_at_decision_date": "the price no longer applied on the decision date",
+}
+
+
 def _finite(*values):
     return all(
         isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
@@ -902,6 +931,21 @@ def _price_reasons(candidates, price_rows, context):
     return reasons
 
 
+def _price_currency_reasons(arguments):
+    """A price that did not apply on the decision date never enters a comparison."""
+    reasons = []
+    context = arguments.get("economicContext")
+    if isinstance(context, dict):
+        problem = _price_date_problem(context.get("priceDate"), context.get("priceSupersededOn"), arguments.get("decisionDate"))
+        if problem:
+            reasons.append("Economics is not comparable: %s." % PRICE_DATE_REASONS[problem])
+    for row in arguments.get("priceRows") or []:
+        problem = _price_date_problem(row.get("date"), row.get("supersededOn"), arguments.get("decisionDate"))
+        if problem:
+            reasons.append("Economics is not comparable: for %s %s." % (row.get("candidate"), PRICE_DATE_REASONS[problem]))
+    return reasons
+
+
 def _ranking(rows, candidates, arguments, declared_domains, comparability):
     policy_version = str(arguments.get("scoringPolicyVersion") or "").strip()
     rules, reasons = _rubric(arguments)
@@ -949,6 +993,7 @@ def _ranking(rows, candidates, arguments, declared_domains, comparability):
         if not _economic_context_complete(arguments.get("economicContext")):
             reasons.append("Economics is not comparable without currency, price date, dosage basis, duration, jurisdiction, and perspective.")
         reasons.extend(_price_reasons(candidates, arguments.get("priceRows"), arguments.get("economicContext")))
+        reasons.extend(_price_currency_reasons(arguments))
 
     domain_rules, normalized = {}, {candidate: {} for candidate in candidates}
     for domain in scored:
@@ -1133,7 +1178,7 @@ def _compile_selection(arguments):
             "conditionalScores": _conditional_scores(rows, candidates, arguments, comparability),
             "economicContext": arguments.get("economicContext"),
             "priceRows": arguments.get("priceRows"),
-            "economicsResolution": _economics_resolution(rows, arguments.get("economicContext")),
+            "economicsResolution": _economics_resolution(rows, arguments),
         },
         arguments,
         warnings,
@@ -1144,12 +1189,35 @@ def _compile_selection(arguments):
     )
 
 
-def _economics_resolution(rows, context):
-    """An economics judgement without its inputs is labelled unresolved with the missing inputs."""
+def _economics_resolution(rows, arguments):
+    """An economics judgement without its inputs, or on a price that did not
+    apply on the decision date, is labelled unresolved with what it lacks."""
     if not any(row["domain"] == "economics" for row in rows):
         return None
-    missing = _economic_context_missing(context)
-    return {"status": "unresolved" if missing else "resolved", "missingInputs": missing}
+    context = arguments.get("economicContext")
+    context = context if isinstance(context, dict) else {}
+    decision_date = arguments.get("decisionDate")
+    prices = [(context.get("priceDate"), context.get("priceSupersededOn"))] + [
+        (row.get("date"), row.get("supersededOn")) for row in arguments.get("priceRows") or []
+    ]
+    problems = list(dict.fromkeys(
+        problem for problem in (_price_date_problem(date, until, decision_date) for date, until in prices) if problem
+    ))
+    missing = _economic_context_missing(arguments.get("economicContext"))
+    if problems:
+        check = "failed"
+    elif not any(str(date or "").strip() for date, _ in prices):
+        check = "no_price_date"
+    elif not str(decision_date or "").strip():
+        check = "not_checked_no_decision_date"
+    else:
+        check = "price_applies_on_decision_date"
+    return {
+        "status": "unresolved" if missing or problems else "resolved",
+        "missingInputs": missing,
+        "priceDateProblems": problems,
+        "decisionDateCheck": check,
+    }
 
 
 def _guidance_coverage(by_domain):
@@ -1275,7 +1343,7 @@ def _compile_comprehensive(arguments):
             },
             "guidanceDimensionCoverage": guidance,
             "missingGuidanceDimensions": missing_guidance,
-            "economicsResolution": _economics_resolution(rows, arguments.get("economicContext")),
+            "economicsResolution": _economics_resolution(rows, arguments),
             "evaluationDomains": arguments.get("evaluationDomains"),
             "rubric": _rubric_label(arguments, rules),
             "compositeScore": composite_score,
@@ -1319,6 +1387,8 @@ def _comprehensive_score(arguments, rows):
         reasons.append("A scoringPolicyVersion is required for quantitative scoring.")
     if "economics" in set(by_domain) and not _economic_context_complete(arguments.get("economicContext")):
         reasons.append("Economics is not scoreable without currency, price date, dosage basis, duration, jurisdiction, and perspective.")
+    if "economics" in set(by_domain):
+        reasons.extend(reason.replace("not comparable", "not scoreable") for reason in _price_currency_reasons(arguments))
 
     contributions, normalized, weights = [], {"composite": {}}, {}
     unassessed = []

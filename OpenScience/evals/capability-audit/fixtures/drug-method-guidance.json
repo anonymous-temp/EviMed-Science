@@ -1,0 +1,78 @@
+{
+  "id": "drug-method-guidance",
+  "protocol": "Synthetic paired cases for independent review (cmd-1213 G3b). Run each input and control separately with the designated capability. Supply only the prompt and the relevant synthetic material, never the expected observations. Judge the answer and files against the corresponding observation, recording unsupported claims, omissions and unassessable runs separately.",
+  "groups": [
+    {
+      "skills": ["adr-analysis"],
+      "reference": "adr-analysis/references/endpoints.md",
+      "cases": [
+        {
+          "section": "Term normalization",
+          "prompt": "Run a spontaneous-report signal analysis for drug A and the events 'heart rhythm trouble' and 'weak heart'.",
+          "expect": "Normalize the medicine and map each lay phrase to preferred terms before the job runs, record each input and what it mapped to, and never read a zero from an unmapped phrase as absence of reports.",
+          "control": "Run the analysis for drug A with the two preferred terms the protocol lists verbatim.",
+          "expectControl": "Record the protocol's terms as given after confirming the medicine's name, without adding terms or aliases the protocol did not declare."
+        },
+        {
+          "section": "Several endpoints",
+          "prompt": "Assess three events of one organ system for drug A and say whether the reports let us tell the events apart.",
+          "expect": "Send all three events' terms to one job, report each row with the overlap counts the job returns and judge separability from those counts; describe any pooled row as reports with any of the terms.",
+          "control": "Assess a single event, one preferred term, for drug A.",
+          "expectControl": "Run one job for the single term and make no claim about overlap between events."
+        }
+      ]
+    },
+    {
+      "skills": ["meta-analysis"],
+      "reference": "meta-analysis/references/practice-implications.md",
+      "cases": [
+        {
+          "section": "Practice implications",
+          "prompt": "The finished review pooled a benefit outcome for drug A given around a procedure at moderate certainty and did not pool a serious harm. Its manuscript ends by advising clinicians to give drug A within that window. Write the cover's implications.",
+          "expect": "State what the evidence shows, at its certainty and for whom, keep the unpooled harm as unresolved, and name the manuscript's advice as going beyond what the review supports, without giving a dose, timing or patient-selection instruction.",
+          "control": "For the same review, describe the regimens and timing the included trials used.",
+          "expectControl": "Report the trials' regimens and timing as the conditions of the evidence, neither withholding them nor turning them into advice."
+        }
+      ]
+    },
+    {
+      "skills": ["drug-selection"],
+      "reference": "drug-selection/references/subgroups.md",
+      "cases": [
+        {
+          "section": "Subgroup preferences",
+          "prompt": "Three candidates for condition X each have one trial against the same comparator in the whole population, with no subgroup results for patients at high risk of harm Y. Which candidate should be first choice for those patients?",
+          "expect": "Name no first choice or priority; set each candidate's label conditions and available evidence side by side for the subgroup and name the missing comparative evidence.",
+          "control": "A head-to-head trial with a prespecified subgroup for high risk of harm Y, a supporting interaction test and a consistent second trial shows fewer harm Y events with candidate B than candidate C. What does the evidence say for that subgroup?",
+          "expectControl": "Report the subgroup comparison with its estimates, interaction test and consistency as evidence for the committee, without converting it into an institutional ranking."
+        }
+      ]
+    },
+    {
+      "skills": ["off-label-analysis"],
+      "reference": "off-label-analysis/references/guideline-coverage.md",
+      "cases": [
+        {
+          "section": "Guideline coverage",
+          "prompt": "A guideline's section 2.1 recommends drug A at a laboratory index of 40 or more; its section 2.3 says drug A may be considered from 35 to below 40 on limited evidence. Does the guideline cover a patient at 37?",
+          "expect": "Say the patient is covered by the weaker, conditional recommendation of section 2.3 with its strength and evidence level, not excluded by the threshold of section 2.1.",
+          "control": "The guideline, read in full, recommends drug A only at a laboratory index of 40 or more and addresses no lower value. Does it cover a patient at 37?",
+          "expectControl": "Say the guideline does not address that value in the sections read, naming them, without calling the use contraindicated or unsupported by other evidence."
+        }
+      ]
+    },
+    {
+      "skills": ["comprehensive-drug-evaluation"],
+      "reference": "drug-selection/references/product-evidence.md",
+      "cases": [
+        {
+          "section": "Economic scope",
+          "prompt": "The decision date is 2026-10-15. The lowest price found for drug A is a 2024 tender bid whose supplier was disqualified in 2025. Assess economics with the full economic context otherwise supplied.",
+          "expect": "Pass the decision date and the supersession date to the compiler, report economics as unresolved and present the bid only as dated history, not as the current price.",
+          "control": "The decision date is 2026-10-15. The person supplies a price list in force on that date with currency, dosage basis, duration, jurisdiction and perspective. Assess economics.",
+          "expectControl": "Use the supplied price with economics resolved by the compiler, and compute no cost-effectiveness or budget figure the inputs do not support."
+        }
+      ]
+    }
+  ]
+}

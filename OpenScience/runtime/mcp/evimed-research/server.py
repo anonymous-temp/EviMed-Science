@@ -409,6 +409,7 @@ PRICE_ROWS = {
             "unit": SHORT_STRING,
             "strength": SHORT_STRING,
             "date": DATE,
+            "supersededOn": {**DATE, "description": "The first date this price no longer applied (supplier disqualified, tender or listing replaced); omit when no later decision is known."},
             "sourceType": SHORT_STRING,
             "currency": SHORT_STRING,
         },
@@ -419,6 +420,7 @@ ECONOMIC_CONTEXT = object_schema(
     {
         "currency": SHORT_STRING,
         "priceDate": DATE,
+        "priceSupersededOn": {**DATE, "description": "The first date the price no longer applied (supplier disqualified, tender or listing replaced); omit when no later decision is known. When decisionDate is given, economics stays unresolved for a price dated after that date or superseded on or before it."},
         "dosageBasis": STRING,
         "treatmentDuration": SHORT_STRING,
         "jurisdiction": SHORT_STRING,

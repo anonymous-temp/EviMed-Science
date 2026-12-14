@@ -8,6 +8,7 @@ CONCLUSION LANGUAGE:
 - State each conclusion at the strength its evidence supports: report the computed estimate and its confidence interval as given, and let the certainty rating provided for the outcome set the verb ("suggests", "may", "evidence is limited" for low or very low certainty; plainer wording only where the rating allows it).
 - With two or fewer studies, say the evidence is limited. Where a key statistic is missing, say the conclusion is uncertain.
 - Keep endpoint values and change-from-baseline values in separate comparisons.
+- A review makes no recommendation: say what the evidence shows, at its certainty, and for whom; never direct a dose, route, timing or which patients should receive the intervention.
 
 CROSS-STUDY INTEGRATION:
 - When studies use different measurement approaches (endpoint vs change-from-baseline, different time points, dose-response vs single dose):
@@ -241,7 +242,7 @@ DISCUSSION_PROMPT = """Write the Discussion section for this meta-analysis.
 4. **Certainty of evidence** — Interpret the GRADE assessment and its implications
 5. **Strengths** — Rigorous methodology, comprehensive search, etc.
 6. **Limitations** — Number of studies, study quality, potential biases, language restriction
-7. **Implications for practice** — Clinical or policy relevance
+7. **Implications for practice** — What the evidence, at its certainty, means for decisions and for whom, without a recommendation
 8. **Implications for research** — What gaps remain
 
 Be balanced and scientifically conservative. Do not overstate conclusions.
@@ -468,7 +469,7 @@ NARRATIVE_DISCUSSION_PROMPT = """Write the Discussion section for this narrative
 4. **Certainty of evidence** — Provide a qualitative assessment based on risk of bias and consistency
 5. **Strengths** — Rigorous methodology, comprehensive search, etc.
 6. **Limitations** — Number of studies, study quality, inability to perform quantitative synthesis
-7. **Implications for practice** — Clinical or policy relevance
+7. **Implications for practice** — What the evidence, at its certainty, means for decisions and for whom, without a recommendation
 8. **Implications for research** — What gaps remain, need for studies with reportable effect sizes
 
 CRITICAL RULES:
