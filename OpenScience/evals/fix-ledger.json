@@ -4830,6 +4830,19 @@
   "kind": "property",
   "test": "packages/domain/test/revisionCopies.test.mjs::a withdrawn value is checked in every companion regardless of file order or edit mechanism",
   "note": "Counterexample: the withdrawn reimbursement claim left in evaluation-summary.json after report.md changed (apps/server/test/agentRuns.test.mjs checks the terminal ledger and continued delivery). Verdict beside the answer: packages/harness-port/test/runtimeUiPanels.test.mjs::the closing answer carries the platform verdict even when every file was presented natively (unverified with three must-fix items). Positive control: a consistent package gets no finding and no change in delivery."
+ },
+ {
+  "id": "CMD1213-THROWAWAY-LOST-DELETE",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(ops): a throwaway account whose deletion answer was lost counts as deleted only when its own sign-in is refused",
+  "class": "idempotency",
+  "source": [
+   "Release battery 2026-12-13: two baseline slots (clinical-evidence-synthesis, drug-selection) logged FAIL account ... NOT deleted (404 user_not_found) after a deletion attempt whose answer was lost; no cleanup receipt was written, the slots had no release binding and the gate counted both pairs as mismatched"
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/throwawayAccount.test.mjs::a deletion whose answer was lost and whose next try finds no account is a deletion only when the account's own sign-in is refused",
+  "note": "Positive cases: a transport error, 502 or 504 followed by 404 user_not_found and a sign-in refused as invalid_credentials. Counterexamples: a 404 on the first try, and a 404 whose sign-in still succeeds, stay failures."
  }
  ]
 }

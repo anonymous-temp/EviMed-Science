@@ -208,3 +208,26 @@ test("an interrupted script deletes its account before it exits, then closes wha
   assert.deepEqual(order, ["said", "said", "closed", "exit 143"]);
   assert.equal(process.listenerCount("SIGTERM"), listeners, "its handlers are gone once it has closed");
 });
+
+test("a deletion whose answer was lost and whose next try finds no account is a deletion only when the account's own sign-in is refused", async () => {
+  const gone = { status: 404, body: { code: "user_not_found" }, cookies: [] };
+  const refused = { status: 401, body: { code: "invalid_credentials" }, cookies: [] };
+  for (const lost of [new Error("headers timeout"), { status: 504, body: null, cookies: [] }, { status: 502, body: null, cookies: [] }]) {
+    let tries = 0;
+    const lines = [];
+    const { send, asked } = scripted({ [`POST ${REGISTER_ROUTE}`]: registered, [`DELETE ${ACCOUNT_ROUTE}`]: () => (tries++ === 0 ? lost : gone),
+      [`POST ${LOGIN_ROUTE}`]: refused });
+    const account = await openThrowawayAccount({ base: BASE, send, prefix: "acc", say: (line) => lines.push(line), signals: false, sleep: async () => {} });
+    assert.deepEqual(await account.close(), { deleted: true, reason: null });
+    assert.ok(lines.some((line) => /^account deleted: acc-.* \(an earlier attempt deleted it; its answer was lost\)$/.test(line)), lines.join("\n"));
+    assert.equal(asked.filter((request) => request.route === LOGIN_ROUTE).length, 1);
+  }
+  // Counterexamples: a 404 on the first try (nothing was lost) is not a deletion; nor is one whose sign-in still works.
+  for (const [deletes, login] of [[[gone], refused], [[new Error("socket hang up"), gone], { status: 200, body: { data: { csrfToken: "c" } }, cookies: [] }]]) {
+    let tries = 0;
+    const { send } = scripted({ [`POST ${REGISTER_ROUTE}`]: registered, [`DELETE ${ACCOUNT_ROUTE}`]: () => deletes[Math.min(tries++, deletes.length - 1)],
+      [`POST ${LOGIN_ROUTE}`]: login });
+    const account = await openThrowawayAccount({ base: BASE, send, prefix: "acc", say: () => {}, signals: false, attempts: 2, sleep: async () => {} });
+    assert.equal((await account.close()).deleted, false);
+  }
+});
