@@ -29,6 +29,7 @@ import drug_label_index
 import fixtures
 import jurisdictions
 import literature_identity
+from source_identity import distinct_sources, guideline_capture_key, index_suffix
 from disproportionality import SIGNAL_RULE, contingency_metrics
 
 
@@ -1117,11 +1118,15 @@ def _evimed_evidence_records(query, limit, compact=False):
     data, endpoint = _evimed_post("search/api/evidence", {"query": query[:512]})
     records = _list(data.get("paper"))
     items, sources = [], []
-    for index, value in enumerate(records[:limit]):
+    for value in records[:limit]:
         record = _dict(value)
         title = _first_text(record.get("title"), record.get("literatureTitle"))
-        identifier = str(record.get("id") or record.get("paperId") or record.get("pmid") or record.get("doi") or index).strip()
         record_url = _evimed_record_url(record.get("url"))
+        identifier = index_suffix(
+            record, ("id", "paperId", "pmid", "doi"),
+            title, record.get("journal"), record.get("year"),
+            record.get("authors") or record.get("author") or record.get("authorList"), url=record_url,
+        )
         item = {
             "id": "EVIMED-PAPER:%s" % identifier,
             "title": title,
@@ -1273,21 +1278,23 @@ def _evimed_literature_records(arguments, compact=False):
     duplicates = len(records) - len(groups)
     kept_at = [members[0] for members in groups]
 
-    def item_id(position):
-        """The item id of the record kept at `position` of the distinct list (what a label names)."""
-        return "EVIMED-LITERATURE:%s" % str(_dict(records[kept_at[position]]).get("id") or position).strip()
+    def item_id(index):
+        record = _dict(records[index])
+        record_url = _evimed_record_url(record.get("url"))
+        return "EVIMED-LITERATURE:" + index_suffix(
+            record, ("id",), record.get("title"), record.get("journal"), record.get("year"),
+            record.get("authors"), record.get("doi"), record.get("pmid"), url=record_url,
+        )
 
-    position_of = {kept: position for position, kept in enumerate(kept_at)}
     page_positions = list(range(len(groups)))[offset:offset + limit]
     items, sources, ambiguous = [], [], 0
     for position in page_positions:
         record = _dict(records[kept_at[position]])
         title = _first_text(record.get("title"))
-        identifier = item_id(position)[len("EVIMED-LITERATURE:"):]
         record_url = _evimed_record_url(record.get("url"))
         journal = record.get("journal")
         item = {
-            "id": "EVIMED-LITERATURE:%s" % identifier,
+            "id": item_id(kept_at[position]),
             "title": title,
             "url": record_url,
             "database": _index_database(record_url),
@@ -1307,7 +1314,7 @@ def _evimed_literature_records(arguments, compact=False):
                     item[key] = str(record.get(key)).strip()
         label = identity_labels.get(kept_at[position])
         if label:
-            item["identityCheck"] = _identity_check(label["status"], [item_id(position_of[other]) for other in label["with"]])
+            item["identityCheck"] = _identity_check(label["status"], [item_id(other) for other in label["with"]])
             ambiguous += 1
         items.append({key: value for key, value in item.items() if value not in (None, "", [])})
         sources.append(_source(item["id"], title, record_url, "evimed-literature"))
@@ -1424,7 +1431,6 @@ def _preserve_guideline_text(identifier, title, record):
         return None
     try:
         workspace = managed_workspace()
-        digest = hashlib.sha256(("evimed-guide:%s" % identifier).encode("utf-8")).hexdigest()[:16]
         header = "# %s\n\n" % (title or identifier)
         meta = "".join(
             "- %s: %s\n" % (label, record.get(key))
@@ -1436,7 +1442,7 @@ def _preserve_guideline_text(identifier, title, record):
             "id": "EVIMED-GUIDE:%s" % identifier, "title": title or identifier,
             "url": _evimed_record_url(record.get("url")), "tool": "guideline_search", "source": "evimed-guideline",
         })
-        paths = preserve(workspace, Path(".evimed-sources") / "evimed-guidelines" / digest, artifacts)
+        paths = preserve(workspace, Path(".evimed-sources") / "evimed-guidelines" / guideline_capture_key(identifier), artifacts)
         return {"path": paths["guideline.md"], "sha256": hashlib.sha256(payload).hexdigest()}
     except Exception:
         # isolated: evimed_guideline_preservation_failures_total
@@ -1484,17 +1490,21 @@ def _evimed_guidelines(arguments):
         data, endpoint = _evimed_post_retrying("review/api/guide", body)
         records = _list(data.get("list"))
     items, sources, artifact_sha256s = [], [], {}
-    for index, value in enumerate(records[:limit]):
+    for value in records[:limit]:
         record = _dict(value)
         title = _first_text(record.get("title"))
-        identifier = str(record.get("guideId") or record.get("id") or index).strip()
         record_url = _evimed_record_url(record.get("url"))
+        publisher = record.get("publisher") or record.get("formulator")
+        identifier = index_suffix(
+            record, ("guideId", "id"), title, publisher,
+            record.get("year") or str(record.get("publicationDate") or "")[:4], url=record_url,
+        )
         item = {
             "id": "EVIMED-GUIDE:%s" % identifier,
             "title": title,
             "url": record_url,
             "year": record.get("year"),
-            "publisher": record.get("publisher") or record.get("formulator"),
+            "publisher": publisher,
             "summary": str(record.get("summary") or record.get("introduction") or "")[:4000],
             "jurisdiction": record.get("jurisdiction") or record.get("region") or record.get("country"),
             "language": record.get("language"),
@@ -1549,11 +1559,14 @@ def _evimed_trial_records(arguments):
     data, endpoint = _evimed_post("review/api/clinical-trial", body)
     records = _list(data.get("list"))
     items, sources = [], []
-    for index, value in enumerate(records[:limit]):
+    for value in records[:limit]:
         record = _dict(value)
         title = _first_text(record.get("title"))
-        identifier = str(record.get("registrationNo") or record.get("cochraneId") or index).strip()
         record_url = _citable_url(_first_text(record.get("url")))
+        identifier = index_suffix(
+            record, ("registrationNo", "cochraneId"), title, record.get("primarySponsor"),
+            record.get("registrationDate") or record.get("year"), record.get("journal"), url=record_url,
+        )
         item = {
             "id": identifier,
             "title": title,
@@ -1584,11 +1597,14 @@ def patent(arguments):
     limit = min(arguments.get("limit", 10), 100)
     data, endpoint = _evimed_post("review/api/patent", {"query": arguments["query"][:512], "count": limit})
     items, sources = [], []
-    for index, value in enumerate(_list(data.get("list"))[:limit]):
+    for value in _list(data.get("list"))[:limit]:
         record = _dict(value)
         title = _first_text(record.get("title"), record.get("patentNumber"))
-        identifier = str(record.get("id") or record.get("patentNumber") or index).strip()
         record_url = _citable_url(_first_text(record.get("url")))
+        identifier = index_suffix(
+            record, ("id", "patentNumber"), title, record.get("patentee"), record.get("applicationDate"),
+            record.get("announcementDate"), record.get("source"), url=record_url,
+        )
         item = {
             "id": "EVIMED-PATENT:%s" % identifier,
             "title": title,
@@ -1653,13 +1669,17 @@ def _evimed_instruction_records(arguments):
         "storage": "storage",
     }
     for registry in selected:
-        for index, value in enumerate(_list(data.get(registry))):
+        for value in _list(data.get(registry)):
             if len(items) >= limit:
                 break
             record = _dict(value)
             title = _first_text(record.get("tradeNames"), record.get("genericNames"), record.get("englishName"), arguments["drug"])
             record_url = _citable_url(_first_text(record.get("url"), record.get("pdfUrl")))
-            identifier = str(record.get("id") or "%s-%d" % (registry, index)).strip()
+            identifier = index_suffix(
+                record, ("id",), registry, record.get("tradeNames"), record.get("genericNames"),
+                record.get("englishName"), record.get("enterpriseName"), record.get("specifications"),
+                record.get("approvalNumber"), record.get("revisionDate"), record.get("approvalDates"), url=record_url,
+            )
             item = {
                 "id": "EVIMED-LABEL:%s" % identifier,
                 "title": title,
@@ -2832,14 +2852,9 @@ def _composite(arguments, mode):
     sections = {
         name: _list(_dict(results[name].get("data")).get("items")) for name in _COMPOSITE_SEARCHES
     }
-    combined_sources = [source for name in _COMPOSITE_SEARCHES for source in _list(results[name].get("sources"))]
-    sources = []
-    seen_sources = set()
-    for source in combined_sources:
-        key = (source.get("source"), source.get("id"), source.get("url"))
-        if key not in seen_sources:
-            seen_sources.add(key)
-            sources.append(source)
+    sources = distinct_sources(
+        source for name in _COMPOSITE_SEARCHES for source in _list(results[name].get("sources"))
+    )
     returned = sum(len(items) for items in sections.values())
     searches = {entry["search"]: {key: value for key, value in entry.items() if key != "search"} for entry in entries}
     outcome = _packet_outcome(entries, returned)
@@ -2949,13 +2964,6 @@ def drug_selection(arguments):
             "warnings": list(dict.fromkeys(warnings)),
             "next_actions": ["Broaden the indication or candidate list, or supply institution-specific evidence for these medicines."],
         }
-    unique_sources = []
-    seen_sources = set()
-    for source in sources:
-        key = (source.get("source"), source.get("id"), source.get("url"))
-        if key not in seen_sources:
-            seen_sources.add(key)
-            unique_sources.append(source)
     return {
         "status": "warning",
         "summary": "Retrieved a traceable evidence-coverage inventory for %d candidate medicines." % len(records),
@@ -2963,7 +2971,7 @@ def drug_selection(arguments):
             "items": records, "weights": arguments.get("selectionCriteria") or [], "budgetContext": arguments.get("budgetContext"),
             **({"notConfigured": not_configured} if not_configured else {}),
         },
-        "sources": unique_sources,
+        "sources": distinct_sources(sources),
         "warnings": list(dict.fromkeys(warnings)),
         "next_actions": ["Assess each domain from this evidence, then call evimed_drug_selection_evaluation with action=compile and an institution-supplied scoring rubric to obtain a transparent weighted score."],
     }

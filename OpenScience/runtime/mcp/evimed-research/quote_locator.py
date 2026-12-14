@@ -35,7 +35,6 @@ from __future__ import annotations
 import array
 import bisect
 import difflib
-import hashlib
 import os
 import re
 import stat
@@ -44,6 +43,7 @@ from functools import lru_cache
 from pathlib import PurePosixPath
 
 import drug_label_index
+from source_identity import guideline_capture_key
 
 NORMALIZATION = "evimed-quote-v1"
 SOURCES_DIR = ".evimed-sources"
@@ -791,8 +791,8 @@ def _capture_roots(source_id: str) -> list[tuple[str, tuple[str, ...]]]:
         return [("%s/official-pages/%s" % (SOURCES_DIR, page.group(1)), ("page.md",))]
     guide = re.fullmatch(r"EVIMED-GUIDE:(.{1,256})", value)
     if guide:
-        digest = hashlib.sha256(("evimed-guide:%s" % guide.group(1)).encode("utf-8")).hexdigest()[:16]
-        return [("%s/evimed-guidelines/%s" % (SOURCES_DIR, digest), ("guideline.md",))]
+        value = guide.group(1)
+        return _guideline_roots(value)
     if value.startswith("label:"):
         # The drug-label index files a label under the digest of its approval
         # number; one section is one file, and a bare label id means all of
@@ -805,8 +805,12 @@ def _capture_roots(source_id: str) -> list[tuple[str, tuple[str, ...]]]:
             return []
         names = (section,) if section else tuple(slug for slug, _title in drug_label_index.SECTIONS)
         return [(drug_label_index.capture_root(approval), tuple("%s.md" % name for name in names))]
-    digest = hashlib.sha256(("evimed-guide:%s" % value).encode("utf-8")).hexdigest()[:16]
-    return [("%s/evimed-guidelines/%s" % (SOURCES_DIR, digest), ("guideline.md",))]
+    return _guideline_roots(value)
+
+
+def _guideline_roots(identifier):
+    keys = dict.fromkeys((guideline_capture_key(identifier), guideline_capture_key(identifier, legacy=True)))
+    return [("%s/evimed-guidelines/%s" % (SOURCES_DIR, key), ("guideline.md",)) for key in keys]
 
 
 def resolve_artifacts(workspace: str, source_id: str) -> list[str]:

@@ -2024,6 +2024,8 @@ test("a submission records what the run retrieved into its snapshot and names a 
     skillBodies: { ...SKILL_BODIES, "comprehensive-drug-evaluation": "## 方法\n评价。\n" },
     evidenceRecords: [
       { runId: "combined_run", tool: "literature_search", query: "dapagliflozin CKD", sourceId: "pmid:32970396", pmid: "32970396", title: "DAPA-CKD", url: "https://pubmed.ncbi.nlm.nih.gov/32970396/", status: "queued", recordedAt: "2026-09-27T07:09:46Z" },
+      { runId: "combined_run", tool: "guideline_search", sourceId: "EVIMED-GUIDE:1", title: "Synthetic CKD guideline", status: "queued", recordedAt: "2026-09-27T07:10:00Z" },
+      { runId: "combined_run", tool: "comprehensive_drug_evaluation", sourceId: "EVIMED-GUIDE:1", title: "Synthetic polypharmacy consensus", status: "queued", recordedAt: "2026-09-27T07:11:00Z" },
       // Another conversation's retrieval in the same project container.
       { runId: "other_run", tool: "web_read", sourceId: "https://www.nmpa.gov.cn/", url: "https://www.nmpa.gov.cn/", status: "ready", recordedAt: "2026-09-27T07:00:00Z" },
     ],
@@ -2071,8 +2073,13 @@ test("a submission records what the run retrieved into its snapshot and names a 
   // and only this run's retrieval is in it.
   const snapshot = JSON.parse(String(f.files.get(`${base}/evidence-snapshot.json`)));
   assert.equal(snapshot.scope, "CKD");
-  assert.deepEqual(snapshot.retrieved.map((/** @type {any} */ row) => [row.sourceId, row.tool, row.url]), [["pmid:32970396", "literature_search", "https://pubmed.ncbi.nlm.nih.gov/32970396/"]]);
-  assert.deepEqual(first.value.data.retrieved, { file: "deliverables/d-cde/evidence-snapshot.json", sources: 1 });
+  assert.deepEqual(snapshot.retrieved.map((/** @type {any} */ row) => [row.sourceId, row.tool, row.identityStatus]), [
+    ["pmid:32970396", "literature_search", undefined],
+    ["EVIMED-GUIDE:1", "guideline_search", "source_id_collision"],
+    ["EVIMED-GUIDE:1", "comprehensive_drug_evaluation", "source_id_collision"],
+  ]);
+  assert.equal(snapshot.retrieved[0].url, "https://pubmed.ncbi.nlm.nih.gov/32970396/");
+  assert.deepEqual(first.value.data.retrieved, { file: "deliverables/d-cde/evidence-snapshot.json", sources: 3 });
 
   // Fixed inside the turn: the portal link is gone, the package is accepted.
   f.writeFiles(new Map([[`${base}/comprehensive-evaluation-report.md`, report(false)]]));

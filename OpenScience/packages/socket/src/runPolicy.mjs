@@ -56,6 +56,7 @@ import {
 } from '@evimed/domain'
 import { SKILL_BODY_MAX_CHARS } from './skillBodies.mjs'
 import { learnedMethodCardLines, splitMountedMethods } from './learnedMethods.mjs'
+import { sourceIdentityFields } from './evidenceIngest.mjs'
 
 /**
  * A method the capsule plugin mounted (`plugins/capsule.mjs` `loadMethods`):
@@ -1331,11 +1332,11 @@ export function sourceArtifactPaths(records, runId) {
  * a 113-line script to do it — so "recorded" meant "the model wrote it down".
  * @param {readonly Record<string, any>[] | null | undefined} records evidence rows
  * @param {string} runId the run these must belong to; '' records nothing
- * @returns {Record<string, string>[]} one row per source id, oldest first
+ * @returns {Record<string, string>[]} one row per source, oldest first
  */
 export function retrievalRecord(records, runId) {
   const rank = { queued: 0, stale: 1, ready: 2, rejected: 3, verified: 4 }
-  /** @type {Map<string, Record<string, string>>} */
+  /** @type {Map<string, Record<string, string>[]>} */
   const bySource = new Map()
   for (const record of records ?? []) {
     // Only this run's rows, and never an unstamped one: two roots in one
@@ -1349,19 +1350,33 @@ export function retrievalRecord(records, runId) {
       const value = record[field]
       if (typeof value === 'string' && value.trim()) row[field] = value.trim()
     }
-    const previous = bySource.get(sourceId)
-    if (!previous) {
-      bySource.set(sourceId, row)
-      continue
-    }
-    // The first retrieval names the tool and the time; a later one may fill
-    // what it lacked and may only move the status forward.
-    const merged = { ...row, ...previous }
-    const later = (rank[/** @type {keyof typeof rank} */ (row.status)] ?? 0) > (rank[/** @type {keyof typeof rank} */ (previous.status)] ?? 0)
-    if (later) merged.status = row.status
-    bySource.set(sourceId, merged)
+    const group = bySource.get(sourceId) ?? []
+    group.push(row)
+    bySource.set(sourceId, group)
   }
-  return [...bySource.values()].sort((left, right) => String(left.recordedAt ?? '').localeCompare(String(right.recordedAt ?? '')) || left.sourceId.localeCompare(right.sourceId))
+  const order = (/** @type {Record<string, string>} */ left, /** @type {Record<string, string>} */ right) =>
+    (left.recordedAt ?? '').localeCompare(right.recordedAt ?? '') || left.sourceId.localeCompare(right.sourceId)
+  return [...bySource.values()].flatMap((group) => {
+    const rows = group.sort(order)
+    const identities = rows.map(sourceIdentityFields)
+    const collision = identities[0].some((_, index) =>
+      new Set(identities.map((fields) => fields[index]).filter(Boolean)).size > 1)
+    /** @type {Map<string, Record<string, string>>} */
+    const variants = new Map()
+    for (const [index, row] of rows.entries()) {
+      // In a conflict, sparse observations cannot be assigned to one of the
+      // candidates. Merge only identical metadata within that source id.
+      const key = collision ? JSON.stringify(identities[index]) : ''
+      const previous = variants.get(key)
+      const merged = { ...row, ...previous }
+      if (collision) merged.identityStatus = 'source_id_collision'
+      if ((rank[/** @type {keyof typeof rank} */ (row.status)] ?? 0) > (rank[/** @type {keyof typeof rank} */ (previous?.status)] ?? 0)) {
+        merged.status = row.status
+      }
+      variants.set(key, merged)
+    }
+    return [...variants.values()]
+  }).sort(order)
 }
 
 /**

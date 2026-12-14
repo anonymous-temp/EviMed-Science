@@ -52,8 +52,22 @@ const PRESERVING_TOOL_BASE_NAMES = new Set(['open_access_full_text', 'web_read',
  */
 const ASSESSMENT_TOOL_BASE_NAMES = new Set(['comprehensive_drug_evaluation', 'drug_selection_evaluation', 'offlabel_evidence_packet'])
 
-/** Characters of a title kept on a record: enough to recognise the work. */
-const TITLE_LIMIT = 300
+/** Match the research MCP's source title limit so a differing suffix survives. */
+const TITLE_LIMIT = 2048
+
+/**
+ * Populated document metadata that can disagree under a reused source id.
+ * @param {{ title?: string, url?: string, doi?: string, pmid?: string }} row
+ * @returns {[string, string, string, string]}
+ */
+export function sourceIdentityFields(row) {
+  return [
+    (row.title ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase(),
+    (row.url ?? '').trim(),
+    (row.doi ?? '').trim().toLowerCase().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/, ''),
+    (row.pmid ?? '').trim(),
+  ]
+}
 
 /**
  * Whether a call is a retrieval whose result names sources: one of the search
@@ -168,15 +182,18 @@ export function evidenceFromOutcome(call, outcome, context) {
     // row was without the tool result, which only the transcript holds.
     const url = typeof source.url === 'string' && /^https?:\/\//i.test(source.url.trim()) ? source.url.trim() : ''
     const pmid = /^\d{1,9}$/.test(String(source.pmid ?? '').trim()) ? String(source.pmid).trim() : ''
+    const doi = source.doi ? String(source.doi) : ''
     const title = typeof source.title === 'string' ? source.title.trim().slice(0, TITLE_LIMIT) : ''
     const artifactPaths = preservedTexts.filter((path) => path !== artifactPath)
     records.push({
-      evidenceId: context.digest(`${context.runId}:${base}:${sourceId}`),
+      // The durable table keys by evidenceId. Keep conflicting documents even
+      // when the same tool reports the same source id again.
+      evidenceId: JSON.stringify([context.runId, base, sourceId, ...sourceIdentityFields({ title, url, doi, pmid })]),
       runId: context.runId,
       tool: base,
       query,
       sourceId,
-      ...(source.doi ? { doi: String(source.doi) } : {}),
+      ...(doi ? { doi } : {}),
       ...(pmid ? { pmid } : {}),
       ...(title ? { title } : {}),
       ...(url ? { url } : {}),

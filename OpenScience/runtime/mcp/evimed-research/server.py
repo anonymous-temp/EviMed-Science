@@ -33,6 +33,7 @@ import open_access_fulltext
 import web_read
 import quote_locator
 import source_types
+from source_identity import evidence_item_id, source_id_collisions
 import search_ledger
 import drug_label_index
 from immutable_capture import ImmutableCaptureError, managed_workspace, preserve
@@ -1516,8 +1517,8 @@ def _deduplicate(items):
     unique = []
     duplicates = []
     indexes = {"doi": {}, "pmid": {}, "url": {}, "title": {}}
-    for position, item in enumerate(items):
-        item_id = item.get("id") or "item-%d" % (position + 1)
+    for item in items:
+        item_id = evidence_item_id(item)
         keys = []
         if item.get("doi") and _usable_identifier(item["doi"]):
             keys.append(("doi", _normalize_doi(item["doi"])))
@@ -2254,11 +2255,15 @@ def _with_source_types(name, result):
         return result
     data = result.get("data") if isinstance(result.get("data"), dict) else {}
     items = [item for item in data.get("items", []) if isinstance(item, dict)] if isinstance(data.get("items"), list) else []
+    collisions = source_id_collisions(result["sources"])
+    if collisions:
+        result["data"] = {**data, "sourceIdCollisions": collisions}
     by_id = {str(item.get("id")): item for item in items if item.get("id") is not None}
     for source in result["sources"]:
         if not isinstance(source, dict):
             continue
-        item = by_id.get(str(source.get("id")), {})
+        identifier = str(source.get("id"))
+        item = by_id.get(identifier, {}) if identifier not in collisions else {}
         if source_types.is_source_type(source.get("sourceType")):
             kind = source["sourceType"]
         else:
