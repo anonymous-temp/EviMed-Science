@@ -207,6 +207,12 @@ export async function openThrowawayAccount({
         const again = await send({ method: "POST", route: LOGIN_ROUTE, headers: origin, body: { username: id, password } }).catch(() => null);
         const token = String(again?.body?.data?.csrfToken ?? "");
         if (again?.status === 200 && token) { csrfToken = token; continue; }
+        if (again?.status === 401 && again.body?.code === "invalid_credentials") {
+          // The product refuses the password this account was made with only when the account no longer exists: an
+          // earlier deletion whose answer was lost took it and its session (2026-12-14 battery, baseline CES).
+          say(`account deleted: ${id} (it no longer exists: its session ended and its own sign-in is refused)`);
+          return { deleted: true, reason: null };
+        }
         reason = `${reason}; and signing in again answered ${again?.status ?? "nothing"}`;
         break;
       }
