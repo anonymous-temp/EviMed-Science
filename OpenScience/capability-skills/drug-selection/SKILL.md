@@ -26,6 +26,8 @@ Record the institution's criteria, domain definitions, weights, thresholds, and 
 
 ## 2. Retrieve and freeze evidence
 
+For labels, dose adjustments or costs, read [product evidence](references/product-evidence.md).
+
 For every candidate, call `mcp__evimed__drug_selection_evaluation` with `action: retrieve`. Use `mcp__evimed__drug_label_search`, `mcp__evimed__guideline_search`, `mcp__evimed__clinical_trial_search`, and `mcp__evimed__literature_search` only to fill a declared gap or cross-check a material claim. Use `mcp__evimed__data_source_catalog` and `mcp__evimed__biomedical_source_search` for an identified active-source gap; a catalog-only or blocked source is not evidence.
 
 Use `mcp__evimed__pharmacy_reference_search` only for configured private formulary

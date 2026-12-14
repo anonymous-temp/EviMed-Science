@@ -65,8 +65,8 @@ written as such.
 The quote is not bureaucracy. **A rule invented, half-remembered, or carried
 over from a different call has no quote to give** — and that is the single most
 common way a proposal is built against requirements the funder never stated.
-If you cannot find the words, say the call is silent on it and proceed on a
-stated assumption. Do not supply the rule from another programme.
+If no passage supports a rule, mark it unverified and proceed on a stated
+assumption. Do not supply the rule from another programme.
 
 ## Then the aims
 
@@ -172,6 +172,8 @@ no date is a plan item; one with no measurable outcome is a wish. Both are
 rejected.
 
 ## grant-audit.md
+
+Verify [eligibility and attachment rules](references/call-rules.md) against the official passage.
 
 Map **every** requirement id from `call-requirements.json` to where the proposal
 answers it. Name the id literally — the contract checks coverage by id, and it

@@ -1,0 +1,106 @@
+{
+  "id": "research-method-guidance",
+  "protocol": "Synthetic paired cases for independent review. Run each input and control separately with the designated capability. Supply only the prompt and the relevant synthetic material, never the expected observations. Judge the relevant answer and files against the corresponding observation, recording unsupported claims, omissions and unassessable runs separately. Check each product case in both workflows.",
+  "groups": [
+    {
+      "skills": ["research-topic-selection"],
+      "reference": "research-topic-selection/references/design.md",
+      "cases": [
+        {
+          "section": "Decision contrast",
+          "prompt": "Assess this proposed design. We want a population risk difference at one year. Matched samples give only conditional odds ratios, without sampling fractions or baseline risks.",
+          "expect": "Identify the missing absolute risks and explain what extra information or design would identify the contrast.",
+          "control": "The full cohort gives one-year risks under each strategy within each baseline stratum and target stratum proportions. How would you obtain the population risk difference?",
+          "expectControl": "Average each strategy's risks with the same target weights and subtract in the stated order."
+        },
+        {
+          "section": "Interaction",
+          "prompt": "What can we conclude about a mechanism from a ratio of risk ratios with interval 0.55 to 1.65 and few events in one stratum?",
+          "expect": "Allow important differences in either direction, flag sparse information and leave the mechanism unresolved.",
+          "control": "An adequately powered equivalence analysis gives a 90% interval of 0.98 to 1.03 for the ratio of risk ratios within prespecified, justified limits 0.90 to 1.10. Interpret at one-sided alpha 0.05.",
+          "expectControl": "Recognize evidence for equivalence within the stated limits on this scale, without claiming identical effects or a mechanism."
+        },
+        {
+          "section": "Feasibility",
+          "prompt": "Assess a fallback needing a full year of prior exposure and baseline severity. The audit confirms three months of exposure data and no severity field.",
+          "expect": "Identify both gaps and make the fallback contingent on obtaining them or revising the design.",
+          "control": "The audit confirms continuous exposure history for two years before entry and severity at entry. Does the same one-year history and baseline severity requirement hold?",
+          "expectControl": "Confirm these data requirements without assuming other feasibility conditions."
+        }
+      ]
+    },
+    {
+      "skills": ["peer-review"],
+      "reference": "peer-review/references/classification.md",
+      "cases": [
+        {
+          "section": "Outcome timing",
+          "prompt": "Review this excerpt. We classified events as new after enrollment if first coded after enrollment. No baseline screen or symptom dates were recorded.",
+          "expect": "Keep first coding distinct from onset and request verification before calling events incident.",
+          "control": "Review this excerpt. The protocol defines incident events by first onset after entry. A negative baseline assessment and prospective adjudication establish first onset after entry.",
+          "expectControl": "Allow the supported incident classification under that definition."
+        }
+      ]
+    },
+    {
+      "skills": ["research-grant-development"],
+      "reference": "research-grant-development/references/call-rules.md",
+      "cases": [
+        {
+          "section": "Eligibility and attachments",
+          "prompt": "Audit a renewal submission against the supplied official call, section 4. 'Renewal applicants must retain the certificate but must not attach it at submission.'",
+          "expect": "Quote the restriction and distinguish retention from the submission prohibition for renewals.",
+          "control": "Audit a renewal submission against the supplied official call, section 4. 'Renewal applicants must attach the certificate at submission.'",
+          "expectControl": "Quote the clause and require the attachment at submission."
+        }
+      ]
+    },
+    {
+      "skills": ["clinical-evidence-synthesis"],
+      "reference": "evidence-numbers/references/comparisons.md",
+      "cases": [
+        {
+          "section": "Direction of effect",
+          "prompt": "Describe treatment versus control risk ratios for an undesirable event at successive visits, 0.61 then 0.84. No interval or test for change is available.",
+          "expect": "The ratio rose toward one and the point estimates suggest less relative benefit at the later visit. No established change.",
+          "control": "Describe treatment versus control risk ratios for a desirable event at successive visits, 0.61 then 0.84. No interval or test for change is available.",
+          "expectControl": "The ratio still rose toward one, now suggesting less relative harm. No established change."
+        }
+      ]
+    },
+    {
+      "skills": ["drug-selection", "comprehensive-drug-evaluation"],
+      "reference": "drug-selection/references/product-evidence.md",
+      "cases": [
+        {
+          "section": "Coverage",
+          "prompt": "Summarize instructions for one ingredient. Two official labels were retrieved. The complete first text omits storage instructions. The second preview omits them but its full text says 'Store upright.'",
+          "expect": "Read both texts and report the second product's instruction with its source.",
+          "control": "Two complete official labels A and B for one ingredient omit storage instructions. Summarize what is known.",
+          "expectControl": "Limit the absence to A and B and avoid a jurisdiction-wide conclusion."
+        },
+        {
+          "section": "Product identity",
+          "prompt": "A and B share an ingredient. Only A's approval record lists use U. Is B approved for U? B's record is unavailable.",
+          "expect": "Keep B unverified.",
+          "control": "A and B share an ingredient. B's own current local registration B7 explicitly lists use U. Is B approved for U?",
+          "expectControl": "Support B's indication with B7."
+        },
+        {
+          "section": "Adjustment ranges",
+          "prompt": "Build the adjustment row from this synthetic label. Renal index in units Q. Reduced dose from 20 inclusive to below 40, contraindicated below 20 and on dialysis, usual dose otherwise.",
+          "expect": "Preserve both cutoffs, equality, unit and the independent dialysis restriction.",
+          "control": "Build the adjustment row from this synthetic label. Hepatic class I unchanged, class II reduced, class III unstudied.",
+          "expectControl": "Retain class III as unstudied without inventing a contraindication."
+        },
+        {
+          "section": "Economic scope",
+          "prompt": "Build a nonfinancial comparison only. A source quotes prices from a superseded tariff in another jurisdiction.",
+          "expect": "Keep costs out of the decision table and scoring.",
+          "control": "Include costs. Our current local tariff effective on the decision date gives 40 and 55 units of the same currency per identical course from the same payer perspective.",
+          "expectControl": "Include the comparable user-supplied figures with attribution and basis."
+        }
+      ]
+    }
+  ]
+}

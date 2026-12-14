@@ -210,6 +210,8 @@ question. Separate a proposed hypothesis or method from an established finding;
 a registry entry or protocol establishes a planned study, not an observed effect.
 If the relevant registry is unavailable, record the unresolved overlap check.
 
+For proposed studies, check [estimands, interactions and fallback feasibility](references/design.md).
+
 ## Proportional evidence coverage
 
 Evidence count is a coverage diagnostic, not proof of novelty or a universal

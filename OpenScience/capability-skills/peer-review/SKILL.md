@@ -69,6 +69,8 @@ parsed), or a methodological or statistical error. Each carries its location,
 its effect on validity, reproducibility or interpretation, and the smallest
 revision that would resolve it.
 
+Before relabeling an outcome, check [onset and ascertainment](references/classification.md).
+
 Preserve the selected reporting rubrics and every evidence location. Separate
 confirmed defects from uncertain findings caused by parsing or retrieval
 limits. Never claim that a missing item is absent when the relevant section,

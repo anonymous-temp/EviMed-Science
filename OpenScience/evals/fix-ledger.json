@@ -4738,6 +4738,20 @@
   ],
   "kind": "property",
   "test": "deploy/specialist-adapter/test_service.py::test_research_knowledge_snapshot_is_optional_and_read_only"
+ },
+ {
+  "id": "CMD1213-METHOD-GUIDANCE",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(skills): six research skills check design contrasts, outcome timing, call rules, effect direction and product evidence on demand",
+  "class": "model-language",
+  "source": [
+   "Independent paired review of the 2026-12-13 release battery (candidate 6530b772f946 vs live 44dd6db88a6c): ten critical content errors that both releases make (topic selection x3, peer review, grant call rule, effect-direction wording, unread retrieved label, product-level indication, renal contraindication boundary, unsupplied cost data); owner ruling 2026-12-14 put shared critical errors on a repair list"
+  ],
+  "kind": "eval",
+  "eval": "evals/capability-audit/fixtures/method-guidance.json#research-method-guidance",
+  "test": "packages/socket/test/skillBodies.test.mjs::each paired research case has a reachable method section after skill capping",
+  "note": "Counterexample: a conditional odds ratio presented as a population risk difference. Positive control: target distribution and risks under each strategy permit standardization. Ten paired cases cover the other classes; live effect measured by the 1b paired battery and the 18 blind briefs."
  }
  ]
 }
