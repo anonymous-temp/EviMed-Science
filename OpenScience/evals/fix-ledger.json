@@ -4869,6 +4869,19 @@
   "kind": "property",
   "test": "packages/socket/test/combinedPlan.test.mjs::a submitted evaluation must reconcile retained copies before the next clean submission",
   "note": "Counterexample: a revised report submitted while evaluation-summary.json repeated the withdrawn sentence twice returned ok=true; it now returns the required revision-copy issue (file, first location, count, never the text) and the identical clean resubmission is accepted. Positive controls: consistent packages, failed and foreign edits, ordinary file deliverables unchanged. Same 14-code-point minimum and bounds as the server check."
+ },
+ {
+  "id": "CMD1213-DISPATCH-ADMISSION-BUSY",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(ops): the acceptance driver asks again when the deployment refuses a dispatch as admission-busy, with the same dispatch id and a bound",
+  "class": "concurrency",
+  "source": [
+   "Release battery 1b on production 2026-12-14 03:15-03:39Z: four baseline slots (meta-analysis, bibliometric-analysis, drug-selection, peer-review) ended with no run because POST /api/agent-runs/dispatch answered 409 runtime_prompt_admission_busy (\"Prompt admission is busy. Retry shortly.\") while the host was saturated; the driver treated the server-side retry signal as a final refusal"
+  ],
+  "kind": "property",
+  "test": "evals/research-knowledge/blind/driver.test.mjs::a dispatch refused as admission-busy is asked again with the same id, a bounded number of times; another refusal is final",
+  "note": "Positive control: busy twice then accepted -> three dispatches with one id, run observed. Counterexamples: a different 409 (account_budget_exhausted) is not retried; busy past the bound fails after 1 + N tries."
  }
  ]
 }

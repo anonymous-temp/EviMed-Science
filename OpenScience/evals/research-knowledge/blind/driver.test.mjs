@@ -12,6 +12,7 @@ const mock = `
   import { appendFileSync } from "node:fs";
   const terminal = { id: "blind-run", sessionId: "blind-session", status: "succeeded", artifacts: ["review.md"] };
   let toolReads = 0;
+  const dispatches = [];
   globalThis.fetch = async (url, options) => {
     const address = new URL(url);
     assert.equal(address.hostname, "offline.invalid");
@@ -28,6 +29,13 @@ const mock = `
       case "/api/research-sessions/blind-session": break;
       case "/api/agent-runs/dispatch":
         assert.equal(JSON.parse(options.body).text, "Standalone prompt");
+        dispatches.push(JSON.parse(options.body).dispatchId);
+        if (process.env.BLIND_TEST_DISPATCH === "busy" && dispatches.length <= 2
+          || process.env.BLIND_TEST_DISPATCH === "always-busy")
+          return Response.json({ error: "Prompt admission is busy. Retry shortly.", code: "runtime_prompt_admission_busy" }, { status: 409 });
+        if (process.env.BLIND_TEST_DISPATCH === "quota")
+          return Response.json({ error: "Over budget.", code: "account_budget_exhausted" }, { status: 409 });
+        if (dispatches.some(id => id !== dispatches[0])) assert.fail("a retry must keep its dispatch id");
         assert.equal(JSON.parse(options.body).automated, true);
         status = 202;
         data = terminal;
@@ -57,7 +65,7 @@ const mock = `
   };
 `;
 
-function fixture(t, mode) {
+function fixture(t, mode, dispatch = "") {
   const work = mkdtempSync(path.join(os.tmpdir(), "blind-driver-"));
   t.after(() => rmSync(work, { force: true, recursive: true }));
   const outfile = path.join(work, "results");
@@ -67,7 +75,7 @@ function fixture(t, mode) {
   writeFileSync(loader, mock);
   writeFileSync(prompt, "Standalone prompt\n");
   writeFileSync(requestFile, "");
-  const env = { ...process.env, BLIND_TEST_REQUESTS: requestFile, BLIND_TEST_TRACE: mode };
+  const env = { ...process.env, BLIND_TEST_REQUESTS: requestFile, BLIND_TEST_TRACE: mode, BLIND_TEST_DISPATCH: dispatch };
   const run = (args) => execFileSync(process.execPath, ["--import", loader, driver, "--capability", "peer-review",
     "--base", "https://offline.invalid", "--session", "blind-session", ...args], { env, timeout: 5000, stdio: "pipe" });
   return { run, outfile, prompt, requests: () => readFileSync(requestFile, "utf8").trim().split("\n").filter(Boolean) };
@@ -100,4 +108,21 @@ test("standalone label without an isolated prompt and output is rejected before 
     ["--brief", "catalogued", "--brief-id", "free-fixture", "--prompt-file", f.prompt, "--results-dir", f.outfile],
   ]) assert.throws(() => f.run(args), /--brief-id requires/);
   assert.deepEqual(f.requests(), []);
+});
+
+test("a dispatch refused as admission-busy is asked again with the same id, a bounded number of times; another refusal is final", t => {
+  const count = (f) => f.requests().filter(route => route === "/api/agent-runs/dispatch").length;
+  const base = (f) => ["--brief-id", "busy-fixture", "--prompt-file", f.prompt, "--results-dir", f.outfile, "--admission-retry-ms", "1", "--admission-retries", "3"];
+  // Positive control: busy twice, then accepted -> the run is observed and captured.
+  const busy = fixture(t, "preserved", "busy");
+  busy.run(base(busy));
+  assert.equal(count(busy), 3);
+  assert.equal(JSON.parse(readFileSync(path.join(busy.outfile, "run.json"), "utf8")).outcome.status, "succeeded");
+  // Counterexamples: a different 409 is not retried; a refusal that outlasts the bound fails after 1 + 3 tries.
+  const quota = fixture(t, "preserved", "quota");
+  assert.throws(() => quota.run(base(quota)));
+  assert.equal(count(quota), 1);
+  const always = fixture(t, "preserved", "always-busy");
+  assert.throws(() => always.run(base(always)));
+  assert.equal(count(always), 4);
 });

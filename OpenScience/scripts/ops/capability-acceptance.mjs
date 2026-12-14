@@ -101,6 +101,9 @@ const freeBriefId = args["brief-id"];
 const briefId = String(freeBriefId ?? args.brief ?? "");
 const promptFile = typeof args["prompt-file"] === "string" ? args["prompt-file"] : "";
 const resultsDir = args["results-dir"];
+const ADMISSION_BUSY = new Set(["runtime_prompt_admission_busy", "plugin_apply_in_progress", "memory_context_publication_busy"]);
+const admissionRetries = Number(args["admission-retries"] ?? 10);
+const admissionRetryMs = Number(args["admission-retry-ms"] ?? 30_000);
 const trial = args["release-trial"];
 const evidence = { directory: "", uploads: /** @type {string[]} */ ([]) };
 const digest = (/** @type {string | Buffer} */ bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -500,10 +503,19 @@ async function observe(account, { harness, text, followUps }) {
       const dispatchBase = String(args["dispatch-id"] ?? `acc-${Date.now().toString(36)}`).replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 56);
       const dispatchId = turnIndex ? `${dispatchBase}-turn${turnIndex + 1}` : dispatchBase;
       dispatchedAt = stamp();
-      const answer = await api("/api/agent-runs/dispatch", {
+      const send = () => api("/api/agent-runs/dispatch", {
         method: "POST",
         body: JSON.stringify({ sessionId, dispatchId, text: turnText, automated: true }),
       });
+      let answer = await send();
+      // A saturated deployment refuses admission with a code it marks "retry shortly" before any run exists
+      // (2026-12-14: four battery slots lost to runtime_prompt_admission_busy). Ask again with the same
+      // dispatch id (the server deduplicates it), a bounded number of times; any other refusal is final.
+      for (let retry = 1; answer.status === 409 && ADMISSION_BUSY.has(String(answer.body?.code ?? "")) && retry <= admissionRetries; retry += 1) {
+        say(`dispatch refused (${answer.body.code}); asking again in ${admissionRetryMs} ms (${retry}/${admissionRetries})`);
+        await new Promise((resolve) => setTimeout(resolve, admissionRetryMs));
+        answer = await send();
+      }
       if (answer.status !== 202) {
         throw new Error(`dispatch failed: ${answer.status} ${JSON.stringify(answer.body).slice(0, 400)}`);
       }
