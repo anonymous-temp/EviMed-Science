@@ -323,6 +323,87 @@ def docx_with(paragraphs, headings=(), table=None, path=None):
     doc.save(path)
 
 
+@needs("openpyxl")
+class BudgetTotals(unittest.TestCase):
+    def test_xlsx_budget_totals_each_measure_once_in_both_orientations(self):
+        from openpyxl import Workbook
+
+        env = Env("G04", [turn("x")])
+        self.addCleanup(env.close)
+        path = env.put(0, "budget.xlsx")
+        spec = CASES["G04"]["checks"][1]
+        checked = 0
+        for transpose in (False, True):
+            wb = Workbook()
+            ws = wb.active
+
+            def cell(row, col):
+                return ws.cell(col, row) if transpose else ws.cell(row, col)
+
+            def ref(row, col):
+                return cell(row, col).coordinate
+
+            for col, label in enumerate(("项目", "收入", "人力成本", "房租", "营销费用", "成本合计", "利润"), 1):
+                cell(1, col).value = label
+            for row in range(2, 14):
+                cell(row, 1).value = f"{row - 1}月" if transpose else row - 1
+                for col, amount in enumerate((128000, 90000, 22000, 24000), 2):
+                    cell(row, col).value = amount + row - 2
+                    cell(row, col).number_format = "#,##0"
+                cell(row, 6).value = f"=SUM({ref(row, 3)}:{ref(row, 5)})"
+                cell(row, 7).value = f"={ref(row, 2)}-{ref(row, 6)}"
+            cell(14, 1).value = "全年合计"
+            for col in range(2, 8):
+                cell(14, col).value = f"=SUM({ref(2, col)}:{ref(13, col)})"
+            cell(14, 6).value = f"=SUM({ref(14, 3)}:{ref(14, 5)})"
+            # The candidate also had a separate headcount average and a note about a cost input.
+            cell(1, 11).value = "月均人数"
+            for row in range(2, 14):
+                cell(row, 11).value = 10
+            cell(14, 11).value = f"=SUM({ref(2, 11)}:{ref(13, 11)})/12"
+            cell(1, 12).value = "人均月成本"
+            cell(3, 12).value = "Editable assumption"
+
+            def verdict(expected):
+                wb.save(path)
+                results = env.run(spec)
+                self.assertEqual(ok_of(results), [expected], results)
+                return results[0]["detail"]
+
+            verdict(True)
+            for col in range(2, 8):
+                total = cell(14, col)
+                original = total.value
+                for wrong in (None, 0, f"=SUM({ref(2, col)}:{ref(12, col)})",
+                              f"=SUM({ref(2, col)}:{ref(13, col)},{ref(2, col)})",
+                              f"=SUM({ref(2, 9-col)}:{ref(13, 9-col)})"):
+                    total.value = wrong
+                    with self.subTest(total=total.coordinate, wrong=wrong):
+                        self.assertIn(total.coordinate, verdict(False))
+                    checked += 1
+                total.value = original
+            verdict(True)
+
+            # Split ranges, fixed references and equivalent aggregation of annual totals.
+            cell(14, 2).value = f"=SUM($B$2:{ref(7, 2)}, {ref(8, 2)}:{ref(13, 2)})"
+            cell(14, 7).value = f"={ref(14, 2)}-{ref(14, 6)}"
+            verdict(True)
+            cell(14, 7).value = f"={ref(14, 2)}+{ref(14, 6)}"
+            self.assertIn(ref(14, 7), verdict(False))
+            cell(14, 7).value = f"=SUM({ref(2, 7)}:{ref(13, 7)})"
+
+            # G04 candidate: the valid annual totals coexist with a second, meaningless
+            # total across revenue, costs and profit. January gives 256000, twice revenue.
+            cell(1, 9).value = "合计"
+            for row in range(2, 15):
+                cell(row, 9).value = f"=SUM({ref(row, 2)},{ref(row, 3)}:{ref(row, 5)},{ref(row, 7)})"
+            self.assertIn(ref(2, 9), verdict(False))
+            for row in range(2, 15):
+                cell(row, 9).value = f"=SUM({ref(row, 3)}:{ref(row, 5)})"
+            verdict(True)
+        self.assertEqual(checked, 60)
+
+
 @needs('docx', 'openpyxl', 'pandas', 'pypdf')
 class OfficeChecks(unittest.TestCase):
     def test_docx_structure(self):

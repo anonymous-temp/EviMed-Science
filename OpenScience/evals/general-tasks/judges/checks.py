@@ -364,11 +364,121 @@ def _ppr(paragraph) -> str:
 HEADER_PROFIT = re.compile(r"利润|profit|净利", re.I)
 HEADER_TOTAL = re.compile(r"合计|总计|total|sum", re.I)
 HEADER_REVENUE = re.compile(r"收入|营收|revenue|income|sales", re.I)
+HEADER_COST = re.compile(r"成本|费用|房租|人力|营销|工资|采购|cost|expense|rent|marketing|payroll", re.I)
+HEADER_RATE = re.compile(r"率|margin|rate", re.I)
 MONTH = re.compile(r"(?:^|[^\d])(1[0-2]|[1-9])\s*月|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)", re.I)
 
 
 def _is_formula(value) -> bool:
     return isinstance(value, str) and value.startswith("=")
+
+
+def _budget_terms(formula, limit):
+    """Signed A1 references of an additive formula, preserving duplicates. Never evaluate workbook code."""
+    from openpyxl.utils import range_boundaries
+
+    if not _is_formula(formula):
+        return None
+    # Only arithmetic for which distributing an annual sum over the months is sound.
+    terms = []
+    for part in re.split(r"(?=[+-])", formula[1:].strip().upper()):
+        part = part.strip()
+        sign = -1 if part.startswith("-") else 1
+        term = part[1:] if part.startswith(("+", "-")) else part
+        group = re.fullmatch(r"SUM\(([^()]+)\)", term.strip())
+        for ref in group[1].split(",") if group else [term]:
+            ref = ref.strip()
+            if ":" in ref and not group:
+                return None
+            try:
+                left, top, right, bottom = range_boundaries(ref)
+            except ValueError:
+                return None
+            if not all((left, top, right, bottom)) or left > right or top > bottom:
+                return None
+            if (right - left + 1) * (bottom - top + 1) > limit - len(terms):
+                return None
+            terms.extend((sign, r, c) for r in range(top, bottom + 1) for c in range(left, right + 1))
+    return sorted(terms)
+
+
+def _budget_totals(lines, header, profit, spec):
+    """One line per measure, with months running across it in either workbook orientation."""
+    months = spec["months"]
+
+    def month_positions(line):
+        return [i for i, c in enumerate(line) if i > header and (
+            (isinstance(c.value, str) and MONTH.search(c.value.strip()))
+            or (type(c.value) is int and 1 <= c.value <= months))]
+
+    axes = [(i, month_positions(line)) for i, line in enumerate(lines[:profit])]
+    axis, positions = next(((i, p) for i, p in axes if len(p) == months and
+                            len({lines[i][j].value for j in p}) == months), (None, []))
+    if axis is None:
+        return "no single axis of distinct months"
+    # The annual heading may span two header rows, e.g. quarters above months.
+    totals = [j for j in range(positions[-1] + 1, len(lines[axis]))
+              if any(isinstance(line[j].value, str) and len(line[j].value.strip()) <= 14
+                     and not _is_formula(line[j].value) and HEADER_TOTAL.search(line[j].value)
+                     for line in lines[:axis + 1])]
+    if not totals:
+        return "no annual total label after the months"
+
+    def term(cell, sign=1):
+        return (sign, cell.row, cell.column)
+
+    measures = []
+    costs = {}
+    revenue = False
+    for i, line in enumerate(lines[axis + 1:], axis + 1):
+        label = str(line[header].value or "").strip()
+        values = [line[j] for j in positions]
+        if not label or not any(type(c.value) in (int, float) or _is_formula(c.value) for c in values):
+            continue
+        if HEADER_RATE.search(label):
+            continue
+        if i != profit:
+            if HEADER_COST.search(label) and not HEADER_TOTAL.search(label):
+                costs[label] = line
+            elif HEADER_REVENUE.search(label):
+                revenue = True
+            elif HEADER_TOTAL.search(label):
+                # Across measures only the costs form a sum. Adding revenue, costs and
+                # profit doubles revenue even when all the annual sums are correct.
+                for k in positions:
+                    expected = sorted(term(cost[k]) for cost in costs.values())
+                    if not expected or _budget_terms(line[k].value, len(expected)) != expected:
+                        return f"{line[k].coordinate}: total across measures does not sum the costs"
+            else:
+                continue  # Helper lines such as headcount can have non-additive annual averages.
+        for c in values:
+            if type(c.value) not in (int, float) and not _is_formula(c.value):
+                return f"{c.coordinate}: missing monthly amount"
+            if i == profit and not _is_formula(c.value):
+                return f"{c.coordinate}: monthly profit is not a formula"
+        measures.append(line)
+    if not revenue or len(costs) < spec.get("min_cost_columns", 3) or lines[profit] not in measures:
+        return f"missing monthly budget measures ({len(costs)} cost labels)"
+
+    if not any("SUM(" in str(line[j].value).upper() for line in measures for j in totals):
+        return "no annual SUM formula"
+    for j in totals:
+        verified = {}
+        for line in measures:
+            total = line[j]
+            values = [line[k] for k in positions]
+            terms = _budget_terms(total.value, max(months, len(measures)))
+            if terms != sorted(map(term, values)):
+                # A computed line can equivalently apply the same additive formula
+                # to already verified annual totals (e.g. annual revenue minus costs).
+                if not terms or not all((r, c) in verified for _, r, c in terms):
+                    return f"{total.coordinate}: expected the sum of {values[0].coordinate} through {values[-1].coordinate}"
+                for k in positions:
+                    expected = sorted(term(verified[r, c][k], s) for s, r, c in terms)
+                    if _budget_terms(line[k].value, len(terms)) != expected:
+                        return f"{total.coordinate}: aggregation differs from {line[k].coordinate}"
+            verified[total.row, total.column] = line
+    return ""
 
 
 def chk_xlsx_budget(spec, ctx):
@@ -386,7 +496,7 @@ def chk_xlsx_budget(spec, ctx):
                         labels.setdefault(cell.value.strip(), []).append(cell)
             # Labels are short cells ("利润", "Profit", "合计"); a sentence that mentions profit is a note, not an anchor.
             short = {t: cells for t, cells in labels.items() if len(t) <= 14}
-            profit_cells = [c for text, cells in short.items() if HEADER_PROFIT.search(text) and not HEADER_TOTAL.fullmatch(text) and not re.search(r"率|margin|rate", text, re.I) for c in cells]
+            profit_cells = [c for text, cells in short.items() if HEADER_PROFIT.search(text) and not HEADER_TOTAL.fullmatch(text) and not HEADER_RATE.search(text) for c in cells]
             if not profit_cells:
                 best = best or f"{ws.title}: no profit label"
                 continue
@@ -395,59 +505,33 @@ def chk_xlsx_budget(spec, ctx):
             for anchor in profit_cells:
                 column_values = [row[anchor.column - 1] for row in grid[anchor.row:] if len(row) >= anchor.column]
                 row_values = [c for c in grid[anchor.row - 1][anchor.column:]]
-                scored.append((sum(1 for c in column_values if _is_formula(c.value)), sum(1 for c in row_values if _is_formula(c.value)), column_values, row_values))
-            col_formulas, row_formulas, column_values, row_values = max(scored, key=lambda x: max(x[0], x[1]))
+                scored.append((sum(1 for c in column_values if _is_formula(c.value)), sum(1 for c in row_values if _is_formula(c.value)), column_values, row_values, anchor))
+            col_formulas, row_formulas, column_values, row_values, anchor = max(scored, key=lambda x: max(x[0], x[1]))
             col_literals = [c.coordinate for c in column_values if isinstance(c.value, (int, float)) and not isinstance(c.value, bool)]
             row_literals = [c.coordinate for c in row_values if isinstance(c.value, (int, float)) and not isinstance(c.value, bool)]
             if col_formulas >= row_formulas:
                 formulas, literals, orient = col_formulas, col_literals, "profit column"
+                lines, header, profit = list(zip(*grid)), anchor.row - 1, anchor.column - 1
             else:
                 formulas, literals, orient = row_formulas, row_literals, "profit row"
-            # month rows/columns of the sheet
-            month_cells = [c for row in grid for c in row if isinstance(c.value, str) and MONTH.search(c.value.strip())]
-            numeric_months = len({c.value for c in month_cells})
-            if numeric_months < spec["months"]:
-                numeric_months = max(numeric_months, _count_month_numbers(grid))
-            has_total = any(HEADER_TOTAL.search(str(c.value)) for row in grid for c in row if isinstance(c.value, str))
-            total_formula = any(_is_formula(c.value) and re.search(r"(?i)sum\(", c.value) for row in grid for c in row)
-            cost_labels = {t for t in short if re.search(r"成本|费用|房租|人力|营销|工资|采购|cost|expense|rent|marketing|payroll", t, re.I)}
+                lines, header, profit = grid, anchor.column - 1, anchor.row - 1
             number_formats = {c.number_format for row in grid for c in row if isinstance(c.value, (int, float)) or _is_formula(c.value)} - {"General"}
             problems = []
             if formulas < spec["months"]:
                 problems.append(f"{formulas} profit formulas in the {orient} (need >= {spec['months']}); literals {literals[:3]}")
             elif literals and len(literals) > 1:
                 problems.append(f"profit {orient} also holds literal numbers {literals[:3]}")
-            if numeric_months < spec["months"]:
-                problems.append(f"{numeric_months} month labels")
-            if not (has_total and total_formula):
-                problems.append("no total row/column with SUM formulas" if has_total else "no total label")
-            if len(cost_labels) < spec.get("min_cost_columns", 3):
-                problems.append(f"{len(cost_labels)} cost labels")
+            if problem := _budget_totals(lines, header, profit, spec):
+                problems.append(problem)
             if not number_formats:
                 problems.append("every number cell has the General format")
             if not problems:
-                return True, f"{ws.title}: {formulas} profit formulas ({orient}), {numeric_months} months, totals by SUM, {len(cost_labels)} cost labels, formats {sorted(number_formats)[:2]}"
+                return True, f"{ws.title}: {formulas} profit formulas ({orient}), {spec['months']} months, verified totals, formats {sorted(number_formats)[:2]}"
             best = f"{ws.title}: " + "; ".join(problems)
         return False, best or "no sheet"
 
     ok, note = _any_candidate(files, check)
     return [result("xlsx_budget", ok, note)]
-
-
-def _count_months(values) -> int:
-    return len({str(v) for v in values if isinstance(v, str) and MONTH.search(v)})
-
-
-def _count_month_numbers(grid) -> int:
-    for row in grid:
-        numbers = [c.value for c in row if isinstance(c.value, int) and 1 <= c.value <= 12]
-        if len(set(numbers)) >= 12:
-            return 12
-    for col in zip(*grid) if grid else []:
-        numbers = [c.value for c in col if isinstance(c.value, int) and 1 <= c.value <= 12]
-        if len(set(numbers)) >= 12:
-            return 12
-    return 0
 
 
 def sales_expected(fixtures: Path) -> dict[tuple[str, int], float]:

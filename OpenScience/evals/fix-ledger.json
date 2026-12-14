@@ -4895,6 +4895,32 @@
   "kind": "property",
   "test": "apps/server/test/dispatchBackground.test.mjs::a silent startup cannot hold a reservation through admission, baseline or admission drain",
   "note": "Counterexample: an owned reserved dispatch with unreadable progress after 35 simulated minutes and no admission callback -> one terminal failure dispatch_timeout/runtime_never_started, no live reservation. Idle eviction race: apps/server/test/dispatchStartup.test.mjs::idle eviction cannot take a run reserved during the stop or cancel the next runtime's dispatch. Controls: normal and slow starts, idle release, tool activity, unreadable ledger, restart boundaries."
+ },
+ {
+  "id": "CMD1213-REVISION-SCOPE",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(socket): the removed-claims revision instruction travels with professional methods only, not in the submit tool every conversation sees",
+  "class": "model-language",
+  "source": [
+   "1b battery control G04 (spreadsheet) on candidate 98248063c: 46 model requests vs 8 and a wrong total row; investigation (lane G2) found the removed-claims instruction added in 98248063c inside the shared evimed_submit_deliverable schema mounted for ordinary sessions"
+  ],
+  "kind": "property",
+  "test": "packages/socket/test/consistency.test.mjs::revision evidence instructions travel with professional methods only",
+  "note": "Counterexample: the unbound submit schema carried the professional instruction. Positive control: one copy in each inline and delegated professional method prompt. One G04 sample cannot attribute the slowdown; behaviour to be re-measured."
+ },
+ {
+  "id": "CMD1213-G04-TOTALS",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "test(general): the budget judge checks that each annual total sums its own measure once, in either month orientation",
+  "class": "test-harness",
+  "source": [
+   "1b battery control G04: the candidate workbook total row summed revenue, three costs and profit (= twice revenue) and the judge, which only looked for a SUM, passed it"
+  ],
+  "kind": "property",
+  "test": "evals/general-tasks/tests/test_judges.py::test_xlsx_budget_totals_each_measure_once_in_both_orientations",
+  "note": "Counterexample: SUM(revenue, costs, profit) beside a valid annual column. Positive control: the baseline workbook passes; clearing the wrong row passes."
  }
  ]
 }

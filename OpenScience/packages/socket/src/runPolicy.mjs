@@ -1062,6 +1062,9 @@ function withBlankLine(lines) {
   return lines.length ? [...lines, ''] : []
 }
 
+// Only a professional writer supplies revision witnesses. The submit tool itself is visible to ordinary file tasks.
+const REVISION_GUIDANCE = '修订结论时同步核对所有摘要、表格和数据文件。用脚本修订时，可在 revision-notes.md 的 removed-claims 代码块中用 JSON 字符串数组列出应从整包撤回的完整原句或单元格值。'
+
 /**
  * The same method, persona and file list a delegated child would receive, as a
  * block injected into the session that is doing the work itself.
@@ -1098,6 +1101,7 @@ export function buildInlineMethod(input) {
       : ['- 计划里写下交付物之后，文件写在 `deliverables/<交付物 id>/` 下。']),
     '',
     ...withBlankLine(reportingChecklistLines({ item: input.item, outputs, skillsDir: input.skillsDir })),
+    REVISION_GUIDANCE,
     `写完调用 \`evimed_submit_deliverable\`：它会先整理编号与参考文献表，再跑门禁${input.reviewEnabled ? '，当场返回裁定，并请独立审查在后台读（发现读完后会送到这一轮里，不用为它等）；标了「需回应」的审查发现，下次提交时在 responses 里回 fixed 或 declined（附理由）' : '，一次返回裁定'}。未通过就按 issues 修好再提交；本轮对话结束前文件都还能改。`,
     '',
     '</evimed-method>',
@@ -1194,6 +1198,7 @@ export function buildDelegation(input) {
     ...outputs.map((/** @type {any} */ output) => `- \`deliverables/${input.item.id}/${output.path}\`${output.required ? '（必需）' : '（可选）'}`),
     '',
     ...withBlankLine(reportingChecklistLines({ item: input.item, outputs, skillsDir: input.skillsDir })),
+    REVISION_GUIDANCE,
     `全部文件必须写在 \`deliverables/${input.item.id}/\` 下。写完后调用 \`evimed_submit_deliverable{deliverableId:"${input.item.id}"}\`，它会当场返回裁定；未通过就按 issues 修好再提交，直到通过。提交次数有限，\`evimed_package_check\` 给出同一份裁定而不占提交次数。`,
     '',
     // Where things are, said once. Measured on the 2026-09-18 aspirin runs:
