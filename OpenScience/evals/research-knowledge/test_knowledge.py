@@ -17,7 +17,7 @@ from atlas import atlas
 from condense import condense, objects
 from extract import Prices, Reply, Run, TOOLS, read_rows, strict_json
 from index import build_index, tokenize
-from knowledge import lexical, records, replace_lines
+from knowledge import lexical, problem_scope, records, replace_lines
 from query import query
 
 HERE = Path(__file__).resolve().parent
@@ -138,22 +138,180 @@ def test_alias_validation_checks_foreign_roots_and_whole_numbers_per_cluster():
     assert checks["invalid_alias"] == 2
 
 
-def test_problems_merge_only_lexical_statements_despite_tools_topics_and_aliases():
+def test_problems_require_structured_scope_and_ignore_tools_and_aliases():
     rows = records(FIXTURE)[:3]
     first, second = "More data are needed", "Replication requires further data"
     for row, statement in zip(rows, (first, second, first.upper() + "."), strict=True):
         row["card"]["openProblems"][0]["statement"] = statement
-    rows[2]["card"].update(tools=[], topics=["Another subject"])
+    rows[2]["card"].update(tools=[], topics=["Blood pressure."])
     alias_data = {"problem": {second: first},
                   "summaries": {"problem": {first: "The unresolved issue affects 999 settings."}}}
     for aliases in ({}, alias_data):
         problems = [obj for obj in objects(rows, aliases) if obj["kind"] == "problem"]
         assert len(problems) == 2
-        combined, isolated = problems
+        combined, isolated = sorted(problems, key=lambda obj: -obj["support"])
         assert combined["name"] == first and combined["support"] == 2
-        assert "Another subject" in combined["topics"] and len(combined["variants"]) == 2
-        assert "summary" not in combined
+        assert len(combined["variants"]) == 2 and "summary" not in combined
         assert isolated["name"] == second and isolated["support"] == 1
+    rows[2]["card"]["topics"] = ["Another subject"]
+    unmerged = [obj for obj in objects(rows, alias_data) if obj["kind"] == "problem"]
+    assert len(unmerged) == 3 and all(obj["support"] == 1 for obj in unmerged)
+    assert len({obj["id"] for obj in unmerged}) == 3
+
+
+def _problem_card(pmcid, family, statement, *, design="cohort", topics=("blood pressure",), **structured):
+    item = {"statement": statement, "quote": f"Quote for {pmcid}.", "quote_start": 0, "quote_end": 10}
+    item.update(structured)
+    return {
+        "pmcid": pmcid, "family": family, "journal": "J", "pubdate": "2025-01-01",
+        "sha": pmcid, "status": "ok",
+        "card": {
+            "design": design, "topics": list(topics), "question": [], "units": [],
+            "methods": [], "findings": [], "limitations": [], "pitfalls": [],
+            "openProblems": [item], "tools": [{"tool": META, "why": "Applicable."}],
+        },
+    }
+
+
+def test_pinned_counterexamples_generic_open_problems_across_different_questions_never_merge():
+    # Audit counterexample #25 (2c3e9204459c): PMC10958234 vs PMC12432641 shared generic wording
+    # and cohort design, but studied unrelated populations, exposures and outcomes.
+    stmt_a = "Mechanisms underlying the association remain unclear"
+    stmt_b = "Mechanisms underlying the association remain unclear."
+    assert lexical(stmt_a) == lexical(stmt_b)
+    stage1_pair = [
+        _problem_card("PMC10958234", "38512255", stmt_a, design="cohort",
+                      topics=["body mass index variability", "cardiovascular disease events"]),
+        _problem_card("PMC12432641", "40938598", stmt_b, design="cohort",
+                      topics=["childhood loneliness", "cognitive decline", "dementia risk"]),
+    ]
+    pico_pair = [
+        _problem_card("PMC10958234", "38512255", stmt_a, design="cohort",
+                      population="US veterans", exposure="body mass index variability",
+                      outcome="adverse cardiovascular events"),
+        _problem_card("PMC12432641", "40938598", stmt_b, design="cohort",
+                      population="older adults", exposure="childhood loneliness",
+                      outcome="cognitive decline and dementia"),
+    ]
+    # Audit counterexample #28 (ff6d098c4215): PMC11377141 (cohort) vs PMC13211948 (MR).
+    rct_pair = [
+        _problem_card("PMC11377141", "39246719", "Randomised controlled trials needed to confirm findings",
+                      design="cohort", population="adults without type 2 diabetes",
+                      intervention="tirzepatide", outcome="type 2 diabetes and cardiovascular events"),
+        _problem_card("PMC13211948", "42017882", "Randomized controlled trials needed to confirm findings",
+                      design="mendelian-randomization", population="patients with heart failure",
+                      exposure="body mass index", outcome="all-cause mortality"),
+    ]
+    for pair in (stage1_pair, pico_pair, rct_pair):
+        produced = [obj for obj in objects(pair, {}) if obj["kind"] == "problem"]
+        assert len(produced) == 2
+        assert len({obj["id"] for obj in produced}) == 2
+        assert all(obj["support"] == 1 and len(obj["evidence"]) == 1 for obj in produced)
+
+
+def test_positive_control_genuine_multifamily_open_problem_merges():
+    first = _problem_card(
+        "PMC1001", "family-1", "Randomised controlled trials needed to confirm findings",
+        design="mendelian-randomization", topics=["heart failure", "body mass index"],
+        population="Patients with heart failure", exposure="Higher body-mass index",
+        intervention=None, outcome="All-cause mortality",
+    )
+    second = _problem_card(
+        "PMC1002", "family-2", "Randomized controlled trials needed to confirm findings.",
+        design="Mendelian randomization", topics=["other label"],
+        population="patients with heart failure.", exposure=None,
+        intervention="higher body mass index", outcome="all cause mortality",
+    )
+    forward = list(objects([first, second], {}))
+    reverse = list(objects([second, first], {}))
+    assert forward == reverse and len(forward) == 1
+    merged = forward[0]
+    assert merged["support"] == 2
+    assert len(merged["evidence"]) == 2 and len(merged["variants"]) == 2
+
+
+PROBLEM_STATEMENTS = (
+    ("Mechanisms underlying the association remain unclear", "Mechanisms underlying the association remain unclear."),
+    ("Randomised controlled trials needed", "Randomized controlled trials needed."),
+    ("Longer follow-up is required", "Distinct methodological gap"),
+)
+POPULATIONS = ("Adults with heart failure", "adults with heart-failure.", "Neonates in intensive care", None, "", "unknown")
+EXPOSURES = ("Body-mass index", "body mass index", "Childhood loneliness", None, "", "Unknown")
+OUTCOMES = ("All-cause mortality", "all cause mortality.", "Incident dementia", None)
+DESIGNS_POOL = ("cohort", "Cohort.", "mendelian-randomization", None, "unknown")
+
+
+def _assert_problem_merge_contract(stmt_idx, pop_a, pop_b, exp_a, exp_b, out_a, out_b, des_a, des_b):
+    left_stmt, right_stmt = PROBLEM_STATEMENTS[stmt_idx]
+    left = _problem_card("PMC1", "fam-a", left_stmt, design=des_a,
+                         population=pop_a, exposure=exp_a, outcome=out_a)
+    right = _problem_card("PMC2", "fam-b", right_stmt, design=des_b,
+                          population=pop_b, exposure=exp_b, outcome=out_b)
+    scope_left = problem_scope(left, left["card"]["openProblems"][0])
+    scope_right = problem_scope(right, right["card"]["openProblems"][0])
+    should_merge = (
+        lexical(left_stmt) == lexical(right_stmt)
+        and scope_left is not None
+        and scope_left == scope_right
+    )
+    unknown_present = any(
+        value is None or not str(value).strip() or lexical(str(value)) == "unknown"
+        for value in (pop_a, pop_b, exp_a, exp_b, out_a, out_b, des_a, des_b)
+    )
+    if unknown_present:
+        assert not should_merge
+    forward = list(objects([left, right], {}))
+    backward = list(objects([right, left], {}))
+    assert forward == backward
+    if should_merge:
+        assert len(forward) == 1 and forward[0]["support"] == 2
+    else:
+        assert len(forward) == 2 and len({o["id"] for o in forward}) == 2
+        assert all(o["support"] == 1 for o in forward)
+
+
+try:
+    from hypothesis import example, given, settings, strategies as st
+except ImportError:
+    @pytest.mark.parametrize("case", [
+        (0, "Adults with heart failure", "adults with heart-failure.", "Body-mass index", "body mass index",
+         "All-cause mortality", "all cause mortality.", "cohort", "Cohort."),
+        (0, "Adults with heart failure", "Neonates in intensive care", "Body-mass index", "body mass index",
+         "All-cause mortality", "All-cause mortality", "cohort", "cohort"),
+        (0, "Adults with heart failure", "Adults with heart failure", "Body-mass index", "Childhood loneliness",
+         "All-cause mortality", "All-cause mortality", "cohort", "cohort"),
+        (0, "Adults with heart failure", "Adults with heart failure", "Body-mass index", "Body-mass index",
+         "All-cause mortality", "Incident dementia", "cohort", "cohort"),
+        (1, "Adults with heart failure", "Adults with heart failure", "Body-mass index", "Body-mass index",
+         "All-cause mortality", "All-cause mortality", "cohort", "mendelian-randomization"),
+        (0, None, None, "Body-mass index", "Body-mass index", "All-cause mortality", "All-cause mortality", "cohort", "cohort"),
+        (0, "Adults with heart failure", "Adults with heart failure", "", "", "All-cause mortality", "All-cause mortality", "cohort", "cohort"),
+        (0, "Adults with heart failure", "Adults with heart failure", "Unknown", "Unknown", "All-cause mortality", "All-cause mortality", "cohort", "cohort"),
+        (0, "Adults with heart failure", "Adults with heart failure", "Body-mass index", "Body-mass index", None, None, "cohort", "cohort"),
+        (0, "Adults with heart failure", "Adults with heart failure", "Body-mass index", "Body-mass index", "All-cause mortality", "All-cause mortality", None, None),
+        (2, "Adults with heart failure", "Adults with heart failure", "Body-mass index", "Body-mass index", "All-cause mortality", "All-cause mortality", "cohort", "cohort"),
+    ])
+    def test_open_problem_structured_merge_property(case):
+        _assert_problem_merge_contract(*case)
+else:
+    @settings(database=None, max_examples=120)
+    @given(
+        st.integers(min_value=0, max_value=len(PROBLEM_STATEMENTS) - 1),
+        st.sampled_from(POPULATIONS), st.sampled_from(POPULATIONS),
+        st.sampled_from(EXPOSURES), st.sampled_from(EXPOSURES),
+        st.sampled_from(OUTCOMES), st.sampled_from(OUTCOMES),
+        st.sampled_from(DESIGNS_POOL), st.sampled_from(DESIGNS_POOL),
+    )
+    @example(0, "Adults with heart failure", "Neonates in intensive care",
+             "Body-mass index", "Childhood loneliness",
+             "All-cause mortality", "Incident dementia", "cohort", "cohort")
+    @example(0, "Adults with heart failure", "adults with heart-failure.",
+             "Body-mass index", "body mass index",
+             "All-cause mortality", "all cause mortality.", "cohort", "Cohort.")
+    @example(0, None, None, "Body-mass index", "Body-mass index",
+             "All-cause mortality", "All-cause mortality", "cohort", "cohort")
+    def test_open_problem_structured_merge_property(stmt_idx, pop_a, pop_b, exp_a, exp_b, out_a, out_b, des_a, des_b):
+        _assert_problem_merge_contract(stmt_idx, pop_a, pop_b, exp_a, exp_b, out_a, out_b, des_a, des_b)
 
 
 def test_explicit_alias_identities_keep_lexical_variants_separate():
@@ -321,7 +479,8 @@ def test_mixed_background_problem_support_and_suggestions_exclude_only_backgroun
     rows = records(FIXTURE)[:12]
     for i, row in enumerate(rows):
         row["family"] = str(i)
-        row["card"].update(methods=[], pitfalls=[], limitations=[])
+        row["card"].update(design="meta-analysis", topics=["blood pressure"],
+                           methods=[], pitfalls=[], limitations=[])
         row["card"]["openProblems"][0]["statement"] = "Unresolved question"
     for n in range(len(rows) + 1):
         for i, row in enumerate(rows):

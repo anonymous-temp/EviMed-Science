@@ -18,8 +18,8 @@ from extract import json_line
 from knowledge import records
 
 CARDS = Path(__file__).parent / "fixtures/cards.jsonl"
-# Tool-independent builder, SQLite 3.45.1, SOURCE_DATE_EPOCH=1797120000.
-FIXTURE_SHA256 = "6e58021a899591273f1109445419a324ad92362a53c087f622a1ea49f0e3f921"
+# Tool-independent builder with structured problem scope, SQLite 3.45.1, SOURCE_DATE_EPOCH=1797120000.
+FIXTURE_SHA256 = "5be06835890e2fa09bd74ddcdf3ac4c3990edd5b66dc6c57f49570e988847ac3"
 
 
 def test_fixture_bytes_under_independent_permutations(tmp_path, monkeypatch):

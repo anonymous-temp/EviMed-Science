@@ -4804,6 +4804,19 @@
   "kind": "property",
   "test": "../项目代码/药物安全分析agent/tests/test_role_route_scope_properties.py",
   "note": "Pinned counterexamples: the drug as SS with another drug PS, and the drug IV with another drug oral, are excluded from a PS-only oral cohort on the frozen FAERS paths. Positive control: a PS oral row is included. openfda_live (production today) cannot separate PS from SS or bind role/route to the same drug object; it now reports role_ps_ss_not_separable and same_drug_object_*_unsupported under scope.unsupported instead of reading as applied. An exact PS-only cohort in production needs a frozen FAERS snapshot (FAERS_SNAPSHOT_PATH)."
+ },
+ {
+  "id": "CMD1213-KNOWLEDGE-PROBLEM-SCOPE-AND-JATS",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(knowledge): open problems merge only when their known scope agrees, and math alternatives and boxed text keep their true place in an article",
+  "class": "parsing",
+  "source": [
+   "Second independent audit of the knowledge objects (L9b, 2026-12-13, n=50): 5 of 6 multi-family open problems joined different research questions on generic wording (#25-#29); PMC10868104 (#36) lost inline-formula alternatives symbols inside verified quotes; PMC13211948 (#28) put a boxed Clinical Perspective panel inside Data Availability"
+  ],
+  "kind": "property",
+  "test": "evals/research-knowledge/test_knowledge.py::test_open_problem_structured_merge_property",
+  "note": "Pinned counterexamples: test_pinned_counterexamples_generic_open_problems_across_different_questions_never_merge; test_extraction.py::test_pinned_counterexample_jats_alternatives_and_boxed_text_section_attribution. Positive controls: test_positive_control_genuine_multifamily_open_problem_merges; test_positive_control_plain_paragraphs_match_reference_byte_for_byte (7,095/7,095 plain archive articles byte-identical). Full archive: 211,568 -> 211,574 objects (6 lexical-only multi-family problems split), 396 articles need re-extraction for broken quotes."
  }
  ]
 }

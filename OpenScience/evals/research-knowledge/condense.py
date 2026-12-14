@@ -6,11 +6,11 @@ from dataclasses import dataclass
 from pathlib import Path
 import sys
 
-from article import build_article
+from article import build_article, parse_article
 from families import load_families, verified_xml
 from extract import json_line, short_string, strict_json
-from knowledge import (by_support, card_items, evidence, lexical, numbers_supported, records,
-                       replace_lines, stable_id, suggestions, year_of)
+from knowledge import (by_support, card_items, evidence, lexical, numbers_supported, problem_key,
+                       records, replace_lines, stable_id, suggestions, year_of)
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,20 +122,50 @@ def objects(rows, aliases):
         valid = {raw: target for raw, target in aliases.get(kind, {}).items()
                  if raw in raw_names and isinstance(target, str) and target in raw_names}
         resolved[kind] = {**{name: name for name in valid.values()}, **valid}
+    ordinals = Counter()
     for kind, raw, row, item in card_items(rows):
         target = resolved.get(kind, {}).get(raw)
-        key = target if target is not None else lexical(raw)
+        if kind == "problem":
+            ordinal = ordinals[row["pmcid"]]
+            ordinals[row["pmcid"]] = ordinal + 1
+            key = problem_key(raw, row, item, ordinal)
+        else:
+            key = target if target is not None else lexical(raw)
         buckets[kind, key].append(Occurrence(row, item, target or raw))
     for bucket in sorted(buckets):
         yield knowledge_object(*bucket, buckets[bucket], aliases)
 
 
+def _find_nearest(text, quote, target):
+    pos = text.find(quote)
+    if pos == -1:
+        return None
+    best = pos
+    while (pos := text.find(quote, pos + 1)) != -1:
+        if abs(pos - target) < abs(best - target):
+            best = pos
+    return best, best + len(quote)
+
+
 def locate(row, archive):
-    article = build_article(verified_xml(archive, row["pmcid"], row["sha"]))
+    xml = verified_xml(archive, row["pmcid"], row["sha"])
+    article = build_article(xml)
+    has_revised_blocks = None
     for _, _, _, item in card_items([row]):
         start, end = item["quote_start"], item["quote_end"]
-        if article.full_text[start:end] != item["quote"]:
-            raise ValueError("archive_quote_mismatch")
+        quote = item["quote"]
+        if article.full_text[start:end] != quote:
+            if has_revised_blocks is None:
+                root = parse_article(xml)
+                has_revised_blocks = (root.find(".//alternatives") is not None or
+                                      root.find(".//boxed-text") is not None)
+            if not has_revised_blocks:
+                raise ValueError("archive_quote_mismatch")
+            relocated = _find_nearest(article.full_text, quote, start)
+            if relocated is None:
+                item["background"] = None
+                continue
+            start, end = relocated
         spans = [s for s in article.full_sections if start < s.end and end > s.start]
         item["card_section"] = item.get("section")
         item["section"] = " / ".join(f"{s.id} {s.title}" for s in spans)

@@ -14,9 +14,10 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from article import build_article, normalize, read_xml
-from extract import (DEFAULT_ARCHIVE, FakeClient, Prices, Reply, Run, archive_docs, provider_reply,
-                     read_rows, run_batch, strict_json, verify_card)
+from article import Article, PRIORITY, SECTION_TYPES, Section, build_article, normalize, parse_article, read_xml
+from condense import condense
+from extract import (DEFAULT_ARCHIVE, FakeClient, Prices, Reply, Run, archive_docs, json_line,
+                     provider_reply, read_rows, run_batch, strict_json, verify_card)
 from report import main as report_main, summarize
 
 XML = b"""<article><front><article-meta>
@@ -94,6 +95,96 @@ def assert_equivalent(spaces, quotes, dash, letter):
 SPACE_CASES = ("  ", "\u00a0", "\n\t", "\u2003")
 QUOTE_CASES = (("“", "”"), ("„", "‟"), ('"', '"'))
 DASH_CASES = ("-", "‐", "‑", "–", "—", "−")
+ALT_VARIANTS = (
+    ("tex+math+img",
+     r'<tex-math>\documentclass{minimal}\begin{document}$$\alpha_1$$\end{document}</tex-math>'
+     r'<math><semantics><msub><mi>α</mi><mn>1</mn></msub><annotation>DUP_ANNOT</annotation></semantics></math>'
+     r'<inline-graphic href="eq.gif"/>',
+     "α1"),
+    ("math+tex",
+     r'<math><mrow><mi>x</mi><mo>+</mo><mn>2</mn></mrow></math><tex-math>$$x+2$$</tex-math>',
+     "x+2"),
+    ("tex+img",
+     r'<tex-math>\documentclass[12pt]{minimal}\usepackage{amsmath}\begin{document}$$k \in S$$\end{document}</tex-math>'
+     r'<inline-graphic href="eq2.gif"/>',
+     r"k \in S"),
+    ("textual+math",
+     r'<textual-form><italic>β</italic></textual-form><math><mi>β</mi></math>',
+     "β"),
+    ("img+math",
+     r'<graphic href="g.png"/><math><mi>γ</mi></math>',
+     "γ"),
+)
+BOX_HEADERS = (
+    ("label_only", "<label>Clinical Perspective</label>", "Clinical Perspective"),
+    ("title_only", "<title>Key Panel</title>", "Key Panel"),
+    ("caption_title", "<caption><title>Research in context</title></caption>", "Research in context"),
+    ("label_and_caption", "<label>Panel 1</label><caption><title>Summary</title></caption>", "Panel 1 Summary"),
+)
+BOX_PLACEMENTS = ("in_paragraph", "in_section", "in_body", "in_floats")
+
+
+def _assert_article_partition(article):
+    assert " ".join(article.full_text[s.start:s.end] for s in article.full_sections) == article.full_text
+    for prev, curr in zip(article.full_sections, article.full_sections[1:]):
+        assert curr.start == prev.end + 1
+    assert " ".join(article.text[s.start:s.end] for s in article.sections) == article.text
+    for prev, curr in zip(article.sections, article.sections[1:]):
+        assert curr.start == prev.end + 1
+    reconstructed = " ".join(article.full_text[lo:hi] for lo, hi in article.retained)
+    assert reconstructed == article.text
+
+
+def assert_alternatives_and_boxed_offsets(alt_index, header_index, placement, budget):
+    _, alt_inner, expected_symbol = ALT_VARIANTS[alt_index]
+    _, box_header_xml, expected_box_title = BOX_HEADERS[header_index]
+    formula_sentence = (
+        f"Before symbol <inline-formula><alternatives>{alt_inner}</alternatives></inline-formula> after symbol."
+    )
+    box_quote = "Randomized trials are needed to confirm panel findings."
+    box_xml = f"<boxed-text>{box_header_xml}<p>{box_quote}</p></boxed-text>"
+    outer_before = "GWAS summary statistics are public."
+    outer_after = "Accession identifiers are listed."
+    floats = ""
+    body_prefix = ""
+    if placement == "in_paragraph":
+        tail_sec = f"<sec><title>Data Availability</title><p>{outer_before} {box_xml} {outer_after}</p></sec>"
+    elif placement == "in_section":
+        tail_sec = f"<sec><title>Data Availability</title><p>{outer_before}</p>{box_xml}<p>{outer_after}</p></sec>"
+    elif placement == "in_body":
+        body_prefix = box_xml
+        tail_sec = f"<sec><title>Data Availability</title><p>{outer_before} {outer_after}</p></sec>"
+    else:
+        tail_sec = f"<sec><title>Data Availability</title><p>{outer_before} {outer_after}</p></sec>"
+        floats = f"<floats-group>{box_xml}</floats-group>"
+    xml = (
+        "<article><front><article-meta><title-group><article-title>Offset study</article-title></title-group>"
+        "</article-meta></front><body>"
+        f"{body_prefix}"
+        f'<sec sec-type="methods"><title>Methods</title><p>{formula_sentence}</p></sec>'
+        f"{tail_sec}</body>{floats}</article>"
+    ).encode()
+    article = build_article(xml, budget)
+    _assert_article_partition(article)
+    expected_phrase = f"Before symbol {expected_symbol} after symbol."
+    assert article.full_text.count(expected_phrase) == 1
+    assert "\\documentclass" not in article.full_text and "DUP_ANNOT" not in article.full_text
+
+    full = build_article(xml)
+    for quote, expected_section in (
+        (expected_phrase, "Methods"),
+        (box_quote, expected_box_title),
+        (outer_before, "Data Availability"),
+        (outer_after, "Data Availability"),
+    ):
+        card, drops, status = checked_quote(full, quote)
+        assert status == "ok" and not any(drops.values())
+        q = card["question"]
+        start, end = q["quote_start"], q["quote_end"]
+        assert full.full_text[start:end] == quote
+        owners = [s.title for s in full.full_sections if start < s.end and end > s.start]
+        assert owners == [expected_section]
+
 
 try:
     from hypothesis import example, given, settings, strategies as st
@@ -110,6 +201,13 @@ except ImportError:
     @pytest.mark.parametrize("letter", ("A", "Ａ"))
     def test_equivalent_quote_property(spaces, quotes, dash, letter):
         assert_equivalent(spaces, quotes, dash, letter)
+
+    @pytest.mark.parametrize("alt_index", range(len(ALT_VARIANTS)))
+    @pytest.mark.parametrize("header_index", range(len(BOX_HEADERS)))
+    @pytest.mark.parametrize("placement", BOX_PLACEMENTS)
+    def test_alternatives_and_boxed_text_offset_property(alt_index, header_index, placement):
+        assert_alternatives_and_boxed_offsets(alt_index, header_index, placement, 60_000)
+        assert_alternatives_and_boxed_offsets(alt_index, header_index, placement, 180)
 else:
     @settings(database=None)
     @given(st.text(max_size=100))
@@ -123,6 +221,16 @@ else:
     @example("\n\t", ("“", "”"), "–", "Ａ")
     def test_equivalent_quote_property(spaces, quotes, dash, letter):
         assert_equivalent(spaces, quotes, dash, letter)
+
+    @settings(database=None, max_examples=100)
+    @given(st.integers(min_value=0, max_value=len(ALT_VARIANTS) - 1),
+           st.integers(min_value=0, max_value=len(BOX_HEADERS) - 1),
+           st.sampled_from(BOX_PLACEMENTS),
+           st.sampled_from((140, 220, 60_000)))
+    @example(0, 0, "in_paragraph", 60_000)
+    @example(2, 2, "in_floats", 140)
+    def test_alternatives_and_boxed_text_offset_property(alt_index, header_index, placement, budget):
+        assert_alternatives_and_boxed_offsets(alt_index, header_index, placement, budget)
 
 
 def test_bad_items_do_not_remove_good_items():
@@ -331,3 +439,217 @@ def test_real_archive_three_articles():
         assert refs, pmcid
         bibliography = [normalize("".join(ref.itertext())) for ref in refs]
         assert any(len(entry) >= 80 and entry not in article.full_text for entry in bibliography), pmcid
+
+
+def _reference_plain_article(xml: bytes, budget: int = 60_000):
+    """Pre-fix plain-paragraph reference model (SKIP with alternatives, no boxed-text split)."""
+    skip = {"ref-list", "ref", "ack", "author-notes", "contrib-group", "aff",
+            "permissions", "bio", "supplementary-material", "sub-article", "alternatives"}
+
+    def inline(node):
+        pieces = [node.text or ""]
+        for child in node:
+            if child.tag not in skip:
+                pieces.append(inline(child))
+            pieces.append(child.tail or "")
+        return "".join(pieces)
+
+    def caption(node):
+        cap = node.find("caption")
+        if cap is None:
+            return ""
+        parts = [normalize(inline(n)) for n in node.findall("caption/*")]
+        return " ".join(filter(None, parts)) if parts else normalize(inline(cap))
+
+    def table(node):
+        rows = []
+        for row in node.iter("tr"):
+            cells = [normalize(inline(cell)) for cell in row if cell.tag in {"th", "td"}]
+            if cells:
+                rows.append(" | ".join(cells))
+        return " / ".join(rows)
+
+    def chunks(root):
+        def walk(node, title, kind, heading="", background=False):
+            parts = [heading, node.text or ""]
+            for child in node:
+                tag = child.tag
+                if tag == "sec" or tag in {"table-wrap", "fig", "table"}:
+                    text = normalize(" ".join(parts))
+                    if text:
+                        yield title, kind, text, background
+                    parts = []
+                    if tag == "sec":
+                        ctitle = normalize(inline(child.find("title"))) if child.find("title") is not None else ""
+                        stype = normalize(child.get("sec-type", "")).casefold()
+                        declared = SECTION_TYPES.get(stype, stype)
+                        named = SECTION_TYPES.get(ctitle.casefold(), ctitle.casefold())
+                        ckind = kind if kind == "abstract" else next(
+                            (k for k in (declared, named) if k in PRIORITY[1:4]), kind)
+                        intro = stype in {"intro", "background"} or (node.tag == "body" and child is node.find("sec"))
+                        yield from walk(child, ctitle or title, ckind, ctitle, background or intro)
+                    else:
+                        default = "Figure" if tag == "fig" else "Table"
+                        label = normalize(child.findtext("label") or default)
+                        cells = table(child) if tag != "fig" else ""
+                        contents = normalize(" ".join([label, caption(child), cells]))
+                        if contents != label:
+                            yield label, default.casefold(), contents, background
+                elif tag not in skip and tag != "title":
+                    if any(n.tag in {"sec", "table-wrap", "fig", "table"} for n in child.iter()):
+                        text = normalize(" ".join(parts))
+                        if text:
+                            yield title, kind, text, background
+                        parts = []
+                        yield from walk(child, title, kind, background=background)
+                    else:
+                        parts.append(inline(child))
+                parts.append(child.tail or "")
+            text = normalize(" ".join(parts))
+            if text:
+                yield title, kind, text, background
+
+        meta = root.find("front/article-meta")
+        if meta is not None:
+            t = meta.find("title-group/article-title")
+            if t is not None and (txt := normalize(inline(t))):
+                yield "Title", "title", txt, False
+            for ab in meta.findall("abstract"):
+                yield from walk(ab, "Abstract", "abstract", "Abstract")
+        body = root.find("body")
+        if body is not None:
+            yield from walk(body, "Body", "body")
+        for tag in ("floats-group", "back"):
+            cont = root.find(tag)
+            if cont is not None:
+                for ch in cont:
+                    if ch.tag in {"fig", "table-wrap", "table", "fig-group", "table-wrap-group"}:
+                        wrap = ET.Element("floats")
+                        wrap.append(ch)
+                        yield from walk(wrap, "Floats", "body")
+
+    raw_chunks = list(chunks(parse_article(xml)))
+    full_text = " ".join(t for _, _, t, _ in raw_chunks)
+    full_sections, offset = [], 0
+    for i, (title, _, text, bg) in enumerate(raw_chunks, 1):
+        full_sections.append(Section(f"s{i}", title, offset, offset + len(text), bg))
+        offset += len(text) + 1
+    kept, remaining = {}, budget + 1
+    prio = {k: i for i, k in enumerate(PRIORITY)}
+    for i in sorted(range(len(raw_chunks)), key=lambda idx: prio.get(raw_chunks[idx][1], len(prio))):
+        text = raw_chunks[i][2]
+        if remaining <= 1:
+            break
+        if len(text) >= remaining:
+            text = text[:remaining - 1]
+            if not raw_chunks[i][2][len(text)].isspace():
+                text = text.rpartition(" ")[0] or text
+            kept[i] = text.rstrip()
+            break
+        kept[i] = text
+        remaining -= len(text) + 1
+    offset, sections, ranges, cuts = 0, [], [], []
+    for i, full in enumerate(full_sections):
+        text = kept.get(i)
+        if text:
+            sections.append(Section(full.id, full.title, offset, offset + len(text), full.background))
+            end = full.start + len(text)
+            if ranges and ranges[-1][1] + 1 == full.start:
+                ranges[-1] = (ranges[-1][0], end)
+            else:
+                ranges.append((full.start, end))
+            offset += len(text) + 1
+        if text != raw_chunks[i][2]:
+            cuts.append(full.id)
+    return Article(" ".join(kept[i] for i in sorted(kept)), full_text,
+                   tuple(sections), tuple(full_sections), tuple(ranges), tuple(cuts))
+
+
+def test_pinned_counterexample_jats_alternatives_and_boxed_text_section_attribution(tmp_path, monkeypatch):
+    # Pinned counterexamples from audit L9b (#36 PMC10868104 inline-formula alternatives;
+    # #28 PMC13211948 boxed-text Clinical Perspective inside Data Availability; multi-table alternatives).
+    xml = (
+        r'<article><front><article-meta><title-group><article-title>Counterexample study</article-title>'
+        r'</title-group></article-meta></front><body>'
+        r'<sec sec-type="methods"><title>Methods</title><p>Since the values we are interested in, '
+        r'<inline-formula><alternatives>'
+        r'<tex-math>\documentclass[12pt]{minimal}\usepackage{amsmath}\begin{document}$$\hat{\pi}^{(j)}_k$$\end{document}</tex-math>'
+        r'<math><msubsup><mover><mi>π</mi><mo>^</mo></mover><mi>k</mi><mrow><mo>(</mo><mi>j</mi><mo>)</mo></mrow></msubsup></math>'
+        r'<inline-graphic href="ieq1.gif"/></alternatives></inline-formula> and '
+        r'<inline-formula><alternatives>'
+        r'<tex-math>\documentclass[12pt]{minimal}\begin{document}$$X$$\end{document}</tex-math>'
+        r'<inline-graphic href="ieq2.gif"/></alternatives></inline-formula>, overfitting is likely.</p></sec>'
+        r'<table-wrap><label>Table 1</label><caption><title>Rates</title></caption>'
+        r'<alternatives><graphic href="t1.jpg"/>'
+        r'<table><tr><th>Arm</th><th>Rate</th></tr><tr><td>Active</td><td>0.4</td></tr></table>'
+        r'<table><tr><th>Arm</th><th>Rate</th></tr><tr><td>Active</td><td>0.4</td></tr></table>'
+        r'</alternatives></table-wrap>'
+        r'<sec><title>Data Availability</title><p>The GWAS summary statistics will be published in full.'
+        r'<boxed-text id="dtbox2"><label>Clinical Perspective</label>'
+        r'<p>Randomized controlled trials are needed to confirm these findings.</p></boxed-text>'
+        r' Study accessions follow.</p></sec></body>'
+        r'<floats-group><boxed-text id="bx1"><caption><title>Research in context</title></caption>'
+        r'<p>Prior studies examined observational cohorts.</p></boxed-text></floats-group></article>'
+    ).encode()
+    article = build_article(xml)
+    _assert_article_partition(article)
+    math_quote = "Since the values we are interested in, π^k(j) and X, overfitting is likely."
+    box_quote = "Randomized controlled trials are needed to confirm these findings."
+    float_quote = "Prior studies examined observational cohorts."
+    assert math_quote in article.full_text
+    assert article.full_text.count("Arm | Rate / Active | 0.4") == 1
+    assert "\\documentclass" not in article.full_text
+
+    # Verify condensation section recovery attributes the boxed quote to Clinical Perspective,
+    # even when a pre-fix card recorded a shifted quote_start.
+    monkeypatch.setattr("families.read_xml", lambda path: xml)
+    cards = tmp_path / "cards.jsonl"
+    cards.write_bytes(json_line({
+        "pmcid": "PMC13211948", "family": "fam1", "journal": "J", "pubdate": "2025-01-01",
+        "sha": hashlib.sha256(xml).hexdigest(), "status": "ok",
+        "card": {
+            "design": "mendelian-randomization", "topics": ["heart failure"],
+            "question": [], "units": [], "methods": [], "findings": [], "limitations": [],
+            "pitfalls": [{"statement": "Overfitting risk", "quote": math_quote,
+                          "quote_start": article.full_text.index(math_quote),
+                          "quote_end": article.full_text.index(math_quote) + len(math_quote)}],
+            "openProblems": [
+                {"statement": "RCT confirmation", "quote": box_quote, "quote_start": 0, "quote_end": len(box_quote)},
+                {"statement": "Context gap", "quote": float_quote,
+                 "quote_start": article.full_text.index(float_quote),
+                 "quote_end": article.full_text.index(float_quote) + len(float_quote)},
+            ],
+            "tools": [{"tool": "mendelian-randomization", "why": "Applicable."}],
+        },
+    }))
+    condense(cards, tmp_path, archive=tmp_path)
+    by_name = {obj["name"]: obj for obj in read_rows(tmp_path / "objects.jsonl")}
+    assert by_name["RCT confirmation"]["evidence"][0]["section"].endswith("Clinical Perspective")
+    assert "Data Availability" not in by_name["RCT confirmation"]["evidence"][0]["section"]
+    assert by_name["Context gap"]["evidence"][0]["section"].endswith("Research in context")
+
+
+def test_positive_control_plain_paragraphs_match_reference_byte_for_byte():
+    for budget in (60_000, 340, 120):
+        assert build_article(XML, budget) == _reference_plain_article(XML, budget)
+    if (DEFAULT_ARCHIVE / "archive.db").is_file():
+        checked = 0
+        for path in sorted((DEFAULT_ARCHIVE / "bodies").glob("*.xml.zst")):
+            raw = read_xml(path)
+            root = parse_article(raw)
+            if root.find(".//alternatives") is not None or root.find(".//boxed-text") is not None:
+                continue
+            assert build_article(raw) == _reference_plain_article(raw), path.name
+            checked += 1
+            if checked == 60:
+                break
+        assert checked == 60
+        # Real archive counterexamples (#28 PMC13211948 and #36 PMC10868104):
+        pmc28 = build_article(read_xml(DEFAULT_ARCHIVE / "bodies/PMC13211948.xml.zst"))
+        q28 = "Randomized controlled trials are needed to confirm these findings"
+        pos28 = pmc28.full_text.index(q28)
+        owners28 = [s.title for s in pmc28.full_sections if pos28 < s.end and pos28 + len(q28) > s.start]
+        assert owners28 == ["Clinical Perspective"]
+        pmc36 = build_article(read_xml(DEFAULT_ARCHIVE / "bodies/PMC10868104.xml.zst"))
+        assert "Since the values we are interested in, π^k(j) and π^k(i,j)" in pmc36.full_text
+        assert "\\documentclass" not in pmc36.full_text

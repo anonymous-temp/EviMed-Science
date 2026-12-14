@@ -10,6 +10,7 @@ from article import normalize
 from extract import json_line, read_rows, strict_json, sync_directory
 
 KINDS = ("method", "pitfall", "problem")
+PROBLEM_PICO_FIELDS = ("population", "exposure", "intervention", "outcome")
 # Reviewed complete (slug, rationale) pairs from the frozen archive. No inference
 # about new prose, including cautions about when a method does not apply.
 EXCLUDED = {tuple(pair) for pair in strict_json(Path(__file__).with_name("reviewed_exclusions.json").read_bytes())}
@@ -56,6 +57,58 @@ def numbers_supported(summary, quotes):
 
 def stable_id(*parts):
     return sha256(json_line(parts)).hexdigest()
+
+
+def _clean_structured(value):
+    if not isinstance(value, str) or not value.strip():
+        return None
+    normalized = lexical(value)
+    return None if not normalized or normalized == "unknown" else normalized
+
+
+def problem_scope(row, item):
+    """Structured question scope for open-problem merging; None when any required field is unknown."""
+    card = row["card"]
+    has_pico = "design" in item or any(key in item or key in card for key in PROBLEM_PICO_FIELDS)
+    design = _clean_structured(item["design"] if "design" in item else card.get("design"))
+    if design is None:
+        return None
+    if has_pico:
+        population = _clean_structured(item["population"] if "population" in item else card.get("population"))
+        outcome = _clean_structured(item["outcome"] if "outcome" in item else card.get("outcome"))
+        if population is None or outcome is None:
+            return None
+        exposures = []
+        for key in ("exposure", "intervention"):
+            if key in item or key in card:
+                raw = item[key] if key in item else card.get(key)
+                if raw is not None and (not isinstance(raw, str) or (raw.strip() and _clean_structured(raw) is None)):
+                    return None
+                cleaned = _clean_structured(raw)
+                if cleaned is not None:
+                    exposures.append(cleaned)
+        exposure_axis = tuple(sorted(set(exposures)))
+        if not exposure_axis:
+            return None
+        return ("pico", population, exposure_axis, outcome, design)
+    raw_topics = card.get("topics")
+    if not isinstance(raw_topics, (list, tuple)) or not raw_topics:
+        return None
+    topics = []
+    for topic in raw_topics:
+        cleaned = _clean_structured(topic)
+        if cleaned is None:
+            return None
+        topics.append(cleaned)
+    return ("card", design, tuple(sorted(set(topics))))
+
+
+def problem_key(raw, row, item, ordinal=0):
+    statement = lexical(raw)
+    scope = problem_scope(row, item)
+    if scope is None:
+        return (statement, ("unmerged", row["pmcid"], ordinal))
+    return (statement, scope)
 
 
 def records(path):
