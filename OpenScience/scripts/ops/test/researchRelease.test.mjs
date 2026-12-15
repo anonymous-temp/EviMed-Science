@@ -73,6 +73,32 @@ test("a single bad observation stops the release, even with a higher primary sco
   }
 });
 
+test("only observed delivery failures shared by the same tool are repair items", () => {
+  for (let i = 1; i < roster.length; i++) {
+    const x = fixture();
+    const { baseline, candidate, review } = x.report;
+    candidate[i].failures = ["engine-incomplete"];
+    assert.ok(judge(x).issues.includes(roster[i] + ":delivery"));
+    baseline[i].failures = ["run"];
+    const result = judge(x);
+    assert.equal(result.decision, "eligible", result.why);
+    assert.deepEqual(result.sharedDeliveryFailures, [roster[i]]);
+    assert.equal(result.why, "delivery 10/12 -> 11/12");
+    review.rows[i].usable = false;
+    assert.ok(judge(x).issues.includes(roster[i] + ":quality"));
+    review.rows[i].usable = true;
+    for (const failures of [["incomplete-capture"], ["run", "unobserved"], ["ambiguous-file"], null, [""]]) {
+      candidate[i].failures = failures;
+      const broken = judge(x);
+      assert.ok(broken.issues.includes(roster[i] + ":delivery"));
+      assert.deepEqual(broken.sharedDeliveryFailures, []);
+    }
+    candidate[i].failures = ["capture"];
+    candidate[i].files = 0;
+    assert.ok(judge(x).issues.includes(roster[i] + ":delivery"));
+  }
+});
+
 test("a critical error the baseline also makes is listed for repair, one the baseline lacks holds the release", () => {
   // Positive control: the same two critical errors on both arms leave the release eligible and are counted.
   const shared = fixture();
@@ -102,8 +128,12 @@ test("acceptance reads the artifact bytes, including the engine terminal state",
   mkdirSync(path.join(dir, "deliverable"));
   const contract = { id: "peer-review", brief: "case", outputs: [
     { path: "report.md", role: "report", required: true }, { path: "peer-review-run.json", role: "work", required: true }] };
-  function record(status, observed = "terminal") {
+  function record(status, observed = "terminal", duplicate = false) {
     const blobs = { "peer-review-run.json": JSON.stringify({ jobStatus: status }), "report.md": "delivery" };
+    if (duplicate) {
+      mkdirSync(path.join(dir, "deliverable", "other"));
+      blobs["other/report.md"] = "another version";
+    }
     const saved = Object.keys(blobs);
     const files = saved.map(name => {
       writeFileSync(path.join(dir, "deliverable", name), blobs[name]);
@@ -119,6 +149,7 @@ test("acceptance reads the artifact bytes, including the engine terminal state",
   assert.deepEqual(record("queued").failures, ["engine-incomplete"]);
   assert.deepEqual(record("failed").failures, ["engine-not_run"]);
   assert.deepEqual(record("succeeded").failures, []);
+  assert.throws(() => record("succeeded", "terminal", true), /ambiguous-file/);
   writeFileSync(path.join(dir, "deliverable", "report.md"), "replaced");
   assert.throws(() => inspectRun(dir, contract), /file-drift/);
 });
@@ -426,7 +457,8 @@ test("PROP-research-release: over seeded score matrices and protocols, assess() 
           const v = x.report.review.rows[idx];
           return v.after.some((p, k) => p && !v.before[k]) && v.after.filter(Boolean).length > v.before.filter(Boolean).length;
         })();
-    const expectedEligible = usableCand === 12 && perToolOk && afterSum >= beforeSum && primaryGain;
+    const noNewLoss = x.report.candidate.every((row, i) => !row.failures.length || x.report.baseline[i].failures.length);
+    const expectedEligible = noNewLoss && perToolOk && afterSum >= beforeSum && primaryGain;
     const verdict = judge(x);
     assert.equal(verdict.decision, expectedEligible ? "eligible" : "hold", `seed ${seed} (${primary}): ${JSON.stringify(verdict)}`);
     assert.deepEqual(verdict.checks, { before: beforeSum, after: afterSum, total: 118 });
