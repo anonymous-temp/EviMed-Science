@@ -11,7 +11,7 @@
  *
  * A provider's `retryPolicy` replaces the kernel adapter's default list rather
  * than extending it, so it is written whole: the kernel's defaults (5 retries,
- * 0.5-10 s backoff, 10% jitter; EMPTY_RESPONSE, RATE_LIMIT, SERVER, TIMEOUT,
+ * 0.5-10 s backoff, 10% jitter; EMPTY_RESPONSE, INVALID_TOOL_ARGUMENTS, RATE_LIMIT, SERVER, TIMEOUT,
  * TRANSPORT) plus two transient failures the defaults leave out:
  * MALFORMED_RESPONSE (production 2026-09-28: a tool call whose arguments did
  * not parse ended an MR run's turn) and STREAM_CLOSED (the adapter raises it
@@ -64,6 +64,6 @@ export const DEEPSEEK_MESSAGES_NATIVE_SHAPES = Object.freeze({
 
 export const MODEL_RETRY_POLICY = Object.freeze({
   maxRetries: 5,
-  retryableCodes: Object.freeze(['EMPTY_RESPONSE', 'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'MALFORMED_RESPONSE', 'STREAM_CLOSED']),
+  retryableCodes: Object.freeze(['EMPTY_RESPONSE', 'INVALID_TOOL_ARGUMENTS', 'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'MALFORMED_RESPONSE', 'STREAM_CLOSED']),
   backoff: Object.freeze({ initialDelayMs: 500, maxDelayMs: 10000, jitterRatio: 0.1 }),
 })
