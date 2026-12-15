@@ -66,6 +66,7 @@ export const EVIMED_DOCUMENT_LANG = 'zh-CN';
 export function evimedDictionaries(generalHome = false) {
   return {
     conversation: {
+      'tool.activity.agents': '子任务',
       'tool.title.subagentFork': '派生子任务',
       'detail.schedule.count': '{count} 个定时任务',
       'detail.schedule.empty': '没有定时任务',
@@ -138,12 +139,7 @@ export function evimedDictionaries(generalHome = false) {
     },
     subagent: {
       'load.idle': '尚未加载子任务',
-      'section.empty': '暂无子任务',
       'section.title': '子任务',
-      'count.total.one': '{count} 个子任务',
-      'count.total.other': '{count} 个子任务',
-      'count.running.one': '{count} 个子任务，正在运行',
-      'count.running.other': '{count} 个子任务，正在运行',
       'switcher.aria': '切换子任务：{title}',
       'tree.aria': '子任务会话',
       'loading.label': '正在加载子任务',
@@ -172,6 +168,14 @@ export function evimedDictionaries(generalHome = false) {
       'trigger.other': '{count} 个定时任务',
     },
     'schedule.manager': {
+      'recommend.branchCleanup.prompt': '创建定时任务「分支清理」，每周五下午五点列出已合并或关闭的本地分支及工作树，等我确认后再删除。',
+      'recommend.dailyBrief.prompt': '创建定时任务「每日简报」，每个工作日上午九点汇总工作区过去一天的变化和今天要跟进的事。',
+      'recommend.issueScan.prompt': '创建定时任务「问题扫描」，每个工作日上午十点整理仓库新问题，标出重复和需要我回复的内容，只在这里汇总。',
+      'recommend.pluginCompat.prompt': '创建定时任务「插件兼容检查」，每天上午十点查看内核更新，列出受影响的插件和修改建议。',
+      'recommend.topicTracking.prompt': '创建定时任务「主题和论文追踪」，每天上午九点汇总新进展和新论文。创建前先问我主题、关键词和来源。',
+      'recommend.weather.prompt': '创建定时任务「天气和出行」，每天七点半预报今天和未来三天的天气，提醒我出行注意事项。创建前先问我城市。',
+      'recommend.weeklyReview.prompt': '创建定时任务「每周回顾」，每周五下午五点汇总我在本工作区的进展、未完成事项和下周安排，不修改文件。',
+      'recommend.workout.prompt': '创建定时任务「一周运动计划」，每周日晚上八点安排下周运动。创建前先问我目标、可用时间和场地。',
       'detail.instruction': '定时任务内容',
       'detail.more': '定时任务操作',
       'detail.name': '定时任务名称',

@@ -69,9 +69,9 @@ export const inject = ['slots'];
  * `data-composer-stat`, `data-composer-dock`, `data-conversation-scroll` and `data-turn-tail` are in the new bundles.
  * Re-read at 0.2.2-rc.1 (2026-11-04): every suffix the rules name is in the client bundles of this pin (`_brand`, `_goalId` and
  * `_hostStatus` in the brand and LoopX bundles they always were), and the frame was opened on a live kernel at 1440 and 390 px.
- * Candidate 0.2.2-rc.5 retains the sampled markers by static inspection. Repeat both live walks before release.
+ * 0.3.0-rc.2 opens compaction details separately. Drop the former inline body and sticky header selectors. Repeat both live walks before release.
  */
-export const GEOMETRY_KERNEL_PIN = '0.2.2-rc.5';
+export const GEOMETRY_KERNEL_PIN = '0.3.0-rc.2';
 
 /* >>> generated brand identity — run `pnpm tokens:css` <<< */
 /** @returns {{ path: string, light: string, dark: string }} */
@@ -114,7 +114,6 @@ export function shellStylesheet(pin, operator = false, tokens = {}) {
     `/* evimed-shell: selectors read against dsh-client ${pin} */`,
     // Give unstyled native controls a rounded fill without overriding a control's own pill, circle or custom radius.
     ':where(button,a[href],summary,[role="button"],[role="option"],[role^="menuitem"],[role="tab"]){border-radius:var(--dsw-radius-sm,8px)}',
-    '[class*="_compactionRow"]:has([class$="_compactionBody"]) button[class*="_compactionButton"]:hover{border-radius:var(--dsw-radius-sm,8px)}',
     // The trajectory table paints hover on the row. Paint the cells instead so both outer corners stay round;
     // the native request-boundary control, virtual spacers, selected state and its floating tooltip retain their behavior.
     `${trajectoryRow}:is(:hover,[data-selected="true"]){background:transparent!important}`,
@@ -142,7 +141,7 @@ export function shellStylesheet(pin, operator = false, tokens = {}) {
     '[data-phase="active"]:has(header[data-window-drag] [data-conversation-tabs]) [data-conversation-content]:has([data-conversation-composer-overlay]){padding-top:52px}',
     '[data-phase="active"]:has(header[data-window-drag] [data-conversation-tabs]) [data-conversation-scroll]{scroll-padding-top:52px}',
     '[data-phase="active"]:has(header[data-window-drag] [data-conversation-tabs]) [data-conversation-scroll]::-webkit-scrollbar-track{margin-top:46px}',
-    '[data-phase="active"]:has(header[data-window-drag] [data-conversation-tabs]) :is([data-open] [data-disclosure-header],[class*="_compactionRow"]:has([class$="_compactionBody"]) button[class$="_compactionButton"]){top:44px}',
+    '[data-phase="active"]:has(header[data-window-drag] [data-conversation-tabs]) [data-open] [data-disclosure-header]{top:44px}',
     '[data-content-phase="active"] [data-conversation-content]:not(:has([data-evimed-general-home])),[data-conversation-content][data-content-phase="active"]:not(:has([data-evimed-general-home])){background:radial-gradient(880px 360px at 14% 0%,light-dark(rgb(10 93 193 / 9%),rgb(59 130 246 / 16%)),transparent 62%),radial-gradient(760px 340px at 88% 14%,light-dark(rgb(99 102 241 / 8%),rgb(99 102 241 / 14%)),transparent 62%),radial-gradient(760px 320px at 50% 100%,light-dark(rgb(56 189 248 / 8%),rgb(37 99 235 / 12%)),transparent 66%),light-dark(#f3f6fc,var(--dsw-alias-bg-base))}',
     '[data-conversation-content][data-content-phase="active"]:not(:has([data-evimed-general-home])) > [data-conversation-scroll]{background:transparent}',
     '[data-phase="active"] [data-conversation-tabs][role="tablist"],[data-content-phase="active"] [role="tablist"]:has(> [role="tab"]){grid-column:2;grid-row:1;order:2;justify-self:center;align-self:center;display:inline-flex;width:fit-content;flex:none;align-items:center;gap:2px;margin:0;padding:2px;border-radius:999px;border:1px solid light-dark(rgb(255 255 255 / 78%),rgb(255 255 255 / 10%));background:light-dark(rgb(255 255 255 / 52%),rgb(22 28 36 / 72%));box-shadow:0 2px 8px -3px light-dark(rgb(15 23 42 / 8%),transparent),0 0 0 0.5px light-dark(rgb(15 23 42 / 6%),transparent),inset 0 1px 0 light-dark(rgb(255 255 255 / 82%),rgb(255 255 255 / 8%));backdrop-filter:blur(14px) saturate(175%);-webkit-backdrop-filter:blur(14px) saturate(175%)}',
@@ -1015,7 +1014,7 @@ function surfaceThemeStylesheet() {
     `${activeWithTabs} [data-conversation-content]:has([data-conversation-composer-overlay]){padding-top:52px!important;}`,
     `${activeWithTabs} [data-conversation-scroll]{scroll-padding-top:52px;}`,
     `${activeWithTabs} [data-conversation-scroll]::-webkit-scrollbar-track{margin-top:46px;}`,
-    `${activeWithTabs} :is([data-open] [data-disclosure-header],[class*="_compactionRow"]:has([class$="_compactionBody"]) button[class$="_compactionButton"]){top:44px!important;}`,
+    `${activeWithTabs} [data-open] [data-disclosure-header]{top:44px!important;}`,
     `${transcript}:not(:has([data-evimed-general-home])){background:${canvas}!important;}`,
     `${transcript}:not(:has([data-evimed-general-home])) > [data-conversation-scroll]{background:transparent!important;}`,
     `html body [data-conversation-content] [data-conversation-composer-overlay]:has(> [role="toolbar"] [class$="_searchInput"]){border:1px solid light-dark(rgb(255 255 255 / 86%),rgb(255 255 255 / 10%))!important;border-radius:16px!important;overflow:hidden;background:light-dark(rgb(255 255 255 / 72%),rgb(20 27 40 / 64%))!important;box-shadow:0 12px 32px -14px light-dark(rgb(15 23 42 / 12%),rgb(0 0 0 / 52%)),0 0 0 0.5px light-dark(rgb(15 23 42 / 6%),rgb(255 255 255 / 6%)),inset 0 1px 0 light-dark(rgb(255 255 255 / 92%),rgb(255 255 255 / 10%))!important;backdrop-filter:blur(18px) saturate(175%)!important;-webkit-backdrop-filter:blur(18px) saturate(175%)!important;}`,

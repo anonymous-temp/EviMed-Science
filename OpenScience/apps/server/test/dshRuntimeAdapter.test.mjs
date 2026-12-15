@@ -196,8 +196,8 @@ test("the method allow-list is derived from the seam manifest, and 0.1.1's dotte
   // automation tasks' and the session-state reads the page uses; the adapter calls `schedule/list` alone of them.
   // The patient-matching plugin adds its two status/cancel methods (allowed).
   // The memory bridge adds one read-only registration receipt method (allowed).
-  // rc.5 adds 36 methods and retires five. The adapter calls none of the additions.
-  assert.equal(ALLOWED_WIRE_METHODS.size + DENIED_WIRE_METHODS.size, 234);
+  // 0.3 adds 108 methods and retires six. The adapter calls none of the additions.
+  assert.equal(ALLOWED_WIRE_METHODS.size + DENIED_WIRE_METHODS.size, 336);
   for (const method of ["subagents/interruptByUser", "subagents/prompt", "officeKit/render", "officeKit/generation", "workspaceFiles/search", "mcpManager/probe", "agentTeams/setEnabled", "cuaAccess/revoke"]) {
     assert.ok(DENIED_WIRE_METHODS.has(method), method);
   }
@@ -223,7 +223,7 @@ test("the method allow-list is derived from the seam manifest, and 0.1.1's dotte
   assert.ok(!isAllowedWireMethod("settings/update"));
   assert.ok(!isAllowedWireMethod("credentials/set"));
   assert.ok(!isAllowedWireMethod("session/selectModel"), "the model is the deployment's decision, not the run's");
-  assert.ok(!isAllowedWireMethod("session/modelCatalog"), "the run cannot enumerate the kernel's provider configuration");
+  assert.ok(!isAllowedWireMethod("models/catalog"), "the run cannot enumerate the kernel's provider configuration");
   assert.ok(!isAllowedWireMethod("workspace/delete"));
   assert.ok(!isAllowedWireMethod("session/status"), "the kernel publishes no such method");
 });

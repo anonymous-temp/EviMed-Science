@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createRequire} from 'node:module';
-import {SlotCore} from '@deepseek-ai/dsh-client-ui-slots';
+import {SlotCore} from './helpers/nativeUiAssembly.mjs';
 import {nativeUiAssembly} from './helpers/nativeUiAssembly.mjs';
 import {modelDirectory,nativeSeat} from './helpers/nativeModelSeat.mjs';
 const require=createRequire(new URL('../../../apps/web/package.json',import.meta.url));
@@ -27,7 +27,7 @@ test('actual pinned SlotCore: a takeover of an entry that declares children regi
  function Checks(){return null;}
  kit.occupyOver({slot:'conversation.chat.node',key:'assistant-step',priority:-1,locale:'chat'},Checks);
  const entries=core.entries('conversation.chat.node').filter((/** @type {any} */ entry)=>entry.options.key==='assistant-step');
- assert.deepEqual(entries.map((/** @type {any} */ entry)=>entry.options.priority??0),[-1,0],'ours below the shipped row');
+ assert.deepEqual(Array.from(entries, (/** @type {any} */ entry)=>entry.options.priority??0),[-1,0],'ours below the shipped row');
  assert.equal(entries[0].component,Checks);assert.equal(entries[0].children,undefined,'never a second declaration');
  assert.equal(entries[0].inject,entries[1].inject,'the shipped row\'s hooks reach the entry that wins');
  assert.ok(core.spec('conversation.chat.reasoning.body'),'the child slot is still declared, by the shipped entry');

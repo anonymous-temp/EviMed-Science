@@ -9,7 +9,7 @@ const pick = (value, fields) => Object.fromEntries(fields.filter(key => Object.h
 /** @param {any} value */
 const kept = value => ({ forward: true, value });
 const dropped = () => ({ forward: false });
-const DISCOVERY = new Set(['$events', 'session/list', 'session/control', 'session/modelCatalog', 'workspace/follow', 'remoteAccess/follow', 'officeKit/generation']);
+const DISCOVERY = new Set(['$events', 'session/list', 'session/control', 'models/catalog', 'workspace/follow', 'remoteAccess/follow', 'officeKit/generation']);
 const WORKSPACE_READS = new Set(RUNTIME_UI_WORKSPACE_PATH_METHODS);
 const SUMMARY_FIELDS = ['agentAvailable', 'formatStatus', 'sessionId', 'updatedAt', 'running', 'blank', 'parentSessionId', 'origin', 'cwd', 'projections'];
 const JOB_FIELDS = ['id', 'kind', 'label', 'owner', 'outputLimitBytes', 'status', 'progress', 'detail', 'startedAt', 'finishedAt'];
@@ -181,7 +181,7 @@ export class NativeUiScope {
     }
     if (method === 'workspace/follow') return this.workspaceFrame(value);
     if (method === 'remoteAccess/follow') return value?.type === 'baseline' ? kept(this.access()) : dropped();
-    if (method === 'session/modelCatalog') return kept(this.modelCatalog(value));
+    if (method === 'models/catalog') return kept(this.modelCatalog(value));
     if (method === '$events') return this.event(value);
     if (method === 'loopx.goalbar') return value?.v === 'loopx_goalbar_response_v2' && value.sessionId === payload.sessionId ? kept(value) : dropped();
     if (method === 'skills/list') {

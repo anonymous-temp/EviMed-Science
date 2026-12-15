@@ -79,6 +79,20 @@ export const RUNTIME_UI_DENIED_NAMESPACES = Object.freeze([
   "agentTeams",
   // The browser has no authority to change MCP servers, start a child turn,
   // interrupt an arbitrary child by id or discover direct web providers.
+  // DSH 0.3 host, connector, sharing and background services.
+  "appCast",
+  "connectorAccounts",
+  "connectors",
+  "desktopFiles",
+  "deviceHub",
+  "execHostOption",
+  "frameForwarding",
+  "officePreview",
+  "pluginEvents",
+  "readAloud",
+  "remoteConnection",
+  "sessionAutoResume",
+  "sessionStatus",
   "cuaAccess",
   "deepseekChatImport",
   "mcpManager",
@@ -354,7 +368,9 @@ export const RUNTIME_UI_DENIED_METHODS = Object.freeze([
   // integration; and a default model written for a blank session, the same
   // model choice `selectModel` is.
   "session/workspacePathApplications",
-  "session/initializeDefaultModel",
+  "agentPresets/composed",
+  "workspace/archiveAllSessions",
+  "models/initializeDefaultModel",
   // A project is the isolation unit and it is created by the control plane.
   // These would make, rename and destroy them behind its back.
   "workspace/create",

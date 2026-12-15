@@ -62,7 +62,6 @@ async function mountWithKernelClient(t, { operator = false, bodyFirst = false } 
   const wire = [];
   const projection = createSnapshotStore({});
   const remoteSession = {
-    modelCatalog: async () => ({ ok: true, value: CATALOGUE }),
     selectModel: async (/** @type {any} */ request) => {
       wire.push(request);
       // The Host's durable `model/selection` record, projected back to the client.
@@ -78,7 +77,10 @@ async function mountWithKernelClient(t, { operator = false, bodyFirst = false } 
     binding: () => ({ session: { getSnapshot: () => ({ blank: false }), projections: { faceOf: () => ({ getSnapshot: () => projection.getSnapshot(), subscribe: (/** @type {() => void} */ listener) => projection.subscribe(listener) }) } } }),
     subagentAddress: () => undefined,
   });
-  ctx.provide('remote', { $on: () => () => {}, session: remoteSession });
+  const models = { catalog: async () => ({ ok: true, value: CATALOGUE }) };
+  ctx.provide('remote.models', models);
+  ctx.provide('remote.subagents', {});
+  ctx.provide('remote', { models, $on: () => () => {}, session: remoteSession });
   ctx.provide('remote.session', remoteSession);
 
   // The package, evaluated the way the kernel's loader does: it registers one factory and is handed a `require`.
@@ -100,7 +102,7 @@ async function mountWithKernelClient(t, { operator = false, bodyFirst = false } 
   };
   const primitives = new Proxy({ MenuSurface: menuSurface, StateDot: () => React.createElement('span', { 'data-dot': '' }), Toast: () => null, rankByName },
     { get: (target, key) => (Object.hasOwn(target, key) ? /** @type {any} */ (target)[key] : () => null) });
-  const modules = { '@deepseek-ai/dsh-client-ui-primitives': primitives, '@deepseek-ai/cordis': cordis, '@deepseek-ai/dsh-client-store': { createSnapshotStore },
+  const modules = { '@deepseek-ai/dsh-client-ui-primitives/client': primitives, '@deepseek-ai/cordis': cordis, '@deepseek-ai/dsh-client-store': { createSnapshotStore },
     'react/jsx-runtime': require('react/jsx-runtime'), 'react-dom': require('react-dom'), react: React };
   assert.equal(typeof definition?.factory, 'function', 'the package registered its factory');
   const kernel = definition.factory((/** @type {string} */ id) => { if (!Object.hasOwn(modules, id)) throw new Error(`the package asked for ${id}`); return /** @type {any} */ (modules)[id]; });
@@ -115,7 +117,7 @@ async function mountWithKernelClient(t, { operator = false, bodyFirst = false } 
   ctx.slots.register({ name: 'root', children: { 'conversation.composer.bar': { kind: 'single', scope: 'session-maybe' } } },
     (/** @type {any} */ props) => h(props.SessionProvider, null, props.renderSlot('conversation.composer.bar', {})));
   ctx.slots.register({ name: 'conversation.composer.bar', children: { 'conversation.input.model': { kind: 'single', scope: 'session' } } },
-    (/** @type {any} */ props) => h('div', null, h('textarea', { defaultValue: 'a draft' }), props.renderSlot('conversation.input.model', { locked: false })));
+    (/** @type {any} */ props) => h('div', null, h('textarea', { defaultValue: 'a draft' }), props.renderSlot('conversation.input.model', { locked: false, useMobile: () => false, useDocumentPortal: () => React.Fragment })));
   const target = Object.assign(dom.window, { __EVIMED_FRAME__: { version: 1, frameId: 'e'.repeat(32), operator } });
   const kit = createFrameKit(ctx, target, () => React, FRAME_VOCABULARY);
   if (bodyFirst) { apply(ctx, {}, target, undefined, kit); kernel.apply(ctx); } else { kernel.apply(ctx); apply(ctx, {}, target, undefined, kit); }

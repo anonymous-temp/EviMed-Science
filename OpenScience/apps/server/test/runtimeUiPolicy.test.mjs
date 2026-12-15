@@ -392,7 +392,7 @@ test('a queued normal terminal cannot transfer its stream id to a new endpoint',
   c.send(open('same-id', 'session/page')); await entered;
   const peer = [...f.peers][0];
   peer.send(JSON.stringify({ type: 'end', streamId: 'same-id' })); await delay(20);
-  const closed = once(c.ws, 'close'); c.send(open('same-id', 'session/modelCatalog'));
+  const closed = once(c.ws, 'close'); c.send(open('same-id', 'models/catalog'));
   assert.equal((await closed)[0], 1008);
   assert.equal(f.received.filter(item => item.type === 'open').length, 1);
   release();
@@ -2797,8 +2797,8 @@ test('native model selection permits only the certified Flash route and closed r
   for (const invalid of [{ model: 'deepseek-v4-pro' }, { provider: 'other-provider' }, { reasoningEffort: 'unbounded' }, { apiKey: 'not-an-allowed-setting' }]) {
     assert.equal((await request(invalid)).status, 403);
   }
-  assert.equal(isDeniedRuntimeUiMethod('session/modelCatalog'), false);
-  assert.equal(isDeniedRuntimeUiMethod('session/initializeDefaultModel'), true);
+  assert.equal(isDeniedRuntimeUiMethod('models/catalog'), false);
+  assert.equal(isDeniedRuntimeUiMethod('models/initializeDefaultModel'), true);
   assert.equal(isDeniedRuntimeUiMethod('credentials/set'), true);
 });
 

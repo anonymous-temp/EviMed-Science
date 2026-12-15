@@ -112,8 +112,8 @@ test('remote capability hints and model catalogue match scoped actions without o
   assert.equal(baseline.owner, false);
   assert.equal(JSON.stringify(baseline).includes('session/selectModel'), false);
   const catalog = { default: { provider: 'deepseek-official', model: 'certified' }, groups: [{ id: 'deepseek-official', name: 'DeepSeek', models: [{ id: 'certified', name: 'Model', description: 'private config' }, { id: 'private', name: 'private' }] }], routableProviders: ['deepseek-official', 'private'], failures: [{ message: 'secret' }] };
-  assert.deepEqual(s.project('session/modelCatalog', { args: {} }, catalog).value, { default: catalog.default, groups: [{ id: 'deepseek-official', name: 'DeepSeek', models: [{ id: 'certified', name: 'Model' }] }], routableProviders: ['deepseek-official'], failures: [] });
-  assert.throws(() => s.project('session/modelCatalog', { args: {} }, { ...catalog, default: { provider: 'other', model: 'private' } }));
+  assert.deepEqual(s.project('models/catalog', { args: {} }, catalog).value, { default: catalog.default, groups: [{ id: 'deepseek-official', name: 'DeepSeek', models: [{ id: 'certified', name: 'Model' }] }], routableProviders: ['deepseek-official'], failures: [] });
+  assert.throws(() => s.project('models/catalog', { args: {} }, { ...catalog, default: { provider: 'other', model: 'private' } }));
   assert.equal(s.permits('unknown/read', { args: {} }), false);
 });
 

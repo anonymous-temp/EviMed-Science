@@ -83,7 +83,7 @@ test('the bodies that take the answer row over draw the kernel\'s row with its o
   assert.equal(f.document.querySelector('[data-kernel-answer]')?.textContent, 'answer, work details folded', 'the kernel\'s row rendered with the hook its own registration injects');
   // All three takeovers are still registered below the kernel's entry.
   const priorities = f.ctx.slots.entries(slot).filter((/** @type {any} */ entry) => entry.options.key === 'assistant-step').map((/** @type {any} */ entry) => entry.options.priority ?? 0).sort((/** @type {number} */ a, /** @type {number} */ b) => a - b);
-  assert.deepEqual(priorities, [-3, -2, -1, 0]);
+  assert.deepEqual([...priorities], [-3, -2, -1, 0]);
 });
 
 test('control: a takeover registered without the shipped entry\'s inject crashes the way R12 did', async (t) => {

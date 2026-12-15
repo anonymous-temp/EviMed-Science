@@ -24,7 +24,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import test from "node:test";
 
-import { RUNTIME_UI_DENIED_NAMESPACES } from "@evimed/domain";
+import { RUNTIME_UI_DENIED_NAMESPACES, isDeniedRuntimeUiMethod } from "@evimed/domain";
 import { SEAMS, toArgs, toSessionRef, toToolCall, toToolOutcome, toTurnEnd, toUsage } from "@evimed/harness-port";
 
 import { reachedNamespaces, referencesIn, rowPackages } from "./panelRemotes.mjs";
@@ -312,15 +312,19 @@ test("the namespaces a browser package reaches are read from its bundle, not wri
 
   const recorded = JSON.parse(await readFile(new URL("./panel-remotes.json", import.meta.url), "utf8"));
   assert.equal(recorded.pin, depsVersions.dsh.version, "panel-remotes.json is recorded from another kernel; run record-panel-remotes.mjs");
-  assert.deepEqual(reachedNamespaces(recorded.packages["@deepseek-ai/dsh-client-ui-settings-plugin-inventory"]), ["pluginInventory"],
+  assert.deepEqual(reachedNamespaces(recorded.packages["@deepseek-ai/dsh-client-ui-plugin-manager"]), ["pluginInventory", "pluginManager", "pluginRegistryProbe", "settings"],
     "the plugin inventory panel is what put pluginInventory on the proxy's deny list");
   // Every namespace that a panel the hosted profile hides reaches is denied or the conversation's own.
   const open = new Set(["session"]);
   for (const name of ["settings-general", "settings-models", "settings-shell", "settings-agent-loop", "settings-subagent", "settings-web-search",
-    "settings-plugin-inventory", "settings-session-log", "agent-preset", "message-feedback", "goal", "cordis", "permission-presets"]) {
+    "plugin-manager", "settings-session-log", "agent-preset", "message-feedback", "goal", "cordis", "permission-presets"]) {
     const entry = recorded.packages[`@deepseek-ai/dsh-client-ui-${name}`];
     assert.ok(entry, `${name} is not in the recording`);
     for (const namespace of reachedNamespaces(entry)) {
+      if (namespace === "models") {
+        assert.ok(isDeniedRuntimeUiMethod("models/initializeDefaultModel"));
+        continue;
+      }
       if (name === "agent-preset" && namespace === "agentPresets") continue; // open as a whole; its three writers are denied by method
       assert.ok(open.has(namespace) || RUNTIME_UI_DENIED_NAMESPACES.includes(namespace), `${name} reaches ${namespace}, which the proxy does not deny`);
     }

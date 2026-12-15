@@ -49,6 +49,20 @@ const ENDPOINT_NAME = /^[a-zA-Z][a-zA-Z0-9]*\/[a-zA-Z][a-zA-Z0-9]*$/;
 // browser boundary in runtimeUiSurface; do not invent RPCs to represent them.
 const CONTROL_PLANE_BANNED_NAMESPACES = Object.freeze([
   "agentTeams",
+  // DSH 0.3 host, connector, sharing and background services.
+  "appCast",
+  "connectorAccounts",
+  "connectors",
+  "desktopFiles",
+  "deviceHub",
+  "execHostOption",
+  "frameForwarding",
+  "officePreview",
+  "pluginEvents",
+  "readAloud",
+  "remoteConnection",
+  "sessionAutoResume",
+  "sessionStatus",
   "cuaAccess",
   "deepseekChatImport",
   "mcpManager",
