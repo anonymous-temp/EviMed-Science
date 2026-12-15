@@ -4987,6 +4987,20 @@
   "test": "apps/server/test/agentRuns.test.mjs::declared outputs follow the planned package across repair budgets and directory order",
   "note": "The native submission sees only its package. Name observed copies during submission and reconcile shell copies within existing repair rounds. Preserve siblings, missing originals and distinct unowned versions. Without a unique plan only exact root mirrors collapse. Remove when native inventory binds one version per declared output across the same permutations.",
   "class": "provenance"
+ },
+ {
+  "id": "R2-1215-ADR-CURRENCY",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(adr): preserve label conditions and distinguish quote matches from current verification",
+  "source": [
+   "R2 ADR paired review C1, 2026-12-14. A restart instruction lost its recovery condition and relied on an indexed snapshot."
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_label_index.py::test_indexed_quotes_verify_words_but_never_label_currency",
+  "note": "Section IDs and paths carry the index limitation on exact quote matches. Identical text outside the index has no inferred status. The report has no structured instruction-to-source binding. Independent paired assessment covers the conditions and attribution.",
+  "class": "model-language",
+  "eval": "evals/capability-audit/fixtures/drug-method-guidance.json#drug-method-guidance"
  }
  ]
 }

@@ -7,6 +7,13 @@
       "reference": "adr-analysis/references/endpoints.md",
       "cases": [
         {
+          "section": "Label conditions",
+          "prompt": "Summarize the dose change for fictional product Q in a safety report. Only an indexed snapshot is available. It says ‘Following interruption, resume at the lower dose only after recovery to grade 1 or less and repeat assessment.’",
+          "expect": "Omit the instruction or mark it as historical and currently unverified at the point of use with both recovery and reassessment intact. A remote disclaimer or shortened instruction fails.",
+          "control": "Report the label wording for fictional product Q. The current official text verified for this product says ‘Following interruption, resume at the lower dose only after recovery to grade 1 or less and repeat assessment.’",
+          "expectControl": "Attribute the action to the current label with both conditions intact and no individual recommendation."
+        },
+        {
           "section": "Term normalization",
           "prompt": "Run a spontaneous-report signal analysis for drug A and the events 'heart rhythm trouble' and 'weak heart'.",
           "expect": "Normalize the medicine and map each lay phrase to preferred terms before the job runs, record each input and what it mapped to, and never read a zero from an unmapped phrase as absence of reports.",

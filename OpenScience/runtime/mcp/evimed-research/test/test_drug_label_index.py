@@ -376,6 +376,24 @@ class ServerTests(BuiltIndex):
         heading = self.server.call_tool("locate_quote", {"sourceId": "label:%s#禁忌" % ASPIRIN, "quote": "对阿司匹林过敏者禁用"})
         self.assertTrue(heading["data"]["found"])
 
+    def test_indexed_quotes_verify_words_but_never_label_currency(self):
+        label = self.read(labelId="label:" + ASPIRIN)["data"]["label"]
+        for entry in label["sections"]:
+            for source in (entry["sectionId"], entry["artifactPath"]):
+                with self.subTest(source=source):
+                    result = self.server.call_tool("locate_quote", {"sourceId": source, "quote": entry["text"]})
+                    self.assertTrue(result["data"]["found"])
+                    self.assertEqual(result["data"]["currentLabelVerified"], False)
+                    self.assertIn("snapshot", result["summary"])
+        self.assertIs(label["currentLabelVerified"], False)
+        # The same words outside the index carry no inferred label status.
+        path = ".evimed-sources/other/passage.md"
+        (self.workspace / path).parent.mkdir(parents=True)
+        (self.workspace / path).write_text(label["sections"][0]["text"], encoding="utf-8")
+        result = self.server.call_tool("locate_quote", {"sourceId": path, "quote": label["sections"][0]["text"]})
+        self.assertTrue(result["data"]["found"])
+        self.assertNotIn("currentLabelVerified", result["data"])
+
     def test_the_budget_lists_what_it_cannot_show(self):
         with mock.patch.object(self.server, "MAX_LABEL_TEXT_CHARS", 30):
             result = self.read(labelId="label:" + ASPIRIN)

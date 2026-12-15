@@ -2962,7 +2962,7 @@ def _drug_label_read(arguments):
                 record["omitted"] = "Longer than what is left of this reply's text budget; read the preserved file."
         sections.append(record)
     present = {entry["section"] for entry in label["sections"]}
-    shown = {**label, "sections": sections, "labelFile": paths[drug_label_index.LABEL_METADATA_NAME]}
+    shown = {**label, "currentLabelVerified": False, "sections": sections, "labelFile": paths[drug_label_index.LABEL_METADATA_NAME]}
     missing = [section for section in requested if section not in present]
     if missing:
         shown["missingSections"] = missing
@@ -2995,7 +2995,17 @@ def _locate_quote(arguments):
             ["Pass the exact .evimed-sources/... path a preserving tool returned, then retry."],
         )
     data = _data_with_provenance(data, "locate_quote", arguments, _scope())
+    # Resolve both label IDs and direct section paths through the capture actually read.
+    indexed = any(path.startswith(drug_label_index.CAPTURE_DIR + "/") for path in data["artifactPaths"])
+    if indexed:
+        data["currentLabelVerified"] = False
     if data["found"]:
+        if indexed:
+            return success(
+                "Quotation found in an indexed snapshot. The current label is unverified. "
+                "Read the full section and retain every condition. Mark any instruction as unverified or omit it.",
+                data=data,
+            )
         kinds = sorted({match["match"] for match in data["matches"]})
         return success(
             "The quotation is in the preserved source (%s match, %d occurrence(s)); the delivery gate will accept it."

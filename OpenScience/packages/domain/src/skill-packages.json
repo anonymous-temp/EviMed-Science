@@ -499,9 +499,9 @@
       "origin": "capability",
       "version": "1.3.2",
       "source": {"kind":"release"},
-      "digest": "sha256:19ffc3288e9d16bf8c6c7e8b3f5d7011d520a31799d415a4325f1eb1cce62e07",
+      "digest": "sha256:766e1680cfed1e0e040b4c1f6e60fdf0b2d3ac30b1c1348738c53f8243c18766",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"references/endpoints.md","sha256":"bd0ca257eb9b73da36f76a1326df5ac0de1507427006417f8aae25d442a86ac8"}],
+      "references": [{"path":"references/endpoints.md","sha256":"132044b22e84a8e26f829f64dc2d7b49aae04cbc34b3a9c4ab7365782963dfaf"}],
       "dependencies": [
         {"kind":"platform-tool","name":"adr_case_query","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"adr_signal_analysis","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
