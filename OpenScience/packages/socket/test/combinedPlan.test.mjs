@@ -2434,16 +2434,48 @@ test("a plan of ordinary files only finishes without a clarification, and one pr
 
 // ---- the kernel's own `subagent` from 0.2.1: a child is working until it settles --------------------------------------
 //
-// 0.2.1 answers a `subagent` call with the child's id at once and lets the parent's turn close while the child works;
-// the settlement notice then starts a turn of its own, which no run owns. The run policy holds the child from the call's
-// answer to the kernel's `subagent/end`: counted once, working for the concurrency budget, the root's turn kept open
-// until it settled (so the notice is read in the same turn), and stopped with a cancelled turn.
-const nativeSubagentTool = (/** @type {string[]} */ ids) => ({
-  name: "subagent",
-  description: "start a child",
-  parameters: { type: "object", properties: {} },
-  output: { render: (/** @type {any} */ _args, /** @type {any} */ value) => [{ type: "text", text: `started subagent ${value.subagentId}` }] },
-  execute: async () => ({ kind: "activation", subagentId: ids.shift() }),
+// The tool answers with a sibling-local name. Only lifecycle events carry ids.
+const epoch = (/** @type {string} */ id, runId = id) => ({ id, parentSessionId: "root-session", provider: "spawn", local: true, runId });
+const nativeSubagentTool = (/** @type {any} */ f, /** @type {string[]} */ ids) => {
+  const agents = new Map([[f.agent.id, f.agent]]);
+  f.ctx.provide("agents", { get: (/** @type {string} */ id) => agents.get(id) });
+  f.ctx.subagents.rootOf = () => f.agent;
+  return {
+    name: "subagent",
+    description: "start a child",
+    parameters: { type: "object", properties: {} },
+    output: { render: (/** @type {any} */ _args, /** @type {any} */ value) => [{ type: "text", text: `started subagent ${value.name}` }] },
+    execute: async () => {
+      const id = String(ids.shift());
+      agents.set(id, { id });
+      f.ctx.emit(SEAMS.events.subagentStarted, epoch(id));
+      return { kind: "activation", name: "agent-1" };
+    },
+  };
+};
+
+test("fast settlement before the activation reply frees its slot and a reused display name never receives a stop", async () => {
+  const f = await combinedFixture({ maxConcurrentChildren: 1 });
+  /** @type {string[]} */ const stopped = [];
+  /** @type {any} */ (f.ctx).subagents.interrupt = (/** @type {string} */ id) => stopped.push(id);
+  const tool = nativeSubagentTool(f, ["instant", "live"]);
+  const execute = tool.execute;
+  let first = true;
+  tool.execute = async () => {
+    const reply = await execute();
+    if (first) f.ctx.emit(SEAMS.events.subagentSettled, epoch("instant"));
+    first = false;
+    return reply;
+  };
+  f.ctx.tools.register(tool);
+  await f.step(1);
+  for (let i = 0; i < 2; i++) {
+    const reply = await f.execute("subagent", { description: "d", prompt: "p" });
+    assert.equal(reply.value.name, "agent-1");
+  }
+  await f.endTurn("aborted");
+  assert.deepEqual(stopped, ["live"]);
+  f.ctx.emit(SEAMS.events.subagentSettled, epoch("live"));
 });
 
 test("a child edit witness reaches its owner only in the active run", async () => {
@@ -2483,10 +2515,10 @@ test("a sub-agent the kernel started is counted once, holds the root's turn open
   const f = await combinedFixture({ maxConcurrentChildren: 1 });
   /** @type {any[]} */ const interrupted = [];
   /** @type {any} */ (f.ctx).subagents.interrupt = (/** @type {string} */ childId, /** @type {any} */ authority) => interrupted.push([childId, authority]);
-  f.ctx.tools.register(nativeSubagentTool(["native-1", "native-2", "native-3"]));
+  f.ctx.tools.register(nativeSubagentTool(f, ["native-1", "native-2", "native-3"]));
   await f.step(1);
   const first = await f.execute("subagent", { description: "d", prompt: "p" });
-  assert.equal(first.value.subagentId, "native-1");
+  assert.equal(first.value.name, "agent-1");
   // The step after the call is told, once, that the child reports back by itself.
   const nextStep = async () => {
     /** @type {any[]} */ const entered = [];
@@ -2508,18 +2540,18 @@ test("a sub-agent the kernel started is counted once, holds the root's turn open
   for (let tick = 0; tick < 10; tick += 1) await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(closed, false, "the turn is held while its child works");
   // A delegation's child settling is not this one.
-  f.ctx.emit(SEAMS.events.subagentSettled, { id: "someone-else", stopReason: "completed" });
+  f.ctx.emit(SEAMS.events.subagentSettled, { ...epoch("native-1", "previous"), stopReason: "completed" });
   for (let tick = 0; tick < 5; tick += 1) await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(closed, false);
-  f.ctx.emit(SEAMS.events.subagentSettled, { id: "native-1", stopReason: "completed" });
+  f.ctx.emit(SEAMS.events.subagentSettled, { ...epoch("native-1"), stopReason: "completed" });
   await Promise.all(stopping);
   assert.equal(closed, true, "settled: the notice is in the next step, and the turn goes on to read it");
   // Admitted again once it settled; the run's total counted both calls.
   const second = await f.execute("subagent", { description: "d", prompt: "p" });
-  assert.equal(second.value.subagentId, "native-2");
+  assert.equal(second.value.name, "agent-1");
   // The researcher stops the turn: the child is stopped with it, through the root.
   await f.endTurn("aborted");
-  assert.deepEqual(interrupted, [["native-2", { kind: "user", parentSessionId: "root-session" }]], "the person's stop, under the kernel's human authority");
+  assert.deepEqual(interrupted, [["native-2", { kind: "user" }]], "the person's stop, under the kernel's human authority");
   // Its settlement notice, alone, does not start a turn the researcher did not ask for.
   const preStep = async (/** @type {any[]} */ messages) => {
     /** @type {any} */ let decision = null;
@@ -2606,7 +2638,7 @@ test("the person's cancel stops the background jobs its turn started, quietly; a
   f.ctx.provide("jobs", jobs.service);
   /** @type {any[]} */ const interrupted = [];
   /** @type {any} */ (f.ctx).subagents.interrupt = (/** @type {string} */ childId, /** @type {any} */ authority) => interrupted.push([childId, authority]);
-  f.ctx.tools.register(nativeSubagentTool(["native-1"]));
+  f.ctx.tools.register(nativeSubagentTool(f, ["native-1"]));
   const sleep = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   // Turn 1 starts a long download in the background on purpose and ends normally.
@@ -2681,7 +2713,7 @@ test("a child is composed at its creation: a delegation's own tools and persona,
     startActivation: async (/** @type {any} */ spec) => {
       reservedId = spec.childId;
       assert.equal(spec.delivery, "caller", "a delegation collects its own child's result");
-      assert.equal(spec.request.toolFilter, undefined, "0.2.1 refuses the field");
+      assert.equal(spec.toolFilter, undefined, "0.2.1 refuses the field");
       assert.ok(reservedChildComposition(spec.childId), "reserved before the child exists");
       created(child(spec.childId));
       return { childId: spec.childId, messageId: "m", result: Promise.resolve({ stopReason: "completed", output: [] }), dispose: async () => {} };

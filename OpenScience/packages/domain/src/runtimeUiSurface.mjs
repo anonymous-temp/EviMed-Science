@@ -77,6 +77,13 @@ export const RUNTIME_UI_DENIED_NAMESPACES = Object.freeze([
   "dynamicCordisRunner",
   "goals",
   "agentTeams",
+  // The browser has no authority to change MCP servers, start a child turn,
+  // interrupt an arbitrary child by id or discover direct web providers.
+  "cuaAccess",
+  "deepseekChatImport",
+  "mcpManager",
+  "subagents",
+  "web",
   // Not exported by the composition the hosted image runs: on 2026-09-04,
   // against a running kernel at 0.1.2-rc.1, every `cordis/*` and
   // `agentTeams/*` name answered `not found`. Kept because both are upstream
@@ -226,7 +233,7 @@ export function runtimeUiScheduleRefusal(method, payload, workspaceRoot, presetI
 export const RUNTIME_UI_WORKSPACE_PATH_METHODS = Object.freeze([
   // 0.1.7's Office preview: it authorizes through `workspaceFiles` and reads
   // the file's bytes by the path it is given, so it is held the same way.
-  "officeToPdf/render",
+  "officeKit/render",
   "workspaceFiles/list",
   "workspaceFiles/read",
   "workspaceFiles/readAll",
@@ -331,6 +338,8 @@ export function runtimeUiWorkspacePathRefusal(method, payload, workspaceRoot) {
  * outside the composition or the project.
  */
 export const RUNTIME_UI_DENIED_METHODS = Object.freeze([
+  // Session-root subprocess search lacks the path proof used for file opens.
+  "workspaceFiles/search",
   // Swapping the agent preset swaps the composition every gate assumes.
   "agentPresets/select",
   "agentPresets/copy",

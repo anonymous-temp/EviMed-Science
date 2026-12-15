@@ -217,3 +217,18 @@ test("the access-mode chip can only offer one sandbox, because nothing else can 
   assert.equal(typeof HOSTED_PERMISSION_PRESET, "string");
   assert.ok(HOSTED_PERMISSION_PRESET.length > 0);
 });
+
+test("rc.5 hosted profile suppresses account notifications and team controls and refuses their published RPCs", async () => {
+  const patch = await readFile(new URL("../../../packages/socket/cordis.patch.yml", import.meta.url), "utf8");
+  for (const [panel, namespace] of [["ui-account-notifications", "account"], ["ui-agent-team", "agentTeams"]]) {
+    assert.ok(patch.includes(`- id: ${panel}\n  disabled: true`));
+    const pkg = packageOf.get(panel);
+    assert.ok(pkg);
+    assert.deepEqual(reachedNamespaces(recorded.packages[pkg]), [namespace]);
+    assert.ok(namespaces.has(namespace));
+  }
+  for (const namespace of ["cuaAccess", "deepseekChatImport", "mcpManager", "subagents", "web"]) assert.ok(namespaces.has(namespace));
+  assert.ok(methods.has("workspaceFiles/search"));
+  assert.equal(namespaces.has("officeKit"), false);
+  assert.equal(methods.has("officeKit/render"), false);
+});

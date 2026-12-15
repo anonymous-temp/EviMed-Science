@@ -54,7 +54,7 @@ test('E2-liveness-2 the run policy arms the limit for each native child, settles
   assert.match(policy, /armChildLimit\(\{ limitMs: nativeChildMaxMs\(config\.childMaxMs\), expire: \(\) => expireNativeChild\(entry, childId\) \}\)/)
   assert.match(policy, /entry\.nativeChildren\?\.get\(childId\)\?\.limit\?\.settle\?\.\(\)/, 'a settled child disarms its limit')
   const expire = policy.slice(policy.indexOf('const expireNativeChild'), policy.indexOf('const trackNativeChild'))
-  assert.match(expire, /interruptSubagent\(ctx, childId, entry\.sessionId\)/)
+  assert.match(expire, /entry\.nativeChildren\.get\(childId\)\.interrupt\(\)/)
   assert.match(expire, /entry\.childrenTimedOut = /)
   assert.match(policy, /childrenTimedOut: Number\(entry\.childrenTimedOut \?\? 0\)/, 'the count reaches the run mirror')
   assert.match(policy, /childMaxMs: Schema\.number\(\)\.default\(NATIVE_CHILD_MAX_MS_DEFAULT\)/)

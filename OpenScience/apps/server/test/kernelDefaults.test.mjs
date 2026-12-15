@@ -101,7 +101,7 @@ test("every setting the runtime depends on still holds in the composition the im
   // the deliverable-file paragraph), two out (the subagent list-agents leaf, the 1017 model label).
   // 221 on 2026-11-07 (merge of the in silico branch): the six rows of 2026-11-06, four research domains, their optional suite and the
   // authenticated host adapter.
-  assert.equal(report.counts.baselineRows, 221, "the recorded composition includes the native client, citation bundle, plugin probe, community clients, engine context, scoped skill catalogue, LoopX and the OpenViking memory plugin with its bridge");
+  assert.equal(report.counts.baselineRows, 227, "the recorded composition includes the native client, citation bundle, plugin probe, community clients, engine context, scoped skill catalogue, LoopX and the OpenViking memory plugin with its bridge");
   assert.equal(parseCordisDocument(await readFile(source("baseline"), "utf8")).rows.filter((row) => ["dsh-annotation", "ui-mermaid"].includes(row.id)).length, 2);
   const baseline = parseCordisDocument(await readFile(source("baseline"), "utf8"));
   assert.equal(baseline.byId.get("evimed-engine-context").name, "@evimed/dsh-socket/plugins/engine-context");
@@ -167,10 +167,10 @@ test("the invariant list is read out of the composition, not retyped beside it",
     [
       // 0.1.7: the preset the kernel gives a session that names none, now that
       // a preset is a row and the registry picks among the declared ones.
-      "account-controller.disabled=true",
       "agent-preset-registry.config.default=evimed-universal",
       // 0.1.7's DeepSeek account sign-in and its model route: a provider
       // credential in the runtime, which holds none by design.
+      "agent-team.disabled=true",
       "deepseek-account.disabled=true",
       // 0.2.0's product-usage pair: upstream disables it with a profile-name expression, held off by value here.
       "desktop-product-telemetry.disabled=true",
@@ -189,6 +189,7 @@ test("the invariant list is read out of the composition, not retyped beside it",
       "loopx-init-command.disabled=true",
       // 0.1.7's MCP-resource tools: offered to every agent with an MCP server,
       // and no server this composition configures serves a resource.
+      "mcp-manager.disabled=true",
       "mcp-resources.disabled=true",
       "open-in-app.disabled=true",
       // The official OpenViking memory plugin's row (the bundle is ordered before ours, so this patch reaches the row it
@@ -230,9 +231,11 @@ test("the invariant list is read out of the composition, not retyped beside it",
       // 0.1.7 flipped its default on: the whole session log with every request.
       "session-log-deepseek.disabled=true",
       "session-telemetry-otel.disabled=true",
+      "skill-office.disabled=true",
       // 0.2.1 holds every child to a per-tree cap of its own (8); the run's concurrency budget is handed to it.
       "subagent.config.maxActiveSubagents=!!js Math.max(1, Math.trunc(Number(process.env.EVIMED_MAX_CONCURRENT_CHILDREN)) || 30)",
       "terminal-controller.disabled=true",
+      "tool-agent-team.disabled=true",
       // Pinned when 0.1.2-alpha.4 flipped `fetch` on by default for custom
       // profiles: an inherited value that changed once can change again, and
       // the two older defences (the tool is absent, the provider is disabled)
@@ -243,6 +246,8 @@ test("the invariant list is read out of the composition, not retyped beside it",
       "tool-web.config.searchTimeoutMs=60000",
       // 0.2.1's `working_directory` tool on the host plane: a session's directory moved anywhere, unconfined.
       "tool-working-directory.disabled=true",
+      "ui-account-notifications.disabled=true",
+      "ui-agent-team.disabled=true",
       "ui-open-in-app.disabled=true",
       "ui-plugin-manager.disabled=true",
       "ui-settings-account.disabled=true",

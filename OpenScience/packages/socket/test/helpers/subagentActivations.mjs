@@ -1,7 +1,7 @@
 /**
  * The kernel's `ctx.subagents` from 0.2.1, over a test's one-shot `start(provider, options)` double.
  *
- * 0.2.1 replaced `start` with `startActivation({ provider, label, childId, delivery, signal, request })` and took the
+ * 0.2.1 replaced `start` with `startActivation({ provider, label, childId, delivery, signal, parent, prompt })` and took the
  * child's tool mask and persona out of the request (the port installs them at the child's creation, keyed by the id it
  * reserved). The doubles here were written against the old call and assert on what a child is handed, so this hands them
  * the same options — the request's fields plus the composition the port reserved for that id — and turns the run they
@@ -19,11 +19,11 @@ export function activationsOver(start) {
       const composition = reservedChildComposition(spec.childId) ?? { toolFilter: {} }
       const run = await start(spec.provider, {
         label: spec.label,
-        prompt: spec.request.prompt,
-        parent: spec.request.parent,
+        prompt: spec.prompt,
+        parent: spec.parent,
         signal: spec.signal,
-        outputSchema: spec.request.outputSchema,
-        ...(spec.request.maxDepth === undefined ? {} : { maxDepth: spec.request.maxDepth }),
+        outputSchema: spec.outputSchema,
+        ...(spec.maxDepth === undefined ? {} : { maxDepth: spec.maxDepth }),
         toolFilter: composition.toolFilter,
         persona: composition.persona,
       })

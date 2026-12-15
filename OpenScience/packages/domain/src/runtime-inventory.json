@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "composition": {
     "source": "deploy/runtime-dsh/dump-config.baseline.json",
-    "sha256": "e3d3596dc3d4d1f876505ec296f0fd080d9c035eaa3b9ed24540cd1d6dad3ed2",
+    "sha256": "a91bbc317bff9dc97409ffbfe209ced3a3e3afee8c01d15e30fc3bf0f7262242",
     "bundles": [
       "@deepseek-ai/dsh-base",
       "@changfenhuang/dsh-annotation",
@@ -192,7 +192,7 @@
       },
       {
         "id": "deepseek-account",
-        "name": "@deepseek-ai/dsh-deepseek-account-platform",
+        "name": "@deepseek-ai/dsh-deepseek-account",
         "bundle": "@deepseek-ai/dsh-base",
         "patchedBy": [
           "@evimed/dsh-socket"
@@ -526,6 +526,24 @@
           "@evimed/dsh-socket"
         ],
         "state": "enabled"
+      },
+      {
+        "id": "agent-team",
+        "name": "@deepseek-ai/dsh-agent-team",
+        "bundle": "@deepseek-ai/dsh-base",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
+      },
+      {
+        "id": "tool-agent-team",
+        "name": "@deepseek-ai/dsh-tool-agent-team",
+        "bundle": "@deepseek-ai/dsh-base",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
       },
       {
         "id": "subagent-spawn-in-process",
@@ -953,8 +971,8 @@
         "state": "disabled"
       },
       {
-        "id": "account-controller",
-        "name": "@deepseek-ai/dsh-api-account-controller",
+        "id": "ui-account-notifications",
+        "name": "@deepseek-ai/dsh-client-ui-account-notifications",
         "bundle": "@deepseek-ai/dsh-web-app",
         "patchedBy": [
           "@evimed/dsh-socket"
@@ -967,6 +985,15 @@
         "bundle": "@deepseek-ai/dsh-web-app",
         "patchedBy": [],
         "state": "enabled"
+      },
+      {
+        "id": "mcp-manager",
+        "name": "@deepseek-ai/dsh-mcp-manager",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
       },
       {
         "id": "workspace-controller",
@@ -1138,11 +1165,27 @@
         "state": "enabled"
       },
       {
-        "id": "office-to-pdf",
-        "name": "@deepseek-ai/dsh-office-to-pdf",
+        "id": "office-kit",
+        "name": "@deepseek-ai/dsh-office-kit",
         "bundle": "@deepseek-ai/dsh-web-app",
         "patchedBy": [],
         "state": "enabled"
+      },
+      {
+        "id": "workspace-dependencies",
+        "name": "@deepseek-ai/dsh-tool-workspace-dependencies",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "conditional"
+      },
+      {
+        "id": "skill-office",
+        "name": "@deepseek-ai/dsh-skill-office",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
       },
       {
         "id": "ui-sidebar-documentpreview",
@@ -1331,6 +1374,15 @@
         "bundle": "@deepseek-ai/dsh-web-app",
         "patchedBy": [],
         "state": "enabled"
+      },
+      {
+        "id": "ui-agent-team",
+        "name": "@deepseek-ai/dsh-client-ui-agent-team",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
       },
       {
         "id": "ui-subagent",

@@ -4974,6 +4974,19 @@
   "kind": "property",
   "test": "evals/research-knowledge/blind/driver.test.mjs::a deliverable read whose answer never came is asked again within the capture deadline; a 404 is final",
   "note": "Counterexample: a dropped first read used to mark the file failed; now the second read captures it. Positive control: a 404 is not asked again. Reads are read-only, so repeating them is safe; at most three tries, 30 s each, inside the overall capture deadline."
+ },
+ {
+  "id": "CMD1213-RC5-INSTALLATION-BOUND",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(runtime): the runtime YAML security walk fits DSH 0.2.2-rc.5's installed closure, with headroom, and still refuses one above it",
+  "class": "budget",
+  "source": [
+   "PR #40 CI 2026-12-13 (DSH 0.2.2-rc.5 port): seams failed with runtime_yaml_security: installation entry bound; the rc.5 closure (673 reachable packages for linux x64 glibc) has 100,488 entries against a 100,000-entry ceiling"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runtimeYamlSecurity.test.mjs",
+  "note": "Counterexample: a reconstructed 100,488-entry tree was refused before; 125,001 entries must still be refused. Positive control: 100,488 and 125,000 entries pass and the final parser is found through the ceiling. Re-measure on the next closure change."
  }
  ]
 }

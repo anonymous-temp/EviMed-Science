@@ -703,11 +703,11 @@ export class RuntimeEventPump {
       for (let attempt = 0; attempt < 3 && !signal.aborted; attempt += 1) {
         try {
           const rows = await adapter.subagents({ sessionId: parentSessionId, signal });
-          const row = rows.find((item) => String(item?.id ?? item?.childSessionId ?? "") === sessionId);
-          const mode = String(row?.mode ?? "");
+          const row = rows.find((item) => (item?.id ?? item?.childSessionId) === sessionId);
+          const mode = subagentAddress(parentSessionId, row)?.mode;
           if (mode === "one-shot" || mode === "continuable") {
             const current = state.childSessions.get(sessionId);
-            if (current) state.childSessions.set(sessionId, { ...current, mode });
+            if (current?.parentSessionId === parentSessionId && current.runId === child.runId) state.childSessions.set(sessionId, { ...current, mode });
             return;
           }
         } catch {
