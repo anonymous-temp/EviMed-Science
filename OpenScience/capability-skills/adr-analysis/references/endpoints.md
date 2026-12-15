@@ -7,3 +7,7 @@ Before the first count, normalize the medicine with `mcp__evimed__drug_term_norm
 ## Several endpoints
 
 When the question names several events, send all their preferred terms to one job. One report often lists several of these events, and only a job that counts them over one report set returns the overlap between terms; separate jobs each count their own report set and cannot show how far those sets coincide. Report each term's row, the overlap counts the job returns and, from those counts, which events the report set can and cannot separate. The pooled row of such a job counts reports with any of the listed terms: a report-level union, not an endpoint of its own unless the question defines one. When separate jobs were already run, say that co-reporting was not counted, and assume neither overlap nor independence.
+
+## Label conditions
+
+Compare each reported action with the full passage and its cross-references. A quote match establishes wording only. An indexed snapshot alone cannot establish current instructions. Trace the conditions again after editing, and distinguish past case management from label directions.

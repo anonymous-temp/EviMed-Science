@@ -265,6 +265,29 @@ export function deliverablePath(deliverableId, relativePath) {
 }
 
 /**
+ * Only compare files attributed to this run. A planned sibling owns its own
+ * files, even if its contract uses the same names. A missing canonical file
+ * never displaces the only available copy.
+ * @param {Iterable<string>} paths @param {Iterable<string>} names
+ * @param {string} id @param {Set<string>} planned
+ */
+export function declaredOutputCopies(paths, names, id, planned) {
+  const files = new Set(paths)
+  const declared = new Set(names)
+  const copies = []
+  for (const file of files) {
+    const name = file.split('/').at(-1)
+    if (!name || !declared.has(name)) continue
+    const canonical = deliverablePath(id, name)
+    if (!files.has(canonical) || file === canonical) continue
+    const owner = deliverableIdOfPath(file)
+    if (file !== name && (!owner || (owner !== id && planned.has(owner)))) continue
+    copies.push({ file, canonical })
+  }
+  return copies
+}
+
+/**
  * Normalizes a workspace-relative path for comparison: forward slashes, no
  * leading `./`, no leading slash, `..` segments resolved. A path that escapes
  * the workspace root returns null so callers can refuse it rather than guess.

@@ -37,5 +37,6 @@ test("each paired drug-workflow case has a reachable method section after skill 
       }
     }
   }
-  assert.equal(checked.size, 6, "two pharmacovigilance cases and one per other drug workflow");
+  assert.ok(checked.has("adr-analysis / Label conditions"));
+  assert.equal(checked.size, 7, "three pharmacovigilance cases and one per other drug workflow");
 });

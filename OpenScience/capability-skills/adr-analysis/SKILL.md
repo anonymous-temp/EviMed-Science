@@ -16,6 +16,11 @@ it is never an incidence, a risk or a causal probability, and a table of such
 signals gives no direction to regulators, prescribers or monitoring plans - the
 report states the signals and their limits and stops there.
 
+For resumption, rechallenge or dose adjustment, read the cited source text and
+keep every condition with the action, including any recovery threshold. Omit
+the instruction if the text is incomplete. If currency is unverified, omit it
+or mark it there as historical and unverified. Check [label conditions](references/endpoints.md).
+
 ## Show results as they come
 
 This work takes many minutes. The person sees early what is under way and gets each sound result as soon as it exists; the full deliverable still arrives at the end. A form, length or file type the person asked for overrides these defaults.

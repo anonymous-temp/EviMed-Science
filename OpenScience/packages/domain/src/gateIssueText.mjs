@@ -318,6 +318,7 @@ export const GATE_CODE_TITLES_ZH = Object.freeze({
   run_report_rewritten: '修订时整篇重写了报告',
   run_report_shrunk: '修订后报告明显变短',
   run_receipt_mismatch: '回执之后交付文件被改动',
+  run_output_copies: '同名副本已保留在项目中',
   run_revision_copy: GATE_CHECK_TITLES_ZH['revision-copy'],
   run_revision_unchecked: '部分文件未完成修订核对',
   run_revision_not_accepted: '修订版未通过核验',

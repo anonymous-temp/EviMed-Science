@@ -79,6 +79,8 @@ import {
   capabilityBriefTask,
   capabilityTitle,
   connectorForMissingCode,
+  declaredOutputCopies,
+  deliverablePath,
   deliverableIdOfPath,
   gateIssueSeverity,
   isContractKind,
@@ -2649,7 +2651,7 @@ function specialistRepairPrompt(agent, issues, revisionRequired = false, reconci
     .slice(0, 20);
   return [
     reconcileOnly
-      ? "The server found possible stale copies in companion files after revision."
+      ? "The server found possible duplicate outputs or stale copies in companion files."
       : `The server-side delivery gate rejected this ${agent?.id ?? "capability"} package.`,
     "When a capability child wrote the package, this resumed root session is its authenticated repair successor. Continue from the existing files; do not delegate any file to another child.",
     ...(revisionRequired ? ["This deliverable was delivered by an earlier turn and its bytes are frozen under a receipt. Before changing any file, call evimed_revise_deliverable with the deliverable id and this server verdict as the reason. The server has already retained the delivered bytes outside the runtime workspace; the tool opens a new revision, after which you must repair and resubmit the new bytes."] : []),
@@ -2932,6 +2934,61 @@ async function deliveryRevisionNotices(project, artifacts, edits) {
     }
   }
   return { notices, unchecked };
+}
+
+// Use the same run-scoped plan as the terminal record. Never break a tie
+// between independently planned products by directory or submission order.
+/** @param {any} project @param {any} run */
+async function outputOwner(project, run) {
+  const recorded = run.deliverables?.length ? run.deliverables : run.nativeWorkflow?.plan?.items;
+  const items = recorded?.length ? recorded : (await readRunStateProjection(project, project.workspaceDir, run)).projection?.plan?.items;
+  const planned = Array.isArray(items) ? items.filter(item => item?.id) : [];
+  if (!planned.length) {
+    const receipt = await readDeliveryReceipt(project, run).catch(() => null);
+    for (const entry of receipt?.entries ?? []) planned.push({ id: entry.deliverableId, capability: entry.capability });
+  }
+  const matching = planned.filter(item => item.capability === run.effectiveAgentId);
+  const id = matching.length === 1 ? matching[0].id : null;
+  if (typeof id !== "string" || !id || id === "." || id === ".." || /[/\\]/.test(id)) return null;
+  return { id, planned: new Set(planned.map(item => String(item.id))) };
+}
+
+/** @param {any} project @param {any} run @param {any} agent @param {string[]} paths */
+async function outputCopies(project, run, agent, paths) {
+  const names = new Set((agent?.outputs ?? []).map((/** @type {any} */ output) => output.path));
+  const files = new Set(paths.filter(file => names.has(path.basename(file))));
+  if (files.size === new Set([...files].map(file => path.basename(file))).size) return [];
+  const owner = await outputOwner(project, run);
+  if (owner) {
+    const copies = declaredOutputCopies(files, names, owner.id, owner.planned);
+    const originals = await fileSizes(project, copies.map(copy => copy.canonical));
+    return copies.filter(copy => originals.some(file => file.path === copy.canonical && file.size > 0));
+  }
+
+  // Legacy runs and plans with multiple products can still have an exact
+  // root mirror. Collapse only proven aliases, never distinct versions.
+  const copies = [];
+  let remaining = 32 * 1024 * 1024;
+  const digest = async (/** @type {string} */ file) => {
+    let opened;
+    try {
+      opened = await openScopedFileNoFollow(project.workspaceDir, path.join(project.workspaceDir, file));
+      if (!opened.stat.isFile() || !opened.stat.size || opened.stat.size > remaining) return null;
+      remaining -= opened.stat.size;
+      return createHash("sha256").update(await readStableFileHandle(opened.handle, opened.stat)).digest("hex");
+    } catch { return null; }
+    finally { await opened?.handle.close().catch(() => {}); }
+  };
+  for (const canonical of files) {
+    if (!names.has(canonical)) continue;
+    const siblings = [...files].filter(file => deliverableIdOfPath(file) && path.basename(file) === canonical);
+    if (!siblings.length) continue;
+    const hash = await digest(canonical);
+    if (hash) for (const file of siblings) {
+      if (await digest(file) === hash) copies.push({ file, canonical });
+    }
+  }
+  return copies;
 }
 
 async function readRequiredFile(project, relative, freshSince = null, excludedDeliverableIds = new Set()) {
@@ -3455,11 +3512,20 @@ async function specialistCompletionOutcome(
   if (!agent || agent.version !== run.effectiveAgentVersion || agent.runtimeAgent !== run.effectiveRuntimeAgent) {
     return { artifacts: [], errorCode: "specialist_contract_unavailable" };
   }
+  const owner = agent.outputs?.length ? await outputOwner(project, run) : null;
   /** Where this run's copy of one declared output is, if it wrote one. @param {string} relative */
   const locate = async (relative) => {
     let file = null;
     let artifactPath = relative;
     let outsideNativeTurn = false;
+    // Grade the same fresh bytes that will be delivered.
+    if (owner && !excludedDeliverableIds.has(owner.id) && !relative.includes("/")) {
+      const preferred = await openWorkspaceText(project, deliverablePath(owner.id, relative));
+      if (preferred && preferred.stat.mtimeMs + (run.nativeTurn ? 0 : 1_000) >= Date.parse(run.startedAt)
+        && (run.nativeTurn?.endTime == null || preferred.stat.mtimeMs <= run.nativeTurn.endTime + 1)) {
+        return { file: preferred, artifactPath: preferred.relativePath, outsideNativeTurn };
+      }
+    }
     if (run.nativeTurn) {
       // The same workspace holds every turn's files. Apply the existing
       // freshness rule to the log's actual interval, not the later sweep time;
@@ -5871,7 +5937,12 @@ export class AgentRunStore {
             witness: handedOver.includes(relative) ? "present" : written.includes(relative) ? "write" : disk.includes(relative) ? "deliverable-directory" : "existing-inventory" });
         } finally { await opened?.handle.close(); }
       }
-      const discovered = evidence.map(file => file.path);
+      // A refresh can discover new files but cannot reintroduce copies
+      // deliberately omitted from the original handover.
+      const registry = await Promise.resolve(this.agentRegistry).catch(() => null);
+      const agent = run.effectiveAgentId ? registry?.get?.(run.effectiveAgentId, { products: deliveryProducts(run) }) : null;
+      const aliases = new Set((await outputCopies(project, run, agent, evidence.map(file => file.path))).map(copy => copy.file));
+      const discovered = evidence.map(file => file.path).filter(file => !aliases.has(file));
       // History keeps its places; only additions compete for the remaining capacity.
       const append = (previous, additions) => {
         const held = new Set(previous);
@@ -5880,7 +5951,7 @@ export class AgentRunStore {
       const artifacts = append(run.artifacts, run.status === "succeeded" ? discovered : []);
       const unverifiedArtifacts = append(run.unverifiedArtifacts, run.status !== "succeeded" ? discovered : []);
       const outputFiles = run.outputFiles ? append(run.outputFiles, discovered) : null;
-      const presentedFiles = append(run.presentedFiles ?? [], evidence.filter(file => handedOver.includes(file.path)).map(file => file.path));
+      const presentedFiles = append(run.presentedFiles ?? [], discovered.filter(file => handedOver.includes(file)));
       const inventorySha256 = createHash("sha256").update(JSON.stringify({ runId, transcriptSha256: options.expectedTranscriptSha256, artifacts, unverifiedArtifacts, outputFiles, presentedFiles, evidence })).digest("hex");
       const plan = { runId, transcriptSha256: options.expectedTranscriptSha256, inventorySha256, artifacts, unverifiedArtifacts, ...(outputFiles ? { outputFiles } : {}), presentedFiles, evidence };
       if (options.expectedInventorySha256 && options.expectedInventorySha256 !== inventorySha256) throw new HttpError(409, "run_artifact_inventory_changed", "The artifact inventory changed after planning.");
@@ -7347,6 +7418,21 @@ export class AgentRunStore {
     if (normalized.artifacts.length || normalized.unverifiedArtifacts.length) {
       const runs = await this.list(project);
       const current = runs.find((item) => item.id === runId);
+      if (current?.effectiveAgentId && !terminal.answered && !terminal.otherCapabilityDelivered) {
+        const registry = await Promise.resolve(this.agentRegistry).catch(() => null);
+        const agent = registry?.get?.(current.effectiveAgentId, { products: deliveryProducts(current) });
+        const copies = await outputCopies(project, current, agent, [...normalized.artifacts, ...normalized.unverifiedArtifacts]);
+        if (copies.length) {
+          const aliases = new Set(copies.map(copy => copy.file));
+          normalized.artifacts = normalized.artifacts.filter(file => !aliases.has(file));
+          normalized.unverifiedArtifacts = normalized.unverifiedArtifacts.filter(file => !aliases.has(file));
+          for (const key of ["outputFiles", "presentedFiles"]) {
+            if (normalized[key]) normalized[key] = normalized[key].filter(file => !aliases.has(file));
+          }
+          const text = `已按交付记录列出文件，同名副本仍保留在项目中（${copies.length} 个）。`;
+          normalized.qualityNotices = normalizeQualityNotices([...normalized.qualityNotices, runNotice("run_output_copies", text)]);
+        }
+      }
       // Recheck the delivered bytes after all repairs. On recovery notes still work.
       if (current && normalized.status === "succeeded" && !terminal.answered && !isOrdinaryRun(current, this.loadedAgentRegistry)) {
         const audit = await deliveryRevisionNotices(project, [...normalized.artifacts, ...normalized.unverifiedArtifacts], terminal.revisionEdits ?? [])
@@ -8161,6 +8247,10 @@ export class AgentRunStore {
             const audit = await deliveryRevisionNotices(project, files, revisionEdits(allRunAssistants, runtimeWorkspaceRoot));
             revisionIssues = audit.notices.map(notice =>
               `Reconcile retained values with the revised report, preserving supported evidence: ${JSON.stringify(notice.text)}`);
+            for (const copy of await outputCopies(project, run, repairAgent, files)) {
+              if (!deliverableIdOfPath(copy.canonical)) continue; // Exact root mirrors need no model turn.
+              revisionIssues.push(`Keep the declared output at ${JSON.stringify(copy.canonical)}. Reconcile and rename this run's duplicate ${JSON.stringify(copy.file)}, preserving distinct work.`);
+            }
           } catch { /* Finalization independently checks what actually ships. */ }
         }
         if (gateRepair || revisionIssues.length) {

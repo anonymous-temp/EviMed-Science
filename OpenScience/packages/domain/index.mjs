@@ -185,7 +185,7 @@ export {
   zipEntryNames,
 } from './src/fileDeliverable.mjs'
 
-// workspaceLayout — 29 exports
+// workspaceLayout — 30 exports
 export {
   BRIEF_DIR,
   KNOWLEDGE_DIR,
@@ -201,6 +201,7 @@ export {
   PLATFORM_ROOT_DIRECTORIES,
   SCRATCH_DIRECTORIES,
   SOURCES_DIR,
+  declaredOutputCopies,
   deliverableDir,
   deliverableIdOfPath,
   deliverablePath,

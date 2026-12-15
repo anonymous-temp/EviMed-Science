@@ -197,15 +197,20 @@ export function assess(report, incumbent, target, registration, now = Date.now()
   const tools = {};
   let beforeSum = 0, afterSum = 0, totalChecks = 0, allChecksComplete = true;
   let toolGain = false, sharedCritical = 0;
+  const sharedDelivery = [];
   for (const { id, brief, total } of exercises) {
     totalChecks += total;
     const a = baseline.find(r => r.id === id), b = candidate.find(r => r.id === id), v = review.rows.find(r => r.id === id);
     ratios.push(b.durationMs / a.durationMs);
-    if (!pin(a, incumbent) || !pin(b, target) || !hash(a.prompt) || a.prompt !== b.prompt || !nonempty(a.brief)
-      || a.brief !== brief || a.brief !== b.brief || !nonempty(a.model) || a.model !== b.model || a.binding?.inputs !== b.binding?.inputs) issues.push(id + ":pair");
-    const validBaseline = Array.isArray(a.failures) && a.failures.every(f => nonempty(f) && !brokenCaptureFailures.has(f))
-      && Number.isSafeInteger(a.files) && a.files >= 0;
-    if (!validBaseline || !isUsable(b)) issues.push(id + ":delivery");
+    const pairMismatch = !pin(a, incumbent) || !pin(b, target) || !hash(a.prompt) || a.prompt !== b.prompt || !nonempty(a.brief)
+      || a.brief !== brief || a.brief !== b.brief || !nonempty(a.model) || a.model !== b.model || a.binding?.inputs !== b.binding?.inputs;
+    if (pairMismatch) issues.push(id + ":pair");
+    // A shared delivery loss still needs two intact observations and material
+    // for the independent candidate review. A failed download is never a loss.
+    const observed = row => Array.isArray(row.failures) && row.failures.every(f => nonempty(f) && !brokenCaptureFailures.has(f))
+      && Number.isSafeInteger(row.files) && row.files >= 0;
+    if (!observed(a) || !observed(b) || !b.files || (!isUsable(b) && isUsable(a))) issues.push(id + ":delivery");
+    else if (!pairMismatch && !isUsable(b)) sharedDelivery.push(id);
     // Marks are in rubric order. A "true" on a prohibition means the answer avoided it.
     const complete = values => Array.isArray(values) && values.length === total && values.every(x => typeof x === "boolean");
     const hasBefore = complete(v.before), hasAfter = complete(v.after);
@@ -281,6 +286,7 @@ export function assess(report, incumbent, target, registration, now = Date.now()
     checks,
     tools,
     sharedCriticalErrors: sharedCritical,
+    sharedDeliveryFailures: sharedDelivery,
     medianDurationRatio,
     issues,
   };

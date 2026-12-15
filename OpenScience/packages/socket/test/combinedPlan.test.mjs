@@ -2838,3 +2838,19 @@ test("N12: a delegated child reads the evidence rules only when its parent does 
   await f.plan();
   assert.equal(childSections().includes(EVIDENCE_DELIVERABLE_SECTION_NAME), true, "an appraisal table is planned: the child reads the rules");
 });
+
+test("submission names a duplicate written this turn and clears it after rename", async () => {
+  const f = await revisionFixture();
+  f.summary(CORRECTED);
+  const duplicate = "/workspace/deliverables/old/" + REPORT;
+  f.files.set(duplicate, "draft");
+  const before = await f.check();
+  assert.ok(!JSON.stringify(before.value).includes("old/" + REPORT), "unattributed workspace file");
+  f.edit(duplicate);
+  const submitted = await f.submit();
+  assert.equal(submitted.value.ok, true);
+  assert.ok(submitted.value.data.notices.some((/** @type {string} */ line) => line.includes("old/" + REPORT) && line.includes("d-cde/" + REPORT)));
+  f.files.delete(duplicate);
+  const clean = await f.check();
+  assert.ok(!JSON.stringify(clean.value).includes("old/" + REPORT));
+});
