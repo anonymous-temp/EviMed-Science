@@ -228,6 +228,26 @@ test("a download past the byte bound ends on the wire and is counted, never rela
   assert.deepEqual(failures.map((failure) => [failure.code, failure.truncated]), [["public_source_gateway_response_too_large", true]]);
 });
 
+test("a chunked download preserves every accepted byte and terminates only a complete response", async (t) => {
+  const limit = 4096;
+  const prefix = Buffer.alloc(limit, 1);
+  for (const split of [1, 3000, limit]) {
+    for (const overflow of [false, true]) {
+      const pieces = split === limit ? [prefix] : [prefix.subarray(0, split), prefix.subarray(split)];
+      if (overflow) pieces.push(Buffer.from([2]));
+      const { base, failures } = await serve(t, {
+        publicSourceGatewayTimeoutMs: 1_000, publicSourceDownloadTimeoutMs: 2_000, publicSourceGatewayMaxResponseBytes: limit,
+      }, { fetchImpl: stream(pieces) });
+      const result = await rawPost(base, { download: { kind: "epmc-supplements", pmcid } });
+      assert.equal(result.status, 200);
+      assert.deepEqual(result.body, prefix);
+      assert.equal(result.complete, !overflow);
+      assert.deepEqual(failures.map(({ code, truncated }) => [code, truncated]),
+        overflow ? [["public_source_gateway_response_too_large", true]] : []);
+    }
+  }
+});
+
 test("a download that declares more than the bound is refused before a byte is relayed", async (t) => {
   const { base } = await serve(t, { publicSourceGatewayTimeoutMs: 1_000, publicSourceGatewayMaxResponseBytes: 4096 }, {
     fetchImpl: async () => new Response("x", { status: 200, headers: { "content-type": "application/zip", "content-length": "99999" } }),

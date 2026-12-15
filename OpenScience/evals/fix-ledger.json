@@ -5079,6 +5079,19 @@
   "test": "packages/socket/test/consistency.test.mjs::authenticated module primary grants ordinary GEO writes only for the initiating root turn",
   "note": "Counterexample: the route lookup throws (401, unavailable) -> the step is still sent, unrouted, and grants neither the specialist tool nor module writes. Cancellation still ends the turn before any request.",
   "class": "guard"
+ },
+ {
+  "id": "PUBLIC-SOURCE-1215-CHUNK-FLUSH",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(server): flush accepted download chunks before closing a truncated response",
+  "source": [
+   "Node 24.24.0 reset the client connection before the first accepted chunk reached it in the gene expression and Europe PMC gateway tests."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/publicSourceGatewayOutcomes.test.mjs::a chunked download preserves every accepted byte and terminates only a complete response",
+  "note": "At three chunk boundaries the exact limit arrives intact. One excess byte leaves the same prefix, an incomplete response and one over-limit failure.",
+  "class": "guard"
  }
  ]
 }

@@ -612,7 +612,11 @@ function sendError(res, error, onFailure) {
       // reader sees a body that stops early rather than one that ended; a plain
       // destroy() would also discard the part that was written.
       const socket = res.socket;
-      if (socket && !socket.destroyed) socket.end();
+      // Node 24.24 buffers chunked writes on ServerResponse until its next-tick uncork.
+      // Queue the FIN behind that flush, without res.end() marking a truncated body complete.
+      if (socket && !socket.destroyed) process.nextTick(() => {
+        if (!socket.destroyed && !socket.writableEnded) socket.end();
+      });
       else res.destroy();
     }
     return;
