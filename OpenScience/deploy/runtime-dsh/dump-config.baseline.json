@@ -586,6 +586,7 @@
   name: '@deepseek-ai/dsh-cordis-host-runner'
 - id: web-startup
   name: '@deepseek-ai/dsh-web-app/startup'
+# == @deepseek-ai/dsh-web-app, patched by dsh-loopx-plugin, @evimed/dsh-socket
 - id: webserver
   name: '@deepseek-ai/dsh-host-webserver'
   inject:
@@ -1545,9 +1546,8 @@
   inject:
     - evimedMemoryBridge
   config:
-    endpoint: !!js >-
-      String('http://127.0.0.1:') + (process.env.EVIMED_MEMORY_BRIDGE_PORT ||
-      '19336')
+    endpoint: !!js String('http://127.0.0.1:') +
+      (process.env.EVIMED_MEMORY_BRIDGE_PORT || '19336')
     autoRecall: false
     captureToolResults: false
     workspacePeer: false
