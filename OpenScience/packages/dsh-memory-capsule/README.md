@@ -14,7 +14,7 @@ timestamp in the example market index, validate it, and submit the index with th
 
 ## From zero to recall
 
-1. Use DSH `0.2.2-rc.5` on Node `>=24.9.0`. The exact DSH range is deliberately
+1. Use DSH `0.3.0-rc.2` on Node `^24.22.3||>=26.13.1`. The exact DSH range is deliberately
    the candidate runtime pin in `OpenScience/deps-version.json`, whose contracts
    were inspected; no compatibility with another preview release is claimed.
 2. Sign into a deployment whose operator enabled the external memory API. Open

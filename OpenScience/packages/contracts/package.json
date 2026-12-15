@@ -14,6 +14,6 @@
     "acorn": "8.17.0",
     "@evimed/domain": "workspace:*",
     "@evimed/harness-port": "workspace:*",
-    "@deepseek-ai/cordis": "4.1.0"
+    "@deepseek-ai/cordis": "4.2.0"
   }
 }

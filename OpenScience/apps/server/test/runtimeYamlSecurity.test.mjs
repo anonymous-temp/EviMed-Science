@@ -31,7 +31,7 @@ test('the installation bound counts directories and skipped links across the ent
   const read = t.mock.method(fs, 'readdirSync', dir => dir === root ? listing : links);
   try {
     // Each full branch costs one directory plus 999 links. The remainder is at the root.
-    for (const count of [100_001, 100_488, 124_999, 125_000, 125_001]) {
+    for (const count of [48_442, 100_001, 100_488, 124_999, 125_000, 125_001]) {
       const remaining = count - 1;
       listing = [...branches.slice(0, Math.floor(remaining / 1000)), ...links.slice(0, remaining % 1000), manifest];
       if (count <= 125_000) assert.equal(yamlInstallation(root).yaml.length, 1);
