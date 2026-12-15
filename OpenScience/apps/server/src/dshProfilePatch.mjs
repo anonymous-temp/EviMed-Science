@@ -479,8 +479,6 @@ export const HOSTED_DISABLED_BROWSER_PANELS = Object.freeze([
   "ui-settings-agent-loop",
   "ui-settings-subagent",
   "ui-settings-web-search",
-  "ui-settings-plugin-inventory",
-  "ui-settings-plugins",
   // 0.2.0: the "upload the session log with API requests" switch, a general-settings
   // item and a shell notice over the `session-log-deepseek` configuration form. That
   // row is disabled and the gateway refuses the field, so nothing serves the form and
