@@ -187,6 +187,7 @@ describe("copy follows the writing rules", () => {
     expect(byKey.get("chat.message.retry.active")).toBe("正在重试");
     expect(byKey.get("chat.message.retry.scheduled")).toBe("正在重试");
     expect(byKey.get("subagent.loading.label")).toBe("正在加载子任务");
+    expect(byKey.get("schedule.manager.recommend.dailyBrief.prompt")).toContain("创建定时任务“每日简报”");
     const broken = (rule: (text: string) => boolean) => values.filter(({ text }) => rule(text)).map(({ where, text }) => `${where}  ${text}`);
     expect(broken((text) => CORNER_QUOTES.test(text))).toEqual([]);
     expect(broken((text) => STATUS_ELLIPSIS.test(text))).toEqual([]);

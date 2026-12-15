@@ -5105,6 +5105,19 @@
   "test": "apps/server/test/release-full-build.test.mjs::the only accepted full-Web recipe is the reviewed in-image dependency and artifact flow",
   "note": "The exact recipe builds on Node 24.24.0 and serves from the inspected runtime base. A modified recipe still fails before any build.",
   "class": "guard"
+ },
+ {
+  "id": "DSH03-1215-SCHEDULE-QUOTES",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(port): use product quotation marks in schedule recommendations",
+  "source": [
+   "The frontend copy rule found corner quotes in all eight new schedule recommendation prompts on the DSH 0.3 port."
+  ],
+  "kind": "property",
+  "test": "apps/web/src/app/copyRules.test.ts::holds the conversation language pack to the same rules",
+  "note": "The daily brief proves the schedule namespace is scanned. Every translated string passes the existing quotation check without changing the pinned upstream dictionary.",
+  "class": "guard"
  }
  ]
 }
