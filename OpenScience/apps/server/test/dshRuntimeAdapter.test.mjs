@@ -406,8 +406,9 @@ test("the live session/page records normalize into a transcript the gate can rea
   assert.ok(injected.length > 0 && injected.every((message) => message.source !== "user"),
     "every message after the typed one is an injection and must say so");
   // Format 4 names each producer: the runtime context is `runtime-context`,
-  // where format 3 said `plugin` for every producer alike.
-  assert.ok(injected.some((message) => message.source === "runtime-context" && /Current runtime context/.test(message.parts[0].text)),
+  // where format 3 said `plugin` for every producer alike. 0.3 words it as a
+  // reminder that "describes your current session" (0.2 said "Current runtime context").
+  assert.ok(injected.some((message) => message.source === "runtime-context" && /describes your current session/.test(message.parts[0].text)),
     "the runtime context arrives as a user message its producer names, not a side channel");
 
   // How many assistant turns a model takes is the model's business; that each

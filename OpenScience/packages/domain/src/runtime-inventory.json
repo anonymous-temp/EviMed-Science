@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "composition": {
     "source": "deploy/runtime-dsh/dump-config.baseline.json",
-    "sha256": "a29f0d8f01f8a61eed811888e324598782246a11155293ce533d0fb68a42e966",
+    "sha256": "59f7e195a48c0d5bebea61e7df2d7044693b9de65491cbb5283c356fae9c58a4",
     "bundles": [
       "@deepseek-ai/dsh-base",
       "@changfenhuang/dsh-annotation",
@@ -1083,14 +1083,20 @@
         "id": "webserver",
         "name": "@deepseek-ai/dsh-host-webserver",
         "bundle": "@deepseek-ai/dsh-web-app",
-        "patchedBy": [],
+        "patchedBy": [
+          "dsh-loopx-plugin",
+          "@evimed/dsh-socket"
+        ],
         "state": "enabled"
       },
       {
         "id": "web-runtime",
         "name": "@deepseek-ai/dsh-web-app",
         "bundle": "@deepseek-ai/dsh-web-app",
-        "patchedBy": [],
+        "patchedBy": [
+          "dsh-loopx-plugin",
+          "@evimed/dsh-socket"
+        ],
         "state": "enabled"
       },
       {
