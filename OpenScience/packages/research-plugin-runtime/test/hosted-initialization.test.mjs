@@ -14,6 +14,8 @@ test('hosted bundle may mount before its adapter and follows the provider lifeti
   ctx.provide('systemPrompt', { tools() {}, section(value) { sections.set(value.name, value); return () => sections.delete(value.name) } })
   const skills = new SkillRegistry(ctx)
   const tools = new ToolRuntime(ctx)
+  // 0.3 selects a tool registry root before any lookup (ToolRegistryUnavailableError otherwise), as the hosted composition does.
+  tools.setRoot(new (await loadHarnessModule('@deepseek-ai/dsh-tool-registry-native')).NativeToolRegistry())
   const agent = { ctx, session: { id: 'initialization-test', requestHeader: () => ({ config: {} }) } }
   const configuration = { name: 'virtual_trial', methods: ['design.analytic'], mode: 'hosted', workspace: '', engineRoot: '', skillUrl: new URL('../../virtual-trial/SKILL.md', import.meta.url) }
   try {
