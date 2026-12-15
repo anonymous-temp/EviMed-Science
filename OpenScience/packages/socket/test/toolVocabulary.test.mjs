@@ -30,13 +30,15 @@ test("every socket tool name is registered by a plugin, and every plugin's tool 
   ctx.provide("subagents", {});
   ctx.provide("storageDomain", { open: async () => ({ table: () => ({}) }) });
   const runtime = new ToolRuntime(ctx);
+  runtime.setRoot(new (await loadHarnessModule("@deepseek-ai/dsh-tool-registry-native")).NativeToolRegistry())
   for (const id of AGENT_PLUGIN_IDS) {
     const specifier = PLUGIN_SPECIFIERS[/** @type {keyof typeof PLUGIN_SPECIFIERS} */ (id)];
     const plugin = await import(new URL(specifier, new URL("../", import.meta.url)).href);
     await ctx.plugin(plugin, {});
   }
   await new Promise((resolve) => setTimeout(resolve, 20));
-  const registered = [...runtime.view().visible.keys()];
+  /** @type {string[]} */
+  const registered = runtime.getAll().map((/** @type {any} */ tool) => tool.name);
   await ctx.fiber.dispose();
 
   const ours = registered.filter((name) => name.startsWith("evimed_")).sort();

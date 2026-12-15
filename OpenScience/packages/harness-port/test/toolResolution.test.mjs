@@ -5,12 +5,15 @@ import { AgentRegistry, agentEvents } from '@deepseek-ai/dsh-agent'
 import { AgentLoop } from '@deepseek-ai/dsh-agent-loop'
 import { createUserMessage, LlmAdapter, LlmRuntime, ToolCallId } from '@deepseek-ai/dsh-llm'
 import { bindScopeParent, createScope } from '@deepseek-ai/dsh-scope'
-import { SessionId, SessionStore } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionStore } from '@deepseek-ai/dsh-session-store'
+import { PersistedSessionDataService } from '@deepseek-ai/dsh-session-data-persisted'
 import { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
-import { NativeToolExecutor } from '@deepseek-ai/dsh-tool-executor-native'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tool-registry-native'
 import { ToolsService } from '@deepseek-ai/dsh-tools'
-import { beforeClaimedToolResolution, restrictAgentTools, SEAMS } from '../index.mjs'
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
+import { registeredToolNames, beforeClaimedToolResolution, restrictAgentTools, SEAMS } from '../index.mjs'
 
 const modelSelection = { provider: 'fixture', model: 'fixture-model' }
 
@@ -18,11 +21,12 @@ test('the pinned loop claims real inbox input and both presents and executes a f
   const ctx = new Context()
   t.after(() => ctx.fiber.dispose())
   new SessionStore(ctx)
+  new PersistedSessionDataService(ctx)
   new SessionProjectionRegistry(ctx)
   await ctx.plugin(AgentRegistry).await()
-  new SystemPrompt(ctx, {})
+  await ctx.plugin(SystemPrompt, {}).await()
   const registry = new ToolsService(ctx)
-  registry.setExecutor(new NativeToolExecutor(ctx))
+  registry.setRoot(new NativeToolRegistry())
   const llm = new LlmRuntime(ctx)
   /** @type {import('@deepseek-ai/dsh-llm').GenerateOptions[]} */
   const requests = []
@@ -35,6 +39,8 @@ test('the pinned loop claims real inbox input and both presents and executes a f
     async *stream(request) {
       requests.push(request)
       if (requests.length === 1) {
+        agent.followup(input('queued'))
+        agent.steer(input('steer'))
         yield { type: 'block-start', index: 0, blockType: 'tool-call' }
         yield { type: 'block-end', index: 0, block: {
           type: 'tool-call', id: ToolCallId('research-call'), name: 'research_tool', arguments: '{}',
@@ -56,18 +62,40 @@ test('the pinned loop claims real inbox input and both presents and executes a f
     async execute() { executed++; return {} },
   })
   ctx.on('agent/error', ({ error }) => { errors.push(error) })
-  await ctx.plugin(AgentLoop, { agents: [], maxParallelToolCalls: 1 }).await()
+  await ctx.plugin(AgentLoop, { maxParallelToolCalls: 1 }).await()
   const loop = /** @type {AgentLoop} */ (ctx.get('agentLoop'))
   const preset = {}
   const mounted = createScope(ctx, preset).ctx
   const agent = await loop.create(SessionId('round'), modelSelection)
   bindScopeParent(agent, preset)
+  const input = (/** @type {string} */ id) => createUserMessage({
+    source: { kind: 'user', rpcId: id }, content: [{ type: 'text', text: id }],
+  })
   const release = restrictAgentTools(agent, { deny: ['research_tool'] })
+  const premature = ToolStep.capture(registry, agent)
+  assert.deepEqual(premature.declarations, [])
   t.after(beforeClaimedToolResolution(mounted, async (subject, claim) => {
     assert.equal(subject, agent)
+    if (claim.inputs[0]?.requestId === 'edit') {
+      const pending = agent.inbox.nextTurn[0]
+      if (claim.inputs[0].text === 'edit') {
+        agent.inbox.replace(pending.id, createUserMessage({
+          source: { kind: 'user', rpcId: 'edit' }, content: [{ type: 'text', text: 'replacement' }],
+        }))
+        return () => { throw new Error('the stale grant was published') }
+      }
+      assert.equal(claim.inputs[0].text, 'replacement')
+      return
+    }
+    if (claim.inputs[0]?.requestId === 'failure') throw new Error('preparation failed')
+    if (claim.inputs[0]?.requestId === 'queued') {
+      await new Promise(resolve => globalThis.setImmediate(resolve))
+      return () => { restrictAgentTools(agent, { deny: ['research_tool'] }) }
+    }
     if (claim.inputs.length) {
       assert.deepEqual(claim.inputs, [{ requestId: 'round-1', text: 'Start the round' }])
-      release()
+      await new Promise(resolve => globalThis.setImmediate(resolve))
+      return () => release()
     }
   }))
 
@@ -77,19 +105,36 @@ test('the pinned loop claims real inbox input and both presents and executes a f
   }))
   await agent.whenIdle()
   assert.deepEqual(errors, [])
-  assert.equal(requests.length, 2)
+  assert.equal(requests.length, 3)
   assert.deepEqual(requests[0].tools?.map(tool => tool.name), ['research_tool'])
   assert.equal(executed, 1)
   assert.deepEqual(requests[1].tools, requests[0].tools)
   assert.ok(JSON.stringify(requests[1].messages).includes('Research result'))
+  assert.ok(JSON.stringify(requests[1].messages).includes('steer'))
+  assert.deepEqual(requests[2].tools ?? [], [])
+  assert.ok(JSON.stringify(requests[2].messages).includes('queued'))
+  agent.followup(input('edit'))
+  await agent.whenIdle()
+  assert.equal(requests.length, 4)
+  assert.ok(JSON.stringify(requests[3].messages).includes('replacement'))
+  assert.deepEqual(requests[3].tools ?? [], [])
+  agent.followup(input('failure'))
+  await agent.whenIdle()
+  assert.equal(requests.length, 4, 'no model call after failed preparation')
+  assert.equal(errors.length, 1)
+  assert.match(String(errors[0]), /工具准备失败/)
+
 })
 
 test('a remounted preparation recognizes its live root while a second preset stays mounted', async t => {
   const ctx = new Context()
   t.after(() => ctx.fiber.dispose())
-  new SystemPrompt(ctx, {})
+  new PersistedSessionDataService(ctx)
+  new SessionProjectionRegistry(ctx)
+  await ctx.plugin(AgentRegistry).await()
+  await ctx.plugin(SystemPrompt, {}).await()
   const registry = new ToolsService(ctx)
-  registry.setExecutor(new NativeToolExecutor(ctx))
+  registry.setRoot(new NativeToolRegistry())
   registry.register({
     name: 'fixture_tool',
     description: 'Fixture tool',
@@ -97,7 +142,7 @@ test('a remounted preparation recognizes its live root while a second preset sta
     output: { schema: { type: 'object' }, render: () => [] },
     async execute() { return {} },
   })
-  const original = registry.resolve
+  const original = registry.getAll
   /** @type {(string | undefined)[]} */
   const notified = []
   const preset = (/** @type {string} */ id) => {
@@ -115,7 +160,7 @@ test('a remounted preparation recognizes its live root while a second preset sta
   const mount = ({ root, mounted }) => beforeClaimedToolResolution(mounted, async (agent, claimed) => {
     assert.equal(agent, root)
     notified.push(claimed.inputs[0]?.requestId)
-    if (root === first.root) restrictAgentTools(root, { deny: ['fixture_tool'] })
+    return () => { if (root === first.root) restrictAgentTools(root, { deny: ['fixture_tool'] }) }
   })
   const stale = beforeClaimedToolResolution(first.mounted, async () => assert.fail('the disposed preparation ran'))
   const other = mount(second)
@@ -123,43 +168,18 @@ test('a remounted preparation recognizes its live root while a second preset sta
   stale()
   const fresh = mount(first)
   for (const [root, id, visible] of [[first.root, 'first', false], [second.root, 'second', true]]) {
-    root.dispatch.emit(SEAMS.events.inputClaimed, {
-      turn: 1, message: { role: 'user', source: { kind: 'user', rpcId: id }, content: [{ type: 'text', text: id }] },
-    })
-    const resolved = await registry.resolve({ agent: root, modelSelection, signal: AbortSignal.timeout(1000) })
-    assert.equal(resolved.view(root).has('fixture_tool'), visible)
-    resolved.dispose()
+    const message = { role: 'user', source: { kind: 'user', rpcId: id }, content: [{ type: 'text', text: id }] }
+    root.inbox = { nextStep: [], nextTurn: [message] }
+    root.status = 'idle'
+    let done
+    root.runMaintenance = (/** @type {Function} */ job) => (done = job(AbortSignal.timeout(1000)))
+    root.dispatch.emit(SEAMS.events.inputInserted, { message })
+    await done
+    root.dispatch.emit(SEAMS.events.inputClaimed, { turn: 1, message })
+    assert.equal(registeredToolNames(ctx, root).includes('fixture_tool'), visible)
   }
   assert.deepEqual(notified, ['first', 'second'])
   other()
   fresh()
-  assert.equal(registry.resolve, original)
-})
-
-test('nested same-agent resolution reports the unsupported call and keeps the outer claim', async t => {
-  const ctx = new Context()
-  t.after(() => ctx.fiber.dispose())
-  new SystemPrompt(ctx, {})
-  const registry = new ToolsService(ctx)
-  registry.setExecutor(new NativeToolExecutor(ctx))
-  /** @type {any} */
-  const root = { session: { id: 'nested' } }
-  root.ctx = createScope(ctx, root).ctx
-  root.dispatch = agentEvents(ctx, root)
-  const logged = t.mock.method(console, 'error', () => {})
-  let preparations = 0
-  const signal = AbortSignal.timeout(1000)
-  t.after(beforeClaimedToolResolution(ctx, async (_agent, claim) => {
-    preparations++
-    assert.deepEqual(claim.inputs, [{ requestId: 'outer', text: 'Outer' }])
-    const nested = await registry.resolve({ agent: root, modelSelection, signal })
-    nested.dispose()
-  }))
-  root.dispatch.emit(SEAMS.events.inputClaimed, {
-    turn: 1, message: { role: 'user', source: { kind: 'user', rpcId: 'outer' }, content: [{ type: 'text', text: 'Outer' }] },
-  })
-  const resolved = await registry.resolve({ agent: root, modelSelection, signal })
-  resolved.dispose()
-  assert.equal(preparations, 1)
-  assert.match(logged.mock.calls[0].arguments[0], /nested tools.resolve for the same agent/)
+  assert.equal(registry.getAll, original)
 })

@@ -149,10 +149,11 @@ test('a prompt-assembly hook that names a deadline is released to the unchanged 
   assert.equal(calls, 1, 'a turn already cancelled does not start the hook')
 })
 
-test('a prompt-assembly hook that returns changed still changes the tools, as before', async () => {
+test('prompt assembly forwards sections without rewriting the captured tools', async () => {
   const { ctx, handlers } = context()
-  port.onClaimedPromptAssemble(ctx, async () => true)
+  port.onClaimedPromptAssemble(ctx, async (_agent, _claimed, assembly) => { assembly.sections.push('section'); return true })
   const agent = { id: 'a', session: { id: 's' }, inject: () => {} }
   const assembly = { sections: [], tools: [{ name: 'x' }] }
   assert.equal(await handlers[port.SEAMS.events.promptAssemble](assembly, { agent, signal: new globalThis.AbortController().signal }, async () => 'next'), 'next')
+  assert.deepEqual(assembly, { sections: ['section'], tools: [{ name: 'x' }] })
 })

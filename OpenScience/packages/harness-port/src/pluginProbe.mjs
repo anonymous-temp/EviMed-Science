@@ -280,19 +280,19 @@ export async function verifyCitationAgent(ctx, agent) {
   /** @type {{ ok: boolean, code: string | null } | null} */
   let upstream = null
   if (config.enabled) {
-    const [{ Context }, { ToolRuntime }, { SystemPrompt }, { NativeToolExecutor }] = await Promise.all([
+    const [{ Context }, { ToolRuntime }, { SystemPrompt }, { NativeToolRegistry }] = await Promise.all([
       loadHarnessModule('@deepseek-ai/cordis'), loadHarnessModule('@deepseek-ai/dsh-tools'),
-      loadHarnessModule('@deepseek-ai/dsh-system-prompt'), loadHarnessModule('@deepseek-ai/dsh-tool-executor-native'),
+      loadHarnessModule('@deepseek-ai/dsh-system-prompt'), loadHarnessModule('@deepseek-ai/dsh-tool-registry-native'),
     ])
     // Use the identical registered definitions in an owned native pipeline.
     // Native argument/output validation and cancellation still apply, while
     // probe results cannot notify the research host's business observers.
     const isolated = new Context()
     try {
-      new SystemPrompt(isolated, { includeHarnessIdentity: false, includeRuntimeContext: false })
+      new SystemPrompt(isolated, { includeHarnessIdentity: false, includeRuntimeContext: false, personaPrefix: { get: () => '' }, personaSuffix: { get: () => '' } })
       const pipeline = new ToolRuntime(isolated)
-      // From 0.2.2 a registry runs nothing by itself: its executor is the composition's `tool-executor-native`, and a call is a batch of one.
-      pipeline.setExecutor(new NativeToolExecutor(isolated))
+      // From 0.2.2 a registry runs nothing by itself: its executor is the composition's `tool-registry-native`, and a call is a batch of one.
+      pipeline.setRoot(new NativeToolRegistry())
       for (const name of tools) pipeline.register(ctx.tools.get(name, agent))
       // One call, `cite_health`: it exercises the registered definition, the
       // managed transport and the token, and it is the whole of what the

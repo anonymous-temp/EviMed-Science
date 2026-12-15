@@ -1,3 +1,4 @@
+import { mountNativeExecutor } from './helpers/nativeExecutor.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
@@ -10,7 +11,7 @@ import SEAMS from '../seam-manifest.json' with { type: 'json' }
 /** @param {import('node:test').TestContext} t */
 async function fixture(t) {
   const ctx = new Context(); ctx.provide('systemPrompt', { tools() {} })
-  const tools = new ToolRuntime(ctx); new SkillRegistry(ctx)
+  const tools = new ToolRuntime(ctx); await mountNativeExecutor(ctx); new SkillRegistry(ctx)
   const names = ['match_context', 'match_assess']
   const disposers = names.map(name => tools.register({ name, description: 'Inert probe fixture', parameters: { type: 'object', properties: {}, additionalProperties: false }, output: { schema: { type: 'object' }, render: () => [] }, async execute() { throw new Error('Probe must not execute a tool') } }))
   const removeSkill = registerSkill(ctx, { name: 'patient-matching', description: 'Professional matching', content: 'Use the bounded matching tools.' })

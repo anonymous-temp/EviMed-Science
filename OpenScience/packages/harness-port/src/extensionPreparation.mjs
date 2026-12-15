@@ -133,7 +133,7 @@ export async function createDisposableNativeExtensionPreparer(options, policy) {
   const ctx = new Context()
   try {
     ctx.provide('profileContext', { name: 'extension-preparation', dir: profile, patchPath: path.join(profile, 'cordis.patch.yml'),
-      installAnchor: installationAnchor, cwd: profile, home, overlays: [], startedBundles: [], telemetryDisabledEnv: '1',
+      installAnchor: installationAnchor, cwd: profile, home, overlayPaths: [], startedBundles: [], telemetryDisabledEnv: '1',
       packageManager: { command: options.pnpmCommand, args: [], env: { PATH: process.env.PATH ?? '', HOME: home,
         XDG_CACHE_HOME: path.join(home, 'cache'), DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1' } } })
     // Preparation performs metadata composition only; no candidate loader/plugin

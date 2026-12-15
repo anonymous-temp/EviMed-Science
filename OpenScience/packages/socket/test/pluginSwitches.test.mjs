@@ -211,7 +211,7 @@ function recordingContext() {
   const tools = {
     register: (/** @type {any} */ tool) => { registered.push(`tool:${tool.name}`); return () => {}; },
     guard: () => { registered.push("guard"); return () => {}; },
-    schemas: () => [],
+    getAll: () => [],
   };
   const target = {
     tools,
@@ -288,6 +288,7 @@ async function mountComposition(env, only = OPTIONAL_IDS) {
     readText: async (/** @type {string} */ target) => readFile(target, "utf8"),
   });
   const runtime = new ToolRuntime(ctx);
+  runtime.setRoot(new (await loadHarnessModule("@deepseek-ai/dsh-tool-registry-native")).NativeToolRegistry())
   for (const row of ROWS.filter((candidate) => only.includes(candidate.id))) {
     if (row.disabled && evaluate(row.disabled, env) === true) continue;
     // Raw row config: cordis resolves it against the plugin's own schema and
@@ -295,7 +296,7 @@ async function mountComposition(env, only = OPTIONAL_IDS) {
     await ctx.plugin(await pluginModule(row.id), configOf(row, env));
   }
   await new Promise((resolve) => setTimeout(resolve, 20));
-  const tools = [...runtime.view().visible.keys()].sort();
+  const tools = runtime.getAll().map((/** @type {any} */ tool) => tool.name).sort();
   const capabilities = ctx.get("evimedCapabilities") ?? null;
   await ctx.fiber.dispose();
   return { tools, sections, text: texts.join("\n"), capabilities };
@@ -331,7 +332,7 @@ test("with every switch off the agent composition mounts and adds nothing; each 
   for (const row of ROWS) {
     const own = (await mountComposition(PRODUCTION, [row.id])).tools;
     const without = await mountComposition({ ...PRODUCTION, [switchOf(row).variable]: "0" });
-    assert.deepEqual(without.tools, on.tools.filter((tool) => !own.includes(tool)), `${switchOf(row).variable}=0 must remove ${row.id}'s tools and nothing else`);
+    assert.deepEqual(without.tools, on.tools.filter((/** @type {string} */ tool) => !own.includes(tool)), `${switchOf(row).variable}=0 must remove ${row.id}'s tools and nothing else`);
   }
 });
 

@@ -1,3 +1,4 @@
+import { admit } from "./helpers/admission.mjs";
 /**
  * The combined plan: one request, two capabilities, one delivery.
  *
@@ -143,7 +144,7 @@ function harness() {
   const registry = {
     // Combined-plan tests do not project schemas but enter through tool
     // resolution, before prompt assembly and pre-step.
-    async resolve(/** @type {{ agent: any, signal: AbortSignal }} */ _context) {},
+    getAll() { return []; },
     register(/** @type {any} */ tool) {
       assertRegistrable(tool);
       tools.set(tool.name, tool);
@@ -316,7 +317,7 @@ async function combinedFixture({ subagentStart = null, deliveryAttemptLimit = 3,
   const notices = [];
   /** @type {any[]} */
   const steered = [];
-  const agent = { id: "root-agent", dispatch: { emit: ctx.emit }, session: { id: "root-session", header: { cwd: "/workspace" } }, inject: () => {}, steer: (/** @type {any} */ message) => steered.push(message) };
+  const agent = { id: "root-agent", ctx: { tools: { restrict: () => () => {} } }, dispatch: { emit: ctx.emit }, session: { id: "root-session", header: { cwd: "/workspace" } }, inject: () => {}, steer: (/** @type {any} */ message) => steered.push(message) };
   ctx.provide("agents", { get: () => agent });
   ctx.provide("fs", {
     resolve: async (/** @type {string} */ relative, /** @type {{ cwd: string }} */ { cwd }) => `${cwd}/${relative}`,
@@ -429,7 +430,7 @@ async function combinedFixture({ subagentStart = null, deliveryAttemptLimit = 3,
       ctx.emit(SEAMS.events.sessionStart, { agent, source: "startup" });
       announced.add(agent);
     }
-    await ctx.tools.resolve({ agent, signal: AbortSignal.timeout(2000) });
+    await admit(ctx, agent, 1, []);
   };
   const execute = (/** @type {string} */ name, /** @type {any} */ args) => ctx.tools.execute({
     agent, name, callId: `call-${name}-${Math.random().toString(16).slice(2)}`, arguments: args, signal: AbortSignal.timeout(2000),
@@ -2228,7 +2229,7 @@ test("two sessions concurrently write distinct plans and projections while shari
   const injected = new Map([['root-agent', []], ['other-agent', []]]);
   /** @param {any} [message] */
   f.agent.inject = (message) => { injected.get('root-agent')?.push(message); };
-  const other = { id: 'other-agent', session: { id: 'other-session', header: { cwd: '/workspace' } }, inject: (/** @type {any} */ message) => injected.get('other-agent')?.push(message), steer() {} };
+  const other = { id: 'other-agent', ctx: { tools: { restrict: () => () => {} } }, session: { id: 'other-session', header: { cwd: '/workspace' } }, inject: (/** @type {any} */ message) => injected.get('other-agent')?.push(message), steer() {} };
   f.ctx.provide('agents', { get: (/** @type {string} */ id) => id === other.id ? other : f.agent });
   f.files.set('/workspace/.evimed-brief/sessions/root-session/index.json', JSON.stringify({runId:'task_vcr',sessionId:'root-session',contextRevision:'vcr-1'}));
   f.files.set('/workspace/.evimed-brief/sessions/root-session/context.md', 'VCR_CONTEXT_ONLY');
@@ -2488,14 +2489,14 @@ test("a child edit witness reaches its owner only in the active run", async () =
       assert.equal(started.value.ok, true, JSON.stringify(started.value));
       id = started.value.data.childSessionId;
     } else if (mode !== "unrelated") {
-      f.ctx.tools.register(nativeSubagentTool([id]));
-      assert.equal((await f.execute("subagent", { description: "d", prompt: "p" })).value.subagentId, id);
-      if (mode === "settled") f.ctx.emit(SEAMS.events.subagentSettled, { id, stopReason: "completed" });
+      f.ctx.tools.register(nativeSubagentTool(f, [id]));
+      assert.equal((await f.execute("subagent", { description: "d", prompt: "p" })).value.kind, "activation");
+      if (mode === "settled") f.ctx.emit(SEAMS.events.subagentSettled, { ...epoch(id), stopReason: "completed" });
     }
     f.edit(f.base + REPORT, WITHDRAWN, false, {
       ...f.agent, id: "agent-" + id, session: { id, header: { cwd: "/workspace" } },
     });
-    if (mode === "native") f.ctx.emit(SEAMS.events.subagentSettled, { id, stopReason: "completed" });
+    if (mode === "native") f.ctx.emit(SEAMS.events.subagentSettled, { ...epoch(id), stopReason: "completed" });
     const submit = mode === "delegated" ? () => f.asChild(id)("evimed_submit_deliverable", f.args) : f.submit;
     const first = await submit();
     assert.equal(first.value.ok, mode === "unrelated" || mode === "settled", mode);
@@ -2781,7 +2782,7 @@ test("N8: a session whose research server registered no tools is told so once, a
     const record = { degrade: (/** @type {string} */ line) => degraded.push(line), notice() {} };
     f.ctx.provide("evimedDiagnostics", { ...record, forSession: () => record });
     // The registry the kernel built: its own tools, and the research server's only when it came up.
-    /** @type {any} */ (f.ctx.get("tools")).schemas = () => ["bash", "read", "skill", ...(withResearch ? ["mcp__evimed__literature_search"] : [])].map((name) => ({ name }));
+    /** @type {any} */ (f.ctx.get("tools")).getAll = () => ["bash", "read", "skill", ...(withResearch ? ["mcp__evimed__literature_search"] : [])].map((name) => ({ name }));
     const entered = async (/** @type {number} */ step) => {
       await f.prepareStep(f.agent);
       /** @type {any[]} */ const messages = [];

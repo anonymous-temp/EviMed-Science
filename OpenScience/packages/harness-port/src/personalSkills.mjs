@@ -67,7 +67,7 @@ export async function parsePersonalSkill(root, options = {}) {
   const { FileSystemSkillProvider } = await import('@deepseek-ai/dsh-skill-filesystem')
   const controller = new globalThis.AbortController()
   // Parser diagnostics contain host paths and imported text; public errors below are fixed codes.
-  const ctx = /** @type {any} */ ({ get: () => undefined, logger: { warn: () => {} } })
+  const ctx = /** @type {any} */ ({ inject: () => {}, get: () => undefined, logger: { warn: () => {} } })
   const provider = new FileSystemSkillProvider(ctx, { signal: controller.signal, invalidate: () => {} }, {
     providerName: 'evimed-personal-validation', customSkillDirs: [trustedRoot], includeDefaultRoots: false, watch: false,
   })

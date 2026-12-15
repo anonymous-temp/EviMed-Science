@@ -1,10 +1,10 @@
 // A context that runs a tool call needs an executor mounted beside the registry, and a call is a batch. Until 0.2.2 `ToolRuntime` ran one
-// call itself; now the composition's `tool-executor-native` row does, over `{ calls, signal, agent }`, and a test that builds a bare
+// call itself; now the composition's `tool-registry-native` row does, over `{ calls, signal, agent }`, and a test that builds a bare
 // context mounts the same plugin and asks for one call's outcome the way the agent loop does.
 
 /** @param {any} ctx a Cordis context that already provides `tools` */
 export async function mountNativeExecutor(ctx) {
-  ctx.plugin(await import('@deepseek-ai/dsh-tool-executor-native'))
+  ctx.plugin(await import('@deepseek-ai/dsh-tool-registry-native'))
 }
 
 /**

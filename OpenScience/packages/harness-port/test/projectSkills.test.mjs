@@ -25,7 +25,7 @@ test('native registry keeps disabled winners with neither invocation channel in 
   const other = createScope(otherPreset.ctx, { id: 'other' }, { parent: scopeOf(otherPreset.ctx) })
   /** @type {any[]} */ const steps = []
   /** @type {any} */ let skillTool
-  applyNativeSkillConsumer(/** @type {any} */ ({ skills: ctx.skills, workingDirectory: { ensure: async () => '/unused' },
+  applyNativeSkillConsumer(/** @type {any} */ ({ get: (/** @type {string} */ name) => ctx.get(name), skills: ctx.skills, workingDirectory: { host: () => undefined, ensure: async () => '/unused' },
     tools: { register: (/** @type {any} */ tool) => { skillTool = tool }, get: () => skillTool }, on: (/** @type {any} */ _event, /** @type {any} */ handler) => { steps.push(handler) } }))
   t.after(async () => { await Promise.all([rootAgent.dispose(), child.dispose(), other.dispose()]); await Promise.all([preset.dispose(), otherPreset.dispose()]); await fs.rm(root, { recursive: true, force: true }) })
   for (const scope of [rootAgent, child]) {
