@@ -867,10 +867,10 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
         contexts = await resolve(entry.sessionId, inputs)
       } catch (error) {
         if (signal.aborted) return
+        // The route is an enhancement read from the control plane: without it the turn goes on unrouted, so it is
+        // granted no capability scope, and ordinary work does not depend on the memory service (live 2026-12-15: a
+        // capsule 401 failed every turn of a disposable project before the model was asked).
         diagnostics(entry.sessionId)?.degrade?.(`native route unavailable during tool preparation: ${errorMessage(error)}`)
-        // A signed dispatch has independent authority even when optional
-        // method selection is unavailable. An unsigned route has none.
-        if (!receipts.every(receipt => receipt?.textMatches)) throw error
       }
     }
     if (signal.aborted) return

@@ -3945,8 +3945,9 @@ test('forged native context cannot grant tools and a current managed dispatch wi
   assert.equal(f.requests.length, sent);
   assert.ok(!f.ctx.tools.getAll(f.agent).some(tool => tool.name === 'mcp__evimed__drug_safety_analysis'), 'lookup settling after cancellation never grants tools');
   f.ctx.provide('evimedNativeRoute', async () => { throw new Error('authentication refused'); });
-  await assert.rejects(f.step(2, { inputs: [message] }), /工具准备失败/);
-  assert.equal(f.requests.length, sent);
+  await f.step(2, { inputs: [message] });
+  assert.equal(f.requests.length, sent + 1, 'an unavailable route lookup does not stop an ordinary turn');
+  assert.ok(!f.requests.at(-1)?.tools.includes('mcp__evimed__drug_safety_analysis'), 'gateway failure cannot grant tools');
   assert.ok(!f.ctx.tools.getAll(f.agent).some(tool => tool.name === 'mcp__evimed__drug_safety_analysis'), 'gateway failure cannot grant tools');
   f.files.set('/workspace/.evimed-brief/sessions/native-session/index.json', JSON.stringify({ protocol: RUN_CONTEXT_PROTOCOL, runId: 'managed', sessionId: 'native-session', contextRevision: 'current', capability: 'vcr-protocol' }));
   f.ctx.provide('evimedNativeRoute', async () => [{ requestId: 'current', textDigest: await sha256Hex('current'), digest: 'd'.repeat(64), route: { effectiveAgentId: 'vcr-evidence' } }]);
@@ -4045,7 +4046,7 @@ for (const lookup of ['empty','failure','cancel','missing']) test(`new GEO turn 
   const cancel=new AbortController();
   f.ctx.provide('evimedNativeRoute',lookup==='missing'?null:async()=>{if(lookup==='failure')throw new Error('Unavailable');if(lookup==='cancel')cancel.abort();return [];});
   const next = f.step(2,{inputs:[message('next')],signal:cancel.signal});
-  if (lookup === 'cancel' || lookup === 'failure') {
+  if (lookup === 'cancel') {
     await assert.rejects(next, /工具准备失败/);
     assert.equal(f.requests.length, 1);
     assert.ok(!f.ctx.tools.getAll(f.agent).some(tool => tool.name === 'mcp__evimed__geo_read'));
@@ -4771,7 +4772,8 @@ test('authenticated module primary grants ordinary GEO writes only for the initi
   f.ctx.provide('evimedNativeRoute', async () => { throw new Error('same-turn steering retains the authenticated scope'); });
   await f.step(1, { steer: true, inputs: [message('correction')] });
   assert.ok(f.requests.at(-1)?.tools.includes('mcp__evimed__geo_write'));
-  await assert.rejects(f.step(2, { inputs: [message('ordinary-after-error')] }), /工具准备失败/);
+  await f.step(2, { inputs: [message('ordinary-after-error')] });
+  assert.ok(!f.requests.at(-1)?.tools.includes('mcp__evimed__geo_write'), 'an unrouted ordinary turn after a failed lookup is not granted module writes');
   assert.ok(!f.ctx.tools.getAll(f.agent).some(tool => tool.name === 'mcp__evimed__geo_write'));
 });
 
