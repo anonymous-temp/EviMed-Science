@@ -10471,3 +10471,56 @@ test("a mixed structural and companion repair cannot spend the structural-only a
     }, 1);
   }
 });
+
+test("declared outputs follow the planned package across repair budgets and directory order", async () => {
+  for (const id of ["alpha", "zulu"]) for (const budget of [0, 1]) {
+    await withSpecialistRun(async ({ project, dispatch, appendHistory, binding, store }) => {
+      const prompts = [];
+      const run = await dispatch("copies", async (_session, _run, prompt) => {
+        if (prompt) prompts.push(prompt);
+        return { accepted: true };
+      });
+      const other = id === "alpha" ? "zulu" : "alpha";
+      const canonical = `deliverables/${id}/note.md`;
+      const extra = `deliverables/${other}/note.md`;
+      const items = [{ id, capability: binding.agentId, status: "submitted", attempts: 1 }];
+      const state = path.join(project.workspaceDir, workspaceLayout.runStateFile);
+      await mkdir(path.dirname(state), { recursive: true });
+      await writeFile(state, JSON.stringify({ formatVersion: 1, runId: run.id, plan: { items, revision: 1 } }));
+      for (const file of [canonical, extra, "note.md", `deliverables/${other}/figures/data.csv`]) {
+        const absolute = path.join(project.workspaceDir, file);
+        await mkdir(path.dirname(absolute), { recursive: true });
+        await writeFile(absolute, file);
+      }
+      appendHistory([{ type: "tool", tool: "write", state: { status: "completed", input: { file_path: "note.md" } } },
+        { type: "text", text: "Done." }]);
+      let result = await store.reconcileSession(project, binding.sessionId);
+      if (budget) {
+        assert.equal(result.status, "running");
+        assert.ok(prompts[0].includes(canonical) && prompts[0].includes(extra));
+        appendHistory([{ type: "text", text: "Reviewed." }]);
+        result = await store.reconcileSession(project, binding.sessionId);
+      }
+      assert.equal(prompts.length, budget);
+      assert.deepEqual(result.artifacts, [canonical, `deliverables/${other}/figures/data.csv`].sort());
+      assert.equal(await readFile(path.join(project.workspaceDir, extra), "utf8"), extra);
+    }, budget);
+  }
+});
+
+test("a root mirror collapses only byte-identical declared outputs without a unique plan", async () => {
+  for (const same of [true, false]) {
+    await withSpecialistRun(async ({ project, dispatch, appendHistory, binding, store }) => {
+      await dispatch("mirrors");
+      const files = ["note.md", "deliverables/a/note.md", "deliverables/b/note.md"];
+      for (const file of files) {
+        const absolute = path.join(project.workspaceDir, file);
+        await mkdir(path.dirname(absolute), { recursive: true });
+        await writeFile(absolute, same ? "same" : file);
+      }
+      appendHistory([{ type: "text", text: "Done." }]);
+      const result = await store.reconcileSession(project, binding.sessionId);
+      assert.deepEqual(result.artifacts, same ? ["note.md"] : files.sort());
+    });
+  }
+});

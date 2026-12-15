@@ -42,6 +42,7 @@ import {
   contractCompanionPaths,
   contractKindLabel,
   delegationToolFilter,
+  declaredOutputCopies,
   deliverableDir,
   deliverableIdOfPath,
   deliverablePath,
@@ -1648,7 +1649,7 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
         rememberRevisionEdit(parent ?? entry, binding, edited, call.args.old_string)
       }
     }
-    const path = String(call.args?.path ?? call.args?.file_path ?? '')
+    const path = String(edited ?? '')
     if (!path) return
     entry.producedTexts = entry.producedTexts.filter((/** @type {any} */ item) => item.path !== path)
     entry.producedTexts.push({ path, text: String(call.args?.content ?? call.args?.new_string ?? '') })
@@ -2546,6 +2547,25 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
       ...(checks.includes('citedSourcesRecorded') ? { retrievedSources: retrievedSourcesOf(ctx, entry, call) } : {}),
       ...(item.contractKind === FILE_DELIVERABLE_KIND ? { fileBytes: await readFileDeliverableBytes(ctx, entry.cwd || call.cwd, item.id) } : {}),
     })
+    // Native writes are turn-scoped. Never ask the writer to rename a file
+    // merely because it exists in this shared workspace. Shell copies are
+    // reconciled by the server against the final, attributed inventory.
+    if (expectedOutputs.length && entry.producedTexts.length) {
+      const cwd = entry.cwd || call.cwd
+      const paths = new Set([...files.keys()].map(fileName => deliverablePath(item.id, fileName)))
+      for (const { path } of entry.producedTexts) {
+        if (path.startsWith('/') && !path.startsWith(cwd + '/')) continue
+        const relative = normalizeWorkspacePath(path.startsWith('/') ? path.slice(cwd.length + 1) : path)
+        if (relative) paths.add(relative)
+      }
+      const copies = declaredOutputCopies(paths, expectedOutputs.map((/** @type {any} */ output) => output.path), item.id,
+        new Set(entry.items.map((/** @type {any} */ sibling) => sibling.id)))
+      for (const { file, canonical } of copies.slice(0, 8)) {
+        if (await readFileAt(ctx, cwd, file, call.signal) == null) continue
+        verdict.issues.unshift({ code: 'duplicate_output', severity: 'advisory', path: file,
+          message: `计划交付的是「${canonical}」。「${file}」与它同名，请核对内容并将本轮的副本改名，保留有效内容。` })
+      }
+    }
     return { verdict, files, expectedOutputs }
   }
 
