@@ -2355,7 +2355,7 @@ test("a deliberate stop reads the transcript while the container still answers, 
         readable.push(Boolean(manager.runtimes.get(manager.key(stopping))));
       },
     });
-    t.after(async () => { await rm(rootDir, { recursive: true, force: true }); });
+    t.after(async () => { await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
     return { project, manager };
   };
 
@@ -2401,7 +2401,7 @@ test("a hook that throws or hangs does not keep a container alive", async (t) =>
   const manager = new RuntimeManager({ runtimeMode: "mock", allowMockRuntime: true, production: false }, {
     onRuntimeStopping: async () => { throw new Error("transcript unreadable"); },
   });
-  t.after(async () => { await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await manager.start(project);
   await manager.stop(project);
   assert.equal(manager.runtimes.get(manager.key(project)), undefined, "the runtime is gone even though the pre-read threw");
@@ -2425,7 +2425,7 @@ test("dispatching a DSH prompt writes the run's own id into the workspace brief"
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   await manager.start(project);
   await manager.dispatchPrompt(project, "ses_brief", { text: "hello", runId: "run_brief_1" });
@@ -2440,7 +2440,7 @@ test("dispatching a DSH prompt without a run id leaves the brief index unwritten
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   await manager.start(project);
   await manager.dispatchPrompt(project, "ses_no_id", { text: "hello" });
@@ -2457,7 +2457,7 @@ test("dispatchPrompt materializes the research context beside the run id", async
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   await manager.start(project);
   await manager.dispatchPrompt(project, "ses_general", { text: "hello", system: "# Brief\n", runId: "run_brief_2" });
@@ -2481,7 +2481,7 @@ test("dispatchPrompt materializes the research context beside the run id", async
 test("scheduled dispatch authority is session scoped and survives a steer only for that run", async (t) => {
   const { rootDir, project, manager } = await dshDispatchFixture();
   manager.config.modelGatewaySigningSecret = "only-the-control-plane-knows-this-fixture-secret";
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await manager.start(project);
   const sessionId = "ses_scheduled_authority";
   const index = async () => JSON.parse(await readFile(path.join(project.workspaceDir, ".evimed-brief", "sessions", sessionId, "index.json"), "utf8"));
@@ -2501,7 +2501,7 @@ test("scheduled dispatch authority is session scoped and survives a steer only f
 test("a research team's first prompt is queued after its signed session index and context are visible", async (t) => {
   const { rootDir, project, manager } = await dshDispatchFixture();
   manager.config.modelGatewaySigningSecret = "fixture-research-team-dispatch-secret";
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await manager.start(project);
   const sessionId = "ses_research_team";
   const requestId = "req_first_round";
@@ -2530,7 +2530,7 @@ test("a research team's first prompt is queued after its signed session index an
 test("a dispatch that does not say whether a person attends it is signed unattended, in its index and its receipt", async (t) => {
   const { rootDir, project, manager } = await dshDispatchFixture();
   manager.config.modelGatewaySigningSecret = "only-the-control-plane-knows-this-fixture-secret";
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await manager.start(project);
   const publicKey = runContextAuthorityPublicKey(manager.config.modelGatewaySigningSecret);
   const sessionId = "ses_background_step";
@@ -2553,7 +2553,7 @@ test("a dispatch that does not say whether a person attends it is signed unatten
 
 test("native attendance proof does not depend on optional learning and is mirrored before forwarding", async (t) => {
   const { rootDir, project, manager } = await dshDispatchFixture();
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   manager.config.modelGatewaySigningSecret = "only-the-control-plane-knows-this-fixture-secret";
   manager.config.learningEnabled = false;
   const mirrored = [];
@@ -2573,7 +2573,7 @@ test("native attendance proof does not depend on optional learning and is mirror
 
 test("attendance receipts stay one bounded file per session however many prompts it receives", async (t) => {
   const { rootDir, project, manager } = await dshDispatchFixture();
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   manager.config.modelGatewaySigningSecret = "only-the-control-plane-knows-this-fixture-secret";
   await Promise.all(Array.from({ length: ATTENDANCE_RECEIPTS_KEPT + 8 }, (_, n) => manager.writePromptAttendance(project,
     { sessionId: "busy_session", requestId: `request-${n}`, content: [{ type: "text", text: `prompt ${n}` }] }, { unattended: false })));
@@ -2588,7 +2588,7 @@ test("attendance receipts stay one bounded file per session however many prompts
 
 test("an attendance receipt that cannot be written is counted and never refuses the prompt", async (t) => {
   const { rootDir, project, manager } = await dshDispatchFixture();
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   manager.config.modelGatewaySigningSecret = "only-the-control-plane-knows-this-fixture-secret";
   await manager.start(project);
   // An AgentBay file API that did not answer, a full disk: every remote mirror write fails.
@@ -2608,7 +2608,7 @@ test("a reserved session receives strict context before its first DSH create", a
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const session = await manager.reserveRuntimeSession(project);
   assert.equal(await manager.sessionStatus(project, session.id), "idle");
@@ -2632,7 +2632,7 @@ test("a follow-up and repair commit distinct session context revisions", async (
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   await manager.start(project);
   const sessionId = "ses_revisions";
@@ -2658,7 +2658,7 @@ test("the capability a dispatch was routed to is stated in the session's index, 
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   await manager.start(project);
   const sessionId = "ses_routed";
@@ -2708,7 +2708,7 @@ test("the brief writers file a dispatch under its session and refuse a call with
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   for (const call of [
     () => manager.writeRunContextFile(project, "# Context\n"),
@@ -2729,7 +2729,7 @@ test("a bounded runtime excludes interactive prompts until its episode releases 
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const session = await manager.reserveBoundedRuntimeSession(project, {
     runId: "episode_bound", dailyLimit: 20, weeklyLimit: 80, runLimit: 8,
@@ -5023,7 +5023,7 @@ test('onRuntimeStopping receives stopIdleRuntime event so pre-stop schedule obse
   const manager = new RuntimeManager({ runtimeMode: 'mock', allowMockRuntime: true, production: false }, {
     onRuntimeStopping: async (_project, details) => { seen.push({ by: details?.by ?? null, event: details?.event ?? null }); },
   });
-  t.after(async () => { await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await manager.start(project);
   await manager.stopIdleRuntime(project, { event: 'yielded' });
   await manager.start(project);
