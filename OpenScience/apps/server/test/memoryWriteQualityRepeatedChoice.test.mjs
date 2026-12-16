@@ -30,7 +30,7 @@ function templateEngine({ user, session, messages, files }) {
 async function replay(t, only) {
   const stub = await startOpenVikingStub(t, { extract: templateEngine });
   const dir = await mkdtemp("/tmp/evimed-wq-");
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const keyFile = path.join(dir, "root.key");
   await writeFile(keyFile, stub.apiKey, { mode: 0o600 });
   const child = spawn(process.execPath, [runner, "--url", stub.url, "--key-file", keyFile, "--only", only, "--wait-ms", "20000"], { stdio: ["ignore", "pipe", "pipe"] });

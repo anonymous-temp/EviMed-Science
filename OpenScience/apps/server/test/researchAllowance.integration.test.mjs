@@ -38,7 +38,7 @@ async function fixture(t, enabled = true) {
       await app.store.database.query('DELETE FROM evimed_credits.settlements WHERE user_id=$1', [user.id]);
       await app.store.database.query('DELETE FROM evimed_control.users WHERE id=$1', [user.id]);
     }
-    await app.close(); await rm(dataDir, { recursive: true, force: true });
+    await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   await migrateEvimedCredits(app.store.database);
   const address = await app.listen(0, '127.0.0.1');

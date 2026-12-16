@@ -54,7 +54,7 @@ async function fixture(name, options = {}) {
     },
     close: async () => {
       for (const store of stores) await store.closeAll().catch(() => {});
-      await rm(root, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     },
   };
 }

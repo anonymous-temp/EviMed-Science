@@ -42,7 +42,7 @@ async function fixture(body, extra = {}) {
     await store.upsertEvimedUser(user.id, user.name, "synthetic-subject");
     const signed = await signIn(store);
     await body({ dir, config, store, signed });
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 const json = (data, code = 200, status = 200) => new Response(JSON.stringify({ code, data }), { status });
 function provider() {

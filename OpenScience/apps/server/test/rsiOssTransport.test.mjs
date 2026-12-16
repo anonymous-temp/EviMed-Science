@@ -18,7 +18,7 @@ async function fixture(run) {
     async listV2(options) { calls.push(['list', options]); return { objects: [], isTruncated: false }; }
   }
   try { await run({ prod: await createRsiOssTransport({ ...config, role: 'production' }, { sdkFactory: SDK }), lab: await createRsiOssTransport({ ...config, role: 'lab' }, { sdkFactory: SDK }), objects, calls, faults }); }
-  finally { await rm(dir, { recursive: true, force: true }); }
+  finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 function pending(kind = 'incident') { const generation = kind === 'incident' ? 1 : 2; const body = { incidentId: 'incident-123', generation, authorizationId: 'agreement-1', sourceRunId: 'run-1', sourceRevision: 'revision-1' }; const serializedBody = JSON.stringify(body); return { kind, generation, body, serializedBody, digest: sha(serializedBody), streamId: body.incidentId, idempotencyKey: `${body.incidentId}:${kind}` }; }
 test('withdrawal fence requires the exact existing incident object and source authority', () => fixture(async ({ prod, lab }) => {

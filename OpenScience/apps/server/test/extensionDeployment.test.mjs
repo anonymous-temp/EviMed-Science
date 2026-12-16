@@ -77,10 +77,7 @@ async function fixture() {
   return {
     root,
     file,
-    close: () => fs.rm(root, {
-      recursive: true,
-      force: true
-    }),
+    close: () => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }),
     write: async data => {
       await fs.unlink(file).catch(error => {
         if (error.code !== 'ENOENT') throw error;

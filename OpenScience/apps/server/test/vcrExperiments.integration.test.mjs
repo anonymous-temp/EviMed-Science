@@ -80,7 +80,7 @@ before(async () => {
   experiments = new VcrExperiments({ store: vcr.store, jobs: vcr.jobs });
   loops = createVcrWorkerLoops({ jobs: vcr.jobs, orchestrator: vcr.orchestrator ?? null, store: vcr.store, experiments });
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 test('a campaign screens, re-checks its finalists at the floor on new streams and stops with one reason', options, async () => {
   const started = await experiments.startCampaign(study, manifest(), { userId: origin.userId });

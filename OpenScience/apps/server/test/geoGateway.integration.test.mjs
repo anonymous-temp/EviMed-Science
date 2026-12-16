@@ -75,7 +75,7 @@ after(async () => {
   if (server) await new Promise((resolve) => server?.close(() => resolve(undefined)));
   if (database) await database.close();
   await isolated?.drop();
-  if (workspace) await fs.rm(workspace, { recursive: true, force: true });
+  if (workspace) await fs.rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 /** @param {string} operation @param {unknown} body */

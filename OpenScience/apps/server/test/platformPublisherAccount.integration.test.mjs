@@ -36,7 +36,7 @@ before(async () => {
 after(async () => {
   await store?.close();
   await isolated?.drop();
-  if (dataDir) await rm(dataDir, { recursive: true, force: true });
+  if (dataDir) await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 test("the migration makes the publisher account, twice, and it is nobody's: no password, an auth type of its own", options, async () => {
@@ -166,5 +166,5 @@ test("the file store refuses the same names and the same sign-in", async () => {
   await assert.rejects(files.upsertExternalUser("evimed-evidence-center", "x", "oidc"), refusal("platform_account_reserved", 409));
   await assert.rejects(files.deleteUser(platformUser), refusal("platform_account_protected", 403));
   await assert.rejects(files.createSession(platformUser, request(), response()), refusal("platform_account_protected", 403));
-  await rm(files.config.dataDir, { recursive: true, force: true });
+  await rm(files.config.dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });

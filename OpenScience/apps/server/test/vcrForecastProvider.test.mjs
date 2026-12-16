@@ -9,7 +9,7 @@ const endpoint = {code:'HbA1c',type:'continuous',unit:'%'};
 const permission = {schema:1,status:'approved',dataClass:'synthetic',purpose:'vcr',destinations:['https://forecast.example.org']};
 async function fixture(t,fetchImpl,extra={}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'vcr-provider-'));
-  t.after(() => fs.rm(root,{recursive:true,force:true}));
+  t.after(() => fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(root,'providers.json');
   const provider = {id:'test',url:'https://forecast.example.org/predict',protocol:'evimed-event-history-v1',enabled:true,
     model:'synthetic',version:'1',batchSize:1,inputCodes:['HbA1c'],...extra};

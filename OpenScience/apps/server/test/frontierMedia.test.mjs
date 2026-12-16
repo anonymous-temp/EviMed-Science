@@ -17,7 +17,7 @@ async function withClient(respond, run) {
     await writeFile(tokenFile, "test-token\n", { mode: 0o600 });
     await run({ baseUrl: "http://plugin.invalid", tokenFile, timeoutMs: 1_000, fetch: async () => respond() });
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

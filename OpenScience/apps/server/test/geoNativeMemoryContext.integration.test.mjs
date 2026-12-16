@@ -18,7 +18,7 @@ async function setup(t, { runtimeLockIsolation = false, allowLiteralPercentPaths
   const isolated = await createGeoTestDatabase(process.env.OPEN_SCIENCE_TEST_POSTGRES_URL, 'geomemorycontext');
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'geo-memory-context-'));
   const accounts = new PostgresStore(loadConfig({ dataDir, databaseUrl: isolated.url, stateStore: 'postgres', databasePoolMax: 1 }));
-  t.after(async () => { await accounts.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await accounts.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await accounts.createUser('owner', 'local-fixture-password', 'Owner');
   const owner = await accounts.userById('owner');
   await accounts.createProject(owner, 'other', 'Other'); await accounts.createProject(owner, 'ordinary', 'Ordinary');

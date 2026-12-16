@@ -27,7 +27,7 @@ async function host(dockerBody) {
   const run = (/** @type {string} */ month = '2026-10') => spawnSync('bash', [SCRIPT, month], { encoding: 'utf8',
     env: { ...process.env, PATH: `${dirs.bin}:${process.env.PATH}`, RSI_LIB_DIR: dirs.lib, RSI_EXPORT_DIR: dirs.out, RSI_CONFIG_DIR: dirs.conf } })
   return { ...dirs, run, calls: async () => (await readFile(dirs.log, 'utf8').catch(() => '')).split('\n').filter(Boolean),
-    listing: async () => (await readdir(dirs.out).catch(() => [])).sort(), cleanup: () => rm(root, { recursive: true, force: true }) }
+    listing: async () => (await readdir(dirs.out).catch(() => [])).sort(), cleanup: () => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) }
 }
 
 test('the export is niced and heap-capped inside the container, compressed as it streams, and pushed data first and checksum last', async () => {
@@ -170,7 +170,7 @@ export class ControlPlaneDatabase {
     assert.equal(done.status, 0, done.stderr)
     const queries = (await readFile(log, 'utf8').catch(() => '')).split('\n').filter(Boolean).map((line) => JSON.parse(line))
     return { document: JSON.parse(done.stdout), queries }
-  } finally { await rm(app, { recursive: true, force: true }) }
+  } finally { await rm(app, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) }
 }
 
 test('the export reads the incumbent policy row by the serving layer\'s own statement, owner included, and names it by the serving layer\'s own function', async () => {

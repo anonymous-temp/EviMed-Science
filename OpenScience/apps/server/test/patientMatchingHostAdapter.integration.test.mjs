@@ -45,7 +45,7 @@ before(async () => {
   subjectKey = patient.subjectKey;
   protocol = await vcr.matchStore.saveProtocolVersion({ studyId: study.id, userId: 'owner', title: 'Adults', criteria: [{ kind: 'inclusion', sourceText: 'Age at least 18 years.' }] });
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (dir) await fs.rm(dir,{recursive:true,force:true}); });
+after(async () => { await database?.close(); await isolated?.drop(); if (dir) await fs.rm(dir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 const invoke = (port, operation, input, actor = origin) => adapter.dispatch({ port, operation, input, origin: actor });
 function decisionOf(prepared, index = 0) {
   const pair = prepared.task.selectedPairs[index], profile = prepared.trialProfiles.find(item=>item.trialId===pair.trialId), bundle = prepared.evidenceBundles.find(item=>item.sources.some(source=>source.sourceId===profile.source.sourceId)&&item.patientPassages.some(passage=>passage.subjectKey===pair.subjectKey));

@@ -36,7 +36,7 @@ test("runtime upload receipts distinguish local, deferred and remote failure and
 
 test("new runtimes include the base knowledge view when the active workspace is a subdirectory", async t => {
   const root = await mkdtemp("/tmp/evimed-runtime-views-");
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const nested = { ...project, baseDir: root, workspaceDir: path.join(root, "study") };
   await mkdir(path.join(root, "knowledge-base"));
   const provider = new AgentBayRuntimeProvider({ config: { dataDir: root }, key: () => "p" }, { client: {} });

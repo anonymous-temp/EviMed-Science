@@ -25,7 +25,7 @@ before(async () => {
   seed = new ControlPlaneDatabase({ databaseUrl: isolated.url, databasePoolMax: 2, databaseConnectionTimeoutMs: 2000 });
   await migrateFrontier(seed, { dimension: 1024 });
 });
-after(async () => { await seed?.close(); await isolated?.drop(); if (dataDir) await rm(dataDir, { recursive: true, force: true }); });
+after(async () => { await seed?.close(); await isolated?.drop(); if (dataDir) await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 const definition = (/** @type {string} */ label) => JSON.stringify({ version: 1, type: "drug-indication", keywords: [{ label, terms: [label], tagIds: [], entityKeys: [] }, { label: `${label}二`, terms: [], tagIds: [], entityKeys: [] }],
   perspective: null, scope: "范围", include: "", exclude: "", excludeTerms: [], specialties: [], group: "", seeds: { positive: [], negative: [] } });

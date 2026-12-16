@@ -59,5 +59,5 @@ test('only bounded root-owned non-writable regular files can supply method evide
     if (process.getuid?.() !== 0) assert.equal((await loadMethodValidation({ file, health: identity })).reason, 'file_untrusted');
     else assert.equal((await loadMethodValidation({ file, health: identity })).status, 'verified', 'The real protected absolute mount must be readable.');
     assert.equal((await loadMethodValidation({ file: '', health: identity })).reason, 'not_configured');
-  } finally { await fs.rm(root, { recursive: true, force: true }); }
+  } finally { await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

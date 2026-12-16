@@ -119,7 +119,7 @@ test("a run that ends is on /api/ops/metrics, counted by the control plane", asy
     }
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -142,6 +142,6 @@ test("kernel records nobody classified are on /api/ops/metrics by raw type, so a
     assert.ok(lines.includes('open_science_runtime_session_records_unclassified_total{raw_type="other"} 1'));
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

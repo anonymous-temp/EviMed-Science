@@ -30,7 +30,7 @@ test("operation grants bind the exact actor, project, generation, artifact and r
     allowed = true; now = 11000; await assert.rejects(grants.verify(issued.operationId, request), { code: "extension_access_denied" });
     await grants.remove(issued.operationId); await grants.remove(issued.operationId);
     await assert.rejects(fs.stat(path.dirname(input.filePath)), { code: "ENOENT" });
-  } finally { await fs.rm(root, { recursive: true, force: true }); }
+  } finally { await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("caller scope forgery, private snapshots and signed-state tampering cannot acquire operation authority", async () => {
@@ -47,7 +47,7 @@ test("caller scope forgery, private snapshots and signed-state tampering cannot 
     await fs.chmod(file, 0o600); await fs.writeFile(file, JSON.stringify(record));
     await assert.rejects(grants.verify(issued.operationId, request), { code: "extension_access_denied" });
     await grants.remove(issued.operationId);
-  } finally { await fs.rm(root, { recursive: true, force: true }); }
+  } finally { await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("an authorized snapshot captures its own bytes before asynchronous authorization can mutate a reused buffer", async () => {
@@ -61,5 +61,5 @@ test("an authorized snapshot captures its own bytes before asynchronous authoriz
     assert.deepEqual(actual, captured);
     assert.equal(snapshot.sha256, createHash("sha256").update(actual).digest("hex"));
     await grants.remove(issued.operationId);
-  } finally { await fs.rm(root, { recursive: true, force: true }); }
+  } finally { await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

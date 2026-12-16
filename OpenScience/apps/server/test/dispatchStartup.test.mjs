@@ -21,7 +21,7 @@ for (const end of ["startup deadline", "controller deadline", "delete during sta
     t.after(async () => {
       await app.close();
       await new Promise(resolve => controller.close(resolve));
-      await rm(dataDir, { recursive: true, force: true });
+      await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
     const { port } = await app.listen(0, "127.0.0.1");
     const base = `http://127.0.0.1:${port}`;
@@ -75,7 +75,7 @@ for (const end of ["startup deadline", "controller deadline", "delete during sta
 test("idle eviction cannot take a run reserved during the stop or cancel the next runtime's dispatch", { timeout: 15000 }, async t => {
   const dataDir = await mkdtemp(path.join(tmpdir(), "yield-"));
   const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true });
-  t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await app.listen(0, "127.0.0.1");
   const project = await app.store.requireProject(await app.store.devUser(), "default");
   const manager = app.runtimeManager, store = app.agentRuns;
@@ -148,7 +148,7 @@ test("idle eviction cannot take a run reserved during the stop or cancel the nex
 test("a runtime lost just after readiness settles its pending dispatch without waiting for baseline or admission", { timeout: 6000 }, async t => {
   const dataDir = await mkdtemp(path.join(tmpdir(), "lost-"));
   const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true });
-  t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await app.listen(0, "127.0.0.1");
   const project = await app.store.requireProject(await app.store.devUser(), "default");
   const manager = app.runtimeManager, store = app.agentRuns;

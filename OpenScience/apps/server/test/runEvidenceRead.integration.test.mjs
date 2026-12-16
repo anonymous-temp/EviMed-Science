@@ -14,7 +14,7 @@ test('completion captures durable child ownership and authenticated HTTP reads s
   const app = createWebApiApp({ dataDir, databaseUrl: database.url, stateStore: 'postgres', requireSharedStateStore: true,
     runtimeMode: 'mock', devAuth: false, authMode: 'local', bootstrapUser: '', bootstrapPassword: '',
     learningEnabled: false });
-  t.after(async () => { await app.close(); await database.drop(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await app.close(); await database.drop(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await app.store.createUser('archive_owner', 'test-only-password', 'Owner');
   await app.store.createUser('archive_other', 'test-only-password', 'Other');
   const address = await app.listen(0, '127.0.0.1');

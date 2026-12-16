@@ -26,7 +26,7 @@ before(async () => {
   await vcr.store.ready();
   studies = new VcrStore({ database }); judgments = new VcrMatchJudgmentStore({ database });
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 let sequence = 0;
 const head = (studyId, extra = {}) => ({ studyId, userId: "owner", subjectKey: "P-1", targetKind: "candidate_trial", targetId: "NCT00000001", targetHash: "t1", documentHash: "d1", mode: "fit",

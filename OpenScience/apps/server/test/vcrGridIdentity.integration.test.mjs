@@ -30,7 +30,7 @@ before(async () => {
 after(async () => {
   await database?.close();
   await isolated?.drop();
-  if (dir) await fs.rm(dir, { recursive: true, force: true });
+  if (dir) await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 const base = { design: { kind: 'two_arm_fixed', nTreat: 250, nControl: 250 }, endpoint: { type: 'time_to_event' }, truth: { hazardRatio: 0.75, controlMedian: 12 },

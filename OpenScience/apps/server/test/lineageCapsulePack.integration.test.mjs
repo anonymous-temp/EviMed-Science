@@ -56,7 +56,7 @@ after(async () => {
     await database.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])", [[hospital, doctorId].filter(Boolean)]);
     await database.close();
   }
-  if (root) await fs.rm(root, { recursive: true, force: true });
+  if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 const options = { skip: !url && "OPEN_SCIENCE_TEST_POSTGRES_URL is not configured" };
 

@@ -8,7 +8,7 @@ import { createPatientMatchingTrialResource } from '../src/patientMatchingTrialR
 
 async function fixture(t, { records = 2005, expectedRecords = records, body = null } = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'matching-public-resource-'));
-  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  t.after(() => fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const recordsPath = path.join(directory, 'records.ndjson'), manifestPath = path.join(directory, 'manifest.json');
   const values = Array.from({ length: records }, (_, index) => ({ registryId: `NCT${String(index).padStart(8, '0')}`, text: `Public trial ${index} with UTF-8 中医 🧬\nCRLF boundary` }));
   const bytes = body ?? `\r\n${values.map((value, index) => `${JSON.stringify(value)}${index % 17 === 0 ? '\r\n \t' : ''}`).join('\r\n')}`;

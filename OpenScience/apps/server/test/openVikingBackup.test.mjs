@@ -29,7 +29,7 @@ const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 async function scratch(t) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "evimed-ov-backup-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   return directory;
 }
 
@@ -431,5 +431,5 @@ test("operator CLIs execute when invoked through the serving release symlink", a
       assert.equal(result.status, status, script);
       assert.match(`${result.stdout}${result.stderr}`, message, script);
     }
-  } finally { await rm(directory, { recursive: true, force: true }); }
+  } finally { await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

@@ -58,7 +58,7 @@ test("with both switches off, every fixed lesson's input, question and dispatch 
         assert.equal(sha(requests.map((request) => [request.dispatchId, request.contractKind])), pinned.identity, `${fixture.label}: identity`);
       }
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   }
 });
@@ -103,7 +103,7 @@ test("concise variant reaches one-step and both two-stage steps without changing
       assert.ok(requests[0].question.endsWith(authored.trim()));
       assert.equal(requests[0].input.stage, twoStage ? "frame" : undefined);
     }
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 /* ------------------------------------------------------------------------------------------------------------------ the camp lesson */
@@ -255,7 +255,7 @@ test("with the camp switch on, the camp lesson's question carries the camp secti
       dispatch: async () => assert.fail("nothing is dispatched"), readResult: async () => ({ status: "failed" }) });
     await assert.rejects(off.execute({ job: { id: "j", userId: project.userId, projectId: project.id, payload: lesson.payload }, project, run }), /Unknown distillation trigger/);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -354,7 +354,7 @@ test("two-stage: the frame first, then one method per new sub-skill, atomic befo
     assert.equal((await learning.getMethod(userId, atomic.id)).revision, before.atomic);
     assert.equal((await learning.getMethod(userId, abstract.id)).revision, before.abstract);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -375,7 +375,7 @@ test("two-stage: an empty frame writes nothing, and a lesson in a one-step deplo
     assert.equal(result.operation, "no_change");
     assert.deepEqual(result.twoStage.steps, []);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -385,12 +385,12 @@ test("outcome-aware lessons exclude interface syntax and retain verified correct
     const [request] = await dispatchedFor(MethodDistillationRuns, dir, identityFixtures()[0], { taskOutcomes: true });
     assert.match(request.question, /Never teach interface wording, command syntax/);
     assert.match(request.question, /Preserve the researcher's verified corrections/);
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("a frame carrying one complete independent candidate saves one dispatch with the same persisted body and evidence", async t => {
   const dir = await mkdtemp(path.join(tmpdir(), "distill-inline-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const { run, transcript } = campRun({ success: true });
   const project = await projectFor(dir, { transcript, peers: [] });
   const name = "check-sink-first", role = "atomic", quote = "I should check the sink before carrying the mug.";

@@ -49,7 +49,7 @@ test("the real application answers a project that holds no study whatever state 
   t.after(async () => {
     await app.close();
     await isolated.drop();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await new Promise((resolve) => upstream.close(resolve));
   });
   const user = await app.store.createUser(`egress${randomUUID().slice(0, 8)}`, "test-only-egress-password", "Egress fixture");
@@ -127,7 +127,7 @@ test("a projection read through the VCR gateway is filed under the conversation 
   t.after(async () => {
     await app.close();
     await isolated.drop();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const user = await app.store.createUser(`chain${randomUUID().slice(0, 8)}`, "test-only-chain-password", "Chain fixture");
   const project = await app.store.defaultProject(await app.store.userById(user.id));

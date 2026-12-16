@@ -9,7 +9,7 @@ import { noticeTexts } from "./helpers/noticeTexts.mjs";
 for (const status of ["canceled", "failed"]) {
   test(`a ${status} run preserves files without inventing a failed quality check`, async (t) => {
     const root = await mkdtemp(path.join(tmpdir(), "os-unverified-notice-"));
-    t.after(() => rm(root, { recursive: true, force: true }));
+    t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
     const project = { id: "p-notice", userId: "owner", rootDir: root,
       workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, ".openscience") };
     await mkdir(project.workspaceDir, { recursive: true });

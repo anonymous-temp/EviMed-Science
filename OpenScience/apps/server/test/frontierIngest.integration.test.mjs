@@ -37,7 +37,7 @@ before(async () => {
 
 after(async () => {
   await database?.close();
-  await rm(dir, { recursive: true, force: true });
+  await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 /** Every test starts from an empty mirror and a cursor at 0. */

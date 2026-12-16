@@ -96,7 +96,7 @@ async function fixture(store, { known = [...PROJECTS], ...limits } = {}) {
     }, ...limits });
   /** The documents a project's directory holds, by source id. @param {string} projectId */
   const viewOf = async (projectId) => (await readdir(projectLibraryViewDir(config, USER, projectId)).catch(() => /** @type {string[]} */ ([]))).sort();
-  return { dataDir, config, service, guarded, known, viewOf, cleanup: () => rm(dataDir, { recursive: true, force: true }) };
+  return { dataDir, config, service, guarded, known, viewOf, cleanup: () => rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) };
 }
 
 test("a record with no `projects` is every record written before the field: it means all projects, and nothing unreadable ever widens one", () => {

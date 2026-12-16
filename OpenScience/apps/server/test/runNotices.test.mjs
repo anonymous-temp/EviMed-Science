@@ -61,7 +61,7 @@ test("a stored notice becomes a titled item, and bad shapes are dropped rather t
 
 test("an old ledger with string notices and a new one with structured notices read the same way", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "os-run-notices-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "p", userId: "u", rootDir: root, metaDir: path.join(root, ".openscience"), workspaceDir: root };
   await mkdir(project.metaDir, { recursive: true });
   const started = (id) => ({

@@ -21,7 +21,7 @@ test('deployment agreement binds version, owned source and current private recor
     assert.equal(await authority.authorizeIncident(input), false);
     await chmod(file, 0o644);
     await assert.rejects(createRsiDeploymentAuthority({ agreementRef: file }), /record_invalid/);
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('independent signed evaluator receipt admits new campaign evidence only in registered consumer/procedure scope', async () => {
@@ -73,7 +73,7 @@ test('independent signed evaluator receipt admits new campaign evidence only in 
     await writeFile(evaluatorRef, JSON.stringify(changedPolicy));
     assert.equal(await trust.validateAdmission(admission), false, 'policy scope fingerprint is live even without a version bump');
 
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('activation profiles reject unbounded or malformed exposure thresholds', () => {

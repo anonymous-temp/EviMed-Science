@@ -139,7 +139,7 @@ async function indexWritten(/** @type {Record<string, any>} */ config, /** @type
     const publicKey = runContextAuthorityPublicKey(manager.config.modelGatewaySigningSecret);
     return { index, result, claims: verifyRunContextAuthority(index, { publicKey, userId: project.userId, projectId: project.id, sessionId }) };
   } finally {
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -179,7 +179,7 @@ test("through a real dispatch, the index carries the budget the dispatch asked f
   await mkdir(project.workspaceDir, { recursive: true, mode: 0o700 });
   const manager = new RuntimeManager({ runtimeMode: "mock", allowMockRuntime: true, production: false, runTimeBudgetMinutes: 45,
     modelGatewaySigningSecret: "only-the-control-plane-knows-this-fixture-secret" });
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await manager.start(project);
   const index = async (/** @type {string} */ sessionId) => JSON.parse(await readFile(path.join(project.workspaceDir, ".evimed-brief", "sessions", sessionId, "index.json"), "utf8"));
 

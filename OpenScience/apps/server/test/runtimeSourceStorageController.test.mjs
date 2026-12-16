@@ -8,7 +8,7 @@ import { prepareContextGeneration } from '../src/runtimeContextGeneration.mjs';
 const load = () => import('../src/runtimeSourceStorageController.mjs');
 async function fixture(t) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'source-controller-'));
-  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { userId: 'owner', id: 'project', runtimeDir: path.join(dataDir, 'users/owner/projects/project/runtime') };
   await fs.mkdir(path.join(project.runtimeDir, 'container-runtime/dsh-home/sessions'), { recursive: true });
   await fs.mkdir(path.join(project.runtimeDir, 'container-runtime/dsh-home/storages'));

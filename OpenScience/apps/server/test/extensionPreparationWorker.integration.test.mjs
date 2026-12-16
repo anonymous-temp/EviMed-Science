@@ -81,7 +81,7 @@ test('actual Docker inventory and adapter proof complete a real PG leased prepar
   try{const added=await due(await service.install(user,{coordinate:pinned.coordinate,scope:'library',idempotencyKey:'actual-cowork'}));
     const actualWorker=new ExtensionPreparationWorker({service,controller:runtime,admittedArtifacts:[pinned]});const finished=await actualWorker.run();assert.equal(finished.status,'succeeded');assert.equal(finished.result.artifactDigest,pinned.artifactDigest);assert.equal(finished.result.qualified,false);
     assert.equal((await service.get(user,added.installation.id)).phase,'waiting');assert.equal((await service.get(user,added.installation.id)).effective,false);
-  }finally{await fs.rm(directory,{recursive:true,force:true});}
+  }finally{await fs.rm(directory,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 test('service cancellation of real leased Docker preparation waits for physical join and matching attempt',options,async()=>{
   const {pinned,runtime,directory}=await actualController();const entered=barrier(),release=barrier();let containerName;
@@ -93,7 +93,7 @@ test('service cancellation of real leased Docker preparation waits for physical 
     const aborted=barrier();runtime.active.get(added.job.id).abort.signal.addEventListener('abort',()=>aborted.resolve(),{once:true});const canceled=service.cancelJob(user,added.job.id);await aborted.promise;
     assert.equal((await job(added)).status,'running');release.resolve();assert.equal((await canceled).status,'canceled');assert.equal(await pending,null);
     assert.throws(()=>execFileSync('docker',['inspect',containerName],{stdio:'ignore'}));assert.equal(await runtime.admissionAvailable(),true);
-  }finally{release.resolve();service.cancelPreparation=null;await fs.rm(directory,{recursive:true,force:true});}
+  }finally{release.resolve();service.cancelPreparation=null;await fs.rm(directory,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 
 test('expired preparation holds host capacity until the exact original attempt is joined, then resumes saved intent',options,async()=>{

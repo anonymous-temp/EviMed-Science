@@ -178,7 +178,7 @@ test("a run that starts in the bound conversation records the card on the ledger
   const { continuation } = plumbing();
   const answer = await continuation.start(bob, card.id, {});
   const root = await mkdtemp("/tmp/evimed-card-run-");
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "continue-1", userId: "bob", rootDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, ".openscience") };
   await mkdir(project.workspaceDir, { recursive: true });
   await mkdir(project.metaDir, { recursive: true });

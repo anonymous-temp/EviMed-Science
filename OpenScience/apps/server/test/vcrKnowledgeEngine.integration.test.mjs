@@ -113,7 +113,7 @@ after(async () => {
   service?.kill("SIGTERM");
   await sleep(300);
   service?.kill("SIGKILL");
-  if (scratch) await fs.rm(scratch, { recursive: true, force: true }).catch(() => {});
+  if (scratch) await fs.rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }).catch(() => {});
   await database?.close().catch(() => {});
   await isolated?.drop();
 });

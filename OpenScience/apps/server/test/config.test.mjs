@@ -748,7 +748,7 @@ test("Materials Project credentials load from a private server-only file", async
     assert.equal(config.materialsProjectApiKeySource, "file");
     assert.equal(config.materialsProjectApiKeyError, null);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -765,7 +765,7 @@ test("file secrets accept 8 KiB content plus one line ending and reject larger c
     assert.equal(rejected.bootstrapPassword, "");
     assert.equal(rejected.bootstrapPasswordError, "bootstrap_password_file_too_large");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -801,7 +801,7 @@ test("credentialed public-source adapters load server-only credentials from priv
       "iuphar",
     ].sort());
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -815,7 +815,7 @@ test("EviMed evidence credentials load from a private server-only file", async (
     assert.equal(config.publicSourceCredentialSources.evimedEvidence, "file");
     assert.equal(config.publicSourceCredentialErrors.evimedEvidence, null);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -851,7 +851,7 @@ test("opt-in local auto configuration loads mode-600 EviMed service secrets", as
     assert.equal(enabled.typesafeApiKey, "apikey_test-typesafe");
     assert.equal(enabled.bootstrapPasswordSource, "file");
   } finally {
-    await rm(parent, { recursive: true, force: true });
+    await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1014,7 +1014,7 @@ test("the decision model is Bailian's by default: its pin, the DashScope key, it
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1062,7 +1062,7 @@ test("on TypeSafe, Jev's model, gate and ceilings are the pin and nothing else, 
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1101,7 +1101,7 @@ test("OPEN_SCIENCE_JEV_ENABLED is the one switch for every decision site: on by 
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1193,7 +1193,7 @@ test("a key shared with the knowledge plugin may be group-readable; every other 
     assert.equal(loadConfig({ rootDir: repoRoot, evimedApiKeyFile: world }).publicSourceCredentialErrors.evimedEvidence,
       "public_source_evimed_evidence_file_permissions", "readable by others is refused");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1308,7 +1308,7 @@ test("the engine's service key is read from its file and never from a value that
     const missing = loadConfig({ rootDir: repoRoot, openVikingModelKeyFile: path.join(directory, "absent") });
     assert.equal(missing.openVikingModelKeyError, "openviking_model_key_file_unavailable");
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

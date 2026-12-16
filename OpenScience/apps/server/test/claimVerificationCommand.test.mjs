@@ -23,7 +23,7 @@ async function withProject(fn) {
     const invoke = (args) => createCommandRegistry({ config, runtimeManager: {} }).invoke("claim_verification", args, { config, project });
     await fn({ project, invoke });
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

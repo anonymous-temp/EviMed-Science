@@ -15,7 +15,7 @@ async function fixture(t) {
   await mkdir(project.workspaceDir);
   const manager = new RuntimeManager({ runtimeMode: "mock", allowMockRuntime: true, production: false,
     runtimeIdleTimeoutMs: 12 * 60 * 60_000 });
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const warm = await manager.start(project);
   return { manager, project, warm };
 }

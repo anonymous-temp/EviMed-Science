@@ -24,5 +24,5 @@ test('evolution restart distinguishes reused live PID and clears proven absent p
  controller.command=async()=>({stdout:JSON.stringify({Id:'a'.repeat(64),Name:'/'+name,Config:{Labels:{'com.evimed.extension-tool':'other'}}})});
  await assert.rejects(controller.reconcileEvolutionAttempts());assert.ok((await readdir(root)).includes(name+'.json'));
  await rm(path.join(root,'admission.lock'),{force:true});await writeFile(path.join(root,'admission.lock'),'');await assert.rejects(controller.acquireAdmissionLock());assert.ok((await readdir(root)).includes('admission.lock'));
- }finally{await rm(root,{recursive:true,force:true});}
+ }finally{await rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });

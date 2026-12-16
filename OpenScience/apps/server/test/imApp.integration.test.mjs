@@ -114,7 +114,7 @@ test("a Feishu message runs through the real dispatch path and comes back as a c
     if (user) await app.store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [user.id]);
     if (listening) await app.close();
     else await app.store.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -157,7 +157,7 @@ test("with the module off nothing channel-shaped runs, the inbox stays in-app, a
     if (user) await app.store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [user.id]);
     if (listening) await app.close();
     else await app.store.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -222,6 +222,6 @@ test("a scan completed after its sign-in ended binds nothing; a bind is told in 
     if (user) await app.store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [user.id]);
     if (listening) await app.close();
     else await app.store.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

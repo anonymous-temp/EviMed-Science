@@ -443,7 +443,7 @@ async function projectWithTranscripts(root, id, runIds, userId = "u1") {
 
 test("a routine's peer is read from whichever of the researcher's projects it ran in, and from nowhere else", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "evimed-routine-peers-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const renal = await projectWithTranscripts(root, "renal", ["run_c", "run_b"]);
   const aspirin = await projectWithTranscripts(root, "aspirin", ["run_a"]);
   const theirs = await projectWithTranscripts(root, "theirs", ["run_x"], "u2");

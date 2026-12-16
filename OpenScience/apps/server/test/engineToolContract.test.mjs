@@ -227,7 +227,7 @@ test("research_calculate offers the domain's methods and describes inputs the VC
   assert.deepEqual(Object.keys(described.cases).sort(), [...vcrHealth.methods].sort());
 
   const rootDir = await mkdtemp(path.join(os.tmpdir(), "evimed-engine-tool-contract-"));
-  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  t.after(() => rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "p", userId: "owner", rootDir, workspaceDir: path.join(rootDir, "workspace"),
     baseDir: path.join(rootDir, "workspace"), metaDir: path.join(rootDir, "metadata") };
   await mkdir(project.metaDir, { recursive: true });

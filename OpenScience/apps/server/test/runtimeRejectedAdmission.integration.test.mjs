@@ -32,7 +32,7 @@ async function rejectedAdmissionFixture(t, label) {
     modelGatewayInternalUrl: "http://gateway:8787/internal/model/v1", modelGatewaySigningSecret: "shared-test-secret-long-enough-for-gateway",
   });
   const accounts = new PostgresStore(config);
-  t.after(async () => { await accounts.database.close(); await isolated.drop(); await fs.rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await accounts.database.close(); await isolated.drop(); await fs.rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await accounts.createUser("owner", "local-fixture-password", "owner");
   const owner = await accounts.userById("owner"), project = await accounts.requireProject(owner, "default");
   // The product schema a stop's admission sweep reads, as the first admission would leave it.

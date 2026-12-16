@@ -26,7 +26,7 @@ async function withApp(overrides, operation) {
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = /** @type {any} */ ((chunk) => { said.push(String(chunk)); return true; });
   try { await operation(app, said); }
-  finally { process.stderr.write = write; await app.close(); await rm(dataDir, { recursive: true, force: true }); }
+  finally { process.stderr.write = write; await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 
 test("without the deployment file the RSI layer is inert: no serving adapter, importer or policy hook", options, () => withApp({}, async (app, said) => {
@@ -52,7 +52,7 @@ test("a directory deployment file composes the import layer alone: importer, ser
       const polls = await app.store.database.query("SELECT kind FROM evimed_product.jobs WHERE user_id=$1 AND idempotency_key='rsi-bundle-poll:bootstrap'", [PLATFORM_PUBLISHER_USER_ID]);
       assert.deepEqual(polls.rows, [{ kind: "rsi-bundle-poll" }]);
     });
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("an RSI start-up failure is said and the other workers start; a failing RSI hook never fails a deletion and leaves a durable retry", options, () => withApp({

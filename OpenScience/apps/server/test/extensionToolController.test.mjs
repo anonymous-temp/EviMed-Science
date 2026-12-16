@@ -66,5 +66,5 @@ test('volume-backed preparation projects verified bytes and refuses widened or m
     widen=true;await assert.rejects(controller.run(descriptor,{jobId:'two'},{inventory,mounts:[],entrypoint:[],command:[]},null),{code:'product_state_unavailable',joined:true});
     assert.equal(executions,1);assert.equal(removed,2);
     assert.throws(()=>new ExtensionToolController({admittedDescriptors:[],stateRoot:'/outside',dataDir:root,runtimeDataVolume:'owned-volume',adapterRoot:root,inputRoot:root}),{code:'runtime_data_path_outside_volume'});
-  }finally{await fs.rm(root,{recursive:true,force:true});}
+  }finally{await fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });

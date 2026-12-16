@@ -273,7 +273,7 @@ test("a stored trace is read back for its run, and a missing, foreign, old-schem
     assert.deepEqual(await readToolTraces(project, "run_1"), []);
     assert.deepEqual(await readToolTraces({ id: "p0" }, "run_1"), [], "a project with no storage is no trace");
   } finally {
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -303,7 +303,7 @@ test('persistent evidence uses only current turns and the actual ordinary agent 
     await persistToolTraces({ project, run: unnamed, sessions });
     assert.deepEqual(toolchainFingerprint(await readToolTraces(project, unnamed.id))?.tools, ['search', 'fetch'],
       'trace writing already covers even the fully unbound ordinary conversation');
-  } finally { await fs.rm(rootDir, { recursive: true, force: true }); }
+  } finally { await fs.rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('an empty trace distinguishes missing run identity from an observed run with no completed tools', async () => {
@@ -324,7 +324,7 @@ test('an empty trace distinguishes missing run identity from an observed run wit
       assert.equal(edges.scopedCalls, 0); assert.equal(edges.observedCalls, 0);
       assert.deepEqual(await readToolTraces(project, id), []);
     }
-  } finally { await fs.rm(rootDir, { recursive: true, force: true }); }
+  } finally { await fs.rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('readback refuses a foreign session or out-of-scope turn before exposing trace steps', async () => {
@@ -343,5 +343,5 @@ test('readback refuses a foreign session or out-of-scope turn before exposing tr
     saved.traces.push({ runId: run.id, sessionId: 'foreign', steps: [{ turn: 0, turnStartSeq: 10, tool: 'foreign_tool' }] });
     await fs.writeFile(file, JSON.stringify(saved));
     assert.deepEqual((await readToolTraces(project, run.id)).flatMap(row => row.steps.map(step => step.tool)), ['read']);
-  } finally { await fs.rm(rootDir, { recursive: true, force: true }); }
+  } finally { await fs.rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

@@ -38,7 +38,7 @@ test("the R job validator accepts each advertised aggregate example and refuses 
       seed: example.seed ?? 1, replicates: example.replicates ?? null, cpuSecondsLimit: 60, cores: 1,
     })));
     const root = await mkdtemp(path.join(os.tmpdir(), "evimed-vcr-validate-"));
-    t.after(() => rm(root, { recursive: true, force: true }));
+    t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
     const jobFile = path.join(root, "jobs.json");
     await writeFile(jobFile, `${JSON.stringify(jobs)}\n`);
     const script = [
@@ -142,7 +142,7 @@ async function fixture(t) {
   t.after(async () => {
     for (const record of jobs.values()) if (record.state === "running") record.process.kill("SIGTERM");
     await Promise.all([...jobs.values()].map(record => record.closed));
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   return { project, adapter, jobs, calls };
 }

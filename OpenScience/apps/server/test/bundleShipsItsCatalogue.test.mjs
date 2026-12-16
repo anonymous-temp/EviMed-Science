@@ -31,8 +31,8 @@ test("the socket package declares a prepack that builds the catalogue, and ships
 test("prepack produces one manifest per capability, and every skill body they name", async () => {
   // Run it, rather than trusting the declaration. A prepack that errors leaves
   // an empty directory, and an empty catalogue is the exact failure this is for.
-  await rm(path.join(socketDir, "capabilities"), { recursive: true, force: true });
-  await rm(path.join(socketDir, "capability-skills"), { recursive: true, force: true });
+  await rm(path.join(socketDir, "capabilities"), { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  await rm(path.join(socketDir, "capability-skills"), { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   await execFileAsync("npm", ["run", "prepack"], { cwd: socketDir });
 
   const sources = (await readdir(path.join(repoRoot, "capabilities"), { withFileTypes: true }))

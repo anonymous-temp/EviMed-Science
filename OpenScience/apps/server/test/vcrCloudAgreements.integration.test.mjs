@@ -26,7 +26,7 @@ before(async () => {
   vcr = composeVcr({ config: { ...config, vcrDataPlaneDir: directory }, productDatabase: database });
   await vcr.store.ready();
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 const study = () => vcr.store.createStudy({ userId: 'owner', projectId: `prj_${Math.random().toString(16).slice(2)}`, name: 'Synthetic agreements test', question: 'q', dataTier: 'T0' });
 const write = (target, what, items) => vcrRuntimeWrite({ study: target, store: vcr.store, service: vcr.service, what, items, documents: vcr.documents,

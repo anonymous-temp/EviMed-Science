@@ -17,7 +17,7 @@ test('PostgreSQL optional policy survives restart, waits for current work, publi
   const isolated = await createGeoTestDatabase(process.env.OPEN_SCIENCE_TEST_POSTGRES_URL, 'platformskills')
   const database = new ControlPlaneDatabase({ databaseUrl: isolated.url, databasePoolMax: 1, databaseConnectionTimeoutMs: 1000 })
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'platform-policy-generation-')))
-  t.after(async () => { await database.close(); await isolated.drop(); await fs.rm(root, { recursive: true, force: true }) })
+  t.after(async () => { await database.close(); await isolated.drop(); await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) })
   await database.migrate()
   const user = { id: 'owner' }, project = { id: 'paper', userId: user.id }, second = { id: 'other', userId: user.id }
   await database.query("INSERT INTO evimed_control.users(id,name,auth_type) VALUES($1,'Fixture','development')", [user.id])

@@ -37,7 +37,7 @@ test('the runtime controller runs candidates on an executor of its own and never
     const roots = await fs.readdir(path.join(dataDir, '.openscience'));
     assert.ok(roots.includes('evolution-controller'), 'the executor keeps its reservations under its own root');
     assert.equal(roots.includes('extension-controller'), false, 'and nothing under the document tools');
-  } finally { await server.close(); await fs.rm(dataDir, { recursive: true, force: true }); }
+  } finally { await server.close(); await fs.rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('the executor has its own slot count and timeout, from deployment settings', async () => {
@@ -50,7 +50,7 @@ test('the executor has its own slot count and timeout, from deployment settings'
     assert.throws(() => createEvolutionVerificationController({ dataDir, runtimeContainerBin: 'docker', runtimeContainerImage: 'fixture', evolutionExecutionTimeoutMs: 99 }));
     const tuned = createEvolutionVerificationController({ dataDir, runtimeContainerBin: 'docker', runtimeContainerImage: 'fixture', evolutionExecutionMaxConcurrency: 3, evolutionExecutionTimeoutMs: 20000 });
     await tuned.close();
-  } finally { await fs.rm(dataDir, { recursive: true, force: true }); }
+  } finally { await fs.rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('a program too large to be one argv string is refused before a container is created', () => {

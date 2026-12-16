@@ -25,7 +25,7 @@ test('a durable dispatch prompts once, and a preserved dispatch is resumed witho
     const resumed = await store.dispatch(project, { sessionId: session.sessionId, dispatchId: 'actual-dispatch' }, async () => { throw new Error('A preserved dispatch must never prompt twice'); });
     assert.equal(resumed.id, run.id);
     assert.equal(order.length, 1);
-  } finally { await store.closeProject(project); await rm(root, { recursive: true, force: true }); }
+  } finally { await store.closeProject(project); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('a run\'s learning record stays one event through cumulative compaction and is restored after a restart', async () => {
@@ -46,5 +46,5 @@ test('a run\'s learning record stays one event through cumulative compaction and
       const restored = (await restarted.list(project)).find(row => row.id === run.id);
       assert.deepEqual(restored.mountedSkills, ['actual-final-skill']);
     } finally { await restarted.closeProject(project); }
-  } finally { await store.closeProject(project); await rm(root, { recursive: true, force: true }); }
+  } finally { await store.closeProject(project); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

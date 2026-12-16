@@ -54,7 +54,7 @@ before(async () => {
   await dataStore.createGrant({ userId: 'alice', sourceId: source.id, studyId: study.id, grantee: 'alice', purposes: ['vcr'] });
   service = createVcrCorrectionCases({ store, matchStore, dataPlane: plane, access });
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 test('a case whose source was withdrawn is left out of an export and a replay and counted, and the other cases go on', options, async () => {
   const whole = await service.exportDataset({ studyId: study.id, principal: 'alice' });

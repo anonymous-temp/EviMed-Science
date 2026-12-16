@@ -497,7 +497,7 @@ test("a screenshot is stored once per content, under its own digest", async () =
     assert.deepEqual((await readdir(dir)).filter((name) => name.endsWith(".tmp")), [], "no temporary file is left behind");
     await assert.rejects(storeGeoScreenshot(dataDir, Buffer.from("<svg/>")), (error) => /** @type {any} */ (error).code === "screenshot_not_png");
   } finally {
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

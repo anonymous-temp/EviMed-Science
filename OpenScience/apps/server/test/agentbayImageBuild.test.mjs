@@ -28,7 +28,7 @@ const TEMPLATE = [
  */
 async function stage(t, { systemLines = 5, template = TEMPLATE } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), "rt-abimg-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await writeFile(path.join(root, "template"), `${template.join("\n")}\n# user section below\n`);
   const agentbay = `#!/usr/bin/env bash
 set -euo pipefail

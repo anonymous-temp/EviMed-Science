@@ -34,7 +34,7 @@ async function fixture(t,{projectItem=null,preparePrompt=null}={}){
     resolveDelegatedFrame:async(actor,delegation)=>f.authority.resolve(actor,{kind:'geo',geoProjectId:f.geo.id,sessionId:'root'},{claims:delegation}),
     createDelegatedPolicy:async identity=>new GeoNativeFramePolicy({...identity,authority:f.authority,config:f.config,runtimeManager:manager,nativeInputs:f.journal})});
   const address=await ui.listen(0,'127.0.0.1'),base=`http://127.0.0.1:${address.port}${frame.prefix.slice(0,-1)}`;
-  t.after(async()=>{for(const client of clients)client.terminate();for(const peer of peers)peer.terminate();await ui.close();await new Promise(resolve=>wss.close(resolve));await new Promise(resolve=>upstream.close(resolve));await rm(dir,{recursive:true,force:true});});
+  t.after(async()=>{for(const client of clients)client.terminate();for(const peer of peers)peer.terminate();await ui.close();await new Promise(resolve=>wss.close(resolve));await new Promise(resolve=>upstream.close(resolve));await rm(dir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });});
   const connect=async()=>{const ws=new WebSocket(base.replace('http','ws')+'/api/remote.mux',{headers:{Cookie:cookie,Origin:origin}});clients.add(ws);const messages=[];ws.on('message',raw=>messages.push(JSON.parse(raw.toString())));await new Promise((resolve,reject)=>{ws.once('open',resolve);ws.once('error',reject);});return{ws,messages};};
   const post=(id,request=f.request(id))=>fetch(base+'/api/session/prompt',{method:'POST',headers:{cookie,Origin:origin,'content-type':'application/json'},body:JSON.stringify({type:'client-request',rpcId:`rpc-${id}`,method:'session/prompt',payload:{args:{request}}})});
   return {...f,manager,upstream,wss,peers,connect,post};

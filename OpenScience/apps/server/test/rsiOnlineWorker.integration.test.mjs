@@ -55,7 +55,7 @@ test('before-project-delete journal survives source deletion while cloud is unco
     assert.equal(retained.payload.invalidated, true);
     assert.equal((await database.query("SELECT id FROM evimed_control.projects WHERE user_id=$1 AND id='source-project'", [foreign])).rowCount, 0);
     assert.equal((await database.query("SELECT id FROM evimed_product.jobs WHERE user_id=$1 AND payload->>'id'=$2", [owner,incident.id])).rowCount, 2);
-  } finally { await accounts.database.close(); await rm(dir, { recursive: true, force: true }); }
+  } finally { await accounts.database.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }));
 
 test('configured signed trust registry imports new qualified campaign using deployment exposure profile', options, () => fixture(async ({ database, owner }) => {
@@ -129,5 +129,5 @@ test('configured signed trust registry imports new qualified campaign using depl
     assert.equal(activated, false, 'revocation between stage and activate never publishes an active generation');
 
 
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }));

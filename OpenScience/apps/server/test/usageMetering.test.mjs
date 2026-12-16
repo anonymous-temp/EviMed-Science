@@ -133,7 +133,7 @@ test("an event names who it bills, and costs half off peak", async () => {
     const written = await readFile(path.join(dataDir, ".openscience", "usage.jsonl"), "utf8");
     assert.equal(written.trim().split("\n").length, 2);
   } finally {
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -153,7 +153,7 @@ test("a model the price list does not know is still counted, and marked unpriced
     assert.equal(event.cost, 0);
     assert.equal(summarizeUsage([event]).unpricedCalls, 1);
   } finally {
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -164,7 +164,7 @@ test("nothing is written when the answer reported no usage", async () => {
     assert.equal(await recordModelUsage({ config, userId: "a", projectId: "p", model: "deepseek-v4-pro", usage: null }), null);
     await assert.rejects(readFile(path.join(dataDir, ".openscience", "usage.jsonl"), "utf8"));
   } finally {
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

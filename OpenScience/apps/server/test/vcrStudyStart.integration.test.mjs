@@ -96,7 +96,7 @@ after(async () => {
     // The stand-in runtimes the harness put in place are taken away before the app's own shutdown meets them.
     context.app.runtimeManager.runtimes.clear();
     await context.app.close();
-    await rm(context.dataDir, { recursive: true, force: true });
+    await rm(context.dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
   await isolated?.drop();
 });

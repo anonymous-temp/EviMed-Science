@@ -19,7 +19,7 @@ async function fixture(t) {
   const isolated = await createGeoTestDatabase(process.env.OPEN_SCIENCE_TEST_POSTGRES_URL, 'georemember');
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'geo-remember-'));
   const accounts = new PostgresStore(loadConfig({ dataDir, databaseUrl: isolated.url, stateStore: 'postgres', databasePoolMax: 1 }));
-  t.after(async () => { await accounts.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await accounts.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await accounts.createUser('owner', 'fixture-password', 'Owner');
   const owner = await accounts.userById('owner'), project = await accounts.requireProject(owner, 'default');
   const geo = new GeoStore({ database: accounts.database }); await geo.ready();

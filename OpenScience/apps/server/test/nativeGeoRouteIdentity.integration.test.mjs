@@ -57,7 +57,7 @@ async function fixture(t, wire, { scoped = false } = {}) {
     await app.close();
     wss.close();
     if (upstream.listening) await new Promise(resolve => upstream.close(resolve));
-    await rm(dataDir, { recursive: true, force: true }); await isolated.drop();
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); await isolated.drop();
   });
   await app.store.createUser('identity-owner', 'test-identity-password', 'Identity owner');
   const address = await app.listen(0, '127.0.0.1');

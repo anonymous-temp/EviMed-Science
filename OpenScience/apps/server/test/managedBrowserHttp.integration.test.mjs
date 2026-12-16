@@ -81,6 +81,6 @@ test('signed native frames reach real isolated pages and logout physically joins
   response=await request(bob,bf,'open',openBody);assert.equal(response.status,404);
  }finally{
   app?.runtimeManager.runtimes.clear();await app?.close();await service?.close();await observer?.detach();await browser?.close();
-  await new Promise(resolve=>site.close(resolve));await fs.rm(root,{recursive:true,force:true});
+  await new Promise(resolve=>site.close(resolve));await fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
  }
 });

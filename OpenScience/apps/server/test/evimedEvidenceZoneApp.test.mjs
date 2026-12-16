@@ -45,7 +45,7 @@ test("legacy evidence zones are wired to the authenticated account boundary inde
     assert.equal(result.data[0].title, "Clinical evidence");
     assert.equal(JSON.stringify(result).includes(token), false);
     assert.deepEqual(calls, ["/api-evimed/news-api/evidenceWindowController/topic/recommendList"]);
-  } finally { await app.close(); await rm(dataDir, { recursive: true, force: true }); }
+  } finally { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("factory HTTP operations keep CSRF, session-bound reviews, fixed providers and the legacy publish query", async () => {
@@ -108,5 +108,5 @@ test("factory HTTP operations keep CSRF, session-bound reviews, fixed providers 
     const changed = await request("regenerate-card", suggestion, otherSession);
     assert.equal(changed.status, 409);
     assert.equal((await changed.json()).code, "evimed_evidence_factory_review_expired");
-  } finally { await app.close(); await rm(dataDir, { recursive: true, force: true }); }
+  } finally { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

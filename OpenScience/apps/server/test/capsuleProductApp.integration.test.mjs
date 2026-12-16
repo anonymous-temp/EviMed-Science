@@ -68,7 +68,7 @@ test("the actual app makes the person's one capsule on first use, lists what is 
   } finally {
     if (user) await app.store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [user.id]);
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -109,7 +109,7 @@ test("the actual app takes the capsule store's limits from its configuration: th
     container.configurePasswordKdfGate?.(KDF_GATE_DEFAULTS);
     if (user) await app.store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [user.id]);
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -150,6 +150,6 @@ test("the actual app puts the platform's starter packs on an ordinary account's 
     if (user) await app.store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [user.id]);
     await app.store.database.query("DELETE FROM evimed_product.documents WHERE user_id='evimed-evidence-center' AND kind='preferences' AND payload->>'recordType' IN ('official-pack','official-method','capsule-snapshot')");
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

@@ -326,7 +326,7 @@ test("the switch restarts what still reads the previous release through current,
     assert.match(result.stdout, /every skill tree the manifest records is in open-science-runtime:x-1cf308956b6e/);
     assert.match(result.stdout, /UI WALK NOT RUN: .*ui-walk\.env is missing/);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -353,7 +353,7 @@ test("an unhealthy backup is reported loudly but holds nothing: the switch finis
     assert.equal(calls.filter((line) => line.includes("/api/ready")).length, 80);
     assert.equal(calls.filter((line) => line === `restart ${PROJECT}-open-science-release-receipt-1`).length, 1);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -366,7 +366,7 @@ test("any other failing check still stops the switch before retention, backup he
       assert.match(result.stdout, /readiness is not ok; leaving old releases in place/);
       assert.doesNotMatch(result.stdout, /=== retention ===/);
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   }
 });
@@ -379,7 +379,7 @@ test("a receipt that did not mint is minted once more even while the backup is f
     const calls = (await readFile(path.join(root, "docker.log"), "utf8")).split("\n");
     assert.equal(calls.filter((line) => line === `restart ${PROJECT}-open-science-release-receipt-1`).length, 2);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -392,7 +392,7 @@ test("a container that still reads a deleted file after the restarts fails the s
     assert.match(result.stdout, /bind\(s\) read a deleted file; the switch is not done/);
     assert.doesNotMatch(result.stdout, /=== retention ===/);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -405,7 +405,7 @@ test("a runtime image that does not carry the manifest's skill trees fails the s
     assert.match(result.stdout, /does not match this release's manifest; leaving old releases in place/);
     assert.doesNotMatch(result.stdout, /=== retention ===/);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -430,7 +430,7 @@ test("the live pages are walked after the switch, and a failed walk says the rel
       assert.doesNotMatch(walk, /walk\/password|WALK_PASSWORD_HOST_FILE/, "the walk is given no password: it registers an account of its own");
       assert.match(walk, /-e OPEN_SCIENCE_WALK_ONLY= /, "always the whole walk: a partial walk named in ui-walk.env is emptied");
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   }
 });
@@ -448,7 +448,7 @@ test("the operator can name the image the walk runs in; without it the walk uses
     assert.match(walk, /open-science-runtime:walk-pinned/);
     assert.doesNotMatch(walk, /open-science-runtime:x-1cf308956b6e/);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -478,7 +478,7 @@ test("the walk is mounted with every file it imports, and an old ui-walk.env can
     assert.match(walk, /-e OPEN_SCIENCE_WALK_USER= -e OPEN_SCIENCE_WALK_PASSWORD_FILE= /, "the settings that name an account are emptied, so the production walk registers its own");
     assert.ok(walk.indexOf("--env-file") < walk.indexOf("-e OPEN_SCIENCE_WALK_USER="), "after the file, which they override");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -492,7 +492,7 @@ test("a stored engine configuration that does not follow the release stops the s
     const calls = (await readFile(path.join(root, "docker.log"), "utf8").catch(() => "")).split("\n");
     assert.equal(calls.some((line) => line.includes(" up -d ")), false, "nothing was recreated");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -513,7 +513,7 @@ test("runs in flight stop the switch before anything moves, unless it is told to
     assert.match(forced.stdout, /--allow-active: switching anyway/);
     assert.match(forced.stdout, /=== current -> /);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -554,7 +554,7 @@ test("background work does not hold a release, work a researcher started still d
     assert.equal(forced.code, 0, forced.stdout + forced.stderr);
     assert.match(forced.stdout, /--allow-active: switching anyway/);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -571,7 +571,7 @@ test("an idle release switches, and an unreadable one warns rather than stops", 
     assert.equal(unknown.code, 0, unknown.stdout + unknown.stderr);
     assert.match(unknown.stdout, /WARNING: could not read the live release's activity \(HTTP 404\)/);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -639,7 +639,7 @@ test("the switch names the release it replaces `previous`, a plan leaves `previo
     assert.doesNotMatch(again.stdout, /=== previous -> /);
     assert.equal(path.basename(await readlink(path.join(root, "previous"))), before);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -655,7 +655,7 @@ test("the plan names the containers the switch would restart, and restarts none"
     assert.doesNotMatch(calls, /^restart /m);
     assert.doesNotMatch(calls, / up -d /);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -672,7 +672,7 @@ test("a drained switch releases only its named maintenance lease after health an
     assert.ok(research > calls.findIndex((line) => line.includes("/api/health")));
     assert.ok(release > research);
     assert.ok(release < calls.indexOf(`restart ${PROJECT}-open-science-release-receipt-1`));
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("a changed receipt scheduler starts after the maintenance lease is released", { skip }, async () => {
@@ -690,7 +690,7 @@ test("a changed receipt scheduler starts after the maintenance lease is released
     assert.ok(receipt > release, "the startup mint requires normal admission");
     assert.ok(!calls.some((line) => line.includes("--no-deps open-science-web open-science-release-receipt")));
     assert.ok(!calls.includes(`restart ${PROJECT}-open-science-release-receipt-1`), "the recreated scheduler already mints once");
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("a maintenance switch refuses unknown activity and preserves the lease when health or release fails", { skip }, async () => {
@@ -709,7 +709,7 @@ test("a maintenance switch refuses unknown activity and preserves the lease when
       if (scenario.activity) assert.doesNotMatch(result.stdout, /=== current -> /);
       // 2026-12-16: two production refusals printed no cause; the refusal names what the live release answered.
       if (scenario.activity) assert.match(result.stdout, /REFUSED: maintenance activity is unknown \(HTTP 503\); current has not moved/);
-    } finally { await rm(root, { recursive: true, force: true }); }
+    } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
   }
 });
 
@@ -734,7 +734,7 @@ test("the public MaintenanceService idle/draining contract governs both phases o
       } else {
         assert.equal(final.releasedMaintenance, "release-content-1", "new-instance activity does not prevent the owned lease from being resumed");
       }
-    } finally { await rm(root, { recursive: true, force: true }); }
+    } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
   }
 });
 
@@ -774,7 +774,7 @@ test("a leased switch fails closed on another owner, expired or invalid expiry, 
         const calls = await readFile(path.join(root, "docker.log"), "utf8");
         assert.ok(!calls.includes(`restart ${PROJECT}-open-science-release-receipt-1`), "a rejected lease is never followed by a mint");
         if (phase === "before") assert.doesNotMatch(result.stdout, /=== current -> /);
-      } finally { await rm(root, { recursive: true, force: true }); }
+      } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
     }
   }
 });
@@ -782,7 +782,7 @@ test("a leased switch fails closed on another owner, expired or invalid expiry, 
 
 test("release switch includes the isolated replay overlay only for a configured executor", async (t) => {
   const { root, rel } = await host();
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const env = path.join(rel, "deploy/web/.env");
   await writeFile(env, `OPEN_SCIENCE_RELEASE_ID=evimed-${NEW}-1\n` + "OPEN_SCIENCE_PUBLIC_HEALTH_URL=https://evimed.example.org/api/health\nOPEN_SCIENCE_RESULT_ENGINE_URL=http://result-replay:8031\nOPEN_SCIENCE_RESULT_REPLAY_IMAGE=evimed-result-replay:revision\n");
   const result = await runSwitch(root, ["--no-prune"]);
@@ -794,7 +794,7 @@ test("release switch includes the isolated replay overlay only for a configured 
 test("release switch composes the RSI serving overlay only where the deployment names its records directory, after the private override", async (t) => {
   for (const configured of [false, true]) {
     const { root, rel } = await host();
-    t.after(() => rm(root, { recursive: true, force: true }));
+    t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
     await writeFile(path.join(rel, "deploy/web/.env"), `OPEN_SCIENCE_RELEASE_ID=evimed-${NEW}-1\n` + "OPEN_SCIENCE_PUBLIC_HEALTH_URL=https://evimed.example.org/api/health\n"
       + (configured ? "OPEN_SCIENCE_RSI_CONFIG_HOST_DIR=/srv/evimed/rsi\n" : "OPEN_SCIENCE_RSI_CONFIG_HOST_DIR=\n"));
     const result = await runSwitch(root, ["--no-prune"]);
@@ -808,7 +808,7 @@ test("release switch composes the RSI serving overlay only where the deployment 
 
 test("release switch rejects a replay URL outside its internal network before moving current", async (t) => {
   const { root, rel } = await host();
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await writeFile(path.join(rel, "deploy/web/.env"), `OPEN_SCIENCE_RELEASE_ID=evimed-${NEW}-1\n` + "OPEN_SCIENCE_RESULT_ENGINE_URL=http://outside:8031\nOPEN_SCIENCE_RESULT_REPLAY_IMAGE=replay:revision\n");
   const result = await runSwitch(root, ["--no-prune"]);
   assert.notEqual(result.code, 0);
@@ -824,7 +824,7 @@ test("the enabled managed browser overlay follows private overrides in the actua
     const compose = calls.find(line => line.startsWith("compose ") && line.includes(" config --hash"));
     assert(compose);
     assert(compose.indexOf("docker-compose.browser.yml") > compose.indexOf("compose.builtin.override.yml"));
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 
@@ -832,17 +832,17 @@ test("custom immutable manifest identity governs health and owned maintenance re
  const releaseId="evimed-0d936480f496-assessment",{root}=await host({releaseId});try{
  const file=path.join(root,"docker-state.json"),state=JSON.parse(await readFile(file,"utf8"));state.maintenanceStatus=await maintenanceResponse("custom-source-release");await writeFile(file,JSON.stringify(state));
  const result=await runSwitch(root,["--no-prune","--maintenance-request-id=custom-source-release"]);assert.equal(result.code,0,result.stdout+result.stderr);assert.match(result.stdout,/web serves evimed-0d936480f496-assessment/);assert.equal(JSON.parse(await readFile(file,"utf8")).releasedMaintenance,"custom-source-release");
- }finally{await rm(root,{recursive:true,force:true});}
+ }finally{await rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 
 test("manifest versus env identity mismatch refuses before current or shared configuration changes",{skip},async()=>{
- const {root,rel}=await host();try{const env=path.join(rel,"deploy/web/.env");await writeFile(env,(await readFile(env,"utf8")).replace(`OPEN_SCIENCE_RELEASE_ID=evimed-${NEW}-1`,`OPEN_SCIENCE_RELEASE_ID=foreign-release`));const result=await runSwitch(root,["--no-prune"]);assert.notEqual(result.code,0);await assert.rejects(realpath(path.join(root,"current")));assert.doesNotMatch(result.stdout,/probe targets follow|current ->/);}finally{await rm(root,{recursive:true,force:true});}
+ const {root,rel}=await host();try{const env=path.join(rel,"deploy/web/.env");await writeFile(env,(await readFile(env,"utf8")).replace(`OPEN_SCIENCE_RELEASE_ID=evimed-${NEW}-1`,`OPEN_SCIENCE_RELEASE_ID=foreign-release`));const result=await runSwitch(root,["--no-prune"]);assert.notEqual(result.code,0);await assert.rejects(realpath(path.join(root,"current")));assert.doesNotMatch(result.stdout,/probe targets follow|current ->/);}finally{await rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 
 
 test("an invalid host dependency shadow refuses the switch before Docker or current changes", { skip }, async t => {
   const { root, rel } = await host();
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await mkdir(path.join(rel, "apps/server/node_modules/@evimed/domain"), { recursive: true });
   const result = await runSwitch(root, ["--no-prune"]);
   assert.notEqual(result.code, 0);
@@ -853,7 +853,7 @@ test("an invalid host dependency shadow refuses the switch before Docker or curr
 
 test("a pruned Caddy fails before shared configuration or current moves", { skip }, async (t) => {
   const { root } = await host();
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(root, "docker-state.json");
   const state = JSON.parse(await readFile(file, "utf8"));
   delete state.images[releaseManifestFixture.proxy.image];
@@ -877,7 +877,7 @@ test("recovery to the exact retained release needs no new experiment and cannot 
     assert.equal(run.code, 0, run.stdout + run.stderr);
     for (const name of ["previous", "current"]) assert.equal(await realpath(path.join(root, name)), path.dirname(rel));
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -936,7 +936,7 @@ test("rollback after a failed drained switch needs no broken manifest or live an
     const receiptIdx = calls.indexOf(`restart ${PROJECT}-open-science-release-receipt-1`);
     assert.ok(releaseIdx >= 0 && receiptIdx > releaseIdx, "receipt mints after rollback clears the leftover lease");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -979,7 +979,7 @@ test("same-release restart reports a down research service without failing, whil
     assert.equal(upgrade.code, 1, upgrade.stdout + upgrade.stderr);
     assert.match(upgrade.stdout, /research services unavailable; maintenance has not been released/);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1040,6 +1040,6 @@ test("an upgrade qualified under maintenance (with sub-118 non-regressing scores
     assert.equal(path.basename(await readlink(path.join(root, "previous"))), before);
     assert.equal(path.basename(await realpath(path.join(root, "current"))), NEW);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

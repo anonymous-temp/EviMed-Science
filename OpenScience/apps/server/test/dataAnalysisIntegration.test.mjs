@@ -18,7 +18,7 @@ test('generic project mutation refuses an API-owned project before deletion, arc
       assert.equal(response.status,409);assert.equal((await response.json()).code,'analysis_project_reserved');
     }
     const project=await app.store.requireProject(user,id);assert.equal(project.name,'Owned analysis');assert(!project.archivedAt);
-  }finally{await app.close();await fs.rm(dataDir,{recursive:true,force:true});}
+  }finally{await app.close();await fs.rm(dataDir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 
 async function withApp(fn, overrides = {}) {
@@ -33,7 +33,7 @@ async function withApp(fn, overrides = {}) {
     };
     await call('GET', '/api/me');
     await fn({ call, app, dataDir, user: await app.store.userById('dev') });
-  } finally { await app.close(); await fs.rm(dataDir, { recursive: true, force: true }); }
+  } finally { await app.close(); await fs.rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 
 test('the API\'s own projects are not the person\'s: never listed, never counted against the project ceiling', async () => {

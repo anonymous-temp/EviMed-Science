@@ -29,7 +29,7 @@ async function fixture({ sessions = null } = {}) {
     model: "deepseek/deepseek-v4-flash", readSessionHistory: async () => [], monitorIntervalMs: 3_600_000,
     now: () => new Date("2026-12-11T03:00:00.000Z"),
   });
-  return { project, binding, store, close: async () => { await store.closeProject(project); await rm(root, { recursive: true, force: true }); } };
+  return { project, binding, store, close: async () => { await store.closeProject(project); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } };
 }
 
 test("INV-7 one dispatch id makes one run and sends one prompt, under concurrent repeats (real store, 30 seeded schedules)", async () => {

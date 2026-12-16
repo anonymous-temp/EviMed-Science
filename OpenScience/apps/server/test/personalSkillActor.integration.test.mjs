@@ -73,5 +73,5 @@ test('authenticated skill REST invocation binds the exact native input to the re
       assert.equal(await app.hostedExtensions.actors.resolve(auth, invocation, message, steerTranscript()), null);
       await assert.rejects(app.hostedExtensions.actors.accept(user, project, { sessionId: 'skill-session', requestId: 'stale-account' }), { status: 401 });
 
-    } finally { manager?.runtimes.clear(); await app?.close(); await isolated.drop(); await fs.rm(directory, { recursive: true, force: true }); }
+    } finally { manager?.runtimes.clear(); await app?.close(); await isolated.drop(); await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
   });

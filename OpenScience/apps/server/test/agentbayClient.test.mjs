@@ -9,7 +9,7 @@ const KEY = "akm-test.key.with-dots_0123456789";
 
 async function keyFile(t, contents = `${KEY}\n`, mode = 0o600) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "agentbay-key-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(dir, "agentbay.api-key");
   await writeFile(file, contents);
   await chmod(file, mode);

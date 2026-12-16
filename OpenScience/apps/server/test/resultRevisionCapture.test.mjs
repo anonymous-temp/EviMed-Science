@@ -10,7 +10,7 @@ import { productDocumentsDouble } from "./helpers/productDocumentsDouble.mjs";
 
 async function fixture(t) {
   const root = await mkdtemp("/tmp/evimed-revision-capture-");
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "p", userId: "owner", rootDir: root, baseDir: root,
     workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, "meta") };
   await mkdir(project.workspaceDir); await mkdir(project.metaDir);

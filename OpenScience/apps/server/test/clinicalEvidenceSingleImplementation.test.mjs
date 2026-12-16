@@ -110,7 +110,7 @@ async function verdicts(input, label) {
       },
     };
   } finally {
-    await rm(workspace, { recursive: true, force: true });
+    await rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

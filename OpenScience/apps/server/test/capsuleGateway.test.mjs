@@ -34,7 +34,7 @@ async function fixture(t, { sessions = null, recallItems = [], nativeRoutes = nu
   const handler = createCapsuleGatewayHandler({ runtimeManager: manager, store, service, sessions, nativeRoutes, subscriptions, clinicalContext, resident, ...recallLimits });
   const server = createServer((req, res) => { void handler(req, res); });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); await rm(dir, { recursive: true, force: true }); });
+  t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const base = `http://127.0.0.1:${server.address().port}/internal/capsules/v1`;
   const request = (action, body, credential = token) => fetch(`${base}/${action}`, {
     method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${credential}` }, body: JSON.stringify(body),

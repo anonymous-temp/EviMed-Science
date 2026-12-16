@@ -218,7 +218,7 @@ test("an .xlsx workbook streams its first sheet's rows through the reader and in
     assert.equal(rows[1][38], "tirzepatide");
     assert.deepEqual(await drugRowsFromNmpaList(xlsxRows(file)), [{ kind: "drug", en: "tirzepatide", zh: "替尔泊肽", origin: "nmpa-drug-list" }]);
   } finally {
-    await rm(folder, { recursive: true, force: true });
+    await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

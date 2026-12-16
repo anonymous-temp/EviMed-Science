@@ -25,7 +25,7 @@ const TEMPLATE = "# 结果\n\n合并 OR 为 {{n:pool.values.pooled_effect|f2}}�
 
 async function fixture(t) {
   const root = await mkdtemp("/tmp/evimed-lineage-render-");
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "p", userId: OWNER, rootDir: root, baseDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, "meta") };
   await mkdir(project.workspaceDir); await mkdir(project.metaDir);
   const documents = productDocumentsDouble();

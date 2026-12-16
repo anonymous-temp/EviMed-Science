@@ -12,7 +12,7 @@ import { AgentRunStore } from "../src/agentRuns.mjs";
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), "source-runtime-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "project-one", userId: "user-one", rootDir: root, baseDir: root,
     workspaceDir: root, metaDir: path.join(root, ".openscience"), activeWorkspace: "initial" };
   // The account's sources project, where every understanding run happens.

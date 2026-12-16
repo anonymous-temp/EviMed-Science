@@ -70,7 +70,7 @@ test("a learning launch that failed behind a retirement is a wait; one that did 
       await assert.rejects(runtime.dispatch(request), { code: expected });
     }
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

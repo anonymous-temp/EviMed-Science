@@ -137,7 +137,7 @@ test('a container answer that does not hold together is not taken: hash, calibra
 
 async function world(t, name = 'km_two_colors.png') {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'vcr-digitizer-')));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const config = { dataDir: path.join(root, 'data'), runtimeContainerImage: 'img', runtimeContainerUser: '1000:1000', runtimeDataVolume: '',
     vcrIntakeMemory: '768m', vcrIntakeTimeoutMs: 60_000, vcrIntakeMaxBytes: 25 * 1024 * 1024, vcrDigitizeMaxPixels: 24_000_000 };
   await fs.mkdir(config.dataDir, { recursive: true });

@@ -152,7 +152,7 @@ async function withProject(fn) {
   try {
     await fn(project);
   } finally {
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -756,7 +756,7 @@ test("while a bounded runtime is being let go, the stop can still see which run 
   // pending scope before it stops, and the runtime record still carries it
   // when the pre-stop hook runs.
   const rootDir = await mkdtemp(path.join(tmpdir(), "os-bounded-prestop-"));
-  t.after(async () => { await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const project = { id: "brand-x", userId: "alice", rootDir, metaDir: path.join(rootDir, ".openscience"),
     workspaceDir: path.join(rootDir, "workspace"), runtimeDir: path.join(rootDir, "runtime") };
   await mkdir(project.workspaceDir, { recursive: true, mode: 0o700 });

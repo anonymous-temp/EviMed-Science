@@ -19,7 +19,7 @@ async function fixture(t) {
   const path = await mkdtemp(join(tmpdir(), "vcr-trial-corpus-"));
   const manifestPath = join(path, "manifest.json");
   const databasePath = join(path, "trials.sqlite");
-  t.after(() => rm(path, { recursive: true, force: true }));
+  t.after(() => rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const db = new DatabaseSync(databasePath);
   db.exec(`
     CREATE TABLE documents (id INTEGER PRIMARY KEY, nct_id TEXT UNIQUE, xml_sha256 TEXT, payload_sha256 TEXT, payload BLOB, archive TEXT);
@@ -233,7 +233,7 @@ test("a frozen collection takes the same reranker and receipt as the live regist
 /** Three trials: the first states diabetes only as an exclusion, the second as an inclusion, the third is about something else. */
 async function layeredFixture(t, { layered }) {
   const path = await mkdtemp(join(tmpdir(), "vcr-trial-corpus-r3-"));
-  t.after(() => rm(path, { recursive: true, force: true }));
+  t.after(() => rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const databasePath = join(path, "trials.sqlite");
   const db = new DatabaseSync(databasePath);
   db.exec(`

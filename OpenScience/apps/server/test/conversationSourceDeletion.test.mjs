@@ -97,7 +97,7 @@ test('source cleanup erases target ledger words and preserved transcripts while 
   const project={userId:'u',id:'p',rootDir:root,workspaceDir:path.join(root,'workspace'),metaDir:path.join(root,'.openscience')};
   await mkdir(project.workspaceDir,{recursive:true});await mkdir(project.metaDir,{recursive:true});
   const store=new AgentRunStore({get:async(_p,id)=>({sessionId:id,mode:'open-domain',agentId:null,agentVersion:null,runtimeAgent:null})},{model:'deepseek/fixture',readSessionHistory:async()=>[],monitorIntervalMs:60000});
-  t.after(async()=>{await store.closeProject(project);await rm(root,{recursive:true,force:true});});
+  t.after(async()=>{await store.closeProject(project);await rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });});
   const a=await store.start(project,{sessionId:'a'}), b=await store.start(project,{sessionId:'b'});
   await store.recordRunLabels(project,a.id,{question:'Source A secret'});await store.recordRunLabels(project,b.id,{question:'Independent B question'});
   await store.closeProject(project);

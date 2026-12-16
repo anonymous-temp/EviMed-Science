@@ -13,7 +13,7 @@ test('Unicode input names respect filesystem byte limits rather than failing dur
 
 test('specialist snapshots include nested generated figures and tables omitted by the fixed contract', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'analysis-output-'));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const workspace = path.join(root, 'workspace');
   const destination = path.join(root, 'snapshots');
   for (const directory of ['deliverables/study/figures', 'deliverables/study/tables', 'analysis-inputs/in-1', '.private']) await fs.mkdir(path.join(workspace, directory), { recursive: true });
@@ -32,7 +32,7 @@ test('specialist snapshots include nested generated figures and tables omitted b
 
 async function snapshotBundles(t, directories, presentedFiles = [], outputFiles = []) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'analysis-bundles-'));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const workspace = path.join(root, 'workspace'), destination = path.join(root, 'snapshots');
   await fs.mkdir(destination);
   for (const [directory, version] of Object.entries(directories)) {
@@ -101,7 +101,7 @@ test('presenting both nested and parent bundles preserves ambiguity', async t =>
 
 async function snapshotOf(t, files, run = {}, limits = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'analysis-capture-'));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const workspace = path.join(root, 'workspace'), destination = path.join(root, 'snapshots');
   await fs.mkdir(destination); await fs.mkdir(workspace);
   for (const [name, bytes] of Object.entries(files)) await fs.writeFile(path.join(workspace, name), bytes);

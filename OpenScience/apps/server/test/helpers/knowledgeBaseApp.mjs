@@ -94,7 +94,7 @@ export async function signedIn(overrides = {}) {
   const close = async () => {
     await app.store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [user.id]);
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   };
   return { app, user, project, base, headers, dataDir, close };
 }

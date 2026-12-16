@@ -93,6 +93,6 @@ test("runtime generation survives token rotation and changes when the runtime is
     manager.runtimes.set(manager.key(project), { workloadTokenFile: tokenFile, modelGatewayTokenJti: "runtime-generation-2" });
     assert.equal((await manager.assertActiveEviMedWorkloadToken(rotated)).runtimeGeneration, "runtime-generation-2");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

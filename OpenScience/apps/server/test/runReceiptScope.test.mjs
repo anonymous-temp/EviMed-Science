@@ -21,7 +21,7 @@ const sha = (text) => createHash("sha256").update(text).digest("hex");
 
 async function workspace(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "evimed-receipt-scope-"));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { rootDir: root, baseDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, ".openscience") };
   await fs.mkdir(project.workspaceDir, { recursive: true });
   const put = async (relative, text) => {

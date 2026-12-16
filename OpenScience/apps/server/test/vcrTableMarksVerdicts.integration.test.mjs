@@ -45,7 +45,7 @@ before(async () => {
   vcr = composeVcr({ productDatabase: database, fetchImpl, dataSemantics: () => semantics, config: { vcrEnabled: true, vcrAudience: "all", vcrDataPlaneDir: await fs.realpath(path.join(directory, "plane")), deepseekBaseUrl: "https://api.example.org", deepseekApiKey: "test", deepseekModel: "deepseek-flash", vcrProviderAgreements: true } });
   await vcr.store.ready();
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 
 test("a snapshot frozen after people were judged marks their verdicts and nobody else's", options, async () => {

@@ -7,7 +7,7 @@ import { apply } from '../../../evals/general-tasks/runner/eval-memory-observer.
 
 test('the registry observer stops sampling before its injected service is disposed', async t => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'memory-observer-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const previous = process.env.EVAL_MEMORY_TOOLS_FILE;
   process.env.EVAL_MEMORY_TOOLS_FILE = path.join(dir, 'tools.json');
   t.after(() => {

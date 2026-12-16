@@ -384,7 +384,7 @@ test("profile installation detaches exportable skill files from pnpm store hardl
     assert.equal(await readFile(file, "utf8"), await readFile(store, "utf8"));
     assert.equal((await lstat(file)).nlink, 1);
     assert.notEqual((await lstat(file)).ino, (await lstat(store)).ino);
-  } finally { spawnSync("chmod", ["-R", "u+w", scratch]); await rm(scratch, { recursive: true, force: true }); }
+  } finally { spawnSync("chmod", ["-R", "u+w", scratch]); await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("the runtime layers are ordered by how often they change, so a release reuses the stable ones", async () => {
@@ -470,10 +470,10 @@ test("each install phase copies only its own cut of the script, and every cut ru
       assert.notEqual(stray.status, 0);
       assert.match(stray.stderr, /outside every function/);
     } finally {
-      await rm(again, { recursive: true, force: true });
+      await rm(again, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   } finally {
-    await rm(out, { recursive: true, force: true });
+    await rm(out, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -484,7 +484,7 @@ test("the relocated profile must reproduce the same Office Kit expression and ev
   assert.ok(start > 0 && end > start);
   assert.ok(baseline.includes("outputDirectory: !!js dshHomePath('office-kit', 'outputs')"));
   const dir = await mkdtemp(path.join(os.tmpdir(), "seed-dump-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await writeFile(path.join(dir, "expected"), baseline);
   const verify = script.slice(start, end).replace("/opt/evimed/dump-config.baseline.json", '"$relocated/expected"');
   for (const changed of [false, true]) {

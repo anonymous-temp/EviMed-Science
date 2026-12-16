@@ -32,7 +32,7 @@ const TEXTS = {
  */
 export async function clinicalResultFixture(t, { userId = "alice", projectId = "p", runId = "run_one", claims = ["CLM-001", "CLM-002", "CLM-003", "CLM-004", "CLM-005"], matrixExtra = {}, reportBody = "Observed fewer strokes [1].\n", reportTitle = "Does the drug prevent stroke?", unaddressed = /** @type {string[]} */ ([]), oversize = /** @type {string[]} */ ([]) } = {}) {
   const root = await mkdtemp("/tmp/evimed-result-card-");
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { userId, id: projectId, rootDir: root, baseDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, "meta") };
   await mkdir(project.workspaceDir, { recursive: true });
   await mkdir(project.metaDir, { recursive: true });

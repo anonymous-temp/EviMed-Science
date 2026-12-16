@@ -28,7 +28,7 @@ async function withApp(fn, overrides = {}) {
     await fn({ call, dataDir, app });
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -147,7 +147,7 @@ test("the seeded project is 「我的项目」, an old English one is renamed on
       }
     }
   } finally {
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

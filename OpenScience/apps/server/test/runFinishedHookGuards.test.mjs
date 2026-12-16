@@ -50,7 +50,7 @@ test("a step of the run-finished hook that throws costs that step, and the run s
       "the step is named, and nothing else failed");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -101,6 +101,6 @@ test("a clinical-privacy check that cannot answer is audited under its step and 
     assert.deepEqual([...new Set(asked)], ["one"]);
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

@@ -32,7 +32,7 @@ async function seeded(t, history, created = new Date().toISOString()) {
     model: "deepseek/deepseek-flash", monitorIntervalMs: 1, monitorMaxPolls: 40, monitorStallPolls: 3,
     readSessionHistory: async () => history, readSessionStatus: async () => "running", runtimeWorkspaceRoot: () => root,
   });
-  t.after(async () => { await store.closeAll?.(); await rm(root, { recursive: true, force: true }); });
+  t.after(async () => { await store.closeAll?.(); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   return { project, store };
 }
 

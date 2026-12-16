@@ -132,7 +132,7 @@ test("the rendered engine configuration overrides every default that is wrong he
       assert.equal((await stat(modelKeyFile)).mode & 0o777, 0o600);
     }
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -150,7 +150,7 @@ test("what is rendered does not depend on the shell that rendered it", async () 
     assert.equal(configuration.default_user, "evimed");
     await run(["--check"], { ...environment(directory, keyFile), OPEN_SCIENCE_OPENVIKING_ACCOUNT: "another-tenant" });
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -174,7 +174,7 @@ test("--check passes on what it just wrote and fails when the rendering would di
     // Named, never shown: this file holds four credentials.
     assert.ok(!String(rejected.stderr).includes("sk-"), "the failure printed key material");
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -201,7 +201,7 @@ test("a configuration rendered before the engine had a model path is refused by 
     assert.equal(regenerated.server.root_api_key, rootKey, "regenerating the configuration rotated the engine's key");
     assert.equal(regenerated.memory.extraction_enabled, true);
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -219,7 +219,7 @@ test("the one secret this script cannot produce is refused before it writes anyt
     // reads as a failure of the generation rather than a missing purchase.
     assert.deepEqual(await readdir(directory), []);
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -234,6 +234,6 @@ test("a group-readable credential is refused, because a secret anyone can read i
     assert.ok(rejected);
     assert.match(String(rejected.stderr), /production_state_secret_permissions/);
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

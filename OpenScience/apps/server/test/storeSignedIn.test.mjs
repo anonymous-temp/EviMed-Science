@@ -39,7 +39,7 @@ test("a sign-in is told to the listener once, after the session exists, and a fa
     store.onSignedIn = () => { throw new Error("thrown at once"); };
     assert.equal((await store.createSession(user, { headers: {}, socket: {} }, response())).userId, "reader-a");
   } finally {
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

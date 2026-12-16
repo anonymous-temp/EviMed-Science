@@ -24,7 +24,7 @@ if(url){const parsed=new URL(url);assert.ok(["127.0.0.1","localhost"].includes(p
 const options={skip:!url};const password="test-only-lifecycle-passphrase";
 let root,db,documents,capsules,identities,transfers;const users=[];
 before(async()=>{if(!url)return;root=await fs.realpath(await fs.mkdtemp("/tmp/evimed-capsule-lifecycle-"));db=new ControlPlaneDatabase({databaseUrl:url,databasePoolMax:6,databaseConnectionTimeoutMs:2000});await migrateMemorySettings(db);await migrateProductStore(db);documents=new ProductDocuments(db);capsules=new CapsuleService(documents);identities=new CapsuleIdentityStore(root);transfers=new CapsuleTransferService({documents,capsules,identities,dataDir:root});});
-after(async()=>{if(db){await db.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])",[users]);await db.close();}if(root)await fs.rm(root,{recursive:true,force:true});});
+after(async()=>{if(db){await db.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])",[users]);await db.close();}if(root)await fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });});
 async function account(){const id=`lifecycle_${randomUUID()}`;users.push(id);await db.query("INSERT INTO evimed_control.users(id,name,auth_type) VALUES($1,'Lifecycle fixture','development')",[id]);return id;}
 async function source(owner){const capsule=await makeCapsule(capsules, owner,{title:"Lifecycle methods"});await capsules.addEntry(owner,capsule.id,{factKind:"method_preference",layer:"methods",content:"Retain study uncertainty."});return capsule;}
 async function deleteOwner(owner){await db.transaction(async client=>{await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[`evimed-user:${owner}`]);await transfers.prepareAccountDeletion(owner,client);await client.query("DELETE FROM evimed_control.users WHERE id=$1",[owner]);});return transfers.finishAccountDeletion(owner);}
@@ -124,7 +124,7 @@ test("encrypted local backup restores signing identities and ciphertext snapshot
     assert.equal((await restoredService.preview(recipient,{archive:revoked.archive,password})).hostedStatus,"revoked");
     assert.equal((await fs.stat(path.join(restored,"capsule-keys"))).mode&0o777,0o700);
     for(const file of await fs.readdir(path.join(restored,"capsule-keys")))assert.equal((await fs.stat(path.join(restored,"capsule-keys",file))).mode&0o777,0o600);
-  }finally{await fs.rm(storage,{recursive:true,force:true});}
+  }finally{await fs.rm(storage,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 
 test("an authenticated old account epoch is not refreshed after request-body delay and recreation",options,async()=>{

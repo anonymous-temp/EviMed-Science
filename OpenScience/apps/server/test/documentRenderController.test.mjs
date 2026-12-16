@@ -8,7 +8,7 @@ import { createDocumentRenderController, documentExportDirectory } from '../src/
 
 async function fixture(t, clock = {}) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'render-controller-')));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const state = path.join(root, 'container.json');
   const bin = path.join(root, 'docker.mjs');
   await fs.writeFile(bin, `#!/usr/bin/env node
@@ -72,7 +72,7 @@ test('removing the attempt directory cannot prevent physical container cancellat
   const result = controller.render(reference).then(() => null, error => error);
   for (let i = 0; i < 100; i++) { if (await fs.stat(state).then(() => true, () => false)) break; await pause(); }
   assert.ok(await fs.stat(state));
-  await fs.rm(dir, { recursive: true, force: true });
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   await controller.cancel(reference);
   assert.ok(await result);
   await assert.rejects(fs.stat(state), { code: 'ENOENT' });

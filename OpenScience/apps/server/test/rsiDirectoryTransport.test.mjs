@@ -18,7 +18,7 @@ async function fixture(run) {
   await mkdir(dir);
   const put = async (text, name) => { const digest = sha(text); await writeFile(path.join(dir, name ?? `${digest}.json`), text); return digest; };
   try { await run({ root, dir, put, transport: await createRsiDirectoryTransport({ kind: 'directory', role: 'production', path: dir }) }); }
-  finally { await rm(root, { recursive: true, force: true }); }
+  finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 
 test('a bundle is read by its digest: the bytes under their own name, nothing for a name that is not there', () => fixture(async ({ dir, put, transport }) => {
@@ -118,7 +118,7 @@ test('the transport needs a real absolute directory for production: no link, no 
     await rm(dir, { recursive: true }); await symlink(root, dir);
     await assert.rejects(transport.listBundles(), { message: 'rsi_directory_unavailable' });
     await assert.rejects(transport.readBundle(sha('x')), { message: 'rsi_directory_unavailable' });
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 const directoryDeployment = { schemaVersion: 1, transport: { kind: 'directory', role: 'production', path: '/run/evimed-rsi/bundles' }, trustedKeyRefs: ['/run/evimed-rsi/publisher.json'], evaluatorRegistryRef: '/run/evimed-rsi/evaluators.json' };
@@ -156,5 +156,5 @@ test('the loader hands a directory deployment its transport whole or not at all,
     // The deployment records' own rule stands: private, no link.
     await chmod(file, 0o644);
     assert.deepEqual((await loadRsiOnlineConfiguration(file)).issues, ['rsi_online_configuration_unreadable']);
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

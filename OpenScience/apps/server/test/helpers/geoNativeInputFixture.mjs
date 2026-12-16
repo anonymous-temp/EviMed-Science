@@ -17,7 +17,7 @@ export async function createNativeInputFixture(t, poolMax=1) {
   const dataDir=await mkdtemp(path.join(os.tmpdir(),'gn-input-'));
   const config=loadConfig({dataDir,databaseUrl:isolated.url,stateStore:'postgres',devAuth:true,runtimeMode:'mock',runtimeUiProxyEnabled:true,publicUrl:'https://science.example',runtimeUiPublicOrigin:'https://science.example:8443',geoEnabled:true,geoAudience:'all',databasePoolMax:poolMax,databaseConnectionTimeoutMs:700});
   const accounts=new PostgresStore(config), db=accounts.database;
-  t.after(async()=>{await db.close();await isolated.drop();await rm(dataDir,{recursive:true,force:true});});
+  t.after(async()=>{await db.close();await isolated.drop();await rm(dataDir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });});
   for(const id of ['owner','editor','editor2'])await accounts.createUser(id,'fixture-password',id);
   const users={};for(const id of ['owner','editor','editor2'])users[id]=await accounts.userById(id);
   const project=await accounts.requireProject(users.owner,'default');

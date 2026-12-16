@@ -24,7 +24,7 @@ function assignedVariables(script) {
 /** Execute the actual pull step with a Docker spy, never a daemon or registry. */
 async function runManifestPullStep(t, pins, environment = {}) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "evimed-ci-manifest-pulls-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const bin = path.join(directory, "bin");
   await mkdir(bin);
   await symlink(process.execPath, path.join(bin, "node"));

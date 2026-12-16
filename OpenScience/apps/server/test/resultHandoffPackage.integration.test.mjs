@@ -35,7 +35,7 @@ test("a replayed result's package carries the replay read from the real ledger, 
   const dataDir = await mkdtemp(path.join(os.tmpdir(), "result-handoff-"));
   const config = loadConfig({ dataDir, databaseUrl: isolated.url, stateStore: "postgres", devAuth: true, maxProjectBytes: 32 * 1024 * 1024 });
   const store = new PostgresStore(config);
-  t.after(async () => { await store.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await store.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const user = await store.devUser(); const project = await store.requireProject(user, "default");
   const documents = new ProductDocuments(store.database); const jobs = new ProductJobs(store.database);
   const results = new ResultProvenanceService({ documents, config,
@@ -73,7 +73,7 @@ test("a replayed result's package carries the replay read from the real ledger, 
   assert.equal(record.replays.items[0].comparison.numbers.status, "identical");
   assert.equal(JSON.parse(Buffer.from(files["reproduction.json"]).toString()).calculations[0].status, "reconstructable");
   const root = await mkdtemp(path.join(os.tmpdir(), "result-handoff-package-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   for (const [name, bytes] of Object.entries(files)) { await mkdir(path.dirname(path.join(root, name)), { recursive: true }); await writeFile(path.join(root, name), bytes); }
   const outcome = JSON.parse((await run("python3", ["-I", VERIFIER, root])).stdout);
   assert.equal(outcome.ok, true, JSON.stringify(outcome.problems));

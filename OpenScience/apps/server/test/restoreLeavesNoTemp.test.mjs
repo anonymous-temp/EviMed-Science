@@ -67,6 +67,6 @@ test("a successful restore leaves nothing behind in TMPDIR", { skip: hasBash && 
     const leftovers = (await readdir(scratchTmp)).filter((name) => name.startsWith("open-science-backup."));
     assert.deepEqual(leftovers, [], "a successful restore left its decrypted archive in TMPDIR — this is what filled production's 2GB tmpfs");
   } finally {
-    await rm(work, { recursive: true, force: true });
+    await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

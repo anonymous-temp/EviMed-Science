@@ -86,5 +86,5 @@ test('restart cleanup deletes orphan and temporary bytes but fences live and ref
     await new ProductDocuments(db).put(user, 'source', `src_${'b'.repeat(32)}`, { paths: [retained] }, { expectedRevision: 0, projectId });
     await service.recover(0); assert.equal(await readFile(retainedFile, 'utf8'), 'reference', 'any source reference prevents deletion');
     assert.equal(await readFile(path.join(baseDir, sidecarOf(retained)), 'utf8'), '{"kept":true}', 'and keeps the sidecar that explains it');
-  } finally { await db.query('DELETE FROM evimed_control.users WHERE id=$1', [user]); await db.close(); await rm(baseDir, { recursive: true, force: true }); }
+  } finally { await db.query('DELETE FROM evimed_control.users WHERE id=$1', [user]); await db.close(); await rm(baseDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

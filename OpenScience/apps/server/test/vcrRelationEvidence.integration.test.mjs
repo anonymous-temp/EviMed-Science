@@ -20,7 +20,7 @@ before(async () => {
   vcr = composeVcr({ config: { vcrEnabled: true, vcrAudience: 'all', vcrDataPlaneDir: directory, deepseekBaseUrl: origin }, productDatabase: database });
   await vcr.store.ready();
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 async function fixture() {
   const study = await vcr.store.createStudy({ userId: 'owner', projectId: `rel_${Math.random().toString(16).slice(2)}`, name: 'Authored synthetic relation test', question: 'q', dataTier: 'T0' });
   const source = await vcr.dataPlane.registerSource({ userId: 'owner', studyId: study.id, name: 'Authored synthetic notes' });

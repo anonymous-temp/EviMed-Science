@@ -80,7 +80,7 @@ test("run start persists exact trusted account incarnation and restores it after
   } finally {
     await store.closeProject(project);
     await restarted.closeProject(project);
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -113,7 +113,7 @@ test("specialist dispatch preserves managed GEO provenance for learning and rele
   } finally {
     await store.cancelSession(project, binding.sessionId);
     await store.closeProject(project);
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -167,7 +167,7 @@ test("a dispatch names the products its run is sent for, the ledger keeps them, 
   } finally {
     await store.closeProject(project);
     await restarted.closeProject(project);
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -219,7 +219,7 @@ test("the delivery gate holds a run to the products it was dispatched for: a ret
     // Names that are not this capability's change nothing: the run is held to all of it, as it was.
     assert.equal((await requiredSpecialistArtifactsForTest(project, run(["vcr-study-package"]), registry)).errorCode, "specialist_required_output_missing");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -268,7 +268,7 @@ test("a turn typed into a conversation bound to a multi-product capability is he
     assert.equal(dispatched.errorCode, null);
     assert.deepEqual([...dispatched.artifacts].sort(), ["analysis-report.md", "results.json"]);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -339,7 +339,7 @@ test("real kernel dispatch fails explicitly when the managed DeepSeek provider i
     assert.doesNotMatch(result.body.error, /Pro\b/);
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -834,7 +834,7 @@ test("canceling a runtime session records the active AgentRun as canceled", asyn
     assert.equal(await store.cancelSession(project, binding.sessionId), null);
     assert.deepEqual(finished, [{ projectId: "project-1", runId: started.id, status: "canceled" }]);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -880,7 +880,7 @@ test("canceling waits for the observer even when the terminal ledger write fails
     await assert.rejects(() => store.cancelSession(project, binding.sessionId), (error) => error === persistenceError);
     assert.equal(observerExited, true, "cancel returned before the observer stopped after a persistence failure");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -943,7 +943,7 @@ test("a specialist turn cannot succeed without every declared required output", 
     assert.deepEqual(run.artifacts, []);
   } finally {
     if (store && project) await store.closeProject(project, "canceled");
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1017,7 +1017,7 @@ test("a deep clinical evidence run fails closed unless every companion skill is 
     assert.equal(loaded.status, "failed");
     assert.equal(loaded.errorCode, "specialist_required_output_missing");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1084,7 +1084,7 @@ async function withAnswerModeRun(fn) {
     const skillLoadedPart = skillToolPart("open-domain-answer");
     await fn({ project, binding, dispatch, appendHistory, skillLoadedPart, store, frames });
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -1828,7 +1828,7 @@ test("a routed clinical evidence turn honors a configured bounded repair limit",
     assert.match(prompts[3], /escape quotation marks correctly/i);
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -2011,7 +2011,7 @@ for (const scenario of ["missing", "valid", "tampered", "old-missing", "reused",
       }
       await store.closeProject(project, "canceled");
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 }
@@ -2146,7 +2146,7 @@ async function delegatingRunFixture(t, { stallPolls = 3, maxPolls = 40, readChil
   let store;
   t.after(async () => {
     await store?.closeAll();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const project = {
     id: "project-1", userId: "user-1", rootDir: root,
@@ -2571,7 +2571,7 @@ test("a run that stops making progress is told so, and is not ended on that gues
     // notices, so a chatty one would push the real findings off the end.
     assert.equal(noticeTexts(finished).filter((notice) => /没有可观测的进展/.test(notice)).length, 1);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -2695,7 +2695,7 @@ test("server monitor owns terminal state and records only existing structured ar
     assert.equal((await store.list(project))[0].status, "canceled");
   } finally {
     if (store && project) await store.closeProject(project, "canceled");
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -2759,7 +2759,7 @@ test("a completed tool step cannot finish a busy multi-step run and artifacts ar
       `the failed search is a notice: ${JSON.stringify(finished.qualityNotices)}`,
     );
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3021,7 +3021,7 @@ test("no research tool failure fails a run that ended on its own, and each one t
           assert.doesNotMatch(said[0].detail, new RegExp(tool), "the reader is told what was attempted, never a tool's name");
         }
       } finally {
-        await rm(root, { recursive: true, force: true });
+        await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       }
     });
   }
@@ -3073,7 +3073,7 @@ test("one running run per session is enforced and workspace files cannot forge m
     await recovered.closeProject(project, "canceled");
   } finally {
     if (recovered && project) await recovered.closeProject(project, "canceled");
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3131,7 +3131,7 @@ test("maps runtime-visible absolute artifacts to the host workspace and rejects 
     assert.deepEqual(run.artifacts, ["reports/real.md"]);
   } finally {
     if (store && project) await store.closeProject(project, "canceled");
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3202,7 +3202,7 @@ test("fails baseline history closed and uses a persisted message cursor instead 
     assert.equal((await store.list(project))[0].id, started.id);
   } finally {
     if (store && project) await store.closeProject(project, "canceled");
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3264,7 +3264,7 @@ test("records what was asked, bounded, so a run list is not a list of hashes", a
     assert.equal(reloaded.question, "速效救心丸开封后 多久失效？");
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3329,7 +3329,7 @@ test("atomically reserves one dispatch and rejects a different active turn", asy
     assert.equal(accepted.dispatchStatus, "accepted");
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3405,7 +3405,7 @@ test("concurrent identical dispatch ids elect exactly one prompt sender", async 
       await store.closeProject(project, "canceled");
     }
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3459,7 +3459,7 @@ test("restart recovery converts an orphaned dispatching run to unknown and never
     assert.equal(senderCalls, 0);
     await recovered.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3498,7 +3498,7 @@ test("a definitively rejected prompt terminally fails its reserved run", async (
     assert.equal(run.errorCode, "runtime_prompt_rejected");
     assert.equal(run.dispatchStatus, "rejected");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3646,7 +3646,7 @@ test("requires an evidence agent's cited sources to all be recorded in its snaps
       }
       await store.closeProject(project, "canceled");
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   }
 });
@@ -3772,7 +3772,7 @@ async function clinicalRunWithoutReceipt({ refuse = false, badStudyIdentity = fa
     const current = await store.reconcileSession(project, binding.sessionId);
     return { current, repairPrompts };
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -3953,7 +3953,7 @@ test("delivers a package whose only gap is bookkeeping, and does not stamp it un
     assert.ok(finished.artifacts.includes("clinical-evidence-report.md"));
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4082,7 +4082,7 @@ test("sources a delegated child preserved count for the parent's package, read f
     assert.ok(finished.artifacts.includes("clinical-evidence-report.md"));
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4202,7 +4202,7 @@ test("one plain-HTTP citation is a notice on a delivered package, not a reason t
     assert.match(noticeTexts(finished).join("\n"), /escardio\.org\/evidence\/source-3/);
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4248,7 +4248,7 @@ test("an editor tool slip does not fail a run whose EviMed work completed", asyn
     assert.deepEqual(finished.artifacts, ["reports/review.md"]);
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4416,7 +4416,7 @@ test("a provenance rejection is repaired rather than discarded", async () => {
 
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4548,7 +4548,7 @@ test("an authorized revision that did not pass gets its next round, and ends del
 
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4657,7 +4657,7 @@ test("a repair the runtime refuses is named, and the package is delivered with i
 
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4759,7 +4759,7 @@ test("a repair refused once while the turn settles goes through on the next atte
 
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4865,7 +4865,7 @@ test("a repair refused for good is not sent again", async () => {
 
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4924,7 +4924,7 @@ test("a new run never joins an older run's in-flight reconciliation on the same 
     assert.equal(observedSecond.status, "running");
     assert.ok(reads > readsBeforeSecondReconcile, "different runs require independent reconciliation reads");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -5056,7 +5056,7 @@ test("a structural rejection does not spend the content repair budget, and still
 
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -5171,7 +5171,7 @@ test("a structural rejection carrying an advisory as well is charged as an ordin
 
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -5235,7 +5235,7 @@ test("repeated progress observations do not grow the ledger", async () => {
 
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -5273,7 +5273,7 @@ test("a progress read that fails is not counted as a run standing still", async 
     assert.equal(verdict, null, "an unreadable history must not be reported as no progress");
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -5471,7 +5471,7 @@ test("an unreachable specialist adapter does not fail a run that produced its de
     assert.deepEqual(finished.artifacts, ["safety-report.md", "signals.csv"]);
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -5630,7 +5630,7 @@ test("the brief reaches the gate and the workspace, and never the run ledger", a
     await store.cancelSession(project, binding.sessionId);
     assert.equal(store.dispatchedBriefs.has(run.id), false);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -5657,7 +5657,7 @@ test("a dispatch whose brief is more than the question lists the run by the ques
     assert.ok(!ledger.includes("Maximum episode budget"), "the brief still never reaches the ledger");
     await store.cancelSession(project, binding.sessionId);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -5768,7 +5768,7 @@ async function deliverClinicalPackage(label, {
   assert.equal(finished.id, run.id);
   const delivered = (await store.list(project)).find((item) => item.id === run.id);
   await store.closeProject(project, "canceled");
-  await rm(root, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   return { finished, delivered };
 }
 
@@ -5815,7 +5815,7 @@ test("a notice that arrives before the run finishes is not overwritten by the te
     assert.equal(finished.verification, "unchecked");
     assert.equal((await store.list(project)).find((item) => item.id === run.id).verification, "unchecked");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -5972,7 +5972,7 @@ test("a stored verification value outside the three is read as null", async () =
     const after = await store.appendQualityNotices(project, found.run.id, ["某一层没跑。"], { unchecked: true });
     assert.equal(after.verification, "unverified");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6027,7 +6027,7 @@ test("closing all recovered projects waits for a terminal monitor's remaining wr
     await closing;
     await monitor;
     await store.closeAll();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6060,7 +6060,7 @@ test("a terminal monitor can close its bounded runtime project without awaiting 
     assert.equal(await readFile(path.join(project.metaDir, "bounded-complete.json"), "utf8"), "finished");
   } finally {
     await store.closeAll();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6109,7 +6109,7 @@ test("closing a project waits for its monitor instead of only asking it to stop"
     const runs = await store.list(project);
     assert.equal(runs.find((item) => item.id === run.id)?.status, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6161,7 +6161,7 @@ test("list() exposes the phase projection beside the ledger's own status", async
     assert.equal(succeededClean.status, "succeeded");
     assert.equal(succeededClean.phase, "accepted", "no verification concern and not partial: accepted, not degraded");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6203,7 +6203,7 @@ test("a run degraded by unverified content projects the degraded phase, and canc
     // straight across, none of them flagged as an illegal sequence.
     for (const record of byId.values()) assert.equal(record.phaseIllegalTransitions, 0);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6265,7 +6265,7 @@ test("every state-change notification carries the phase projection", async () =>
     await store.finishInternal(project, run.id, { status: "succeeded", artifacts: [] });
     assert.equal(seen.at(-1), "accepted");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6359,7 +6359,7 @@ test("a run whose container is already gone is judged from its receipt, not fail
       "the receipt must be published before the terminal state a watching tab closes on",
     );
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6416,7 +6416,7 @@ test("a pre-injected skill counts as loaded, because the model is never asked to
     ]);
     assert.deepEqual([...refused], [], "an error text, no output, or another skill's block is not a load");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6448,7 +6448,7 @@ test("one run's injected skills cannot satisfy a later run's completion gate", a
     const isolated = await loadedOrInjectedSkillsForTest(project, [], { id: "run_b" });
     assert.equal(isolated.has("clinical-evidence-synthesis"), false);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6510,7 +6510,7 @@ test("the container exiting judges from the durable record too, not just a later
     assert.equal(finished?.status, "succeeded", "the exit path must consult the receipt, not assume the run died undelivered");
     assert.deepEqual(finished?.artifacts, ["deliverables/d1/clinical-evidence-report.md"]);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6581,7 +6581,7 @@ test("a container that exits with nothing durable still says what the run last k
       "a line already on the ledger must not be repeated by the verdict that closes the run",
     );
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6672,7 +6672,7 @@ test("a runtime that stopped after its turn's answer leaves an answered run, and
     });
     assert.equal(cutOff?.errorCode, "runtime_stopped");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6829,7 +6829,7 @@ test("the preserved accepted bytes can be read back, and only by their own diges
       (error) => error.code === "repair_revision_digest_mismatch",
     );
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6886,7 +6886,7 @@ test("a second repair round after an authorized revision that did not pass needs
     const preserved = JSON.parse(await readFile(first.snapshotPath, "utf8"));
     assert.equal(preserved.files[0].text, accepted, "the accepted bytes stay preserved, not overwritten by the revision");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6899,7 +6899,7 @@ test("files that changed without a consumed grant are still refused before repai
     await writeFile(path.join(project.workspaceDir, relative), "# Edited with no revision\n");
     await assert.rejects(snapshotAcceptedPackageForRepairForTest(project, run, "runtime-generation-1"), /accepted receipt drifted before repair/);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
   const minted = await acceptedReportWorkspace("os-repair-unused-grant-drift-");
   try {
@@ -6909,7 +6909,7 @@ test("files that changed without a consumed grant are still refused before repai
     await writeFile(path.join(minted.project.workspaceDir, minted.relative), "# Edited while the grant sat unused\n");
     await assert.rejects(snapshotAcceptedPackageForRepairForTest(minted.project, run, "runtime-generation-1"), /accepted receipt drifted before repair/);
   } finally {
-    await rm(minted.root, { recursive: true, force: true });
+    await rm(minted.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6932,7 +6932,7 @@ test("a grant that can no longer be consumed is replaced for the next round", as
     assert.equal(renewed.revisionRequired, true);
     assert.equal((await consumeRepairAuthorizationForTest(project, renewed.authorizations[0], lifecycle("runtime-generation-2"))).authorized, true);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -7058,7 +7058,7 @@ test("server repair preserves accepted bytes outside the runtime workspace", asy
     assert.equal(snapshot.files.find((file) => file.path === relative)?.text, accepted);
     assert.equal(snapshot.acceptedReceipt.entries[0].files[0].sha256, createHash("sha256").update(accepted).digest("hex"));
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -7233,7 +7233,7 @@ test("a package written and never submitted is delivered unverified, not reporte
     await writeState([{ id: "../../outside", status: "planned", attempts: 0 }]);
     assert.equal((await finish({ writes: false }))?.errorCode, "runtime_stopped", "a traversing id must not be read at all");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -7325,7 +7325,7 @@ test("a receipt naming a file that no longer matches its digest still ships the 
     assert.equal(gone?.errorCode, "specialist_required_output_missing");
     assert.deepEqual(gone?.artifacts, []);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -7393,7 +7393,7 @@ test("with the runtime gone, files moved by an authorized revision ship as they 
     assert.equal(noticeTexts(finished).some((line) => /digest the file no longer matches/.test(line)), false,
       "an authorized revision is not described as tampering");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -7423,7 +7423,7 @@ test("a required deliverable is found under deliverables/<id>/, not only at the 
 
     assert.equal(await readRequiredFileForTest(project, "absent.md"), null);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -7479,7 +7479,7 @@ test("a restarted control plane adopts runs a previous process left running", as
     const again = await restarted.adoptRunningRuns([project]);
     assert.equal(again.adopted, 0, "a finished run must not get a second monitor");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -7539,7 +7539,7 @@ async function withSpecialistRun(fn, maxClinicalRepairAttempts = 0) {
     };
     await fn({ project, binding, dispatch, appendHistory, store });
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -7814,7 +7814,7 @@ for (const ending of ["succeeded", "canceled"]) test(`a full history rotates for
     }
   } finally {
     await Promise.allSettled([store.closeProject(project), restarted.closeProject(project)]);
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -7838,7 +7838,7 @@ async function rotationFixture(t, options = {}) {
   t.after(async () => {
     t.mock.restoreAll();
     for (const store of stores) await store.closeProject(project).catch(() => {});
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const file = (index = 0) => path.join(project.metaDir, index ? `runs.${String(index).padStart(6, "0")}.jsonl` : "runs.jsonl");
   const fill = async (index, id) => {
@@ -8360,7 +8360,7 @@ test("rotation commits an adopted cancellation and replacement together and tole
     await rm(link);
   } finally {
     await store.closeProject(project).catch(() => {});
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -8428,7 +8428,7 @@ test("an adopted run is marked unchecked and a dispatch may take its session ove
     assert.equal(placeholder.status, "canceled");
     assert.equal(placeholder.errorCode, "superseded_by_dispatch");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 test("delegated evidence comes from kernel-owned child histories named by completed tool receipts", async () => {
@@ -8592,7 +8592,7 @@ async function withProject(body) {
     await mkdir(project.metaDir, { recursive: true });
     await body(project);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -8760,7 +8760,7 @@ test("the method's floor is asked of a reply the method was mounted for, and of 
     assert.match(noticeTexts(mounted).join("\n"), /points inside this deployment/);
     assert.deepEqual(mounted.mountedSkills, ["open-domain-answer"]);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -8817,7 +8817,7 @@ test("another skill being mounted is not the method being mounted", async () => 
     assert.equal(finished.verification, null);
     assert.deepEqual(noticeTexts(finished), []);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -8873,7 +8873,7 @@ test("a run superseded days later records how long it ran, not how long the reco
       `recorded ${superseded.durationMs}ms, which is longer than the platform would ever let a run go`);
     assert.ok(superseded.durationMs < 24 * 60 * 60 * 1000, "five days of wall clock reached the ledger");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -8949,7 +8949,7 @@ test("a stale root file does not shadow the package this run wrote into delivera
     assert.equal(finished.status, "succeeded");
     assert.deepEqual(finished.artifacts, ["deliverables/empa-kidney/clinical-evidence-report.md"]);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -9005,7 +9005,7 @@ test("with nothing fresh anywhere, a stale package is still reported stale", asy
     const finished = await store.reconcileSession(project, binding.sessionId);
     assert.equal(finished.errorCode, "specialist_required_output_stale");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -9063,7 +9063,7 @@ test("a package with one previous-run file among fresh ones is delivered marked,
     assert.ok((finished.qualityNotices ?? []).some((notice) => /predates this run/.test(String(notice.text ?? notice.detail ?? ""))),
       "the reader is told which file is the previous run's");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -9159,7 +9159,7 @@ test("a dispatch's recalled memories are on the run, as ids and kinds and never 
     // Whose conversation a gateway call is: the running runs, with their session.
     assert.deepEqual(await store.activeRuns(project), [{ id: run.id, sessionId: "ses_recall" }]);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -9214,7 +9214,7 @@ test("a partial transcript says which session is missing and why, on the run its
     assert.equal(bounded.transcript.missing.length, 16);
     assert.equal(bounded.transcript.missing[0].detail.length, 200);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -9253,7 +9253,7 @@ test("a running run carries the deliverables it is working through, and a finish
     const [finished] = await store.withPlanProgress(project, await store.list(project));
     assert.equal(finished.planItems, undefined, "a finished run's outcome is its artifacts, not a step list");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -9261,7 +9261,7 @@ test("a harness's dispatch is recorded as automated, and nothing but a boolean s
   // The inbox records an automated run's completion without notifying anyone
   // (C1); the ledger is where it learns which runs those are.
   const root = await mkdtemp(path.join(tmpdir(), "os-agent-run-automated-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "project-1", userId: "user-1", rootDir: root, workspaceDir: root, metaDir: path.join(root, ".openscience") };
   await mkdir(project.metaDir, { recursive: true });
   const binding = { sessionId: "ses_auto", mode: "open-domain", agentId: null, agentVersion: null, runtimeAgent: null };
@@ -9332,7 +9332,7 @@ test("a run that ends without a verdict recovers only the files it wrote, not an
       "what this run wrote is said; what an earlier run wrote is not claimed");
     assert.deepEqual(finished?.unverifiedArtifacts, []);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -9355,7 +9355,7 @@ test("a plain answer typed into the kernel's page counts the persona its session
     await writeIndex("ses_other");
     assert.equal((await loadedOrInjectedSkillsForTest(project, [], run)).has("open-domain-answer"), false, "another session's record does not");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -9388,7 +9388,7 @@ test("only a dispatch a person is waiting on asks the runtime to wait for a free
   } finally {
     await store.closeProject(person);
     await store.closeProject(worker);
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -9756,7 +9756,7 @@ test("a runtime that stopped after its answer keeps the file the conversation wr
     assert.deepEqual(owed.finished?.unverifiedArtifacts, [], "a capability's turn is judged by its contract, and its scratch is not a file of the person's");
     assert.equal(owed.finished?.outputFiles, undefined);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -9784,7 +9784,7 @@ test("a conversation stopped halfway keeps the job files and loop output it wrot
     await store.closeAll();
     assert.deepEqual([...(finished?.unverifiedArtifacts ?? [])].sort(), Object.keys(files).sort());
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -9837,7 +9837,7 @@ test("a run's ledger row keeps why each learned method's card was there, from a 
       { name: "d", digest: digest("d") },
     ]);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -9859,7 +9859,7 @@ test("a steer typed into a running turn keeps its words unless they carry a cred
   } finally {
     await store.cancelSession(project, binding.sessionId);
     await store.closeProject(project);
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -9877,7 +9877,7 @@ test('the final continuation guard runs under the same project lock before any r
    throw new HttpError(409,'vcr_completion_observed','The original result was read.');
   }}),{code:'vcr_completion_observed'});
   await pending;assert.equal(concurrent,true);assert.equal(guarded,1);assert.equal(sent,0);assert.deepEqual(await store.list(project),[]);
- }finally{await store.closeProject(project);await rm(root,{recursive:true,force:true});}
+ }finally{await store.closeProject(project);await rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 
 test('a later native human turn that settles after reservation is read from the real ledger before an old completion can send',async()=>{
@@ -9895,7 +9895,7 @@ test('a later native human turn that settles after reservation is read from the 
    },{beforeReserve:options.beforeReserve})});
   await completion.deliver();assert.equal(paid,0);assert.equal(notices,1);assert.equal(row.state,'delivered');
   assert.ok((await ledger.list(project)).some(run=>run.nativeTurn?.startSeq===200 && run.status==='succeeded'));
- }finally{await ledger.closeProject(project);await rm(root,{recursive:true,force:true});}
+ }finally{await ledger.closeProject(project);await rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 
 test('durable stop intent invalidates existing work across restart and leaves a future human request independent',async()=>{
@@ -9908,7 +9908,7 @@ test('durable stop intent invalidates existing work across restart and leaves a 
   await restarted.recordLearning(project,original.id,{repairRounds:{content:0,structural:0}});assert.equal(await restarted.promptStopRequested(project,'root',original.id),true,'a learning gauge cannot overwrite intent');
   const human=(await restarted.reserveRun(project,session,{baselineCursor:null,nativeTurn:{startSeq:300,userSeq:301},kernelRequestIds:['req_new_human']})).run;
   assert.equal(await restarted.promptStopRequested(project,'root',human.id),false);assert.equal(await restarted.promptStopRequested(project,'other',original.id),false);
- }finally{await first.closeProject(project);await restarted.closeProject(project);await rm(root,{recursive:true,force:true});}
+ }finally{await first.closeProject(project);await restarted.closeProject(project);await rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 
 test("concurrent deliverables with independent ownership are not attributed to the other run", async () => {
@@ -9998,7 +9998,7 @@ test("two independently ledgered overlapping runs retain only their own planned 
     assert.ok(second.qualityNotices.some((notice) => notice.code === "run_concurrent_attribution_uncertain"));
   } finally {
     await store.closeProject(project);
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

@@ -228,7 +228,7 @@ test('runtime mounting forwards the pending-retirement switch and removes stale 
     assert.equal((await materializeCapsuleMethods(input)).learned.length,3);
     assert.equal((await materializeCapsuleMethods({...input,methodSelection:{skipPendingRetirements:true}})).learned.length,1);
     assert.equal((await readdir(input.directory,{withFileTypes:true})).filter(entry=>entry.isDirectory()).length,1);
-  } finally {await rm(root,{recursive:true,force:true});}
+  } finally {await rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 
 test('turning recall on invalidates the previous queue policy without replaying unchanged peers', async () => {

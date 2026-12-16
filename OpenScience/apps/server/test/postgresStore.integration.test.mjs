@@ -278,7 +278,7 @@ test("PostgreSQL shares tenants, auth sessions, projects, quotas, and research s
     await second?.app.close();
     await admin.query("DROP SCHEMA IF EXISTS evimed_control CASCADE");
     await admin.end();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -320,7 +320,7 @@ test("expired sign-ins are purged oldest first in bounded batches, and a live on
     await app?.app.close();
     await admin.query("DROP SCHEMA IF EXISTS evimed_control CASCADE");
     await admin.end();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -354,7 +354,7 @@ test("PostgreSQL bootstrap applies the character floor only when creating a new 
     await app.close().catch(error => { if (error.code !== "ERR_SERVER_NOT_RUNNING") throw error; });
     await admin.query("DROP SCHEMA IF EXISTS evimed_control CASCADE");
     await admin.end();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -390,7 +390,7 @@ test("the configured bootstrap account is created even when other accounts alrea
     await app?.app.close();
     await admin.query("DROP SCHEMA IF EXISTS evimed_control CASCADE");
     await admin.end();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -415,7 +415,7 @@ test("a deliberately deleted bootstrap account is not resurrected", {
     await app?.app.close();
     await admin.query("DROP SCHEMA IF EXISTS evimed_control CASCADE");
     await admin.end();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -472,7 +472,7 @@ test("a stored English default is renamed once, and a rename and an archive are 
     await second?.app.close();
     await admin.query("DROP SCHEMA IF EXISTS evimed_control CASCADE");
     await admin.end();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -519,6 +519,6 @@ test("an EviMed account keeps EviMed's own id on its row, filled in and replaced
     await running?.app.close();
     await admin.query("DROP SCHEMA IF EXISTS evimed_control CASCADE");
     await admin.end();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

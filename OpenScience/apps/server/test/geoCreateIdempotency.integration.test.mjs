@@ -217,5 +217,5 @@ test('GEO creation request replay is atomic and account scoped', { skip: !databa
     const replay=await call(ha,'POST','/api/geo/projects',input); assert.equal(replay.status,201); assert.equal(replay.body.data.id,first.id);
     assert.equal((await call(ha,'DELETE',`/api/geo/projects/${first.id}`)).status,200);
     assert.equal((await call(ha,'POST','/api/geo/projects',input)).status,410);
-  } finally { await app.close(); await rm(dir,{recursive:true,force:true}); await isolated.drop(); }
+  } finally { await app.close(); await rm(dir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); await isolated.drop(); }
 });

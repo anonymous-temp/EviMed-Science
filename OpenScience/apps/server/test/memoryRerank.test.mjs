@@ -172,7 +172,7 @@ test("a key file that anyone could read is refused rather than used", async (t) 
   const directory = await mkdtemp(path.join(tmpdir(), "evimed-rerank-"));
   const file = path.join(directory, "dashscope.api-key");
   await writeFile(file, `${key}\n`, { mode: 0o600 });
-  t.after(async () => { await (await import("node:fs/promises")).rm(directory, { recursive: true, force: true }); });
+  t.after(async () => { await (await import("node:fs/promises")).rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
   const loaded = new MemoryRerank({ apiKeyFile: file, model: "qwen3-rerank", apiBase: flatBase });
   assert.equal(loaded.configured, true);

@@ -12,7 +12,7 @@ import { HttpError } from "../src/security.mjs";
 const sha = value => createHash("sha256").update(value).digest("hex");
 const owner = { id: "skill-owner" }, other = { id: "skill-other" };
 const roots = [];
-after(async () => { for (const root of roots) await fs.rm(root, { recursive: true, force: true }); });
+after(async () => { for (const root of roots) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 // Service tests deliberately use a ledger fixture; real PostgreSQL/native tests are separate.
 function fixture() {

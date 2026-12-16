@@ -148,7 +148,7 @@ test("fake or unsigned receipts never satisfy production validation", () => {
 
 test("production server readiness verifies the signed and fresh release receipt", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "deepseek-server-receipt-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const receiptFile = path.join(root, "receipt.json");
   const signingSecret = "server-readiness-receipt-secret-with-at-least-32-bytes";
   const receipt = signedReceipt({ createdAt: new Date().toISOString() }, signingSecret);

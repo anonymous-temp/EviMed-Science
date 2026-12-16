@@ -68,7 +68,7 @@ if(args[0]==='start'){
   t.after(async () => {
     await fs.rm(state, { force: true })
     await controller.close().catch(() => {})
-    await fs.rm(root, { recursive: true, force: true })
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   })
   return { controller, config, reference, directory, state, mode, started, captured }
 }
@@ -140,7 +140,7 @@ test('abort, deadline and removed source root still terminate and join the actua
   const control = new AbortController()
   const pending = controller.validate(reference, control.signal).catch(error => error)
   const pid = await waitStarted(started)
-  await fs.rm(directory, { recursive: true, force: true })
+  await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   control.abort()
   assert.ok(await pending)
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })

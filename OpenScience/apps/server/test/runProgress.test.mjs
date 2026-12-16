@@ -228,7 +228,7 @@ async function f4Store(t, { readChildSessionActivity, stallPolls = 3, maxPolls =
   let store;
   t.after(async () => {
     await store?.closeAll();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const project = { id: "project-1", userId: "user-1", rootDir: root, metaDir: path.join(root, ".openscience"), workspaceDir: root };
   await mkdir(project.metaDir, { recursive: true });

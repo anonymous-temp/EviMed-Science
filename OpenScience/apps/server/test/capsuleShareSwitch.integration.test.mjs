@@ -24,7 +24,7 @@ before(async () => {
   isolated = await createGeoTestDatabase(databaseUrl, "capsuleswitch");
   dataDir = await mkdtemp(path.join(tmpdir(), "evimed-capsule-switch-"));
 });
-after(async () => { await isolated?.drop(); if (dataDir) await rm(dataDir, { recursive: true, force: true }); });
+after(async () => { await isolated?.drop(); if (dataDir) await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 /** The app composed with `overrides`, both accounts signed in; `run` gets a caller. */
 async function withApp(/** @type {Record<string, any>} */ overrides, /** @type {(api: any) => Promise<void>} */ run) {

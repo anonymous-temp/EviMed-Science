@@ -57,7 +57,7 @@ async function fixture(t, overrides = {}, muxOptions = {}, { authorizePrompt = n
     if (ui) await attempt(() => ui.close());
     if (wss) await attempt(() => new Promise(resolve => wss.close(resolve)));
     if (upstream?.listening) await attempt(() => new Promise(resolve => upstream.close(resolve)));
-    await attempt(() => rm(dataDir, { recursive: true, force: true }));
+    await attempt(() => rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
     if (errors.length === 1) throw errors[0];
     if (errors.length) throw new AggregateError(errors, "Runtime UI fixture cleanup failed");
   });

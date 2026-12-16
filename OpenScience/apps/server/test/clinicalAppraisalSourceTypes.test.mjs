@@ -93,7 +93,7 @@ async function deliver({ stamped }) {
     await store.closeProject(project, "canceled");
     return finished;
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

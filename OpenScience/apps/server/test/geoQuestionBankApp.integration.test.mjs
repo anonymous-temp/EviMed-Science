@@ -23,7 +23,7 @@ async function boot(questionBank) {
     geoEnabled: true, geoAudience: "all", geoQuestionBankEnabled: questionBank });
   const address = await app.listen(0, "127.0.0.1");
   await app.geo.worker.close();
-  cleanups.push(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true }); await isolated.drop(); });
+  cleanups.push(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); await isolated.drop(); });
   return { app, base: `http://127.0.0.1:${address.port}` };
 }
 

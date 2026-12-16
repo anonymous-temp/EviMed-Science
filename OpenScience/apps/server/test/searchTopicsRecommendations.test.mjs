@@ -17,7 +17,7 @@ const candidate = (tagId, overrides = {}) => ({ category: 'literature', tag_id: 
 
 async function fixture(t) {
   const root = await realpath(await mkdtemp('/tmp/search-topics-recommendations-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const state = { version: 1, candidateCalls: 0, transactions: 0, fail: false, lock: true, rows: CATEGORIES.filter(category => category !== 'trials').map((category, index) => candidate(index + 1, { category })), delay: null,
     trialCalls: 0, trialFail: false, trialRows: [{ id: 'NCT12345678', title: 'Interventional registered study', conditions: ['Hypertension'], updatedDate: '2026-10-29',
       url: 'https://clinicaltrials.gov/study/NCT12345678' }] };

@@ -35,13 +35,13 @@ test("cold and adopted runs retain exact personal pins through later runtime cha
     finally { await restarted.closeAll(); }
     const ledger = await fs.readFile(path.join(project.metaDir, "runs.jsonl"), "utf8");
     assert(!ledger.includes("must never be recorded"));
-  } finally { await store.closeAll(); await fs.rm(root, { recursive: true, force: true }); }
+  } finally { await store.closeAll(); await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("accepted and adopted turns persist only their own offered methods across a restart", async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "method-receipt-"));
   const project = { userId: "owner", id: "project", rootDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, ".openscience") };
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await fs.mkdir(project.workspaceDir);
   await fs.mkdir(project.metaDir);
   const binding = { sessionId: "session", mode: "open-domain", agentId: null, agentVersion: null, runtimeAgent: null };

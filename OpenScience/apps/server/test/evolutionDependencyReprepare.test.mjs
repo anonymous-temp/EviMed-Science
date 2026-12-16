@@ -31,7 +31,7 @@ async function fixture(run) {
     },
   };
   const controller = createEvolutionVerificationController({ dataDir, evolutionDependencyAllowlist: [entry] }, { tools, imageId: async () => state.image });
-  try { await run({ controller, state }); } finally { await fs.rm(dataDir, { recursive: true, force: true }); }
+  try { await run({ controller, state }); } finally { await fs.rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 const execute = (controller) => controller.execute({ files: { 'scripts/x.py': 'value=1' }, code: 'print(1)', dependencyIds: [request] });
 

@@ -26,7 +26,7 @@ test('actual ledger refresh and immutable PG results recover only the frozen nat
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'geo-native-import-'));
   const config = loadConfig({ dataDir, databaseUrl: isolated.url, stateStore: 'postgres', devAuth: true, geoEnabled: true, geoAudience: 'all' });
   const accounts = new PostgresStore(config);
-  t.after(async () => { await accounts.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await accounts.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const user = await accounts.devUser(), control = await accounts.requireProject(user, 'default');
   await accounts.createUser('editor', 'local-fixture-password', 'Editor');
   const store = new GeoStore({ database: accounts.database }); await store.ready();

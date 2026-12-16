@@ -16,7 +16,7 @@ const MACHINE_VALUES = [{ key: "values.pooled_effect", value: 1.5, unit: "mean_d
 /** The replay service on its in-memory stores, with an engine whose identity the test can change. */
 async function fixture(t, { engine = {} } = {}) {
   const root = await mkdtemp("/tmp/evimed-replay-environment-");
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "p", userId: OWNER, rootDir: root, baseDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, "meta") };
   await mkdir(project.workspaceDir); await mkdir(project.metaDir);
   const write = async (relative, text) => { await mkdir(path.dirname(path.join(project.workspaceDir, relative)), { recursive: true }); await writeFile(path.join(project.workspaceDir, relative), text); };

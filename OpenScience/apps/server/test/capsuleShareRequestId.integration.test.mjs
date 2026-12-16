@@ -58,7 +58,7 @@ after(async () => {
     await database.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])", [everyone]);
     await database.close();
   }
-  if (directory) await rm(directory, { recursive: true, force: true });
+  if (directory) await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 const counts = async () => {

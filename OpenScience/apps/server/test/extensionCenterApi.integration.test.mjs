@@ -136,7 +136,7 @@ test("actual hosted API binds library, native parsing, PostgreSQL CAS and CSRF w
   } finally {
     await app?.close();
     await admin.query(`DROP DATABASE IF EXISTS "${isolated}" WITH (FORCE)`);
-    await admin.end(); await fs.rm(directory, { recursive: true, force: true });
+    await admin.end(); await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -206,7 +206,7 @@ test("a deployment written under other source still serves its whole catalogue, 
   } finally {
     await app?.close();
     await isolated.drop();
-    await fs.rm(directory, { recursive: true, force: true });
+    await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -241,7 +241,7 @@ test("a stale deployment composes the extension tool gateway; only a missing fil
     } finally {
       await app?.close();
       await isolated.drop();
-      await fs.rm(directory, { recursive: true, force: true });
+      await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   }
 });

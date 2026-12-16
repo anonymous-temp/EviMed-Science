@@ -71,7 +71,7 @@ test("a step dispatched over the conversation's binding is recorded as the capab
   } finally {
     await store.closeProject(project);
     await restarted.closeProject(project);
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -87,7 +87,7 @@ test("the ledger's fold refuses a row whose specialist pin is not its effective 
     assert.equal(text.trim().split("\n").length, 1, "the row is on disk although the fold refused it");
     await assert.rejects(store.list(project), (error) => error instanceof HttpError && error.code === "agent_runs_corrupt", "and no read of the project's runs gets past it");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -103,7 +103,7 @@ test("a turn routed over the binding must name the capability it is a turn of, a
     assert.deepEqual(await store.list(project), []);
   } finally {
     await store.closeProject(project);
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

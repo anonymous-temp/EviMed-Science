@@ -65,7 +65,7 @@ before(async () => {
   experiments = new VcrExperiments({ store: vcr.store, jobs: vcr.jobs });
   loops = createVcrWorkerLoops({ jobs: vcr.jobs, orchestrator: vcr.orchestrator ?? null, store: vcr.store, experiments });
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 
 test('three Alzheimer hypotheses run as arms of one experiment on the real engine and read back in the one premises block', options, async () => {

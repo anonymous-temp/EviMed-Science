@@ -47,6 +47,6 @@ test("each quoted source carries its evidence type", async () => {
     // The verdicts are the gate's, untouched by the badge.
     assert.deepEqual(result.claims.map((claim) => claim.status), ["verified", "verified", "verified"]);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

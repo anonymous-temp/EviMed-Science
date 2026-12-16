@@ -133,7 +133,7 @@ test("the ledger keeps the reading list normalized, capped and merged like every
     const ledger = await readFile(path.join(project.metaDir, "runs.jsonl"), "utf8");
     assert.ok(!ledger.includes("PAGE TEXT"), "a page's text reached the run ledger");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

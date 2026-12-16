@@ -204,7 +204,7 @@ test("redirects are refused without forwarding credentials", async () => {
 
 test("key files rotate between requests and unsafe files are not configured", async t => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "social-key-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(dir, "key");
   await writeFile(file, KEY + "\n", { mode: 0o600 });
   const seen = [];
@@ -453,7 +453,7 @@ test("counters keep collected, partial, empty, failed and pending apart", async 
 
 test("a key file the web user cannot read is not configured, and each reason is named", async t => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "social-reason-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const make = (options) => createSocialCrawlClient({ baseUrl: "https://social.example", ...options });
   const key = path.join(dir, "key");
   await writeFile(key, `${KEY}\n`, { mode: 0o600 });

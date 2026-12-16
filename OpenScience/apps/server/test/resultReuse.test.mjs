@@ -14,7 +14,7 @@ const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 
 async function fixture(t) {
   const rootDir = await mkdtemp(path.join(tmpdir(), "result-reuse-"));
-  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  t.after(() => rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "project", userId: "owner", rootDir, baseDir: rootDir,
     workspaceDir: path.join(rootDir, "workspace"), metaDir: path.join(rootDir, "meta") };
   await mkdir(project.workspaceDir); await mkdir(project.metaDir);

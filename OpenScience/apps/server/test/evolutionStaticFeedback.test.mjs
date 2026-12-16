@@ -12,7 +12,7 @@ test('static Python checks accept standard UTF-8 BOM without weakening forbidden
  await writeFile(path.join(root,'valid.py'),'\ufeffdef calculate(x):\n return x+1\n');await writeFile(path.join(root,'forbidden.py'),'\ufeffimport sys, subprocess\ndef unsafe(x):\n getattr(x,"value")\n sys.exit(0)\n');
  const program=EVOLUTION_STATIC_CHECK.replaceAll("'/candidate'",JSON.stringify(root)),result=spawnSync('python3',['-c',program],{encoding:'utf8'});assert.equal(result.status,0,result.stderr);
  const issues=JSON.parse(result.stdout).issues;assert.equal(issues.some(issue=>issue.path==='valid.py'),false);assert.equal(issues.some(issue=>issue.code==='candidate_syntax_invalid'),false);assert.ok(issues.some(issue=>issue.code==='candidate_control_override'));assert.ok(issues.some(issue=>issue.code==='candidate_network_import_denied'));
- }finally{await rm(root,{recursive:true,force:true});}
+ }finally{await rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 test('BOM at the first Python function passes the schema and self-test stage without changing frozen bytes',async()=>{
  const source='\ufeffdef method(specification):\n return specification\nif __name__ == "__main__":\n assert method({}) == {}\n';
@@ -40,5 +40,5 @@ test('trusted self-test discovery accepts asserted negative-input helpers and fa
   const text='def test_bad():\n try:\n  assert 1 == 2\n '+handler+'\n';
   const bad=await verifier.verify({files:{...files,'tests/test_method.py':text}});assert.equal(bad.ok,false);assert.ok(bad.issues.some(issue=>issue.code==='candidate_exception_swallowed'));
  }
- }finally{await rm(root,{recursive:true,force:true});}
+ }finally{await rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });

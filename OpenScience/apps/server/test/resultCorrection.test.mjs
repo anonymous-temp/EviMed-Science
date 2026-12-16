@@ -72,7 +72,7 @@ const REVISED_REPORT = "合并 OR 为 0.68，I² 为 41.2%。\n\n## 参考文献
 
 async function fixture(t, { runOverrides = {}, jobsEnabled = true, memory = null } = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "evimed-correction-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "p", userId: "owner", rootDir: root, baseDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, "meta") };
   await mkdir(project.workspaceDir); await mkdir(project.metaDir);
   const documents = productDocumentsDouble();

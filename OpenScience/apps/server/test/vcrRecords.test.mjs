@@ -33,7 +33,7 @@ before(async () => {
   }
   await fs.chmod(plane, 0o700);
 });
-after(async () => { await fs.rm(plane, { recursive: true, force: true }); });
+after(async () => { await fs.rm(plane, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 /** One result of each kind the module can hold, with the execution that made it. */
 function world() {

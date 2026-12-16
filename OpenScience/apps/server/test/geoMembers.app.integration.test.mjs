@@ -48,7 +48,7 @@ before(async () => {
   context = { app, base, sessions, dataDir };
 });
 after(async () => {
-  if (context) { await context.app.close(); await rm(context.dataDir, { recursive: true, force: true }); }
+  if (context) { await context.app.close(); await rm(context.dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
   await isolated?.drop();
 });
 

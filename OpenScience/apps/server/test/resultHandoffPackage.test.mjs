@@ -42,7 +42,7 @@ const values = effect => [
 /** The result stores on their in-memory documents, a replay engine that reports what it measured, and the exporter over them. */
 async function fixture(t, { references = async (_actor, _project, reference) => reference, exporter = {} } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), "evimed-handoff-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "p", userId: OWNER, rootDir: root, baseDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, "meta") };
   await mkdir(project.workspaceDir); await mkdir(project.metaDir);
   const write = async (relative, text) => { await mkdir(path.dirname(path.join(project.workspaceDir, relative)), { recursive: true }); await writeFile(path.join(project.workspaceDir, relative), text); };
@@ -90,7 +90,7 @@ async function fixture(t, { references = async (_actor, _project, reference) => 
 /** The ZIP's files, and the same files as a folder on disk (the way a recipient extracts it). */
 async function extract(t, zipBytes) {
   const root = await mkdtemp(path.join(os.tmpdir(), "evimed-handoff-package-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const files = unzipSync(zipBytes);
   for (const [name, bytes] of Object.entries(files)) { await mkdir(path.dirname(path.join(root, name)), { recursive: true }); await writeFile(path.join(root, name), bytes); }
   return { root, files, manifest: JSON.parse(Buffer.from(files["manifest.json"]).toString()), json: name => JSON.parse(Buffer.from(files[name]).toString()) };
@@ -264,7 +264,7 @@ test("a changed byte, a missing file, an undeclared extra file and a name that e
 
     if (tamper.zipOnly) continue; // a folder cannot hold a name outside itself; the ZIP is where that is checked
     const folder = await mkdtemp(path.join(os.tmpdir(), "evimed-handoff-tamper-dir-"));
-    t.after(() => rm(folder, { recursive: true, force: true }));
+    t.after(() => rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
     for (const [file, bytes] of Object.entries(tamper.files)) { await mkdir(path.dirname(path.join(folder, file)), { recursive: true }); await writeFile(path.join(folder, file), bytes); }
     const inFolder = await verify(folder);
     assert.equal(inFolder.status, 1, `${name} (folder)`);
@@ -552,13 +552,13 @@ test("the verifier's report is stable across a folder and its ZIP, and its exit 
   for (const name of ["execution.json", "verification.json", "reproduction.json"]) { manifestV1.files = manifestV1.files.filter(file => file.archivePath !== name); delete v1[name]; }
   v1["manifest.json"] = Buffer.from(JSON.stringify(manifestV1));
   const olderDir = await mkdtemp(path.join(os.tmpdir(), "evimed-handoff-older-"));
-  t.after(() => rm(olderDir, { recursive: true, force: true }));
+  t.after(() => rm(olderDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   for (const [name, bytes] of Object.entries(v1)) { await mkdir(path.dirname(path.join(olderDir, name)), { recursive: true }); await writeFile(path.join(olderDir, name), bytes); }
   const older = await verify(olderDir);
   assert.equal(older.status, 0, JSON.stringify(older.report.problems));
   assert.deepEqual(older.report.warnings.map(item => item.code), ["older_package_format"]);
   const unrelated = await mkdtemp(path.join(os.tmpdir(), "evimed-handoff-unrelated-"));
-  t.after(() => rm(unrelated, { recursive: true, force: true }));
+  t.after(() => rm(unrelated, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await writeFile(path.join(unrelated, "manifest.json"), JSON.stringify({ format: "something-else" }));
   const other = await verify(unrelated);
   assert.equal(other.status, 1);
@@ -617,7 +617,7 @@ test("a recipient reproduces an engine result from the package alone, and an eng
   const recipe = { method: "meta.dl", version: "1", input: { path: "result-replays/job_1/input.json", sha256: sha(input) }, parameters: {},
     codeDigest: measured.codeDigest, environmentDigest: measured.environmentDigest };
   const work = await mkdtemp(path.join(os.tmpdir(), "evimed-handoff-engine-"));
-  t.after(() => rm(work, { recursive: true, force: true }));
+  t.after(() => rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await writeFile(path.join(work, "recipe.json"), JSON.stringify(recipe)); await writeFile(path.join(work, "input.json"), input);
   await adapter(["--recipe", path.join(work, "recipe.json"), "--input", path.join(work, "input.json"), "--output", path.join(work, "original.json")]);
   const produced = await readFile(path.join(work, "original.json"));
@@ -646,7 +646,7 @@ test("a recipient reproduces an engine result from the package alone, and an eng
 
   // The recipient: the recipe and the input out of the package, the adapter's command, the shipped verifier.
   const recipient = await mkdtemp(path.join(os.tmpdir(), "evimed-handoff-recipient-"));
-  t.after(() => rm(recipient, { recursive: true, force: true }));
+  t.after(() => rm(recipient, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await writeFile(path.join(recipient, "recipe.json"), JSON.stringify(calculation.recipe));
   await writeFile(path.join(recipient, "the-input.json"), pkg.files[calculation.inputs[0].archivePath]);
   await adapter(["--recipe", path.join(recipient, "recipe.json"), "--input", path.join(recipient, "the-input.json"), "--output", path.join(recipient, "numbers.json")]);

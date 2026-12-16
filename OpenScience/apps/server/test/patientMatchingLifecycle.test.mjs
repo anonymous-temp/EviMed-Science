@@ -22,7 +22,7 @@ import { RuntimeManager } from '../src/runtimeManager.mjs';
 const project = { id: 'project-a', userId: 'owner-a' }, scope = { ownerId: project.userId, projectId: project.id, ownerAccountCreatedAt: 'account-epoch', projectCreatedAt: 'project-epoch' };
 const image = `sha256:${'a'.repeat(64)}`;
 async function fixture(t, releaseId = 'r1', extra = []) {
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'patient-matching-lifecycle-')); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'patient-matching-lifecycle-')); t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const pack = tar.pack(), chunks = [];
   pack.on('data', chunk => chunks.push(chunk));
   const completed = new Promise(resolve => pack.on('end', resolve));

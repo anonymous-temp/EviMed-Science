@@ -75,6 +75,6 @@ test("the feedback routes are reachable and name the dependency they need", asyn
     assert.equal((await edit.json()).code, "memory_engine_unavailable");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

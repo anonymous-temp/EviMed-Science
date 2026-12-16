@@ -15,7 +15,7 @@ async function fixture(t, maxRunningRuntimesPerUser) {
   const rootDir = await mkdtemp(path.join(os.tmpdir(), "background-share-"));
   const manager = new RuntimeManager({ runtimeMode: "mock", allowMockRuntime: true, production: false,
     maxRunningRuntimes: 8, maxRunningRuntimesPerUser, runtimeIdleTimeoutMs: 12 * 60 * 60_000 });
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const project = async (userId, id) => {
     const base = path.join(rootDir, userId, id);
     const value = { id, userId, rootDir: base, baseDir: base, metaDir: path.join(base, ".openscience"),

@@ -24,7 +24,7 @@ test('AgentBay carries an owned native personal revision and binary resources in
   const isolated = await createGeoTestDatabase(process.env.OPEN_SCIENCE_TEST_POSTGRES_URL, 'abskills')
   const db = new ControlPlaneDatabase({ databaseUrl: isolated.url, databasePoolMax: 1, databaseConnectionTimeoutMs: 1000 })
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'agentbay-skills-')))
-  t.after(async () => { await db.close(); await isolated.drop(); await fs.rm(root, { recursive: true, force: true }) })
+  t.after(async () => { await db.close(); await isolated.drop(); await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) })
   await db.migrate()
   const user = { id: 'ab-owner' }, project = { id: 'paper', userId: user.id, rootDir: path.join(root, 'project'), runtimeDir: path.join(root, 'runtime'), workspaceDir: path.join(root, 'project/workspace') }
   await fs.mkdir(project.workspaceDir, { recursive: true })

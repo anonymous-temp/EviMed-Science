@@ -29,7 +29,7 @@ before(async () => {
 after(async () => {
   await database?.close();
   await isolated?.drop();
-  if (directory) await fs.rm(directory, { recursive: true, force: true });
+  if (directory) await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 test("a list of conversations is answered in one statement, and each answer is the one asked about it alone", options, async () => {

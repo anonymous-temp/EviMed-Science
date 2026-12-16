@@ -45,7 +45,7 @@ test("an integration key serves each doctor alone, and the institution's deletio
   t.after(async () => {
     await app.store.database.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])", [[institution.id, ...doctors]]);
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const login = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, password }) });

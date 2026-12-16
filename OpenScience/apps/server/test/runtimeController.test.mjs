@@ -1594,7 +1594,7 @@ test("a request over the runtime socket carries the authority the cookie was min
   // is the one failure mode a test must not have.
   t.after(async () => {
     await new Promise((resolve) => server.close(() => resolve(undefined)));
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const runtime = { url: "http://dsh.runtime", socketPath };
   const answer = await requestRuntime(runtime, `${runtime.url}/api/session/list`, { method: "POST", body: "{}" });

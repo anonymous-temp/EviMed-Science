@@ -159,5 +159,5 @@ test("the composed app exposes link reads for a signed-in reader without provide
     assert.equal(expired.status, 403);
     assert.equal((await expired.json()).code, "evimed_search_login_required");
     assert.deepEqual(await (await fetch(`${endpoint}/ez_link_a`, { method: "DELETE", headers: accountHeaders })).json(), { data: { link: null } });
-  } finally { await app.close(); await rm(dataDir, { recursive: true, force: true }); }
+  } finally { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

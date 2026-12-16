@@ -76,7 +76,7 @@ after(async () => {
     await clearPublisher();
     await database.close();
   }
-  if (directory) await rm(directory, { recursive: true, force: true });
+  if (directory) await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 test("a pack is published once, as a signed snapshot of the publisher, and is left alone while its text is the same", options, async () => {

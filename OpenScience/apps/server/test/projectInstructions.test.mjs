@@ -16,7 +16,7 @@ async function withProject(fn) {
   const project = { id: "p1", userId: "u1", rootDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, ".openscience") };
   await mkdir(project.metaDir, { recursive: true });
   await mkdir(project.workspaceDir, { recursive: true });
-  try { await fn(project); } finally { await rm(root, { recursive: true, force: true }); }
+  try { await fn(project); } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 
 test("project instructions: saved text is what the kernel's home receives, and clearing them removes the file", async () => {
@@ -80,6 +80,6 @@ test("project instructions route: read, saved, refused past the budget, and neve
     assert.equal(unknown.status, 400);
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

@@ -47,7 +47,7 @@ async function fixture(options = {}) {
   /** One run, the events the pump carried for it, the files it wrote, and how it ended. */
   const run = async (/** @type {{ events?: any[], files?: Record<string, string>, bound?: boolean, end: (store: AgentRunStore, run: any) => Promise<any> }} */ { events = [], files = {}, bound = false, end }) => {
     // Each run has the workspace to itself: a file an earlier run left within the freshness slack would be this one's.
-    await rm(project.workspaceDir, { recursive: true, force: true });
+    await rm(project.workspaceDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await mkdir(project.workspaceDir, { recursive: true });
     const started = await store.dispatch(project, {
       sessionId: binding.sessionId, dispatchId: `d_${Math.random().toString(16).slice(2, 10)}`,
@@ -63,7 +63,7 @@ async function fixture(options = {}) {
     await end(store, started);
     return (await store.list(project)).find((item) => item.id === started.id);
   };
-  return { project, binding, store, makeStore, run, close: async () => { await store.closeAll(); await rm(root, { recursive: true, force: true }); } };
+  return { project, binding, store, makeStore, run, close: async () => { await store.closeAll(); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } };
 }
 const bixFiles = { "deliverables/crispr-screen-analysis/analysis.py": "import pandas\nprint(1)\n" };
 

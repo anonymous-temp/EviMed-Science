@@ -43,7 +43,7 @@ const shmWritable = spawnSync("sh", ["-c", "d=$(mktemp -d /dev/shm/evimed-probe-
 const needsPool = { skip: (!landlockWorks && "needs Landlock") || (python.status !== 0 && "needs python3") || (!shmWritable && "needs a writable /dev/shm on this box") };
 
 const scratch = await mkdtemp(path.join(os.tmpdir(), "evimed-landlock-runner-"));
-test.after(() => rm(scratch, { recursive: true, force: true }));
+test.after(() => rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 let counter = 0;
 
 /**
@@ -314,7 +314,7 @@ test("what the kernel's runner denies is still denied, and the bytes, exit codes
   const shm = both(runner, workspace, ["bash", "-c", "touch /dev/shm/evimed-probe-$$ 2>/dev/null && rm -f /dev/shm/evimed-probe-$$ && echo writable || echo denied"]);
   assert.equal(shm.direct.stdout.toString(), "denied\n");
   if (shmWritable) assert.equal(shm.through.stdout.toString(), "writable\n");
-  await rm(workspace, { recursive: true, force: true });
+  await rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 test("a command that is not bash sees the environment the kernel gave it, but for the working directory dash records", needsLandlock, async () => {
@@ -326,7 +326,7 @@ test("a command that is not bash sees the environment the kernel gave it, but fo
   assert.deepEqual(lines(through).sort(), lines(direct).sort(), "no variable added or removed beyond PWD");
   const bash = both(runner, workspace, ["bash", "-c", "env | sort"], { env });
   assert.equal(bash.through.stdout.toString(), bash.direct.stdout.toString(), "a bash command, which is what the kernel runs, sees the same environment");
-  await rm(workspace, { recursive: true, force: true });
+  await rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 test("the runner is not a process in between: the command has the pid, the parent and the process group the launcher gives it, and a cancel reaches it", needsLandlock, async () => {
@@ -351,7 +351,7 @@ test("the runner is not a process in between: the command has the pid, the paren
   await closed;
   await new Promise((resolve) => setTimeout(resolve, 300));
   assert.equal(alive(), "0", "the group's SIGTERM stopped the command and what it started");
-  await rm(workspace, { recursive: true, force: true });
+  await rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 test("network access is the same as under the kernel's runner: a loopback connection works through both", needsLandlock, async () => {
@@ -377,7 +377,7 @@ test("network access is the same as under the kernel's runner: a loopback connec
   server.close();
   assert.deepEqual(through, direct);
   assert.deepEqual(through, { status: 0, out: "hello" });
-  await rm(workspace, { recursive: true, force: true });
+  await rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 test("Python's process pools work through the runner and fail through the kernel's own", needsPool, async () => {
@@ -395,5 +395,5 @@ test("Python's process pools work through the runner and fail through the kernel
   // What a pool leaves in /dev/shm is a pool's to clean up; a writable /dev/shm is not a writable root.
   const outside = both(runner, workspace, ["python3", "-c", "import os\ntry:\n    open('/etc/evimed-probe','w')\nexcept PermissionError:\n    print('denied', end='')"]);
   assert.equal(outside.through.stdout.toString(), "denied");
-  await rm(workspace, { recursive: true, force: true });
+  await rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });

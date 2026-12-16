@@ -110,7 +110,7 @@ test("a card page in the report is a notice on a delivered run, not a mark and n
     assert.equal(citedRuns(), 1);
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

@@ -60,5 +60,5 @@ test("INV-36 the scoped path guard keeps every accepted path, and every no-follo
         await handle.close();
       }, undefined, `${value} was opened`);
     }
-  } finally { await rm(base, { recursive: true, force: true }); }
+  } finally { await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

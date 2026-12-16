@@ -38,5 +38,5 @@ test("protected qualification needs signed complete observations and current exa
     await fs.writeFile(file, JSON.stringify({ body, signature: "0".repeat(64) }));
     await assert.rejects(reader.authority(entry), { code: "extension_proof_untrusted" });
     await write(outcomes()); await fs.chmod(file, 0o666); await assert.rejects(reader.authority(entry), { code: "extension_proof_untrusted" });
-  } finally { await fs.rm(root, { recursive: true, force: true }); }
+  } finally { await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

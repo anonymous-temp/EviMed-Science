@@ -41,7 +41,7 @@ test('real Docker exec writers and PostgreSQL backends stop before the fence ack
     await docker(['exec', container, 'psql', '-X', '-qAt', '-U', 'evimed', '-d', 'evimed', '-c',
       'CREATE TABLE public.capture_fixture(id integer PRIMARY KEY); INSERT INTO public.capture_fixture VALUES (1),(2);']);
     const recoveryRoot = await mkdtemp(path.join(await realpath(os.tmpdir()), 'vcr-pg-capture-'));
-    t.after(() => rm(recoveryRoot, { recursive: true, force: true }));
+    t.after(() => rm(recoveryRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
     const output = path.join(recoveryRoot, 'postgres'); await mkdir(output);
     const phrase = path.join(recoveryRoot, 'phrase');
     await writeFile(phrase, 'synthetic isolated PostgreSQL capture fixture passphrase\n', { mode: 0o400 });

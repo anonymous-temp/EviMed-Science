@@ -34,7 +34,7 @@ const script = path.join(repoRoot, "scripts/ops/verify-composition-references.mj
 
 async function changedPreset(t, source, edit) {
   const directory = await mkdtemp(path.join(tmpdir(), "evimed-composition-fixture-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(directory, "agent.cordis.yml");
   await writeFile(file, edit(source), "utf8");
   return file;
@@ -377,7 +377,7 @@ async function writeFixture(t, sources) {
   const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const dir = await mkdtemp(path.join(tmpdir(), "composition-references-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   /** @type {Record<string, string>} */
   const overrides = {};
   for (const key of Object.keys(SOURCE_FILES)) {

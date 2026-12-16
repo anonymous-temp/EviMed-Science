@@ -70,7 +70,7 @@ test("ledger persists fingerprint across restart and rejects payload/session col
     }
     await assert.rejects(restarted.reserveRun(project, binding, { ...identity, dispatchFingerprint: changed.dispatchFingerprint }), { code: "agent_run_dispatch_conflict" });
     assert.equal(calls, 1);
-  } finally { await store.closeProject(project); await restarted.closeProject(project); await rm(root, { recursive: true, force: true }); }
+  } finally { await store.closeProject(project); await restarted.closeProject(project); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("concurrent different briefs with one request id preserve 409 when the winner reserves during the loser's claim", async () => {

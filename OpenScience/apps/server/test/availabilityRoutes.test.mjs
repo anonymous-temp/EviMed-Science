@@ -37,7 +37,7 @@ async function withApp(fn, overrides = {}) {
     await fn({ base, headers: { Cookie: cookie } });
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

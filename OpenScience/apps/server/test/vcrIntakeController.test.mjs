@@ -321,7 +321,7 @@ test('docker sizes are whole megabytes or gigabytes', () => {
 
 async function fixture(t, extra = {}) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'vcr-intake-')));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const log = path.join(root, 'docker.log');
   const mode = path.join(root, 'mode');
   const bin = path.join(root, 'docker.mjs');
@@ -555,7 +555,7 @@ test('the controller serves the intake operations at the current protocol and re
   t.mock.method(fs, 'readFile', async (file, ...args) => file === '/proc/meminfo' ? 'MemAvailable: 8388608 kB\n' : originalReadFile(file, ...args));
   const f = await fixture(t);
   const shortRoot = await fs.realpath(await fs.mkdtemp(path.join('/tmp', 'vi-')));
-  t.after(() => fs.rm(shortRoot, { recursive: true, force: true }));
+  t.after(() => fs.rm(shortRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const socketPath = path.join(shortRoot, 'c.sock');
   const server = createRuntimeController({
     ...f.config, production: false, runtimeMode: 'kernel', runtimeSandboxMode: 'docker', runtimeControllerMode: 'direct', runtimeControllerSocket: socketPath,

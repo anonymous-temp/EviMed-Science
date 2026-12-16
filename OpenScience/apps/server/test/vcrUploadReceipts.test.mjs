@@ -99,14 +99,14 @@ test('the original of a PDF, a picture or an archive is made from the uploaded f
       assert.equal(b.mode & 0o777, 0o600);
       // The scoped open the platform reads files through accepts both, which a hard link would make it refuse for both.
       for (const file of [uploaded, original]) { const opened = await openScopedFileNoFollow(base, file); await opened.handle.close(); }
-    } finally { await rm(base, { recursive: true, force: true }); }
+    } finally { await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
   }
   for (const name of ['baseline.csv', 'note.txt']) {
     const bytes = Buffer.from(name === 'note.txt' ? 'Patient text' : 'id,age\n1,62\n');
     const { base, writes } = await cloned(name, bytes);
     try {
       assert.equal(writes.length, 1, `${name}: a table and a note are small and written from the bytes in hand`);
-    } finally { await rm(base, { recursive: true, force: true }); }
+    } finally { await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
   }
 });
 
@@ -117,13 +117,13 @@ test('a hard link is refused by the platform for both names, which is why an ori
     await link(join(base, 'a.pdf'), join(base, 'b.pdf'));
     await assert.rejects(openScopedFileNoFollow(base, join(base, 'a.pdf')), /hard-linked/);
     await assert.rejects(openScopedFileNoFollow(base, join(base, 'b.pdf')), /hard-linked/);
-  } finally { await rm(base, { recursive: true, force: true }); }
+  } finally { await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('with no clone given, or a file that is not the bytes kept, the original is written from the bytes in hand and the upload is not touched', async () => {
   const bytes = Buffer.from('%PDF-1.4 a record');
   const none = await cloned('a.pdf', bytes, { clone: false });
-  try { assert.equal(none.writes.length, 1); assert.deepEqual(await readFile(none.original), bytes); } finally { await rm(none.base, { recursive: true, force: true }); }
+  try { assert.equal(none.writes.length, 1); assert.deepEqual(await readFile(none.original), bytes); } finally { await rm(none.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 
   // The upload was replaced between its write and the clone: what was cloned is not what was kept, so the bytes in hand are written over it.
   const swapped = await cloned('b.pdf', bytes, { source: Buffer.from('%PDF-1.4 something else') });
@@ -131,7 +131,7 @@ test('with no clone given, or a file that is not the bytes kept, the original is
     assert.equal(swapped.writes.length, 1, 'the clone was dropped for a write');
     assert.deepEqual(await readFile(swapped.original), bytes);
     assert.equal((await readFile(swapped.uploaded)).toString(), '%PDF-1.4 something else', 'the upload itself is not touched');
-  } finally { await rm(swapped.base, { recursive: true, force: true }); }
+  } finally { await rm(swapped.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('a symbolic link, a path outside the tree and a directory are never cloned', async () => {
@@ -143,5 +143,5 @@ test('a symbolic link, a path outside the tree and a directory are never cloned'
     await assert.rejects(cloneFileNoFollow(base, join(base, 'workspace', 'sneaky.pdf'), join(base, 'dst', 'sneaky.pdf')));
     await assert.rejects(cloneFileNoFollow(base, join(base, '..', 'elsewhere.pdf'), join(base, 'dst', 'x.pdf')));
     await assert.rejects(cloneFileNoFollow(base, join(base, 'workspace', 'dir'), join(base, 'dst', 'dir')));
-  } finally { await rm(base, { recursive: true, force: true }); }
+  } finally { await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

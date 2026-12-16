@@ -20,7 +20,7 @@ async function startApp(t, overrides) {
   const dataDir = await mkdtemp(path.join(tmpdir(), "os-openlist-ready-"));
   const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, operatorMetricsToken: METRICS_TOKEN, ...overrides });
   const address = await app.listen(0, "127.0.0.1");
-  t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const base = `http://127.0.0.1:${address.port}`;
   return {
     ready: async () => (await (await fetch(`${base}/api/ready`)).json()).data,

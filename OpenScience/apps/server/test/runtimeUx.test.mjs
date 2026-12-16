@@ -128,7 +128,7 @@ async function tempProject(root, userId, id) {
 
 test("a start under way reports which moment it is in, and a refused one says why", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "rt-stage-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = await tempProject(root, "alice", "paper1");
   const manager = managerWith({ maxRunningRuntimes: 1 });
   let release;
@@ -200,7 +200,7 @@ test("sign-in warms the project whose runtime was used last, or the default one 
     off.start = async () => { throw new Error("must not start"); };
     assert.equal(await off.warmMostRecent(projects), null);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -210,7 +210,7 @@ test("the knowledge base and the project's own view of the personal library reac
   const viewOf = (/** @type {any} */ config, /** @type {string} */ user, /** @type {string} */ project) => projectLibraryViewDir(config, user, project);
   const { symlink } = await import("node:fs/promises");
   const dataDir = await mkdtemp(path.join(os.tmpdir(), "rt-views-"));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  t.after(() => rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const rootDir = path.join(dataDir, "users", "alice", "projects", "paper1");
   const baseDir = path.join(rootDir, "workspace");
   const docker = {
@@ -292,7 +292,7 @@ test("the knowledge base and the project's own view of the personal library reac
 
 test("a launch creates the knowledge-base directory first, so its view is mounted from the first start", async (t) => {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), "rt-kbdir-"));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  t.after(() => rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const baseDir = path.join(dataDir, "users", "alice", "projects", "paper1", "workspace");
   await mkdir(baseDir, { recursive: true });
   const manager = managerWith({ dataDir });
@@ -334,7 +334,7 @@ test("a password sign-in warms a runtime only when it asks, so a script's sign-i
   t.after(async () => {
     RuntimeManager.prototype.warmMostRecent = original;
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const address = await app.listen(0, "127.0.0.1");
   const login = (extra) => fetch(`http://127.0.0.1:${address.port}/api/auth/login`, {

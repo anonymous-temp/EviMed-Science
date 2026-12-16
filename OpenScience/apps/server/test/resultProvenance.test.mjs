@@ -13,7 +13,7 @@ const sha = value => createHash("sha256").update(value).digest("hex");
 
 async function fixture(t) {
   const rootDir = await mkdtemp(path.join(tmpdir(), "evimed-result-"));
-  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  t.after(() => rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const projects = new Map();
   for (const id of ["one", "two"]) {
     const projectRoot = path.join(rootDir, id);

@@ -18,7 +18,7 @@ async function withWorkspace(fn) {
     };
     await fn({ root, put });
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -75,7 +75,7 @@ test("a link is neither followed nor listed, and the walk is bounded in depth, e
       await put("real.txt");
       assert.deepEqual(await workspaceChangedFiles(root, { since: now - 5_000 }), ["real.txt"]);
     } finally {
-      await rm(outside, { recursive: true, force: true });
+      await rm(outside, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
     const deep = Array.from({ length: WORKSPACE_WALK_DEPTH + 2 }, (_, index) => `d${index}`).join("/");
     await put(`${deep}/too-deep.md`);

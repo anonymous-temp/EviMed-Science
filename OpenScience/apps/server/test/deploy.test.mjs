@@ -1485,7 +1485,7 @@ test("CI base aliases preserve every mirrored Dockerfile version and Compose bui
     assert.deepEqual(merged.services["evimed-mr-agent"].build.secrets, [{ source: "github_token" }]);
     assert.equal(merged.secrets.github_token.environment, "GITHUB_TOKEN");
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1851,7 +1851,7 @@ test("the kernel's start line reaches the container log without its token (2026-
     assert.doesNotMatch(stdout, /secretValue/);
     assert.match(stdout, /ready/, "the kernel's other output, stderr included, still reaches the log");
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1987,7 +1987,7 @@ async function withFakeDocker(body, run) {
   try {
     return await run(bin);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

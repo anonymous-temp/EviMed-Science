@@ -26,7 +26,7 @@ before(async()=>{
  vcr=composeVcr({productDatabase:database,config:{vcrEnabled:true,vcrAudience:'all',vcrDataPlaneDir:dir,vcrProviderAgreements:true,
   vcrProviderAgreementReference:'Local synthetic fixture',deepseekBaseUrl:'https://model.invalid',vcrMaxConcurrentJobs:1}});await vcr.store.ready();
 });
-after(async()=>{await database?.close();await isolated?.drop();if(dir)await fs.rm(dir,{recursive:true,force:true});});
+after(async()=>{await database?.close();await isolated?.drop();if(dir)await fs.rm(dir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });});
 const origin=session=>({userId:'owner',projectId:'default',rootSessionId:session,sessionId:session,runId:'run',callId:'call'});
 test('concurrent native sessions in one ordinary project get independent idempotent task contexts',options,async()=>{
  const [a,b,again]=await Promise.all([vcr.store.taskContext(origin('a')),vcr.store.taskContext(origin('b')),vcr.store.taskContext(origin('a'))]);

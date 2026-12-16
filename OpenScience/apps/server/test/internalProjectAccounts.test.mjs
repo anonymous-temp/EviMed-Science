@@ -41,7 +41,7 @@ test("the project ceiling counts an ordinary account's acceptance-x project, and
       for (const id of ["evimed-frontier", `methodeval-${"0a".repeat(12)}`, "evimed-learning", "evimed-sources"]) {
         assert.equal((await create({ id, name: "x" })).status, 409, `${label}: ${id}`);
       }
-    } finally { await app.close(); await rm(dataDir, { recursive: true, force: true }); }
+    } finally { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
   }
 });
 
@@ -63,7 +63,7 @@ test("an ordinary account's acceptance-x run is charged; an operator's is waived
     EvimedCreditsService.prototype.settleRun = original;
     for (const id of Object.values(ids)) await app.store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [id]).catch(() => {});
     await app.close().catch(() => {});
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   await app.listen(0, "127.0.0.1");
   for (const [kind, userId] of Object.entries(ids)) {

@@ -134,7 +134,7 @@ test("loopback operator route blocks new API mutations while health remains read
     operatorMetricsToken: token,
     requireDurableUsageLedger: false,
   });
-  t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const address = await app.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${address.port}`;
   const operator = { authorization: `Bearer ${token}`, "content-type": "application/json" };
@@ -177,7 +177,7 @@ test("runtime creation releases its read fence inside an ambient PostgreSQL tran
     databaseUrl: isolatedDatabaseUrl, databasePoolMax: 4, databaseConnectionTimeoutMs: 2000,
     requireDurableUsageLedger: false,
   });
-  t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await app.listen(0, "127.0.0.1");
   const user = await app.store.devUser();
   const project = await app.store.requireProject(user, "default");
@@ -224,7 +224,7 @@ test("one-connection cold readers share actual plugin admission without starving
     // This composition-only fixture deliberately never starts HTTP or workers.
     try { await app.close(); }
     catch (error) { if (error.code !== "ERR_SERVER_NOT_RUNNING") throw error; await app.store.close(); }
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   await app.maintenanceService.initialize();
   const user = await app.store.devUser();

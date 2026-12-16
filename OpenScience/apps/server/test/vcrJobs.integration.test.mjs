@@ -289,7 +289,7 @@ test("a synthesis that fits its CPU budget is queued; one that cannot finish is 
       && /2000 行 × 40 列 × 5 份/.test(error.message) && /列数减到/.test(error.message));
     const stored = await store.rows("SELECT id FROM evimed_vcr.jobs WHERE study_id=$1", [study.id]);
     assert.equal(stored.length, 1, "the refused one stored nothing");
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("inactive or deleted studies refuse new jobs and cannot claim previously queued work", options, async () => {

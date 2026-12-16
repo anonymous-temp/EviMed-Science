@@ -203,7 +203,7 @@ test("the migration rehearsal runs in CI on the test database and refuses any da
 test("a numeric log is a green run only when every declared case ran, passed and none skipped itself", async (t) => {
   const check = path.join(openScience, "scripts/vcr/check-numeric-log.sh");
   const directory = await mkdtemp(path.join(os.tmpdir(), "vcr-numeric-log-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await mkdir(path.join(directory, "engine/tests/numeric"), { recursive: true });
   await writeFile(path.join(directory, "engine/tests/numeric/A.R"), ['vcr_case("A1", c("AC-04"), function() {', "})", 'vcr_case("A2", c("AC-04"), function() {', "})", '# vcr_case("A3", c("AC-04"), function() {', ""].join("\n"));
   await writeFile(path.join(directory, "engine/tests/numeric/B.R"), 'vcr_case("B1", c("AC-04"), function() {\n})\n');

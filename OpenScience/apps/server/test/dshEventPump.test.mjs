@@ -582,7 +582,7 @@ test("a real turn through the mock DSH kernel reaches the SSE channel as run/eve
   const mock = await startMockDshRuntime();
   t.after(async () => {
     await mock.close();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   /** @param {string} method @param {Record<string, any>} args */

@@ -29,7 +29,7 @@ async function compose(extra) {
   const address = await app.listen(0, "127.0.0.1");
   return { app, base: `http://127.0.0.1:${address.port}`, dataDir };
 }
-const close = async (/** @type {any} */ running) => { await running.app.close(); await rm(running.dataDir, { recursive: true, force: true }); };
+const close = async (/** @type {any} */ running) => { await running.app.close(); await rm(running.dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); };
 const ask = (/** @type {any} */ running, /** @type {string} */ route, /** @type {boolean} */ authorised = true) =>
   fetch(`${running.base}${route}`, { headers: authorised ? { authorization: `Bearer ${TOKEN}` } : {} });
 

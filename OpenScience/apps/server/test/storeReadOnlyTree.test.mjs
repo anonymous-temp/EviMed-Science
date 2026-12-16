@@ -48,7 +48,7 @@ test("a project and an account are deleted even when a run left read-only direct
     await store.deleteUser(user);
     assert.ok(await missing(user.rootDir), "the account's directory is gone");
   } finally {
-    await rm(dataDir, { recursive: true, force: true }).catch(() => {});
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }).catch(() => {});
   }
 });
 
@@ -71,7 +71,7 @@ test("restoring access never follows a link out of the tree being removed", asyn
     assert.equal((await stat(outside)).mode & 0o777, 0o555, "the linked directory keeps its mode");
   } finally {
     await chmod(outside, 0o755).catch(() => {});
-    await rm(outside, { recursive: true, force: true }).catch(() => {});
-    await rm(dataDir, { recursive: true, force: true }).catch(() => {});
+    await rm(outside, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }).catch(() => {});
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }).catch(() => {});
   }
 });

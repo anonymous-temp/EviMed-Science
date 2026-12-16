@@ -67,7 +67,7 @@ test("the exported verifier executes independently and rejects declared size or 
   const f = fixture();
   const reply = await f.exporter.export("owner", "project", f.parent.versionId);
   const root = await mkdtemp(path.join(os.tmpdir(), "evimed-export-verify-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   for (const [name, bytes] of Object.entries(unzipSync(reply.bytes))) {
     const target = path.join(root, name); await mkdir(path.dirname(target), { recursive: true }); await writeFile(target, bytes);
   }

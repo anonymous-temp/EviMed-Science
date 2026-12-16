@@ -24,7 +24,7 @@ test("report line evidence preserves numbering and excludes code fences", () => 
 
 test("delivered reports receive advisory notices; revision notes, outside paths and VCR stay out", async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), "jev-report-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await writeFile(path.join(root, "report.md"), "Research result\nA backstage diary");
   await writeFile(path.join(root, "revision-notes.md"), "Technical changes");
   await symlink("/etc/hosts", path.join(root, "outside.md"));
@@ -52,7 +52,7 @@ test("delivered reports receive advisory notices; revision notes, outside paths 
  * @param {import("node:test").TestContext} t @param {Record<string, string>} files */
 async function workspaceOf(t, files) {
   const root = await mkdtemp(path.join(os.tmpdir(), "jev-register-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   for (const [name, text] of Object.entries(files)) await writeFile(path.join(root, name), text);
   return { id: "p", userId: "u", workspaceDir: root };
 }
@@ -139,7 +139,7 @@ test("the run store applies the scope and the cap it was configured with when a 
   /** @param {string} projectId @param {Record<string, any>} [options] @param {Record<string, any>} [dispatch] */
   const finishWith = async (projectId, options = {}, dispatch = {}) => {
     const root = await mkdtemp(path.join(os.tmpdir(), "jev-store-"));
-    t.after(() => rm(root, { recursive: true, force: true }));
+    t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
     const project = { id: projectId, userId: "owner", rootDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, ".openscience") };
     await mkdir(project.workspaceDir, { recursive: true });
     await mkdir(project.metaDir, { recursive: true });

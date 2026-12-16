@@ -48,7 +48,7 @@ async function archive(dataDir, dispatchId, { body = BODY, candidate = {}, recei
 
 test("the newest complete archive of the method is found, and restored at account level with where it came from", async (t) => {
   const dataDir = await mkdtemp(path.join(tmpdir(), "evimed-restore-method-"));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  t.after(() => rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await archive(dataDir, "method-distillation-old", { body: `${BODY}\n\nAn older draft.`, at: new Date("2026-09-20T00:00:00Z") });
   await archive(dataDir, "method-distillation-new", {
     at: new Date("2026-09-21T00:00:00Z"),

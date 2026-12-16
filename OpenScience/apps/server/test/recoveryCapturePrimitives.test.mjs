@@ -48,7 +48,7 @@ function tarEntries(archive) {
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(await realpath(os.tmpdir()), "recovery-primitives-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const data = path.join(root, "data");
   const backups = path.join(root, "backups");
   await mkdir(data, { mode: 0o750 });

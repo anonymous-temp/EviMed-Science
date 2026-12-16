@@ -153,7 +153,7 @@ test("--check passes on freshly built graphs and fails once one is hand edited",
     assert.match(drifted.stderr, /out of date/);
     assert.match(drifted.stderr, new RegExp(`\\+ edge ${dropped.from} -> ${dropped.to}`));
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -169,7 +169,7 @@ test("an execution receipt with no run id behind it is refused rather than belie
     assert.equal(built.status, 1, "a receipt naming no run must fail the build");
     assert.match(built.stderr, /records no run id/);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -188,7 +188,7 @@ test("a side file cannot mint an executed edge by claiming one was executed", as
     assert.equal(built.status, 1, "a proposal file claiming an execution must fail the build");
     assert.match(built.stderr, /may only carry model edges/);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -262,6 +262,6 @@ test("a collected receipt becomes an executed edge, which is the whole point", a
     assert.equal(executed.length, 1, "the receipt reached the graph");
     assert.equal(executed[0].validatedBy, "run_real_1", "and carries the run that proved it");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

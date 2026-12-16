@@ -110,7 +110,7 @@ test("account search is wired to the authenticated app and keeps upstream expiry
     assert.equal(requested.length, count);
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -150,6 +150,6 @@ test("collection reads share the app API rate limit before making another upstre
     assert.equal(reads, 1);
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

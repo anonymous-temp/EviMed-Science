@@ -118,7 +118,7 @@ test("a project with no active capsule mounts nothing, and leaves no directory t
     // writable path the design says is read-only.
     assert.equal(existsSync(directory), false, "a project with no methods must leave no methods directory");
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -129,7 +129,7 @@ test("a control plane without a capsule service mounts nothing rather than faili
     assert.equal(result.count, 0);
     assert.equal(existsSync(directory), false);
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -189,7 +189,7 @@ test("two approved work-style entries mount as two read-only SKILL.md files with
     // The account's one list is read, the way `CapsuleService.recall` reads it.
     assert.deepEqual(capsules.calls.slice(0, 1), ["active:alice"]);
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -218,7 +218,7 @@ test("candidate, retired, sources-layer and non-work-style entries are not mount
     assert.equal(result.count, 1);
     assert.deepEqual(await mounted(directory), ["kept"]);
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -244,7 +244,7 @@ test("an assistant's note and a received entry no model verdict covered are cont
     assert.equal(result.count, 1);
     assert.deepEqual(await mounted(directory), ["judged"]);
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -282,7 +282,7 @@ test("a received entry the scan held for a toxic herb's dose above its bound is 
     const selected = await selectCapsuleMethods(capsules, { userId: "alice", projectId: "paper1" });
     assert.deepEqual(selected.map((method) => method.id), ["in-range"]);
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -311,7 +311,7 @@ test("approved methods are found past the first page of a capsule's entries", as
     assert.equal(pages[0].endsWith(":"), true, "the first read carries no cursor");
     assert.equal(pages.slice(1).every((call) => !call.endsWith(":")), true, "the later reads carry the served cursor");
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -382,7 +382,7 @@ test("an entry approved today is mounted from a later page, ahead of a newer one
     assert.equal(pages.length, 3, "250 entries at 100 to a page is three reads; stopping earlier ranks a page, not a capsule");
     assert.ok(pages.length <= MAX_CAPSULE_ENTRY_PAGES);
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -438,7 +438,7 @@ test("paging is bounded by the page bound, whether or not the capsule offers mou
       "a launch reads eight capsules this deep before the runtime starts; ten pages is what that budget affords",
     );
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -488,7 +488,7 @@ test("a hostile entry id cannot escape the methods directory", async () => {
     );
     assert.notEqual(capsuleMethodDirectoryName("../../etc"), capsuleMethodDirectoryName("../../etd"));
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -525,7 +525,7 @@ test("the directory is rebuilt, so a retired method disappears from the next run
     assert.equal(third.count, 0);
     assert.equal(existsSync(directory), false, "retiring the last method takes the directory with it");
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -552,7 +552,7 @@ test("a deleted capsule is skipped and a real read failure is not swallowed", as
       (error) => /** @type {any} */ (error)?.code === "product_store_unavailable",
     );
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -577,7 +577,7 @@ test("no more than the mount cap is written, and which methods survive is decide
       "the five oldest confirmations are the five that stay in the capsule",
     );
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -609,7 +609,7 @@ test("the byte budget truncates the mounted set, because every method is re-inli
       "what survives truncation is what the user most recently confirmed",
     );
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -635,7 +635,7 @@ test("one method larger than the whole budget is still mounted, and nothing foll
     assert.ok(result.bytes > MAX_MOUNTED_CAPSULE_METHOD_BYTES);
     assert.deepEqual(await mounted(directory), ["only-method"]);
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -681,7 +681,7 @@ test("the account's own methods take the budget first; what a received pack brou
     assert.equal(selected[0].received, false);
     assert.ok(selected.slice(1).every((method) => method.received === true));
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -753,7 +753,7 @@ test("a learned method costs the budget its card, not its text, so long ones sti
     assert.deepEqual(manager.statsAll().methodMounts,
       { launches: 2, promptBytes: 2 * launched.promptBytes, leftOut: 2, refreshes: 0, refreshFailures: 0, maxPromptBytes: ownBytes + cards - 1 });
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -793,7 +793,7 @@ test("a symlinked methods directory is refused", async () => {
       (error) => /** @type {any} */ (error)?.code === "path_forbidden",
     );
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -878,7 +878,7 @@ test("scratch fixtures write nothing outside the temporary project", async () =>
     await materializeCapsuleMethods({ capsules: fakeCapsules(), project, directory });
     assert.equal(await readFile(path.join(project.rootDir, "sentinel"), "utf8"), "keep");
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -931,7 +931,7 @@ test("the directory is brought to the selection in place: it survives, a changed
     await materializeCapsuleMethods({ capsules: null, learning, project, directory });
     assert.equal(existsSync(directory), false);
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -956,7 +956,7 @@ test("the selection file says which learned method is there for which reason, an
     // Another question that picks another reason is another mount.
     assert.notEqual((await materializeCapsuleMethods({ ...options, query: "something about kayak river notes" })).version, asked.version);
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

@@ -255,6 +255,6 @@ test("the four first-party Office skills execute independent artifact smoke test
       });
     }
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

@@ -92,6 +92,6 @@ test("the launch plan writes the switches into the container", async () => {
     assert.ok(off.includes("EVIMED_RUN_POLICY_ENABLED=0"));
     assert.ok(off.includes("EVIMED_EVIDENCE_ENABLED=1"));
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

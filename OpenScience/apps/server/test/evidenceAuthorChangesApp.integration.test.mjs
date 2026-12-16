@@ -17,7 +17,7 @@ const PASSWORD = "test-only-changes-password";
 const accounts = { author: `writer${suffix}`, reader: `reader${suffix}` };
 /** @type {any} */ let isolated, dataDir;
 before(async () => { if (!databaseUrl) return; isolated = await createGeoTestDatabase(databaseUrl, "authorchanges"); dataDir = await mkdtemp(path.join(tmpdir(), "evimed-author-changes-")); });
-after(async () => { await isolated?.drop(); if (dataDir) await rm(dataDir, { recursive: true, force: true }); });
+after(async () => { await isolated?.drop(); if (dataDir) await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 /** The app composed with `overrides`; `run` gets the app and a caller signed in as each account. */
 async function withApp(/** @type {Record<string, any>} */ overrides, /** @type {(api: any) => Promise<void>} */ run) {

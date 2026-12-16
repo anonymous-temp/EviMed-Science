@@ -72,6 +72,6 @@ test("a delayed authenticated upload and old account epoch cannot recreate purge
     assert((await service.upload(current, "skill", Buffer.from("new account input"))).resourceId);
   } finally {
     await database?.close(); await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`); await admin.end();
-    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

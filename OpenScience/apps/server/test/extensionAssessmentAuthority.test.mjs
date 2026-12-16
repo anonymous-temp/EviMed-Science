@@ -9,7 +9,7 @@ import { createExtensionAssessmentAuthority, assertExtensionAssessmentAuthority,
 import { ExtensionGenerationService, verifyExtensionGeneration, extensionGenerationRoot } from '../src/extensionGenerationService.mjs';
 const D='sha256:'+'a'.repeat(64);
 async function fixture(t) {
-  const root=await fs.mkdtemp(path.join(os.tmpdir(),'assessment-authority-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'assessment-authority-'));t.after(()=>fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const recordPath=path.join(root,'admission.json'),keys=generateKeyPairSync('ed25519'),now=Date.parse('2026-10-03T12:00:00Z');
   const entry={id:'fixture',coordinate:{kind:'npm',name:'fixture',version:'1.0.0'},executionClass:'isolated-tool',integrity:D},artifact={artifactDigest:D,adapterRevision:D};
   const composed=extensionProofAdapterRevision(D,D,value=>createHash('sha256').update(value).digest('hex'));

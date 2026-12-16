@@ -60,7 +60,7 @@ test("the rebuild command restores the capsule half of the index from the contro
     await database.close();
     await store.close();
     await index.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   await store.createUser(userId, "test-only-rebuild-password", "rebuild");
@@ -103,7 +103,7 @@ test("the rebuild command restores the capsule half of the index from the contro
 
 test("the rebuild command refuses to run against a deployment with no index selected", options, async (t) => {
   const dataDir = await mkdtemp("/tmp/evimed-rebuild-index-");
-  t.after(async () => { await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   // `builtin` is the term matcher: there is no index to rebuild, and the useful
   // answer is which provider the deployment is on rather than a stack trace.
   const result = await run(process.execPath, [script, "--user", "nobody", "--json"], {
@@ -176,7 +176,7 @@ test("a failure on another account's index job leaves that job retryable", optio
     await database.close();
     await store.close();
     await index.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const documents = new ProductDocuments(database);
@@ -228,7 +228,7 @@ test("a capsule finished by another worker is waited for, not reported as a fail
     await database.close();
     await store.close();
     await index.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const documents = new ProductDocuments(database);

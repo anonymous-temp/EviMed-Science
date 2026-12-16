@@ -33,7 +33,7 @@ async function fixture(t) {
   const sources = new SourceService(documents, jobs);
   t.after(async () => {
     await database.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])", [[owner, other]]);
-    await database.close(); await rm(root, { recursive: true, force: true });
+    await database.close(); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   await database.query("INSERT INTO evimed_control.users(id,name,auth_type) VALUES($1,'Owner','development'),($2,'Other','development')", [owner, other]);
   await database.query("INSERT INTO evimed_control.projects(user_id,id,name,quota_bytes) VALUES($1,'default','Default',1048576),($2,'default','Default',1048576)", [owner, other]);

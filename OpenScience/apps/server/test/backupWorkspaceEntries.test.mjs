@@ -56,7 +56,7 @@ async function scratch(t) {
   const root = await mkdtemp(path.join(await realpath(tmpdir()), "backup-entries-"));
   t.after(async () => {
     await execute("chmod", ["-R", "u+rwx", root]).catch(() => {});
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   return root;
 }

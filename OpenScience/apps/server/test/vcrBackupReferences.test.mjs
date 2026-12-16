@@ -27,7 +27,7 @@ test('a capture receipt names files by relative location, and anything that coul
 
 async function plane(t) {
   const root = await mkdtemp(path.join(await realpath(os.tmpdir()), 'vcr-refs-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   return root;
 }
 
@@ -64,7 +64,7 @@ test('verification tells a missing file from a file with other bytes, and does n
 // dump taken before the archive, and the archive held against what the dump names.
 async function archiveAndRestore(t, root) {
   const work = await mkdtemp(path.join(await realpath(os.tmpdir()), 'vcr-refs-work-'));
-  t.after(() => rm(work, { recursive: true, force: true }));
+  t.after(() => rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const phrase = path.join(work, 'phrase');
   await writeFile(phrase, 'fixture-passphrase-for-live-plane-archive\n', { mode: 0o400 });
   const env = { ...process.env, OPEN_SCIENCE_BACKUP_STRICT: 'false', OPEN_SCIENCE_BACKUP_PASSPHRASE_FILE: phrase,

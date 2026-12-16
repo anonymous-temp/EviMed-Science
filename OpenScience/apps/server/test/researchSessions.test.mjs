@@ -17,7 +17,7 @@ async function withApp(fn) {
     await fn({ app, base, dataDir });
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -295,7 +295,7 @@ test("a conversation's source scope is stored with its session, survives a secon
     }
     assert.equal((await store.get(project, "ses_scope")).sourceScope, null, "a refusal changes nothing");
   } finally {
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -332,5 +332,5 @@ test("explicit selected-empty scope survives persistence and project mode clears
     assert.deepEqual((await sessions.setSourceScope(project, "ses_empty", [], "selected")).sourceScope, []);
     assert.deepEqual((await sessions.get(project, "ses_empty")).sourceScope, []);
     assert.equal((await sessions.setSourceScope(project, "ses_empty", [], "project")).sourceScope, null);
-  } finally { await rm(dataDir, { recursive: true, force: true }); }
+  } finally { await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

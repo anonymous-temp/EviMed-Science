@@ -100,5 +100,5 @@ test("E7-L8 a hold covers the deadline and one full configured sweep plus proces
       }
     }
     assert.equal(checked, 3 * sweeps.length);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

@@ -184,7 +184,7 @@ test("a file alias of a GEO business module retains the guarded module identity"
     for (const text of [`import { GeoStore } from '${specifier}';`, `export * from '${specifier}';`, `await import('${specifier}');`, `require('${specifier}');`]) {
       assert.throws(() => assertGeoImports("newClinicalReader.mjs", text), assert.AssertionError);
     }
-  } finally { await rm(directory, { recursive: true, force: true }); }
+  } finally { await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("shared context helpers remain supplied-data identity and attribution operations", async () => {

@@ -54,7 +54,7 @@ test('a deployment written under other source cannot show a record as qualified,
 
 /** The real protected reader over a real directory, and the real routes over a stub store: what a researcher's browser receives. */
 async function fixture(t){
-  const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'evimed-qualification-label-')));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'evimed-qualification-label-')));t.after(()=>fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   let observed=identity;
   const reader=new ExtensionQualification({root,secret:'test-only-qualification-secret-with-enough-bytes',currentIdentity:async()=>observed,surfaces:async()=>surfaces});
   const file=path.join(root,hash(entry.id)+'.json');

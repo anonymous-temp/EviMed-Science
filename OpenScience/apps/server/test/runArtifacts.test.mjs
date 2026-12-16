@@ -115,7 +115,7 @@ test("the ledger's runs carry their artifact kinds, old runs included, and the a
     assert.deepEqual(states.at(-1)?.artifactCounts, listed.artifactCounts);
     await store.closeAll();
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

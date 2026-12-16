@@ -191,7 +191,7 @@ async function setup(t, initial = fixture.events) {
     return store;
   };
   let store = makeStore();
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   return {
     project, bindings, routed,
     get store() { return store; },

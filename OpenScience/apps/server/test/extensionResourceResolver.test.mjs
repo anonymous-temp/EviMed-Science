@@ -54,10 +54,7 @@ test('trusted provenance, exact bytes and ownership, never upload flags, authori
       code: 'extension_access_denied'
     });
   } finally {
-    await fs.rm(root, {
-      recursive: true,
-      force: true
-    });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 test('trusted targets are scoped and exclusive; contained outputs never choose paths', async () => {
@@ -111,10 +108,7 @@ test('trusted targets are scoped and exclusive; contained outputs never choose p
       code: 'extension_contract_invalid'
     });
   } finally {
-    await fs.rm(root, {
-      recursive: true,
-      force: true
-    });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -139,5 +133,5 @@ test('active-workspace outputs share project-wide quota and target binding chang
       sha256: sha(bytes), contentBase64: bytes.toString('base64'), codeExecuted: false } };
     await assert.rejects(resolver.publish(scope, { targetId: 'result_one', format: 'ipynb' }, output), { status: 413 });
     await assert.rejects(fs.stat(path.join(workspace, 'new.ipynb')), { code: 'ENOENT' });
-  } finally { await fs.rm(root, { recursive: true, force: true }); }
+  } finally { await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

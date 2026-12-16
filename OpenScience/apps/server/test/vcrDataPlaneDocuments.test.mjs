@@ -49,7 +49,7 @@ function memoryStore() {
 
 async function world(t, { extractor = 'real', config = {}, scanReader = null } = {}) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'vcr-plane-docs-')));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const planeDir = path.join(root, 'plane');
   await fs.mkdir(planeDir);
   const appConfig = { dataDir: path.join(root, 'data'), vcrDataPlaneDir: planeDir, vcrDataPlaneHostDir: planeDir, vcrDataMaxBytes: 50 * 1024 * 1024, runtimeContainerImage: 'img',

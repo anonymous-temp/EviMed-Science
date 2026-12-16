@@ -68,7 +68,7 @@ async function world({ limits = {}, changes = [], startWaitMs = 8_000, gate = nu
   };
   const notebook = async (team) => path.join(dir, "research", team.id, "notebook.jsonl");
   const write = async (team, entry) => appendFile(await notebook(team), `${JSON.stringify({ v: 1, at: iso(state.now), ...entry })}\n`);
-  return { teams, project, state, calls, docs, finish, notebook, write, dir, close: () => rm(dir, { recursive: true, force: true }) };
+  return { teams, project, state, calls, docs, finish, notebook, write, dir, close: () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) };
 }
 
 const start = (w, over = {}) => w.teams.create(w.project, { title: "核验 SGLT2 抑制剂心衰住院的 Meta 分析", kind: "verification", requestId: "req-00000001", ...over });

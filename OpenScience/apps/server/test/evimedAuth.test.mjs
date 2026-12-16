@@ -164,7 +164,7 @@ async function withApp(overrides, body) {
     await body({ app, dataDir, base: `http://127.0.0.1:${address.port}`, store: /** @type {any} */ (app).store });
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

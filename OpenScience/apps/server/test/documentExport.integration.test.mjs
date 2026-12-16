@@ -59,7 +59,7 @@ before(async () => {
     authorize: async user => { if (user.id !== 'alice' && !(user.id === 'bob' && membership)) throw new Error('unauthorized'); },
   });
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 const request = () => service.request({ id: 'alice' }, { projectId: 'project', source: { artifactId: 'report.md' }, formats: ['docx','pdf','html'] });
 const worker = () => new DocumentExportWorker({ service, jobs, controller, admission: client => heavyWorkAdmission(client, 'render') });
 

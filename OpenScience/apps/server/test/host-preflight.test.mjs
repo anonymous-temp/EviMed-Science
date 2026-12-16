@@ -18,7 +18,7 @@ import { signDeepSeekReleaseReceipt } from "../../../scripts/ops/deepseek-kernel
 
 test("only the exact root-owned knowledge-plugin shared key permission is accepted", async (t) => {
   const dir = await mkdtemp(path.join(process.cwd(), ".key-policy-test-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(dir, "key");
   await writeFile(file, "synthetic-key", { mode: 0o440 });
   const original = fs.fstatSync;
@@ -118,7 +118,7 @@ test("host preflight accepts only a matching non-fake DeepSeek release receipt w
     OPEN_SCIENCE_MODEL_GATEWAY_SIGNING_SECRET_HOST_FILE: "./secrets/model-gateway-signing-key.txt",
   });
   const fixture = await deploymentFixture(values);
-  t.after(() => rm(fixture.dir, { recursive: true, force: true }));
+  t.after(() => rm(fixture.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const receiptFile = path.join(fixture.dir, "secrets/deepseek-release-receipt.json");
   const signingSecret = "host-preflight-signing-secret-with-at-least-32-bytes";
   await writeFile(path.join(fixture.dir, "secrets/model-gateway-signing-key.txt"), `${signingSecret}\n`, { mode: 0o600 });
@@ -180,7 +180,7 @@ test("host preflight env parser preserves explicit values and rejects duplicates
 
 test("host preflight requires an exact HTTPS Caddy domain and immutable release inputs", async (t) => {
   const fixture = await deploymentFixture();
-  t.after(() => rm(fixture.dir, { recursive: true, force: true }));
+  t.after(() => rm(fixture.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
   const valid = validateDeploymentConfig(fixture.values, fixture.envFile);
   assert.equal(valid.publicUrl.origin, "https://science.example.com");
@@ -261,7 +261,7 @@ test("host preflight requires an exact HTTPS Caddy domain and immutable release 
 
 test("host preflight requires a private no-follow local-auth password file", async (t) => {
   const fixture = await deploymentFixture();
-  t.after(() => rm(fixture.dir, { recursive: true, force: true }));
+  t.after(() => rm(fixture.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
   assert.throws(
     () => validateDeploymentConfig(
@@ -368,7 +368,7 @@ test("host preflight verifies Docker, images, Compose, release identity, and pub
     OPEN_SCIENCE_PREFLIGHT_OBJECT_STORAGE: "true",
     OPEN_SCIENCE_OBJECT_BACKUP_URI: "s3://research-backups/open-science/prod",
   }));
-  t.after(() => rm(fixture.dir, { recursive: true, force: true }));
+  t.after(() => rm(fixture.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const calls = [];
   const checks = [];
   const imageInfo = `sha256:${"b".repeat(64)}|linux|amd64`;
@@ -444,7 +444,7 @@ test("host preflight verifies Docker, images, Compose, release identity, and pub
 
 test("host preflight fails before Docker when the deployment env file is not private", async (t) => {
   const fixture = await deploymentFixture();
-  t.after(() => rm(fixture.dir, { recursive: true, force: true }));
+  t.after(() => rm(fixture.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await chmod(fixture.envFile, 0o644);
 
   await assert.rejects(
@@ -463,7 +463,7 @@ test("host preflight refuses a runtime image no container references", async (t)
   // a host-wide `docker system prune -a` took it, and nobody found out until
   // somebody submitted work and got runtime_image_unavailable.
   const fixture = await deploymentFixture(deploymentValues());
-  t.after(() => rm(fixture.dir, { recursive: true, force: true }));
+  t.after(() => rm(fixture.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const imageInfo = `sha256:${"b".repeat(64)}|linux|amd64`;
   const execute = (command, args) => {
     if (command === "uname") return "7.0.0-30-generic";
@@ -552,7 +552,7 @@ test("a host that cannot confine the agent's shell is refused before deployment"
 
 test("serving floor cannot be lowered below 5 GiB by an explicit setting", async (t) => {
   const fixture = await deploymentFixture();
-  t.after(() => rm(fixture.dir, { recursive: true, force: true }));
+  t.after(() => rm(fixture.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   for (const bytes of [1, 1024 ** 3, 4_200_000_000, 5 * 1024 ** 3 - 1]) {
     assert.throws(() => validateDeploymentConfig({ ...fixture.values, OPEN_SCIENCE_PREFLIGHT_MIN_FREE_BYTES: String(bytes) }, fixture.envFile), { code: "preflight_disk_floor" });
   }
@@ -562,7 +562,7 @@ test("serving floor cannot be lowered below 5 GiB by an explicit setting", async
 
 test("4.2 GB serving capacity fails before image inspection or any write operation", async (t) => {
   const fixture = await deploymentFixture(deploymentValues({ OPEN_SCIENCE_PREFLIGHT_MIN_FREE_BYTES: String(5 * 1024 ** 3) }));
-  t.after(() => rm(fixture.dir, { recursive: true, force: true }));
+  t.after(() => rm(fixture.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const calls = [];
   await assert.rejects(runHostPreflight({
     envFile: fixture.envFile, processEnv: {}, platform: "linux",
@@ -587,7 +587,7 @@ test("host preflight selects aggregate replay only with exact isolated URL, imag
     OPEN_SCIENCE_RESULT_REPLAY_IMAGE: "evimed-result-replay:revision", OPEN_SCIENCE_VCR_ENABLED: "false",
     OPEN_SCIENCE_EVIMED_WORKLOAD_SIGNING_SECRET_HOST_FILE: "./secrets/workload-key.txt" });
   const fixture = await deploymentFixture(values);
-  t.after(() => rm(fixture.dir, { recursive: true, force: true }));
+  t.after(() => rm(fixture.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const key = path.join(fixture.dir, "secrets/workload-key.txt");
   await writeFile(key, `${"a".repeat(64)}\n`, { mode: 0o600 });
   const config = validateDeploymentConfig(values, fixture.envFile);
@@ -606,7 +606,7 @@ test("host preflight refuses a configured replay image with the wrong architectu
     OPEN_SCIENCE_RESULT_REPLAY_IMAGE: "evimed-result-replay:revision",
     OPEN_SCIENCE_EVIMED_WORKLOAD_SIGNING_SECRET_HOST_FILE: "./secrets/workload-key.txt" });
   const fixture = await deploymentFixture(values);
-  t.after(() => rm(fixture.dir, { recursive: true, force: true }));
+  t.after(() => rm(fixture.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await writeFile(path.join(fixture.dir, "secrets/workload-key.txt"), `${"a".repeat(64)}\n`, { mode: 0o600 });
   const calls = [];
   await assert.rejects(runHostPreflight({ envFile: fixture.envFile, online: false, processEnv: {}, platform: "linux",
@@ -631,7 +631,7 @@ test("host preflight starts a deployment without an EviMed evidence key, and sti
   // and each researcher saves their own where they use it. Named and present, it
   // is still one credential in a private regular file.
   const fixture = await deploymentFixture();
-  t.after(() => rm(fixture.dir, { recursive: true, force: true }));
+  t.after(() => rm(fixture.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const withKey = (value) => ({ ...fixture.values, OPEN_SCIENCE_EVIMED_API_KEY_HOST_FILE: value });
   assert.doesNotThrow(() => validateDeploymentConfig(fixture.values, fixture.envFile), "a real key");
   for (const absent of ["", "/dev/null"]) {

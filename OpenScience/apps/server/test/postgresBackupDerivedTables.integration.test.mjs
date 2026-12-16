@@ -126,7 +126,7 @@ async function sourceDatabase({ frontier }) {
  */
 async function runBackup(t, name, { damage = "" } = {}) {
   const root = await mkdtemp(path.join(await realpath(tmpdir()), "pg-derived-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const bin = path.join(root, "bin");
   await mkdir(bin);
   const trace = path.join(root, "commands.jsonl");

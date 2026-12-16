@@ -21,7 +21,7 @@ const runtimeOf = (project, close) => ({ kind: RUNTIME_KERNEL_NAME, url: `http:/
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), "os-retired-owner-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const manager = new RuntimeManager({ runtimeMode: "kernel", runtimeSandboxMode: "docker", maxRunningRuntimes: 4, maxRunningRuntimesPerUser: 4 }, {});
   manager.runtimeBusy = async () => false;
   t.after(() => manager.closeAll());

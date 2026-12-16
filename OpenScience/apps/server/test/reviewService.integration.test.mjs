@@ -70,7 +70,7 @@ after(async () => {
   if (!database) return;
   await database.query("DELETE FROM evimed_control.users WHERE id=$1", [userId]);
   await database.close();
-  await fs.rm(workspace, { recursive: true, force: true });
+  await fs.rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 /** A streamed answer from the reviewer model. @param {any} value */

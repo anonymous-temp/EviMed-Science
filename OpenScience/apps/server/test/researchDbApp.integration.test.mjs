@@ -76,7 +76,7 @@ test('in production the connector needs an allowlist and an owner-only keyring f
   } finally {
     for (const app of apps.reverse()) await app.close();
     if (previous === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous;
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

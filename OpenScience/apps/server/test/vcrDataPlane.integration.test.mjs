@@ -56,7 +56,7 @@ before(async () => {
 after(async () => {
   if (database) await database.close();
   await isolated?.drop();
-  if (dataPlaneDir) await fs.rm(dataPlaneDir, { recursive: true, force: true });
+  if (dataPlaneDir) await fs.rm(dataPlaneDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 /** @param {string} sql @param {unknown[]} [values] */

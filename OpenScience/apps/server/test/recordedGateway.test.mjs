@@ -21,7 +21,7 @@ import {
 /** @param {(dir: string) => Promise<void>} body */
 async function withTempDir(body) {
   const dir = await mkdtemp(path.join(tmpdir(), "os-fixtures-"));
-  try { await body(dir); } finally { await rm(dir, { recursive: true, force: true }); }
+  try { await body(dir); } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 
 test("the key is the upstream request, so two bodies to one endpoint are two fixtures", () => {

@@ -231,7 +231,7 @@ function runtimeManager(activeToken = "runtime-token") {
 
 test("DeepSeek configuration prefers secret files and keeps a safe host-development gateway default", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "model-gateway-config-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const keyFile = path.join(root, "deepseek.key");
   const signingFile = path.join(root, "gateway-signing.key");
   await writeFile(keyFile, "file-deepseek-key\n", { mode: 0o600 });
@@ -258,7 +258,7 @@ test("DeepSeek configuration prefers secret files and keeps a safe host-developm
 
 test("DeepSeek and model-gateway secret files must be private on POSIX", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "model-gateway-secret-mode-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const keyFile = path.join(root, "deepseek.key");
   const signingFile = path.join(root, "gateway-signing.key");
   await writeFile(keyFile, "file-deepseek-key\n", { mode: 0o600 });
@@ -742,7 +742,7 @@ test("a forwarded answer is counted against the account that asked for it", asyn
   // through, and it authenticates the runtime, so it knows whose call it is.
   // Nothing else in the system can say both at once.
   const dataDir = await mkdtemp(path.join(tmpdir(), "os-gateway-usage-"));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  t.after(() => rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const upstream = createServer(async (req, res) => {
     for await (const _chunk of req) { /* consume */ }
     const body = JSON.stringify({
@@ -786,7 +786,7 @@ test("a forwarded answer is counted against the account that asked for it", asyn
 
 test("a call the provider refused is not billed", async (t) => {
   const dataDir = await mkdtemp(path.join(tmpdir(), "os-gateway-usage-"));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  t.after(() => rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const upstream = createServer(async (req, res) => {
     for await (const _chunk of req) { /* consume */ }
     res.writeHead(429, { "content-type": "application/json" });

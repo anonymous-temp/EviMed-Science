@@ -10,7 +10,7 @@ import { decodeSkillArchive } from '../src/skillArchive.mjs'
 
 test('real ZIP upload, owned artifact hydration and pinned native provider preserve the skill and resources', async t => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'evimed-skill-import-')))
-  t.after(() => rm(root, { recursive: true, force: true }))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }))
   const artifacts = new SkillLibraryArtifacts({ root, parseSkill: parsePersonalSkill, decodeArchive: decodeSkillArchive })
   const file = Buffer.from('---\nname: imported-method\ndescription: Evidence method\n---\n# Method\nRead the preserved evidence.\n')
   const resource = Buffer.from('study,event_count\nexample,4\n')

@@ -14,7 +14,7 @@ async function withApp(overrides, run) {
   const dataDir = await mkdtemp(path.join(tmpdir(), "os-evidence-feed-app-"));
   const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", operatorMetricsToken: "test-only-metrics-token", ...overrides });
   const address = await app.listen(0, "127.0.0.1");
-  try { await run(`http://127.0.0.1:${address.port}`); } finally { await app.close(); await rm(dataDir, { recursive: true, force: true }); }
+  try { await run(`http://127.0.0.1:${address.port}`); } finally { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 
 test("with the public pages off, both feed paths answer 404 by name to a request that carries no session", async () => {

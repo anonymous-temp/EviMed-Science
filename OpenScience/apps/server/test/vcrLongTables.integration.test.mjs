@@ -45,7 +45,7 @@ before(async () => {
   vcr.recordsOriginals.receipts = receipts;
   intake = createVcrDataIntake({ store: vcr.store, dataStore: vcr.dataStore, dataPlane: vcr.dataPlane, sources: receipts, resolveProject: async () => project, recordsImport: vcr.recordsImport });
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 const fixture = (name) => fs.readFile(path.join(MCP_DIR, "test", "fixtures", "vcr_imports", name));
 const newStudy = async () => {

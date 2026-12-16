@@ -22,7 +22,7 @@ async function withHostedApp(fn) {
     await fn({ base });
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

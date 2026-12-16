@@ -137,6 +137,6 @@ test("through the server: dependents, the vault, the delivered files and the com
     for (const user of users) await app.store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [user.id]);
     if (listening) await app.close();
     else await app.store.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

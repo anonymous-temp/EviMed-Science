@@ -199,7 +199,7 @@ test("a runtime is given the gateway where the module is on and the ledger exist
     // The tool is never withheld: with no address it answers `semantics_disabled` itself (it is not an optional tool).
     assert.doesNotMatch(environment({ ...launch, dataSemanticsEnabled: false }).EVIMED_DISABLED_TOOLS, /dataset_semantics/);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

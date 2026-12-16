@@ -278,7 +278,7 @@ test('source inspection binds exact tracked bytes and inventories and refuses sy
     await fs.rename(path.join(fixtureEngine, 'R/engine.R'), path.join(directory, 'outside.R'));
     await fs.symlink(path.join(directory, 'outside.R'), path.join(fixtureEngine, 'R/engine.R'));
     await assert.rejects(readValidationSource(directory, sha), /source_symlink_refused/);
-  } finally { await fs.rm(directory, { recursive: true, force: true }); }
+  } finally { await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('staging uses an atomic regular 0644 file and refuses links, directories and non-root installs', async () => {
@@ -301,7 +301,7 @@ test('staging uses an atomic regular 0644 file and refuses links, directories an
     await assert.rejects(writeMethodValidation(path.join(directory, 'parent-link/evidence.json'), evidence));
     if (process.getuid?.() !== 0) await assert.rejects(writeMethodValidation(path.join(directory, 'install.json'), evidence, { install: true }), /installation_requires_root/);
     assert.deepEqual((await fs.readdir(directory)).filter(name => name.startsWith('.')), []);
-  } finally { await fs.rm(directory, { recursive: true, force: true }); }
+  } finally { await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('protected install policy rejects writable ancestors and non-root ownership', () => {

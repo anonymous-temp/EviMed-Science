@@ -157,7 +157,7 @@ for (const code of ['runtime_prompt_admission_busy', 'memory_context_publication
   const binding = { sessionId: 'root', mode: 'open-domain', agentId: null, agentVersion: null, runtimeAgent: null };
   const ledger = new AgentRunStore({ get: async () => binding }, { model: 'fixture', readSessionHistory: async () => [] });
   ledger.scheduleMonitor = () => {};
-  t.after(async () => { await ledger.closeProject(project); await rm(root, { recursive: true, force: true }); });
+  t.after(async () => { await ledger.closeProject(project); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   let busy = true, sent = 0;
   manager.ensureContextPolicyGeneration = async () => {
     if (busy && code === 'memory_context_publication_busy') throw new HttpError(409, code, 'Busy');
@@ -185,7 +185,7 @@ test('a stop admission failure still writes the real durable intent before cance
   const binding = { sessionId: 'root', mode: 'open-domain', agentId: null, agentVersion: null, runtimeAgent: null };
   const ledger = new AgentRunStore({ get: async () => binding }, { model: 'fixture', readSessionHistory: async () => [],
     withPromptAdmission: async () => { throw new HttpError(409, 'runtime_prompt_admission_busy', 'Admission unavailable'); } });
-  t.after(async () => { await ledger.closeProject(project); await rm(root, { recursive: true, force: true }); });
+  t.after(async () => { await ledger.closeProject(project); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const { run } = await ledger.reserveRun(project, binding, { baselineCursor: null });
   assert.equal(await ledger.noteStopRequest(project, { sessionId: binding.sessionId }), run.id);
   assert.equal(await ledger.promptStopRequested(project, binding.sessionId, run.id), true);

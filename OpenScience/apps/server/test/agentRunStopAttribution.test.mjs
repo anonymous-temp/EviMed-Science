@@ -23,7 +23,7 @@ async function fixture(options = {}) {
   const route = { sessionId: binding.sessionId, effectiveAgentId: binding.agentId, effectiveAgentVersion: binding.agentVersion, effectiveRuntimeAgent: binding.runtimeAgent };
   let turn = 0;
   const start = async () => store.dispatch(project, { ...route, dispatchId: `turn-${++turn}` }, async () => ({ accepted: true }));
-  return { project, binding, store, clock, start, close: async () => { await store.closeProject(project); await rm(root, { recursive: true, force: true }); } };
+  return { project, binding, store, clock, start, close: async () => { await store.closeProject(project); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } };
 }
 /** What the monitor writes when it sees a turn end in an abort: a cancel with nobody named. */
 const monitorCancel = { status: "canceled", errorCode: "runtime_canceled", artifacts: [] };

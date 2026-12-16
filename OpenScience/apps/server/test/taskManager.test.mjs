@@ -84,7 +84,7 @@ test("close waits for terminal task writes after the active count reaches zero",
     await closing;
     await Promise.allSettled([...manager.tasks.values()].map((task) => task.runPromise));
     await manager.close();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -161,7 +161,7 @@ test("task queue enforces per-project concurrency while preserving cross-project
         .filter(Boolean),
     );
     await manager.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -197,7 +197,7 @@ test("task queue rejects work when the global queue is full", async () => {
     assert.equal((await manager.list(ctxB)).length, 0);
   } finally {
     await manager.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -236,7 +236,7 @@ test("task queue rejects work when the project queue is full", async () => {
     assert.equal((await manager.list(ctxB)).length, 1);
   } finally {
     await manager.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -267,7 +267,7 @@ test("a running task is canceled, and its command is told to stop", async () => 
   } finally {
     await Promise.allSettled([...manager.tasks.values()].map((task) => task.runPromise).filter(Boolean));
     await manager.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -286,6 +286,6 @@ test("a task that outlives the command timeout times out, and its command is tol
   } finally {
     await Promise.allSettled([...manager.tasks.values()].map((task) => task.runPromise).filter(Boolean));
     await manager.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

@@ -57,7 +57,7 @@ async function fixture(fn, { deleteStatus = 200, dispatchStatus = 202 } = {}) {
   })));
   const at = (method, url) => requests.findIndex((item) => item.method === method && item.url === url);
   try { await fn({ root, run, records, requests, at, setRun: (value) => { current = value; }, failPolls: () => { pollFailure = true; }, transport: (mode) => { pollTransport = mode; }, hangArtifacts: () => { artifactHang = true; } }); }
-  finally { await new Promise((resolve) => server.close(resolve)); await fs.rm(root, { recursive: true, force: true }); }
+  finally { await new Promise((resolve) => server.close(resolve)); await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 const cancelled = (requests) => requests.some((request) => /\/cancel$/.test(request.url));
 const stopped = (requests) => requests.some((request) => /stop_runtime/.test(request.url));

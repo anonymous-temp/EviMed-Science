@@ -13,7 +13,7 @@ import { readinessBackup } from "../src/server.mjs";
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(await realpath(tmpdir()), "pg-readiness-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(root, "status/state.json");
   await mkdir(path.dirname(file));
   const tables = [{ schema: "evimed_control", table: "users", rows: "2" }];

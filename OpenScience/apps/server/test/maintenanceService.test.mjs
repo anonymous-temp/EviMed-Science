@@ -254,7 +254,7 @@ test("TaskManager keeps already queued work intact while maintenance pauses clai
   }, async () => { invoked += 1; }, { claimAllowed: () => allowed });
   t.after(async () => {
     await manager.close();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const project = { id: "project", userId: "user", rootDir: root, metaDir };
   const ctx = { config: {}, store: {}, runtimeManager: {}, commands: {}, req: { url: "/api/tasks", headers: {}, socket: {} },

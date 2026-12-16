@@ -173,7 +173,7 @@ test("the reader's verification carries the notices and keeps its verdicts; off,
     const off = await createCommandRegistry({ config, runtimeManager: {} }).invoke("claim_verification", { path: matrixPath }, { config, project });
     assert.equal("updates" in off.claims[0].sources[0], false);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
