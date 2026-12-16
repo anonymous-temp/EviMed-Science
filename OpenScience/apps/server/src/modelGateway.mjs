@@ -1186,7 +1186,8 @@ export async function pipeModelGatewayBody(body, res, signal, maxBytes, onChunk 
  *           attributeRun?: (caller: { userId: string, projectId: string, sessionId?: string | null }) => Promise<string | null>,
  *           runPurpose?: (request: { userId: string, projectId: string, runId: string | null }) => Promise<string>,
  *           serviceCaller?: { identify: (token: string) => { service: string, purpose: string, maxBodyBytes: number } | null,
- *             admit: (caller: { purpose: string }, estimatedCost: number) => Promise<{ userId: string, projectId: string }> } | null }} [options]
+ *             admit: (caller: { purpose: string }, estimatedCost: number) => Promise<{ userId: string, projectId: string }> } | null,
+ *           engineRunLive?: ((caller: { userId: string, projectId: string, runId?: string | null }) => Promise<boolean>) | null }} [options]
  *   `attributeRun` names the ledger run an interactive runtime's request
  *   belongs to (see below); a bounded runtime's token already carries one.
  *   `runPurpose` says what that run's requests are for in the usage ledger:
