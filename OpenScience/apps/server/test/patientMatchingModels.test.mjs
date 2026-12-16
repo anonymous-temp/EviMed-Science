@@ -52,8 +52,8 @@ test('rerank returns exact candidate identities; an invalid provider order prese
   assert.equal(result.data.fallback, true);
 });
 
-test('typed fit asks Jev once per candidate with the pinned profile and the five-level rubric, without changing the review model', async () => {
-  const config = { reviewJevModel: 'jev-1.13.0' };
+test('typed fit on TypeSafe asks Jev once per candidate with the pinned profile and the five-level rubric, without changing the review model', async () => {
+  const config = { decisionProvider: 'typesafe', reviewJevModel: 'jev-1.13.0' };
   const seen = [];
   const ports = createPatientMatchingModelPorts({ config,
     authorize: async () => ({ userId: 'user-a', projectId: 'project-a' }),

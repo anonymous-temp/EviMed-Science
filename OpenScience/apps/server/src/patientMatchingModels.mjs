@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { priceUsage, REFERENCE_PRICE_LIST, maskOutboundIdentifiers } from '@evimed/domain';
 import { JEV_FIT_INSTRUCTIONS, JEV_FIT_LEVELS, JEV_GRADED_LEVELS, expectedGradedGain, profileIdentity } from '@evimed/patient-matching-core';
 import { patientMatchingConfiguration } from './patientMatchingConfiguration.mjs';
+import { PINNED } from './pinnedVersions.mjs';
 import { callJev } from './jevModel.mjs';
 import { callModelForControlPlane } from './modelGateway.mjs';
 import { newestWindow, PROFILE_INPUT_CHARS } from './patientMatchingProfile.mjs';
@@ -91,6 +92,27 @@ export function profileAnswer(content) {
  * other candidates are still asked.
  */
 export const PATIENT_MATCHING_PROVIDER_REFUSAL_CODES = Object.freeze(['jev_auth_failed', 'jev_request_refused', 'jev_payment_required', 'jev_model_unknown', 'jev_unconfigured']);
+
+/**
+ * The decision model the typed fit asks: the platform's decision provider (config.mjs `reviewJevSettings`), Bailian on DashScope by
+ * default (owner, 2026-12-01; for patient matching too since 2026-12-16), TypeSafe's Jev only when `OPEN_SCIENCE_DECISION_PROVIDER` is
+ * `typesafe`. On Bailian: the `dashscope.decision` pin's model and question ceiling with the DashScope key, at the endpoint the judge port
+ * uses (its `OPEN_SCIENCE_DECISION_API_BASE` override included, which is also the origin `vcrCloudDestinations` lists for the cloud
+ * permission). On TypeSafe: the matching profile's Jev pin at TypeSafe's endpoint, as before. Never a mix of the two: a Jev model is
+ * never sent to Bailian, a DashScope key never to TypeSafe.
+ * @param {any} config @param {{ triageModel: string }} profile
+ * @returns {{ provider: 'dashscope' | 'typesafe', model: string, apiBase: string, apiKey: string, maxQuestions: number | null }}
+ */
+export function patientMatchingDecisionSettings(config, profile) {
+  const provider = config.decisionProvider ?? 'dashscope';
+  if (provider === 'typesafe') return { provider, model: String(profile.triageModel ?? ''), apiBase: String(config.typesafeApiBase || 'https://api.typesafe.ai/v1'), apiKey: String(config.typesafeApiKey ?? ''), maxQuestions: null };
+  if (provider !== 'dashscope') throw failure('patient_matching_decision_provider_invalid');
+  const pin = PINNED.dashscope?.decision ?? {};
+  // loadConfig wrote the judge port's Bailian endpoint into reviewJevApiBase only when it chose Bailian; a hand-written config may not have.
+  const apiBase = String((config.decisionProvider === 'dashscope' && config.reviewJevApiBase) || pin.apiBase || '').replace(/\/+$/, '');
+  const maxQuestions = Number(pin.maxQuestions);
+  return { provider, model: String(pin.model ?? ''), apiBase, apiKey: String(config.dashscopeApiKey ?? ''), maxQuestions: Number.isSafeInteger(maxQuestions) && maxQuestions >= 1 ? maxQuestions : null };
+}
 
 /** @param {{config:any,usageLedger?:any,authorize:(envelope:any,request:any)=>Promise<any>,fetchImpl?:typeof fetch,callJevImpl?:typeof callJev,callModelImpl?:typeof callModelForControlPlane}} dependencies */
 export function createPatientMatchingModelPorts({ config, usageLedger = null, authorize, fetchImpl = fetch, callJevImpl = callJev, callModelImpl = callModelForControlPlane }) {
@@ -219,19 +241,22 @@ export function createPatientMatchingModelPorts({ config, usageLedger = null, au
       } catch (error) { return reply('failed', 'The patient profile summary is unavailable.', { code: /^(?:patient_matching_)[a-z0-9_]+$/.test(error?.code ?? '') ? error.code : 'patient_matching_profile_failed' }); }
     },
     /**
-     * Jev's five-level typed fit for each candidate (the ranking policy's second order). One request per candidate with the patient's
-     * passages and that trial's whole record; at most eight in flight. A candidate whose request fails keeps no score and is ranked by
-     * the rerank order alone, so one failed request never fails discovery.
+     * The decision model's five-level typed fit for each candidate (the ranking policy's second order), on the configured provider
+     * (`patientMatchingDecisionSettings`). One request per candidate with the patient's passages and that trial's whole record; at most
+     * eight in flight. A candidate whose request fails keeps no score and is ranked by the rerank order alone, so one failed request never
+     * fails discovery. The fusion weights (`RANKING_POLICY`, triallink-3) were chosen on Jev's readings; no measurement on Bailian's
+     * decision model exists yet, so they are kept as they are and the reply names the provider and model that produced the scores.
      */
     async jevFit(/** @type {any} */ envelope) {
       try {
         const rows = candidates(envelope.input);
-        // Jev's rubric, so TypeSafe whatever provider the judge port is on (config.mjs `reviewJevSettings`).
-        const endpoint = config.typesafeApiBase ?? 'https://api.typesafe.ai/v1';
-        const actor = await authorize(envelope, { destination: new URL(endpoint).origin, operation: 'priority' });
+        const decision = patientMatchingDecisionSettings(config, profile);
+        let destination = '';
+        try { destination = new URL(decision.apiBase).origin; } catch { throw failure('patient_matching_model_unconfigured'); }
+        const actor = await authorize(envelope, { destination, operation: 'priority' });
         if (!actor?.userId || actor.projectId !== envelope.scope.projectId || actor.userId !== envelope.scope.actorId) throw failure('patient_matching_model_access_denied');
         const assertModelAccess = async () => {
-          const current = await authorize(envelope, { destination: new URL(endpoint).origin, operation: 'priority' });
+          const current = await authorize(envelope, { destination, operation: 'priority' });
           if (current?.userId !== actor.userId || current?.projectId !== actor.projectId) throw failure('patient_matching_model_access_denied');
         };
         const questions = { fit: { type: 'score', instructions: JEV_FIT_INSTRUCTIONS, criteria: [...JEV_FIT_LEVELS] }, graded: { type: 'score', instructions: JEV_FIT_INSTRUCTIONS, criteria: [...JEV_GRADED_LEVELS] } };
@@ -247,7 +272,7 @@ export function createPatientMatchingModelPorts({ config, usageLedger = null, au
             if (refused) { scores[at] = { registryId: row.registryId, score: null, code: refused.code, skipped: true }; continue; }
             asked += 1;
             try {
-              const answer = await callJevImpl({ config: { ...config, decisionProvider: 'typesafe', decisionApiKey: config.typesafeApiKey ?? '', reviewJevMaxQuestions: null, reviewJevModel: profile.triageModel, reviewJevApiBase: endpoint }, usageLedger, fetchImpl, assertModelAccess }, { userId: actor.userId, projectId: actor.projectId, runId: actor.runId,
+              const answer = await callJevImpl({ config: { ...config, decisionProvider: decision.provider, decisionApiKey: decision.apiKey, reviewJevMaxQuestions: decision.maxQuestions, reviewJevModel: decision.model, reviewJevApiBase: decision.apiBase }, usageLedger, fetchImpl, assertModelAccess }, { userId: actor.userId, projectId: actor.projectId, runId: actor.runId,
                 purpose: 'kernel', operation: 'patient-matching-fit', module: 'patient-matching', taskId: envelope.input.taskId ?? null, state: { patient_note: envelope.input.query, trial_record: row.text }, questions, signal: envelope.signal });
               const value = answer.answers?.fit;
               if (value?.type !== 'score' || !Number.isFinite(value.score) || value.score < 0 || value.score > JEV_FIT_LEVELS.length - 1
@@ -264,7 +289,7 @@ export function createPatientMatchingModelPorts({ config, usageLedger = null, au
         }));
         const answered = scores.filter(row => row.score !== null).length;
         return reply(answered === rows.length ? 'complete' : answered ? 'partial' : 'failed', answered ? 'Typed fit scores saved for ranking; they do not establish eligibility.' : 'Typed fit scores are unavailable; the rerank order stands.',
-          { model: model ?? profile.triageModel, rubric: 'jev-fit-graded-5-v2', scores, answered,
+          { provider: decision.provider, model: model ?? decision.model, rubric: 'jev-fit-graded-5-v2', scores, answered,
             ...(refused ? { code: refused.code, stopped: { code: refused.code, asked, skipped: rows.length - asked } } : {}) });
       } catch (error) { return reply('failed', 'Typed fit scores are unavailable; the rerank order stands.', { code: /^(?:patient_matching_|jev_|judge_|usage_)[a-z0-9_]+$/.test(error?.code??'') ? error.code : 'patient_matching_priority_failed' }); }
     },
