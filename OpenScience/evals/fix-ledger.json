@@ -5157,6 +5157,19 @@
   "test": "runtime/mcp/evimed-research/test/test_status_hold.py::test_a_working_answer_is_never_returned_before_the_hold_and_no_wait_outlives_its_bound",
   "note": "Counterexample: test_counterexample_a_three_hour_queue_costs_about_ninety_turns_not_thousands (hold patched to 0 gives more than 5000 turns for a three-hour queue; with the hold at most 94). Positive controls: an ended job is answered at the read that sees it end, and hold 0 keeps the previous wait. The hold grows 30/60/90/120 s per job and stays inside the kernel's 180 s MCP tool-call timeout; notifications/cancelled releases a held call. Enumerated cases (stdlib), since hypothesis is not installed on the dev box.",
   "class": "guard"
+ },
+ {
+  "id": "OPS-1216-QUALIFICATION-LABEL",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(ops): a missing paired research proof is a label at the switch; a failing proof still stops it",
+  "source": [
+   "Release 3 switch 2026-12-16 13:21Z: host-release-switch refused evimed-748ac619366a-1 ('missing-or-invalid-proof') because no paired A/B proof existed; owner 12-16 ruled out A/B evaluations for releases and 10-04 ruled receipts are labels, not gates. The switch went through with a host-side owner override."
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/researchQualificationLabel.test.mjs::counterexample kept: a proof that exists and fails still stops the switch",
+  "note": "No proof: the switch continues and prints a label. A proof that fails: refused unless shared/ops-source-<rev>/qualification/OWNER-OVERRIDE names the decision.",
+  "class": "guard"
  }
  ]
 }

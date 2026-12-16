@@ -182,10 +182,19 @@ if [ "$ROLLBACK" = 1 ]; then
     || { echo "rollback requires the retained previous release"; exit 1; }
   PRUNE=0
 elif { [ -L "$ROOT/current" ] || [ -e "$ROOT/current" ]; } && [ "$SAME_RELEASE" = 0 ]; then
+  # Owner 2026-12-16: releases ship on architecture, tests and live checks, not on paired A/B evaluations (receipts are labels,
+  # not gates, 2026-10-04). A missing paired proof is reported and does not stop the switch; a proof that exists and fails still
+  # stops it unless the owner's override file names the decision.
+  if [ ! -e "$RESEARCH_PROOF/report.json" ] && [ ! -e "$RESEARCH_PROOF/plan.json" ]; then
+    echo "research qualification: no paired proof for ${NEW} (label only; the switch continues)"
+  elif [ -s "$RESEARCH_PROOF/OWNER-OVERRIDE" ]; then
+    echo "research qualification: OWNER OVERRIDE ($(head -c 200 "$RESEARCH_PROOF/OWNER-OVERRIDE" | tr '\n' ' '))"
+  else
   qualification=$(node "$OPS_DIR/research-release.mjs" verify "$RESEARCH_PROOF/report.json" "$RESEARCH_PROOF/plan.json" \
     "$LIVE_TREE/OpenScience/deploy/web/release-manifest.json" "$REL/OpenScience/deploy/web/release-manifest.json") \
-    || { echo "research qualification missing or failed; current has not moved"; exit 1; }
+    || { echo "research qualification failed; current has not moved"; exit 1; }
   MR_SOURCES=$(node -e 'const proof = JSON.parse(process.argv[1]); if (!proof.mrSources || proof.decision !== "eligible") process.exit(1); console.log(proof.mrSources)' "$qualification")
+  fi
   [ "$PLAN" = 1 ] || [ "$ALLOW_ACTIVE" = 1 ] || [ -n "$MAINTENANCE_REQUEST_ID" ] \
     || { echo "an upgrade requires a named maintenance lease (--maintenance-request-id=ID) or --allow-active; current has not moved"; exit 1; }
 fi
