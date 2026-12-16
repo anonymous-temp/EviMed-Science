@@ -5196,6 +5196,18 @@
   "test": "apps/server/test/hostReleaseSwitch.test.mjs::a maintenance switch refuses unknown activity and preserves the lease when health or release fails",
   "note": "The refusal is unchanged (unknown activity under a lease still stops the switch); it now prints the answer: HTTP status, or the state, lease, activity and blockers that were not owned and drained.",
   "class": "error-mapping"
+ },
+ {
+  "id": "DEPS-1216-SEMVER",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(deps): semver 5.7.3 under ali-oss's urllib — GHSA-rfgr-cjwv-66j6 failed the dependency audit",
+  "class": "dependency",
+  "source": [
+   "main CI 2026-12-16 13:42Z (web: Audit production dependencies): semver 5.7.2 via apps/server > ali-oss 6.23.0 > urllib 2.44.1 > default-user-agent > os-name > win-release; patched in 5.7.3 (same major, same API)."
+  ],
+  "kind": "not-property-testable",
+  "reason": "dependency"
  }
  ]
 }

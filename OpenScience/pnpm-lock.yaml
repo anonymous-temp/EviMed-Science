@@ -7,6 +7,7 @@ settings:
 overrides:
   ws@>=8.0.0 <8.23.0: 8.23.0
   unzipper@<0.12.4: 0.12.5
+  semver@<5.7.3: 5.7.3
   '@deepseek-ai/cordis': 4.2.0
   '@deepseek-ai/cordis-plugin-group': 1.2.0
   '@deepseek-ai/cordis-plugin-include': 1.2.0
@@ -4864,8 +4865,8 @@ packages:
   sdk-base@2.0.1:
     resolution: {integrity: sha512-eeG26wRwhtwYuKGCDM3LixCaxY27Pa/5lK4rLKhQa7HBjJ3U3Y+f81MMZQRsDw/8SC2Dao/83yJTXJ8aULuN8Q==}
 
-  semver@5.7.2:
-    resolution: {integrity: sha512-cBznnQ9KjJqU67B52RMC65CMarK2600WFnbkcaiwWq3xy/5haFJlshgnpjovMVJ+Hff49d8GEn0b87C5pDQ10g==}
+  semver@5.7.3:
+    resolution: {integrity: sha512-kM18BPOqTi0+TB68703/GJRpAML5Me+IDQsR1J26YB3EFKKNEyHIVZuWDX7+WKQB3tHwDwgk24BfhdpWUbytvQ==}
     hasBin: true
 
   semver@6.3.1:
@@ -9265,7 +9266,7 @@ snapshots:
   make-dir@2.1.0:
     dependencies:
       pify: 4.0.1
-      semver: 5.7.2
+      semver: 5.7.3
 
   markdown-table@3.0.4: {}
 
@@ -10367,7 +10368,7 @@ snapshots:
     dependencies:
       get-ready: 1.0.0
 
-  semver@5.7.2: {}
+  semver@5.7.3: {}
 
   semver@6.3.1: {}
 
@@ -10998,7 +10999,7 @@ snapshots:
 
   win-release@1.1.1:
     dependencies:
-      semver: 5.7.2
+      semver: 5.7.3
 
   word-wrap@1.2.5: {}
 

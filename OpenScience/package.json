@@ -169,6 +169,7 @@
     "overrides": {
       "ws@>=8.0.0 <8.23.0": "8.23.0",
       "unzipper@<0.12.4": "0.12.5",
+      "semver@<5.7.3": "5.7.3",
       "@deepseek-ai/cordis": "4.2.0",
       "@deepseek-ai/cordis-plugin-group": "1.2.0",
       "@deepseek-ai/cordis-plugin-include": "1.2.0",
