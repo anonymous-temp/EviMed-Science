@@ -1732,6 +1732,26 @@ test("a session that does the work itself is handed the capability's method, its
   assert.deepEqual(injectedSkills, ["clinical-evidence-synthesis"]);
 });
 
+test("revision evidence instructions travel with professional methods only", async () => {
+  const f = await nativePolicyFixture();
+  // The submit tool is visible even to an unbound root making an ordinary spreadsheet.
+  assert.ok(f.ctx.toolNames().includes("evimed_submit_deliverable"));
+  for (const name of f.ctx.toolNames()) {
+    assert.doesNotMatch(JSON.stringify(f.ctx.toolDefinition(name)), /removed-claims/, name);
+  }
+  let checked = 0;
+  for (const contractKind of CONTRACT_KINDS) {
+    if (contractKind === "file-deliverable") continue;
+    const input = { manifest: { id: "writer" }, item: { id: "d1", contractKind }, skillBodies: [] };
+    const delegated = buildDelegation({ ...input, briefExcerpt: "Brief", toolFilter: ["evimed_submit_deliverable"] });
+    for (const prompt of [buildInlineMethod(input), delegated.prompt]) {
+      assert.equal(prompt.split("removed-claims").length, 2, contractKind);
+      checked++;
+    }
+  }
+  assert.ok(checked > 0);
+});
+
 test("an ordinary file in a plan binds no capability and hands the root no method, whatever capability it names", async () => {
   // GA02 / GA25 (2026-10-12): an ordinary file is planned with `file-deliverable`. A model that writes a capability beside it
   // has not asked for that capability's method and tools, and a plan of files must not narrow or widen the root.

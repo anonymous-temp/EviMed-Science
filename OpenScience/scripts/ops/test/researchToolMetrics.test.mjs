@@ -1,10 +1,12 @@
 // The research tools' measures and the report that reads their speed (audit 2026-12-11, E3 §G/§H; review R2 #17).
 //   - evals/research-tool-metrics.json names, for every tool 科研工具 lists, a quality metric whose instrument exists and two
 //     speed metrics; its case counts are the instruments' own; no score is written without a date and a source.
-//   - every long workflow's skill carries the same "show results as they come" paragraph, word for word (one wording, decision a).
+//   - every long workflow's skill carries the same "show results as they come" paragraph, word for word (one wording, decision a),
+//     stated as outcomes and boundaries (2026-12-12): no fixed step count, no first look without a source, the person's format first.
+//   - a managed job's wait ends at a terminal state, a stalled updatedAt or the engine's wall clock, not a call count from an estimate.
 //   - scripts/ops/run-stage-timing.mjs turns run-ledger events and model-call rows into per-run stage timing.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -59,13 +61,18 @@ const LONG_WORKFLOWS = [
   "evidence-appraisal", "statistical-analysis", "manuscript-support",
 ];
 
-/** @param {string} body */
+/**
+ * The section from its heading to the end of its numbered list: the next heading, or the first blank line after the list.
+ * @param {string} body
+ */
 function earlyResultsSection(body) {
   const start = body.indexOf("## Show results as they come\n");
   if (start < 0) return null;
-  const end = body.indexOf("\n## ", start + 4);
-  const fallback = body.indexOf("\n\n", body.indexOf("4. The full result replaces the first look", start));
-  return body.slice(start, end > 0 && (fallback < 0 || end < fallback) ? end : fallback).trimEnd();
+  const list = body.indexOf("\n\n1. ", start);
+  const heading = body.indexOf("\n## ", start + 4);
+  const afterList = list < 0 ? -1 : body.indexOf("\n\n", list + 2);
+  const ends = [heading, afterList].filter((at) => at > 0);
+  return body.slice(start, ends.length ? Math.min(...ends) : body.length).trimEnd();
 }
 
 test("E3-first-result-1: every long workflow's skill carries the one 'show results as they come' paragraph, word for word", () => {
@@ -75,6 +82,43 @@ test("E3-first-result-1: every long workflow's skill carries the one 'show resul
   for (const [id, section] of sections) assert.equal(section, first, `${id} carries the same wording`);
   for (const phrase of ["`todo_write`", "`present`", "first look", "engine job"]) assert.ok(first.includes(phrase), phrase);
   assert.equal(sections.length, 14);
+});
+
+/** A fixed step or round count in prose: "five to eight steps", "3 rounds", "at most four passes". @param {string} text */
+const fixedCount = (text) => /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)(?:\s*(?:to|-|–)\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+))?\s+(?:steps|rounds|iterations|drafts|passes)\b/iu.test(text);
+
+test("E3-first-result-2: the paragraph sets outcomes and boundaries, not a quota: no fixed step count, nothing written without a source, the person's form first", () => {
+  const section = /** @type {string} */ (earlyResultsSection(read("capability-skills/clinical-evidence-synthesis/SKILL.md")));
+  // The control: the wording this replaced carried a fixed count, and the detector sees it.
+  assert.ok(fixedCount("1. Open with a short step list (`todo_write`, five to eight steps in the person's language)"), "the detector flags the old quota");
+  assert.ok(!fixedCount(section), "no fixed number of steps or rounds");
+  assert.ok(section.includes("as many steps as the work actually has"), "the step list follows the work");
+  assert.ok(section.includes("Once there is something sourced to say"), "a first look waits for something sourced");
+  assert.ok(section.includes("With nothing sourced yet, say what is under way instead of writing one"), "no first look written from nothing");
+  assert.ok(section.includes("A form, length or file type the person asked for overrides these defaults"), "the person's format comes first");
+  assert.ok(section.includes("rewritten only when its inputs or the request changed"), "no regeneration of a file already handed over");
+  assert.ok(section.includes("never an interim result it has not written"), "the engine-job boundary stays");
+});
+
+/** A status-call budget computed from an estimated duration, e.g. ⌈120 × 60 / 45⌉ or "about 240 status calls". @param {string} text */
+const derivedCallBudget = (text) => /⌈[^⌉]*⌉|\b\d+\s+status\s+calls\b|calls\s+are\s+ever\s+useful/u.test(text.replace(/\s+/gu, " "));
+
+test("E3-poll-bound-1: a managed job's wait is bounded by its terminal state, a stalled updatedAt and the engine's wall clock, never by a call count derived from an estimate", () => {
+  // The control: the wording this replaced is what the detector flags.
+  assert.ok(derivedCallBudget("The card allows up to two hours, so at most ⌈120 × 60 / 45⌉ status\n   calls are ever useful"));
+  assert.ok(derivedCallBudget("so it needs at most about 240\n   status calls"));
+  const polling = ["bibliometric-analysis", "mendelian-randomization", "meta-analysis", "peer-review", "research-topic-selection"];
+  for (const id of polling) {
+    const body = read(`capability-skills/${id}/SKILL.md`);
+    assert.ok(!derivedCallBudget(body), `${id} derives a call count from an estimate`);
+    assert.ok(body.replace(/\s+/gu, " ").includes("`updatedAt` has not moved for 10 minutes"), `${id} keeps the stall boundary`);
+    assert.ok(body.replace(/\s+/gu, " ").toLowerCase().includes("the engine's own wall clock ends a job that overruns"), `${id} names the engine's own limit`);
+  }
+  const offenders = readdirSync(path.join(root, "capability-skills"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && existsSync(path.join(root, "capability-skills", entry.name, "SKILL.md")))
+    .map((entry) => entry.name)
+    .filter((id) => derivedCallBudget(read(`capability-skills/${id}/SKILL.md`)));
+  assert.ok(offenders.length === 0, `call budgets derived from estimates: ${offenders.join(", ")}`);
 });
 
 test("E3-parallel-reading-1: reading may be delegated in clinical-evidence-synthesis, only as verbatim passages that pass the check", () => {

@@ -5,7 +5,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-export const NEUTRAL_PERSONA = "You are a helpful general-purpose assistant working in {{cwd}}, running on the {{model}} model, and you reply in the user's language.";
+export const NEUTRAL_PERSONA = "You are a helpful general-purpose assistant running on the {{model}} model, and you reply in the user's language.";
 
 /**
  * Replace the folded `prefix: >-` block of the `id: persona` row with one line.

@@ -186,6 +186,7 @@ TASK_FIXTURES = {
     "clinical_trial_search": {"query": "type 2 diabetes metformin", "limit": 2},
     "patent_search": {"query": "pembrolizumab biomarker", "limit": 2},
     "pharmacy_reference_search": {"query": "阿司匹林", "limit": 2},
+    "research_knowledge_search": {"query": "random effects", "kind": "method", "limit": 3},
     "drug_label_search": {"drug": "metformin", "jurisdiction": "US", "limit": 1},
     "adr_case_query": {"drug": "aspirin", "adverseEvent": "haemorrhage", "limit": 2},
     "adr_signal_analysis": {

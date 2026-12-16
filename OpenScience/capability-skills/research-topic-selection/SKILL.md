@@ -17,12 +17,12 @@ from a direction and never touches data.
 
 ## Show results as they come
 
-This work takes many minutes; the person sees its shape and its first findings early, not only at the end.
+This work takes many minutes. The person sees early what is under way and gets each sound result as soon as it exists; the full deliverable still arrives at the end. A form, length or file type the person asked for overrides these defaults.
 
-1. Open with a short step list (`todo_write`, five to eight steps in the person's language) and tick each step off as it finishes.
-2. As soon as there is something worth reading — what is already known about the question, the first sources read — say it in a few plain sentences, and say that it is a first look and the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
-3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply.
-4. The full result replaces the first look; where they differ, say what changed.
+1. When the work has several stages the person would want to follow, track them with `todo_write`: as many steps as the work actually has, each ticked off as it finishes.
+2. Once there is something sourced to say — what is already known about the question, the first sources read — give a first look in a few plain sentences and say that the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. With nothing sourced yet, say what is under way instead of writing one. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
+3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply. A file already handed over is rewritten only when its inputs or the request changed.
+4. The full result replaces the first look; where they differ, say what changed, without repeating what did not.
 
 ## The specialist job is an input, not the report
 
@@ -69,8 +69,8 @@ claim results the managed job did not compute.
    job and record the job id. Read it with `action=status`, that id and
    `waitSeconds=45`: the call returns as soon as the job's state changes, so
    there is nothing to poll on a timer; call again only when one has returned
-   with the job still running (at most ⌈90 × 60 / 45⌉ calls are ever useful).
-   Stop at a terminal state, or when `updatedAt` has not moved for 10 minutes,
+   with the job still running; the engine's own wall clock ends a job that
+   overruns, so keep no call count of your own. Stop at a terminal state, or when `updatedAt` has not moved for 10 minutes,
    and record the state you observed either way.
    Keep `researchDirection` as the original retrieval direction. Pass supplied
    context separately as `availableData` (string, at most 4000 characters),
@@ -115,6 +115,10 @@ failed at the model, not at the topic: start it once more with the same request
 and report the failure if it repeats.
 
 ## Evidence expansion
+
+Before settling on a gap, call `mcp__evimed__research_knowledge_search`
+for open problems and conflicting observations. Cite relevant archive matches with study family
+counts and links to the quoted sources. Report an empty result or unavailable archive explicitly.
 
 Use the configured MCP tools for evidence expansion. Consult
 `mcp__evimed__data_source_catalog` and each response for supported operations,
@@ -168,6 +172,8 @@ agenda thin:
 
 ## The novelty ledger
 
+Before ruling out a gap, check [what the cited figures and comparisons support](../evidence-numbers/references/comparisons.md).
+
 Every candidate question gets: **what already answers it, at what n, in which
 population, published where and when — and what precisely is left.** Three
 outcomes, all legitimate, each stated out loud:
@@ -185,11 +191,29 @@ outcomes, all legitimate, each stated out loud:
 "Clinically important" is not a novelty statement. The field agreeing that a
 topic matters is the reason it may already be answered.
 
+Count studies, not papers. Two papers that report the same cohort (same
+source population, period or sample, shared authors) are one dataset, never
+independent replication; a registration whose reworded title asks the same
+population, comparison and outcome is the same question. Say which overlap you
+found and on what it rests. A registry that was not searched or did not answer
+leaves the overlap check open: write that, not "none registered".
+
+Words stay within what the evidence shows: one observational study does not
+"settle" a causal question. Describe the estimate and uncertainty even when
+the interval includes the null. A claim that this is the only setting where
+measurement is possible needs a source. A falsification criterion must be
+estimable: excluding the exposed days removes the exposure it would test.
+A threshold you set yourself (a minimum
+sample, an event count) is labelled the proposal's own with its inputs;
+prediction-model validation size is driven by events, not patients.
+
 Check the closest completed work and relevant ongoing or registered studies.
 State which endpoints and settings they already cover before proposing a new
 question. Separate a proposed hypothesis or method from an established finding;
 a registry entry or protocol establishes a planned study, not an observed effect.
 If the relevant registry is unavailable, record the unresolved overlap check.
+
+Before ranking designs, check [estimands, interactions, data and staffing](references/design.md).
 
 ## Proportional evidence coverage
 
@@ -221,8 +245,10 @@ Write `evidence-map.md`, one row per work:
 `Used for` is the column that keeps this honest: a row that cannot say which
 sentence depends on it should not be in the table. Every work a number in the
 report comes from has a row here, and a record in `evidence-records.json` with
-the id the lookup returned, so a cited figure can be traced from the package
-alone.
+the id the lookup returned and the abstract or passage the number was read
+from, so a cited figure can be traced from the package alone. Every cited work,
+not only the job's sweep, gets that record; a work with none is cited without
+numbers or not at all.
 
 Every number the report states has one of three origins, and the sentence it is
 in says which. A published figure carries the `[n]` of the work it comes from in

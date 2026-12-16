@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { DISPLAY_TIME_ZONE, NOTICE_PRIORITY, NOTICE_TYPES, agendaLocalDate, connectorCredentialSpec, errorCodeMessage, runOutcomeKind, runStatusWord, summarizeGateNotices } from "@evimed/domain";
+import { ANALYSIS_NOT_RUN_CODE, DISPLAY_TIME_ZONE, NOTICE_PRIORITY, NOTICE_TYPES, agendaLocalDate, connectorCredentialSpec, errorCodeMessage, runOutcomeKind, runStatusWord, summarizeGateNotices } from "@evimed/domain";
 import { describedQualityNotices } from "./runNotices.mjs";
 import { isResearchGoalRun } from "./researchGoal.mjs";
 import { HttpError } from "./security.mjs";
@@ -146,13 +146,8 @@ function sameSemantics(item, values) {
 
 /** Durable in-app notification, question and review inbox. */
 
-/**
- * The words a finished run's notice may end its title with, and nothing else
- * (plan 2026-09-23 §5.8): 已完成, 待核对 — finished, and something in it is
- * marked for the reader to check — 未完成 and 已停止. 「研究已交付」 beside
- * 「研究已完成」 was a distinction only the delivery gate could read.
- */
-export const RUN_NOTICE_STATUS_WORDS = Object.freeze(["已完成", "待核对", "未完成", "已停止"]);
+/** All terminal labels supplied by runStatusWord, including partially completed research. */
+export const RUN_NOTICE_STATUS_WORDS = Object.freeze(["已完成", "待核对", "部分完成", "未完成", "已停止"]);
 
 /**
  * What the inbox says about a finished run: the research's own name and one
@@ -183,7 +178,8 @@ export const RUN_NOTICE_STATUS_WORDS = Object.freeze(["已完成", "待核对", 
  *          artifacts?: string[], unverifiedArtifacts?: string[], qualityNotices?: (string | Record<string, any>)[],
  *          claimSummary?: { total?: number, verified?: number, unverified?: number } | null,
  *          artifactCounts?: { deliverable?: number, revisionNotes?: number, work?: number, superseded?: number },
- *          outputFiles?: string[], presentedFiles?: string[]}} run
+ *          outputFiles?: string[], presentedFiles?: string[],
+ *          research?: { completion?: string, execution?: string, usefulFiles?: number } | null}} run
  * @returns {{ outcome: string, status: string, title: string, body: string, severity: 'safety'|'attention'|'info',
  *   pending: number, counts: { safety: number, mustFix: number, advice: number } }}
  */
@@ -204,6 +200,8 @@ export function runFinishedNotice(run) {
       : summary.mustFix;
   // The one word every surface reads a run by (`runStatusWord`, UX-5): the sidebar says the same of the same record.
   const status = runStatusWord(run, pending).label;
+  const partialResearch = finished && run?.research?.completion === "partial";
+  const emptyResearch = finished && run?.research?.completion === "none";
   const label = runLabel(run);
   const title = summary.safety > 0 ? `${label}：有 ${summary.safety} 处用药安全提示` : `${label} ${status}`;
   // Said whatever the run's outcome, except a stop: a cancel says nothing about
@@ -219,6 +217,14 @@ export function runFinishedNotice(run) {
     // and the report it left is what the reader opens next.
     const handedOver = Array.isArray(run?.presentedFiles) ? run.presentedFiles : [];
     if (handedOver.length > 0) body += ` ${outputFilesPhrase(handedOver)}`;
+    // Any other run that did not finish keeps what it wrote (principle 19), and says so: the files it named as its outputs by
+    // name, otherwise how many useful files it left. An analysis that did not run already says it in its own sentence.
+    else if (run?.errorCode !== ANALYSIS_NOT_RUN_CODE) {
+      const kept = Array.isArray(run?.outputFiles) ? run.outputFiles : [];
+      const useful = Number(run?.research?.usefulFiles);
+      if (kept.length > 0) body += ` ${outputFilesPhrase(kept)}`;
+      else if (Number.isSafeInteger(useful) && useful > 0) body += ` 已写出的 ${useful} 个文件仍在对话里。`;
+    }
     if (leftOut) body += ` ${leftOut}`;
   } else {
     // What was delivered, apart from what the run wrote for itself on the way
@@ -235,13 +241,17 @@ export function runFinishedNotice(run) {
     const where = outputs.length > 0 ? outputFilesPhrase(outputs)
       : files > 0 ? `报告和 ${files} 个文件已在对话里` : "结果已在对话里";
     body = pending > 0 ? `${where}，${pending} 处引用待核对` : where;
+    // The engine's own record says only part of the asked analysis was computed (`runResearchOutcome.mjs`): delivered, and said.
+    if (emptyResearch) body = "没有可交付的分析结果，请查看对话中的说明";
+    else if (partialResearch && run?.research?.execution === "unknown") body += "；无法核实分析是否完成，请查看对话中的说明";
+    else if (partialResearch) body += "；分析只完成了一部分，未完成的部分没有结果";
     // A finished run that left a source out says so, and that it can be added.
     if (leftOut) body += `；${leftOut}`;
   }
   // Only clinical safety may interrupt (C1); something the reader must check,
   // or a run that did not finish, is attention; a clean delivery is
   // information.
-  const severity = summary.safety > 0 ? "safety" : !finished || left.length > 0 || pending > 0 || status === "待核对" ? "attention" : "info";
+  const severity = summary.safety > 0 ? "safety" : !finished || emptyResearch || partialResearch || left.length > 0 || pending > 0 || status === "待核对" ? "attention" : "info";
   return {
     outcome, status: summary.safety > 0 ? `有 ${summary.safety} 处用药安全提示` : status, title, body, severity, pending,
     counts: { safety: summary.safety, mustFix: summary.mustFix, advice: summary.advice },
@@ -407,9 +417,12 @@ function goalContinuationNotifies(run) {
   return run?.status !== "canceled";
 }
 
-/** @param {{ outcome: string, severity: string }} notice */
+/** @param {{ outcome: string, status: string, severity: string }} notice */
 function routineCompletion(notice) {
-  return (notice.outcome === "delivered" || notice.outcome === "qualified") && notice.severity !== "safety";
+  return (notice.outcome === "delivered" || notice.outcome === "qualified")
+    && notice.severity !== "safety"
+    && notice.status !== "未完成"
+    && notice.status !== "部分完成";
 }
 
 /**

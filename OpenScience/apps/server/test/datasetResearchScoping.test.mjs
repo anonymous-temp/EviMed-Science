@@ -326,6 +326,19 @@ test("the topic preflight reports proportional coverage without fixed count bloc
     const expanded = await run();
     assert.deepEqual(expanded.issues, []);
     assert.equal(expanded.metrics.channels.length >= 5, true);
+    assert.equal(expanded.metrics.reportSourceText.status, "unreadable");
+    for (const [record, kept] of [
+      [{ id: "R1", pmid: "30000001", aiSummary: "Generated text" }, 0],
+      [{ id: "R1", pmid: "30000001", excerpt: "An observed passage" }, 1],
+    ]) {
+      await writeFile(path.join(root, "evidence-records.json"), JSON.stringify([record]), "utf8");
+      const check = await run();
+      assert.equal(check.ok, true, "source coverage cannot withhold the delivery");
+      assert.deepEqual(check.metrics.reportSourceText, {
+        status: "measured", cited: 1, preserved: kept, share: kept, metadataOnly: 1 - Number(kept), unmatched: 0,
+      });
+      assert.equal(check.warnings.some((warning) => warning.includes("metadata only")), !kept);
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

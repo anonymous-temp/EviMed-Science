@@ -2213,3 +2213,10 @@ a verb and an object (「加载更早的导出」, 「添加资料」, 「添加
 object. `navigationVocabulary.test.ts` holds it. Search results mark the words searched for (`Highlighted`, the knowledge base's own
 `highlightParts`): medical search titles and previews, and the sidebar's conversation matches.
 
+
+## Research tool picker
+
+Keep the native composer. A reversible selection appears immediately, indicates
+pending confirmation and rolls back visibly on failure. Repeating the same pick
+is idempotent. A pending selection cannot start a billed prompt. See the frontend
+design system for keyboard and recovery behavior.

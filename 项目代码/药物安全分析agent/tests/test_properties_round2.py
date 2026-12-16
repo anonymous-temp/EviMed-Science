@@ -80,7 +80,11 @@ class FakeFAERS:
     # -- evaluation of the engine's own query strings
     def _atom(self, rep: Rep, field: str, value: str) -> bool:
         raw = value.strip('"').replace('\\"', '"')
-        if field in ("patient.drug.medicinalproduct", "patient.drug.openfda.generic_name"):
+        if field in (
+            "patient.drug.medicinalproduct",
+            "patient.drug.openfda.generic_name",
+            "patient.drug.activesubstance.activesubstancename",
+        ):
             names = ([self.TARGET] if rep.target else []) + (["aspirin"] if rep.other else [])
             return raw.casefold() in names
         if field.startswith("patient.reaction.reactionmeddrapt"):

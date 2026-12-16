@@ -1003,6 +1003,7 @@ def require_method_source_alignment(project, plan, result_ids, *, entities):
             phase.data["review_action"] = "rerun_after_overrides"
         project.save_json("primary_alignment_status.json", phase, subdir="analysis")
         raise PrimaryAlignmentRequired(phase)
+    return {result_id: rows[result_id] for result_id in result_ids}
 
 
 def require_current_compiled_alignment(project):

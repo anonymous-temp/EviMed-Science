@@ -1,0 +1,101 @@
+{
+ "checks": {
+  "10.1001/jama.1994.03510330076038": {
+   "checkedAt": "2026-12-12",
+   "notices": [],
+   "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97",
+   "status": "none-found",
+   "via": "crossref works filter=updates"
+  },
+  "10.1002/(sici)1097-0258(19990215)18:3<321::aid-sim28>3.0.co;2-p": {
+   "checkedAt": "2026-12-12",
+   "notices": [],
+   "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97",
+   "status": "none-found",
+   "via": "crossref works filter=updates"
+  },
+  "10.1007/s00210-026-05748-1": {
+   "checkedAt": "2026-12-12",
+   "notices": [],
+   "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97",
+   "status": "none-found",
+   "via": "crossref works filter=updates"
+  },
+  "10.1016/j.cct.2006.04.004": {
+   "checkedAt": "2026-12-12",
+   "notices": [],
+   "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97",
+   "status": "none-found",
+   "via": "crossref works filter=updates"
+  },
+  "10.1056/NEJM198907203210301": {
+   "checkedAt": "2026-12-12",
+   "notices": [],
+   "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97",
+   "status": "none-found",
+   "via": "crossref works filter=updates"
+  },
+  "10.1080/01621459.1967.10482947": {
+   "checkedAt": "2026-12-12",
+   "notices": [],
+   "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97",
+   "status": "none-found",
+   "via": "crossref works filter=updates"
+  },
+  "10.1080/14740338.2024.2416243": {
+   "checkedAt": "2026-12-12",
+   "notices": [
+    {
+     "doi": "10.1080/14740338.2025.2542063",
+     "type": "retraction"
+    }
+   ],
+   "responseSha256": "96a6088848b32e54f25d4a38c82bef1b40130c859bf874fd35213ee6b72f294e",
+   "status": "retracted",
+   "via": "crossref works filter=updates"
+  },
+  "10.1093/biomet/6.1.1": {
+   "checkedAt": "2026-12-12",
+   "notices": [],
+   "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97",
+   "status": "none-found",
+   "via": "crossref works filter=updates"
+  },
+  "10.1111/j.2517-6161.1995.tb02031.x": {
+   "checkedAt": "2026-12-12",
+   "notices": [],
+   "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97",
+   "status": "none-found",
+   "via": "crossref works filter=updates"
+  },
+  "10.1136/bmj.291.6496.630": {
+   "checkedAt": "2026-12-12",
+   "notices": [],
+   "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97",
+   "status": "none-found",
+   "via": "crossref works filter=updates"
+  },
+  "10.3389/fphar.2025.1682276": {
+   "checkedAt": "2026-12-12",
+   "notices": [],
+   "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97",
+   "status": "none-found",
+   "via": "crossref works filter=updates"
+  },
+  "10.3390/medsci13040327": {
+   "checkedAt": "2026-12-12",
+   "notices": [],
+   "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97",
+   "status": "none-found",
+   "via": "crossref works filter=updates"
+  },
+  "10.3390/ph19081181": {
+   "checkedAt": "2026-12-12",
+   "notices": [],
+   "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97",
+   "status": "none-found",
+   "via": "crossref works filter=updates"
+  }
+ },
+ "schema": "paper-replication-source-checks/1"
+}

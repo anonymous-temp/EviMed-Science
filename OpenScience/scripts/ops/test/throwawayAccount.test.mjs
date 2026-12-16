@@ -208,3 +208,44 @@ test("an interrupted script deletes its account before it exits, then closes wha
   assert.deepEqual(order, ["said", "said", "closed", "exit 143"]);
   assert.equal(process.listenerCount("SIGTERM"), listeners, "its handlers are gone once it has closed");
 });
+
+test("a deletion whose answer was lost and whose next try finds no account is a deletion only when the account's own sign-in is refused", async () => {
+  for (const gone of [{ status: 404, body: { code: "user_not_found" }, cookies: [] }, { status: 404, body: { code: "project_not_found" }, cookies: [] }]) {
+  const refused = { status: 401, body: { code: "invalid_credentials" }, cookies: [] };
+  for (const lost of [new Error("headers timeout"), { status: 504, body: null, cookies: [] }, { status: 502, body: null, cookies: [] }]) {
+    let tries = 0;
+    const lines = [];
+    const { send, asked } = scripted({ [`POST ${REGISTER_ROUTE}`]: registered, [`DELETE ${ACCOUNT_ROUTE}`]: () => (tries++ === 0 ? lost : gone),
+      [`POST ${LOGIN_ROUTE}`]: refused });
+    const account = await openThrowawayAccount({ base: BASE, send, prefix: "acc", say: (line) => lines.push(line), signals: false, sleep: async () => {} });
+    assert.deepEqual(await account.close(), { deleted: true, reason: null });
+    assert.ok(lines.some((line) => /^account deleted: acc-.* \(an earlier attempt deleted it; its answer was lost\)$/.test(line)), lines.join("\n"));
+    assert.equal(asked.filter((request) => request.route === LOGIN_ROUTE).length, 1);
+  }
+  // Counterexamples: a 404 on the first try (nothing was lost) is not a deletion; nor is one whose sign-in still works.
+  for (const [deletes, login] of [[[gone], refused], [[new Error("socket hang up"), gone], { status: 200, body: { data: { csrfToken: "c" } }, cookies: [] }]]) {
+    let tries = 0;
+    const { send } = scripted({ [`POST ${REGISTER_ROUTE}`]: registered, [`DELETE ${ACCOUNT_ROUTE}`]: () => deletes[Math.min(tries++, deletes.length - 1)],
+      [`POST ${LOGIN_ROUTE}`]: login });
+    const account = await openThrowawayAccount({ base: BASE, send, prefix: "acc", say: () => {}, signals: false, attempts: 2, sleep: async () => {} });
+    assert.equal((await account.close()).deleted, false);
+  }
+  }
+});
+
+test("a deletion that finds its session ended and its own sign-in refused as invalid credentials reports the account gone", async () => {
+  const unauthorized = { status: 401, body: { code: "unauthorized" }, cookies: [] };
+  const lines = [];
+  const { send, asked } = scripted({ [`POST ${REGISTER_ROUTE}`]: registered, [`DELETE ${ACCOUNT_ROUTE}`]: unauthorized,
+    [`POST ${LOGIN_ROUTE}`]: { status: 401, body: { code: "invalid_credentials" }, cookies: [] } });
+  const account = await openThrowawayAccount({ base: BASE, send, prefix: "acc", say: (line) => lines.push(line), signals: false, sleep: async () => {} });
+  assert.deepEqual(await account.close(), { deleted: true, reason: null });
+  assert.ok(lines.some((line) => /it no longer exists/.test(line)), lines.join("\n"));
+  assert.equal(asked.filter((request) => request.method === "DELETE").length, 1);
+  // Counterexample: a sign-in refused for any other reason (rate limited, unavailable) is not proof the account is gone.
+  for (const other of [{ status: 429, body: { code: "rate_limited" }, cookies: [] }, { status: 401, body: { code: "unauthorized" }, cookies: [] }, new Error("socket hang up")]) {
+    const { send: s2 } = scripted({ [`POST ${REGISTER_ROUTE}`]: registered, [`DELETE ${ACCOUNT_ROUTE}`]: unauthorized, [`POST ${LOGIN_ROUTE}`]: other });
+    const a2 = await openThrowawayAccount({ base: BASE, send: s2, prefix: "acc", say: () => {}, signals: false, sleep: async () => {} });
+    assert.equal((await a2.close()).deleted, false);
+  }
+});

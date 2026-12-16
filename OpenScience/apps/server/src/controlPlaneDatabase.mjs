@@ -1,4 +1,5 @@
 import pg from "pg";
+import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { defineProcessCounter, incrementProcessCounter } from "./isolatedFailure.mjs";
 import { HttpError } from "./security.mjs";
@@ -76,7 +77,7 @@ CREATE TABLE IF NOT EXISTS ${schema}.users (
   id text PRIMARY KEY,
   name text NOT NULL,
   password_hash text,
-  auth_type text NOT NULL CHECK (auth_type IN ('local', 'oidc', 'development', 'evimed', 'subject')),
+  auth_type text NOT NULL CHECK (auth_type IN ('local', 'oidc', 'development', 'evimed', 'subject', 'platform')),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CHECK ((auth_type = 'local' AND password_hash IS NOT NULL) OR auth_type <> 'local')
@@ -388,6 +389,7 @@ export class ControlPlaneDatabase {
             await this.raiseMaintenanceBounds(client);
             await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-science-control-plane-v1'))");
             await client.query(migrationSql);
+            await refreshVocabularyChecks(client, migrationSql, schema);
             await client.query("COMMIT");
           } catch (error) {
             await client.query("ROLLBACK").catch(() => {});

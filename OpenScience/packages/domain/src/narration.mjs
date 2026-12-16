@@ -56,6 +56,7 @@ const MCP_NARRATION = Object.freeze({
     ? `读说明书：${labelName(args.labelId, result)}`
     : withCount(`查说明书：${excerpt(args.drug ?? args.query)}`, result)),
   pharmacy_reference_search: (args, result) => withCount(`查药学参考：${excerpt(args.query)}`, result),
+  research_knowledge_search: (args, result) => withCount(`查研究知识库：${excerpt(args.query)}`, result),
   adr_case_query: (args, result) => withCount(`查不良反应个例：${excerpt(args.drug ?? args.query)}`, result),
   adr_signal_analysis: (args) => `做不良反应信号分析：${excerpt(args.drug ?? args.query)}`,
   drug_term_normalize: (args) => `规范药物术语：${excerpt(args.term ?? args.terms)}`,

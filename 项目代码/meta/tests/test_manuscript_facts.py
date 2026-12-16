@@ -681,9 +681,15 @@ def test_manuscript_facts_clears_imprecision_when_selected_total_meets_ois(tmp_p
         })
     project.save_json("effect_selection_audit.json", rows, subdir="analysis")
 
+    meta = _meta()
+    meta.primary_outcome.n_studies = len(rows)
+    meta.primary_outcome.studies = [
+        meta.primary_outcome.studies[0].model_copy(update={"study_id": row["study_id"]})
+        for row in rows
+    ]
     facts = build_manuscript_facts(
         protocol=_protocol(),
-        meta_results=_meta(),
+        meta_results=meta,
         project=project,
         grade_profile=GRADEProfile(outcomes=[
             GRADEOutcome(

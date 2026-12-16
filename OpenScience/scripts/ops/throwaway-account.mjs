@@ -27,6 +27,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleepFor } from "node:timers/promises";
+import { sendUnlessNeverConnected } from "./connectRetry.mjs";
 
 /** The product's own routes: registration signs in, deletion needs the session, its CSRF token and the exact id. */
 export const REGISTER_ROUTE = "/api/auth/register";
@@ -73,11 +74,12 @@ export function fetchTransport(base, { timeoutMs = 30_000 } = {}) {
   /** @type {Map<string, string>} */ const jar = new Map();
   return async ({ method, route, headers = {}, body }) => {
     const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
-    const response = await fetch(`${base}${route}`, {
+    // A fresh timeout per attempt; only a connection that never opened is attempted again (connectRetry.mjs).
+    const response = await sendUnlessNeverConnected(() => fetch(`${base}${route}`, {
       method, redirect: "error", signal: AbortSignal.timeout(timeoutMs),
       headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}), ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }));
     const text = await response.text();
     /** @type {any} */ let parsed = null;
     try { parsed = text ? JSON.parse(text) : null; } catch { parsed = null; }
@@ -175,6 +177,10 @@ export async function openThrowawayAccount({
     if (stop) await stop({ id }).catch((error) => say(`INFO account ${id}: what the script started could not be stopped first (${String(error?.message ?? error).slice(0, 100)})`));
     /** @type {string} */ let reason = "no attempt was made";
     let signedInAgain = false;
+    // An attempt whose answer was lost (no answer, or a 5xx from a proxy that gave up on a slow deletion) may still have
+    // deleted the account on the server; the next attempt then reads a 404 (user_not_found, 2026-12-13 battery, two slots;
+    // project_not_found when the session's project went with it, 2026-12-14 blind run).
+    let outcomeUnknown = false;
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       /** @type {Answer} */ let answer;
       try {
@@ -184,6 +190,16 @@ export async function openThrowawayAccount({
         reason = `the request did not complete (${String(/** @type {any} */ (error)?.message ?? error).slice(0, 80)})`;
       }
       if (answer.status === 200) { say(`account deleted: ${id}`); return { deleted: true, reason: null }; }
+      if (answer.status === 404 && outcomeUnknown) {
+        // Only the account's own password can tell: a sign-in that the product refuses as invalid credentials means
+        // there is no such account any more; one that succeeds means it still exists and this is not a deletion.
+        const check = await send({ method: "POST", route: LOGIN_ROUTE, headers: origin, body: { username: id, password } }).catch(() => null);
+        if (check?.status === 401 && check.body?.code === "invalid_credentials") {
+          say(`account deleted: ${id} (an earlier attempt deleted it; its answer was lost)`);
+          return { deleted: true, reason: null };
+        }
+      }
+      if (answer.status === 0 || answer.status >= 500) outcomeUnknown = true;
       if (answer.status !== 0) reason = refusal(answer);
       if (answer.status === 401 && !signedInAgain) {
         // The session ended before the deletion: sign in with the password the account was made with, take its new CSRF token, ask again.
@@ -191,6 +207,12 @@ export async function openThrowawayAccount({
         const again = await send({ method: "POST", route: LOGIN_ROUTE, headers: origin, body: { username: id, password } }).catch(() => null);
         const token = String(again?.body?.data?.csrfToken ?? "");
         if (again?.status === 200 && token) { csrfToken = token; continue; }
+        if (again?.status === 401 && again.body?.code === "invalid_credentials") {
+          // The product refuses the password this account was made with only when the account no longer exists: an
+          // earlier deletion whose answer was lost took it and its session (2026-12-14 battery, baseline CES).
+          say(`account deleted: ${id} (it no longer exists: its session ended and its own sign-in is refused)`);
+          return { deleted: true, reason: null };
+        }
         reason = `${reason}; and signing in again answered ${again?.status ?? "nothing"}`;
         break;
       }

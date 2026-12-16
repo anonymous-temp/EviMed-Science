@@ -5,6 +5,9 @@ import json
 from pathlib import Path
 from typing import Any, Callable
 
+from new_meta.core.comparison_population import (
+    COMPARATIVE_FAMILIES, comparison_fields, comparison_participant_total,
+)
 from new_meta.schemas.method_policy import MethodExecutionResult, MethodPlan, ReviewFamily
 
 
@@ -453,9 +456,23 @@ class MethodExecutor:
         result = self.execute(plan, records=records, options=options)
         # A long computation may overlap a verification update. Recheck before
         # persisting or returning any synthesized result to its caller.
-        require_method_source_alignment(project, plan, requested, entities=entities)
+        source_rows = require_method_source_alignment(project, plan, requested, entities=entities)
         if ledger.assert_valid().head_hash != verification.head_hash:
             raise MethodExecutionBlocked("Evidence ledger changed during method execution; rerun with its current inputs")
+        population_rows = {}
+        if plan.family in COMPARATIVE_FAMILIES and source_rows:
+            for entity in entities:
+                study, index = source_rows[entity.entity_id]
+                outcome = study.outcomes[index]
+                population_rows[entity.entity_id] = {
+                    "study_id": entity.study_id,
+                    "total_intervention": outcome.total_intervention,
+                    "total_control": outcome.total_control,
+                    **comparison_fields(outcome),
+                }
+            n_participants = comparison_participant_total(list(population_rows.values()))
+            if n_participants is not None:
+                result = result.model_copy(update={"payload": {**result.payload, "n_participants": n_participants}})
         result = result.model_copy(update={
             "input_result_ids": requested,
             "input_ledger_head_hash": verification.head_hash,
@@ -496,6 +513,7 @@ class MethodExecutor:
                             else None
                         ),
                         "derivation": dict(entity.derivation or {}),
+                        **population_rows.get(entity.entity_id, {}),
                         "source_locators": [
                             locator.model_dump(mode="json") for locator in entity.source_locators
                         ],

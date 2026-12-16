@@ -12,12 +12,19 @@
  *     conversation's own steps, `engine` for a specialist engine's calls), `created_at`, `settled_at` and its tokens.
  *
  * Per run it prints the model turns (conversation calls), the conversation's model time and the engine's model time (each
- * the union of its calls' intervals, so parallel calls are not counted twice), the wall time, the time to the first
- * assistant text, and the dominant term: model, engine, or other (wall time covered by neither — tool execution, waiting,
- * the platform's own steps). Per capability it prints the medians and the term that dominates most runs.
+ * the union of its calls' intervals clipped to the run's own window, so parallel calls are not counted twice and a call that
+ * settled after the run is not charged to it), the wall time, the time to the first useful file (`firstUsefulFileAt` on the
+ * finished event: a non-empty deliverable a reader holds), the time to the first assistant text (which is not a useful result
+ * and is kept apart), what the engine record said (`research.execution`), and the dominant term: model, engine, or other (wall
+ * time covered by neither — tool execution, waiting, the platform's own steps). A run with no settled call inside its window is
+ * `unobserved`: its terms are null and it votes for nothing, because missing telemetry cannot identify a bottleneck. Tokens are
+ * the cost of every call of the run, wherever it fell (`costSpanMinutes` is that separate cost timeline).
+ *
+ * Per capability, and for the whole sample, it prints P50 / P95 / P99 by the nearest-rank method with each measure's own `n`;
+ * an empty sample is null, never 0.
  *
  * Not recorded, so not printed: an engine's own stage timestamps (its job state keeps the current `progress.stage` and
- * `createdAt` / `updatedAt` / `finishedAt`, not a transition log), and when the first file was handed over.
+ * `createdAt` / `updatedAt` / `finishedAt`, not a transition log).
  *
  * Read-only: it never migrates or writes the database.
  *
@@ -39,12 +46,14 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
 const LEDGER_FILE = /^runs(?:\.\d{6})?\.jsonl(?:\.[1-9]\d*)?$/;
 
 /**
- * @typedef {{ id: string, capability: string, startedAt: string, finishedAt: string | null, status: string, firstTextAt: string | null }} LedgerRun
+ * @typedef {{ id: string, capability: string, startedAt: string, finishedAt: string | null, status: string, firstTextAt: string | null,
+ *   firstUsefulFileAt?: string | null, execution?: string | null, completion?: string | null }} LedgerRun
  * @typedef {{ run_id: string, purpose: string, created_at: string | Date, settled_at: string | Date | null, cache_hit_tokens?: number | string | null, cache_miss_tokens?: number | string | null, output_tokens?: number | string | null }} ModelCall
  */
 
 /**
- * The runs a ledger's events describe: first `started` per id, earliest `finished`, first recorded first-text time.
+ * The runs a ledger's events describe: first `started` per id, earliest `finished` (with what it recorded of the research outcome
+ * and the first useful file), first recorded first-text time.
  * @param {Iterable<Record<string, any>>} events
  * @returns {LedgerRun[]}
  */
@@ -62,6 +71,9 @@ export function runsFromLedgerEvents(events) {
         finishedAt: null,
         status: "running",
         firstTextAt: null,
+        firstUsefulFileAt: null,
+        execution: null,
+        completion: null,
       });
       continue;
     }
@@ -74,6 +86,9 @@ export function runsFromLedgerEvents(events) {
       if (!run.finishedAt || Date.parse(event.finishedAt) < Date.parse(run.finishedAt)) {
         run.finishedAt = event.finishedAt;
         run.status = String(event.status ?? "finished");
+        run.firstUsefulFileAt = validTime(event.firstUsefulFileAt) ? event.firstUsefulFileAt : null;
+        run.execution = typeof event.research?.execution === "string" ? event.research.execution : null;
+        run.completion = typeof event.research?.completion === "string" ? event.research.completion : null;
       }
     }
   }
@@ -105,6 +120,18 @@ export function unionMs(intervals) {
   return total;
 }
 
+/**
+ * An interval cut to a window: the part of a call that falls inside its run. A call that settled after its run ended, or began
+ * before it started, is attributed only for the time the run was open; a call wholly outside it is attributed nothing.
+ * @param {[number, number]} interval @param {number} from @param {number} to
+ * @returns {[number, number] | null}
+ */
+export function clipInterval([start, end], from, to) {
+  if (![start, end, from, to].every(Number.isFinite) || end <= start || to <= from) return null;
+  const clipped = /** @type {[number, number]} */ ([Math.max(start, from), Math.min(end, to)]);
+  return clipped[1] > clipped[0] ? clipped : null;
+}
+
 /** @param {number[]} values */
 function median(values) {
   const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
@@ -113,11 +140,48 @@ function median(values) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+/**
+ * A percentile by the nearest-rank method: the smallest observed value with at least `p` of the sample at or below it. Always an
+ * observed value; null for an empty sample, never 0. With fewer than 20 values P95 is the maximum, and with fewer than 100 so is
+ * P99 — which is why every percentile row carries its `n`.
+ * @param {readonly (number | null | undefined)[]} values @param {number} p in (0, 1]
+ * @returns {number | null}
+ */
+export function percentile(values, p) {
+  if (!(p > 0 && p <= 1)) throw new RangeError("percentile must be in (0, 1]");
+  const sorted = values.filter((value) => typeof value === "number" && Number.isFinite(value)).sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  return /** @type {number} */ (sorted[Math.min(sorted.length, Math.max(1, Math.ceil(p * sorted.length))) - 1]);
+}
+
+/**
+ * The sample size and P50 / P95 / P99 of one measure.
+ * @param {readonly (number | null | undefined)[]} values
+ * @returns {{ n: number, p50: number | null, p95: number | null, p99: number | null }}
+ */
+export function distribution(values) {
+  const observed = values.filter((value) => typeof value === "number" && Number.isFinite(value));
+  return { n: observed.length, p50: percentile(observed, 0.5), p95: percentile(observed, 0.95), p99: percentile(observed, 0.99) };
+}
+
 const minutes = (/** @type {number | null} */ ms) => (ms == null ? null : Math.round(ms / 600) / 100);
 const ms = (/** @type {string | Date | null | undefined} */ value) => (value == null ? NaN : (value instanceof Date ? value.getTime() : Date.parse(String(value))));
 
+/** An instant as minutes after the run began, or null when it is not inside the run. @param {string | null} at @param {number} from @param {number} to */
+function offsetMinutes(at, from, to) {
+  const instant = at ? Date.parse(at) : NaN;
+  return Number.isFinite(instant) && instant >= from && instant <= to ? minutes(instant - from) : null;
+}
+
+/** The measures `perCapability` and `overall` give a distribution of. */
+const DISTRIBUTED = /** @type {const} */ (["wallMinutes", "firstFileMinutes", "firstTextMinutes", "modelMinutes", "engineMinutes", "otherMinutes"]);
+
 /**
- * Per-run stage timing and per-capability medians.
+ * Per-run stage timing, per-capability distributions and the whole sample's.
+ *
+ * A run is attributed only from calls it has telemetry for. A run with no settled call in its window is `unobserved`: its model,
+ * engine and other time are null, never "all other", and it votes for no dominant term. Call intervals are clipped to the run's
+ * own window; the tokens of every call stay on the run (cost is a separate timeline, `costSpanMinutes`).
  * @param {{ runs: LedgerRun[], calls: ModelCall[] }} input
  */
 export function stageTiming({ runs, calls }) {
@@ -129,56 +193,85 @@ export function stageTiming({ runs, calls }) {
     list.push(call);
     byRun.set(call.run_id, list);
   }
-  const perRun = runs.filter((run) => run.finishedAt).map((run) => {
+  /** @type {{ runId: string, reason: string }[]} */
+  const excluded = [];
+  const perRun = runs.filter((run) => run.finishedAt).flatMap((run) => {
+    const from = Date.parse(run.startedAt);
+    const to = Date.parse(/** @type {string} */ (run.finishedAt));
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) {
+      excluded.push({ runId: run.id, reason: "finished_before_started" });
+      return [];
+    }
     const own = byRun.get(run.id) ?? [];
     const interval = (/** @type {ModelCall} */ call) => /** @type {[number, number]} */ ([ms(call.created_at), ms(call.settled_at)]);
+    const settled = own.filter((call) => { const [start, end] = interval(call); return Number.isFinite(start) && Number.isFinite(end) && end > start; });
+    const inside = (/** @type {ModelCall[]} */ list) => /** @type {Array<[number, number]>} */ (list.map((call) => clipInterval(interval(call), from, to)).filter(Boolean));
     const kernel = own.filter((call) => call.purpose === "kernel");
     const engine = own.filter((call) => call.purpose === "engine");
-    const wallMs = Date.parse(/** @type {string} */ (run.finishedAt)) - Date.parse(run.startedAt);
-    const modelMs = unionMs(kernel.map(interval));
-    const engineMs = unionMs(engine.map(interval));
-    const otherMs = Math.max(0, wallMs - unionMs([...kernel, ...engine].map(interval)));
-    const terms = /** @type {const} */ ([["model", modelMs], ["engine", engineMs], ["other", otherMs]]);
-    const dominant = terms.reduce((best, term) => (term[1] > best[1] ? term : best))[0];
+    const wallMs = to - from;
+    const attributed = inside(settled);
+    const observed = attributed.length > 0;
+    const modelMs = observed ? unionMs(inside(kernel)) : null;
+    const engineMs = observed ? unionMs(inside(engine)) : null;
+    const otherMs = observed ? Math.max(0, wallMs - unionMs(attributed)) : null;
+    /** @type {string} */
+    let dominant = "unobserved";
+    if (observed) {
+      const terms = /** @type {const} */ ([["model", /** @type {number} */ (modelMs)], ["engine", /** @type {number} */ (engineMs)], ["other", /** @type {number} */ (otherMs)]]);
+      dominant = terms.reduce((best, term) => (term[1] > best[1] ? term : best))[0];
+    }
     const tokens = (/** @type {keyof ModelCall} */ key) => own.reduce((sum, call) => sum + (Number(call[key]) || 0), 0);
-    return {
+    return [{
       runId: run.id,
       capability: run.capability,
       status: run.status,
+      execution: run.execution ?? null,
+      completion: run.completion ?? null,
       turns: kernel.length,
       engineCalls: engine.length,
       modelMinutes: minutes(modelMs),
       engineMinutes: minutes(engineMs),
       otherMinutes: minutes(otherMs),
       wallMinutes: minutes(wallMs),
-      firstTextMinutes: run.firstTextAt ? minutes(Date.parse(run.firstTextAt) - Date.parse(run.startedAt)) : null,
+      firstTextMinutes: offsetMinutes(run.firstTextAt, from, to),
+      firstFileMinutes: offsetMinutes(run.firstUsefulFileAt ?? null, from, to),
       inputTokens: tokens("cache_hit_tokens") + tokens("cache_miss_tokens"),
       outputTokens: tokens("output_tokens"),
+      costSpanMinutes: minutes(unionMs(settled.map(interval))),
       dominant,
       calls: own.length,
-    };
+      unsettledCalls: own.length - settled.length,
+      callsOutsideRun: settled.length - attributed.length,
+    }];
   });
-  /** @type {Map<string, typeof perRun>} */
-  const groups = new Map();
-  for (const row of perRun) groups.set(row.capability, [...(groups.get(row.capability) ?? []), row]);
-  const perCapability = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, "en")).map(([capability, rows]) => {
+  /** @param {typeof perRun} rows */
+  const summarize = (rows) => {
     /** @type {Record<string, number>} */
     const votes = {};
-    for (const row of rows) votes[row.dominant] = (votes[row.dominant] ?? 0) + 1;
+    for (const row of rows) if (row.dominant !== "unobserved") votes[row.dominant] = (votes[row.dominant] ?? 0) + 1;
     const pick = (/** @type {(row: any) => number | null} */ field) => median(rows.map(field).filter((value) => value != null));
+    const leading = Object.entries(votes).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"))[0];
     return {
-      capability,
       runs: rows.length,
       turns: pick((row) => row.turns),
       modelMinutes: pick((row) => row.modelMinutes),
       engineMinutes: pick((row) => row.engineMinutes),
       wallMinutes: pick((row) => row.wallMinutes),
       firstTextMinutes: pick((row) => row.firstTextMinutes),
-      dominant: Object.entries(votes).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"))[0][0],
+      firstFileMinutes: pick((row) => row.firstFileMinutes),
+      dominant: leading ? leading[0] : "unobserved",
       runsWithoutModelCalls: rows.filter((row) => row.calls === 0).length,
+      runsUnobserved: rows.filter((row) => row.dominant === "unobserved").length,
+      runsWithoutUsefulFile: rows.filter((row) => row.firstFileMinutes == null).length,
+      analysisNotRun: rows.filter((row) => row.execution === "not_run" || row.execution === "incomplete").length,
+      distributions: Object.fromEntries(DISTRIBUTED.map((key) => [key, distribution(rows.map((row) => row[key]))])),
     };
-  });
-  return { perRun, perCapability };
+  };
+  /** @type {Map<string, typeof perRun>} */
+  const groups = new Map();
+  for (const row of perRun) groups.set(row.capability, [...(groups.get(row.capability) ?? []), row]);
+  const perCapability = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, "en")).map(([capability, rows]) => ({ capability, ...summarize(rows) }));
+  return { perRun, perCapability, overall: summarize(perRun), excluded };
 }
 
 /** @param {string} dir @returns {LedgerRun[]} */
@@ -257,9 +350,18 @@ async function main() {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     return;
   }
-  process.stdout.write(table(report.perCapability, ["capability", "runs", "turns", "modelMinutes", "engineMinutes", "wallMinutes", "firstTextMinutes", "dominant", "runsWithoutModelCalls"]));
+  const percentiles = (/** @type {any} */ row) => Object.fromEntries(["wallMinutes", "firstFileMinutes"].flatMap((key) => {
+    const { n, p50, p95, p99 } = row.distributions[key];
+    const short = key === "wallMinutes" ? "wall" : "firstFile";
+    return [[`${short}N`, n], [`${short}P50`, p50], [`${short}P95`, p95], [`${short}P99`, p99]];
+  }));
+  const rows = [...report.perCapability, { capability: "(all)", ...report.overall }].map((row) => ({ ...row, ...percentiles(row) }));
+  process.stdout.write(table(rows, ["capability", "runs", "turns", "modelMinutes", "engineMinutes", "wallN", "wallP50", "wallP95", "wallP99",
+    "firstFileN", "firstFileP50", "firstFileP95", "firstFileP99", "firstTextMinutes", "dominant", "runsUnobserved", "analysisNotRun"]));
   process.stdout.write("\n");
-  process.stdout.write(table(report.perRun, ["runId", "capability", "status", "turns", "engineCalls", "modelMinutes", "engineMinutes", "otherMinutes", "wallMinutes", "firstTextMinutes", "dominant"]));
+  process.stdout.write(table(report.perRun, ["runId", "capability", "status", "execution", "completion", "turns", "engineCalls", "modelMinutes", "engineMinutes",
+    "otherMinutes", "wallMinutes", "firstFileMinutes", "firstTextMinutes", "dominant", "callsOutsideRun", "unsettledCalls"]));
+  if (report.excluded.length) process.stdout.write(`\nexcluded: ${report.excluded.map((row) => `${row.runId} (${row.reason})`).join(", ")}\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

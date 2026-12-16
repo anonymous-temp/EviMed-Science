@@ -56,6 +56,7 @@ import {
 } from '@evimed/domain'
 import { SKILL_BODY_MAX_CHARS } from './skillBodies.mjs'
 import { learnedMethodCardLines, splitMountedMethods } from './learnedMethods.mjs'
+import { sourceIdentityFields } from './evidenceIngest.mjs'
 
 /**
  * A method the capsule plugin mounted (`plugins/capsule.mjs` `loadMethods`):
@@ -1061,6 +1062,9 @@ function withBlankLine(lines) {
   return lines.length ? [...lines, ''] : []
 }
 
+// Only a professional writer supplies revision witnesses. The submit tool itself is visible to ordinary file tasks.
+const REVISION_GUIDANCE = '修订结论时同步核对所有摘要、表格和数据文件。用脚本修订时，可在 revision-notes.md 的 removed-claims 代码块中用 JSON 字符串数组列出应从整包撤回的完整原句或单元格值。'
+
 /**
  * The same method, persona and file list a delegated child would receive, as a
  * block injected into the session that is doing the work itself.
@@ -1097,6 +1101,7 @@ export function buildInlineMethod(input) {
       : ['- 计划里写下交付物之后，文件写在 `deliverables/<交付物 id>/` 下。']),
     '',
     ...withBlankLine(reportingChecklistLines({ item: input.item, outputs, skillsDir: input.skillsDir })),
+    REVISION_GUIDANCE,
     `写完调用 \`evimed_submit_deliverable\`：它会先整理编号与参考文献表，再跑门禁${input.reviewEnabled ? '，当场返回裁定，并请独立审查在后台读（发现读完后会送到这一轮里，不用为它等）；标了「需回应」的审查发现，下次提交时在 responses 里回 fixed 或 declined（附理由）' : '，一次返回裁定'}。未通过就按 issues 修好再提交；本轮对话结束前文件都还能改。`,
     '',
     '</evimed-method>',
@@ -1193,6 +1198,7 @@ export function buildDelegation(input) {
     ...outputs.map((/** @type {any} */ output) => `- \`deliverables/${input.item.id}/${output.path}\`${output.required ? '（必需）' : '（可选）'}`),
     '',
     ...withBlankLine(reportingChecklistLines({ item: input.item, outputs, skillsDir: input.skillsDir })),
+    REVISION_GUIDANCE,
     `全部文件必须写在 \`deliverables/${input.item.id}/\` 下。写完后调用 \`evimed_submit_deliverable{deliverableId:"${input.item.id}"}\`，它会当场返回裁定；未通过就按 issues 修好再提交，直到通过。提交次数有限，\`evimed_package_check\` 给出同一份裁定而不占提交次数。`,
     '',
     // Where things are, said once. Measured on the 2026-09-18 aspirin runs:
@@ -1331,11 +1337,11 @@ export function sourceArtifactPaths(records, runId) {
  * a 113-line script to do it — so "recorded" meant "the model wrote it down".
  * @param {readonly Record<string, any>[] | null | undefined} records evidence rows
  * @param {string} runId the run these must belong to; '' records nothing
- * @returns {Record<string, string>[]} one row per source id, oldest first
+ * @returns {Record<string, string>[]} one row per source, oldest first
  */
 export function retrievalRecord(records, runId) {
   const rank = { queued: 0, stale: 1, ready: 2, rejected: 3, verified: 4 }
-  /** @type {Map<string, Record<string, string>>} */
+  /** @type {Map<string, Record<string, string>[]>} */
   const bySource = new Map()
   for (const record of records ?? []) {
     // Only this run's rows, and never an unstamped one: two roots in one
@@ -1349,19 +1355,33 @@ export function retrievalRecord(records, runId) {
       const value = record[field]
       if (typeof value === 'string' && value.trim()) row[field] = value.trim()
     }
-    const previous = bySource.get(sourceId)
-    if (!previous) {
-      bySource.set(sourceId, row)
-      continue
-    }
-    // The first retrieval names the tool and the time; a later one may fill
-    // what it lacked and may only move the status forward.
-    const merged = { ...row, ...previous }
-    const later = (rank[/** @type {keyof typeof rank} */ (row.status)] ?? 0) > (rank[/** @type {keyof typeof rank} */ (previous.status)] ?? 0)
-    if (later) merged.status = row.status
-    bySource.set(sourceId, merged)
+    const group = bySource.get(sourceId) ?? []
+    group.push(row)
+    bySource.set(sourceId, group)
   }
-  return [...bySource.values()].sort((left, right) => String(left.recordedAt ?? '').localeCompare(String(right.recordedAt ?? '')) || left.sourceId.localeCompare(right.sourceId))
+  const order = (/** @type {Record<string, string>} */ left, /** @type {Record<string, string>} */ right) =>
+    (left.recordedAt ?? '').localeCompare(right.recordedAt ?? '') || left.sourceId.localeCompare(right.sourceId)
+  return [...bySource.values()].flatMap((group) => {
+    const rows = group.sort(order)
+    const identities = rows.map(sourceIdentityFields)
+    const collision = identities[0].some((_, index) =>
+      new Set(identities.map((fields) => fields[index]).filter(Boolean)).size > 1)
+    /** @type {Map<string, Record<string, string>>} */
+    const variants = new Map()
+    for (const [index, row] of rows.entries()) {
+      // In a conflict, sparse observations cannot be assigned to one of the
+      // candidates. Merge only identical metadata within that source id.
+      const key = collision ? JSON.stringify(identities[index]) : ''
+      const previous = variants.get(key)
+      const merged = { ...row, ...previous }
+      if (collision) merged.identityStatus = 'source_id_collision'
+      if ((rank[/** @type {keyof typeof rank} */ (row.status)] ?? 0) > (rank[/** @type {keyof typeof rank} */ (previous?.status)] ?? 0)) {
+        merged.status = row.status
+      }
+      variants.set(key, merged)
+    }
+    return [...variants.values()]
+  }).sort(order)
 }
 
 /**

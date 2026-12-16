@@ -303,6 +303,8 @@ class FallbackReportsMixin:
         short_population = self._zh_concise_population_label(target_population)
         n_primary = self._int(primary.get("n_studies")) or studies.get("primary_analysis_count", 0)
         total_n = self._int(population.get("selected_total_participants"))
+        population_suffix = f"、共{total_n:,}名参与者" if total_n else ""
+        population_sentence = f"入池比较臂共纳入{total_n:,}名参与者" if total_n else "入池比较臂的总样本量未完整报告"
         events_i = self._int(population.get("selected_events_intervention"))
         total_i = self._int(population.get("selected_total_intervention"))
         events_c = self._int(population.get("selected_events_control"))
@@ -505,7 +507,7 @@ class FallbackReportsMixin:
             f"**研究选择：** {compiled_text.get('study_selection') if compiled_active else '纳入符合预设人群、干预、对照和主要结局的随机试验或试验结果行；相关但不满足主要分析条件的记录保留为背景或补充证据。'}",
             f"**数据提取与合成：** {compiled_text.get('abstract_synthesis') if compiled_active else f'从全文报告、注册记录和公开汇总结果中提取结局数据。研究层面{effect_measure}及标准误采用{model_text}逆方差模型进行主要合并；模型选择依据见方法部分。'}",
             f"**主要结局和指标：** {short_outcome}。",
-            f"**结果：** 检索识别{records_identified}条记录，{screening_entry_phrase}，全文评估{full_text_assessed}篇。主要Meta分析纳入{n_primary}项研究、共{total_n:,}名参与者；{study_intervention_text}{non_primary_retained_text}入选试验记录{event_text}。{('预设合成估计为：' + compiled_result_summary) if compiled_active else f'合并效应为{effect_text}（{p_text}）。'} {heterogeneity}",
+            f"**结果：** 检索识别{records_identified}条记录，{screening_entry_phrase}，全文评估{full_text_assessed}篇。主要Meta分析纳入{n_primary}项研究{population_suffix}；{study_intervention_text}{non_primary_retained_text}入选试验记录{event_text}。{('预设合成估计为：' + compiled_result_summary) if compiled_active else f'合并效应为{effect_text}（{p_text}）。'} {heterogeneity}",
             f"**结论和意义：** 在本系统综述和Meta分析中，{('结果方向应结合预设结局编码、效应量、区间和确定性解释' if compiled_active else f'{short_intervention}相较于{short_comparator}可能与较低的{short_outcome_risk_phrase}相关')}；证据确定性评为{certainty}，主要受{abstract_downgrade_text}影响。{warning_text}",
         ])
 
@@ -559,7 +561,7 @@ class FallbackReportsMixin:
             f"### 检索与筛选结果\n"
             f"检索共识别{records_identified}条记录，{screening_entry_phrase}；全文评估{full_text_assessed}篇，最终纳入{studies_included}项研究，其中{n_primary}项研究进入主要Meta分析。{non_primary_retained_text}PRISMA流程见{self._figure_reference_label_zh([1]) if figure_numbers else '补充材料'}。",
             f"### 纳入研究和主要结局\n"
-            f"主要分析纳入的试验合计{total_n:,}名参与者，其中{event_text}。表1列出入选研究和臂水平事件数；表2列出研究层面{effect_measure}、标准误和权重。",
+            f"{population_sentence}，其中{event_text}。表1列出入选研究和臂水平事件数；表2列出研究层面{effect_measure}、标准误和权重。",
             f"### 主要Meta分析\n" + (
                 f"预设合成估计为：{compiled_result_summary} 效应方向按预设结局编码和效应量解释，并结合置信区间、可得的预测区间及证据确定性判断。{heterogeneity} {figure_text}"
                 if compiled_active else
@@ -578,7 +580,7 @@ class FallbackReportsMixin:
             (
                 f"本系统综述和Meta分析的预设合成估计为：{compiled_result_summary} 主要分析纳入{n_primary}项研究；效应方向按预设结局编码解释{self._cite_suffix(background_cites, 0)}。"
                 if compiled_active else
-                f"本系统综述和Meta分析显示，{short_intervention}相较于{short_comparator}对{short_outcome}的合并{effect_measure}为{self._fmt(primary.get('pooled_effect'), 2)}，95% CI为{self._fmt(primary.get('ci_lower'), 2)}至{self._fmt(primary.get('ci_upper'), 2)}，{'跨越' if ci_crosses_null else '未跨越'}无效值{null_text}；主要分析纳入的试验共提供{total_n:,}名参与者资料{self._cite_suffix(background_cites, 0)}。"
+                f"本系统综述和Meta分析显示，{short_intervention}相较于{short_comparator}对{short_outcome}的合并{effect_measure}为{self._fmt(primary.get('pooled_effect'), 2)}，95% CI为{self._fmt(primary.get('ci_lower'), 2)}至{self._fmt(primary.get('ci_upper'), 2)}，{'跨越' if ci_crosses_null else '未跨越'}无效值{null_text}；{population_sentence}{self._cite_suffix(background_cites, 0)}。"
             ),
             "### 结果的临床解释\n"
             + (
@@ -621,7 +623,7 @@ class FallbackReportsMixin:
             [*computation_record_notes, "表2列出用于计算的研究层面数值，附录2列出相应来源位置。"]
             if computation_record_notes else
             [
-                compiled_text.get("calculation") if compiled_active else f"主要计算使用{n_primary}项主要分析研究和{total_n:,}名参与者。臂水平事件计数为干预组{events_i}/{total_i}、对照组{events_c}/{total_c}。",
+                compiled_text.get("calculation") if compiled_active else f"主要计算使用{n_primary}项主要分析研究{population_suffix}。臂水平事件计数为干预组{events_i}/{total_i}、对照组{events_c}/{total_c}。",
                 f"研究层面{effect_measure}和标准误用于逆方差加权；合并估计在正文中报告为{effect_text}。",
                 f"{heterogeneity} 表2列出用于计算的研究层面数值，附录2列出相应来源位置。",
                 calculation_scale_text,
@@ -761,6 +763,11 @@ class FallbackReportsMixin:
         sentence_initial_outcome = self._sentence_initial_label(short_outcome)
         n_primary = self._int(primary.get("n_studies")) or studies.get("primary_analysis_count", 0)
         total_n = self._int(population.get("selected_total_participants"))
+        population_suffix = f" and {total_n:,} participants" if total_n else ""
+        population_sentence = (
+            f"Contributing arms included {total_n:,} participants"
+            if total_n else "The total sample size of the contributing arms was not fully reported"
+        )
         events_i = self._int(population.get("selected_events_intervention"))
         total_i = self._int(population.get("selected_total_intervention"))
         events_c = self._int(population.get("selected_events_control"))
@@ -1137,9 +1144,9 @@ class FallbackReportsMixin:
             "The primary model was interpreted alongside the clinical direction of effect, the width of the confidence interval, and the absolute number of participants and events represented by the included trial comparisons. A statistically significant relative effect can still be difficult to translate into practice if the baseline risk differs substantially across settings. Conversely, a confidence interval that is compatible with modest benefit and modest harm may remain clinically important when the outcome is severe or the intervention is low cost."
         )
         included_studies_table_text = (
-            f"The primary quantitative synthesis included {n_primary} studies and {total_n:,} participants. Table 1 lists only the studies included in the primary meta-analysis, with report location, measurement context, and reported trial-level estimate. These studies matched the prespecified population and continuous endpoint most directly."
+            f"The primary quantitative synthesis included {n_primary} studies{population_suffix}. Table 1 lists only the studies included in the primary meta-analysis, with report location, measurement context, and reported trial-level estimate. These studies matched the prespecified population and continuous endpoint most directly."
             if outcome_is_continuous else
-            f"The primary quantitative synthesis included {n_primary} studies and {total_n:,} participants. Table 1 lists only the studies included in the primary meta-analysis, with report location, event counts where available, and reported trial-level estimate. Other assessed full-text records are handled as excluded or contextual records and are not counted as included studies. These studies matched the prespecified population and endpoint most directly."
+            f"The primary quantitative synthesis included {n_primary} studies{population_suffix}. Table 1 lists only the studies included in the primary meta-analysis, with report location, event counts where available, and reported trial-level estimate. Other assessed full-text records are handled as excluded or contextual records and are not counted as included studies. These studies matched the prespecified population and endpoint most directly."
         )
         outcome_lead = self._outcome_lead_phrase(outcome)
         primary_outcome_direction_text = (
@@ -1154,7 +1161,7 @@ class FallbackReportsMixin:
                 + " Effect direction was interpreted according to the prespecified outcome coding and effect measure; confidence intervals, prediction intervals when available, and certainty were considered together."
             )
         observed_data_text = (
-            f"The analyzed data represented {total_n:,} participants and study-level {effect_measure} estimates for {short_outcome}. These estimates help orient the clinical magnitude of the evidence, while inverse-variance weighting preserves trial-level precision."
+            f"{population_sentence}. The analyzed data yielded study-level {effect_measure} estimates for {short_outcome}. These estimates help orient the clinical magnitude of the evidence, while inverse-variance weighting preserves trial-level precision."
             if outcome_is_continuous else
             f"The observed aggregate counts were {events_i}/{total_i} in the intervention groups and {events_c}/{total_c} in the control groups. These counts help orient the clinical magnitude of the evidence, while the pooled {effect_measure} preserves trial-level weighting."
         )
@@ -1189,9 +1196,9 @@ class FallbackReportsMixin:
             "while clinical decisions should account for baseline risk, absolute benefit, safety, monitoring needs, cost, access, and patient preferences."
         )
         calculation_first_line = (
-            f"The primary calculation used {n_primary} selected study rows and {total_n:,} participants. Study-level continuous-outcome estimates were analyzed on the selected measurement scale."
+            f"The primary calculation used {n_primary} selected study rows{population_suffix}. Study-level continuous-outcome estimates were analyzed on the selected measurement scale."
             if outcome_is_continuous else
-            f"The primary calculation used {n_primary} selected study rows and {total_n:,} participants. Aggregate event counts were {events_i}/{total_i} in the intervention groups and {events_c}/{total_c} in the control groups."
+            f"The primary calculation used {n_primary} selected study rows{population_suffix}. Aggregate event counts were {events_i}/{total_i} in the intervention groups and {events_c}/{total_c} in the control groups."
         )
         if compiled_active and compiled_text.get("calculation"):
             calculation_first_line = compiled_text["calculation"]
@@ -1247,7 +1254,7 @@ class FallbackReportsMixin:
             f"**Study selection:** {compiled_text.get('study_selection') if compiled_active else 'Randomized trials or trial rows matching the prespecified population, intervention, comparator, and primary outcome were eligible for the primary synthesis.'}",
             f"**Data extraction and synthesis:** {compiled_text.get('abstract_synthesis') if compiled_active else f'Outcome data were extracted from full-text or structured source records. Trial-level {effect_measure} estimates and standard errors were pooled with the prespecified {primary_model_text} inverse-variance model.{model_abstract_rationale} Model-selection rationale is reported in Methods.'}",
             f"**Main outcome and measures:** {short_outcome}.",
-            f"**Results:** The search identified {records_identified} records; {screening_entry_phrase}; {full_text_assessed} underwent full-text assessment. {review_inclusion_text}The primary meta-analysis included {n_primary} studies totaling {total_n:,} participants. {study_intervention_text}{non_primary_retained_text} The included trial comparisons recorded {event_text}. The pooled effect was {effect_text} ({p_text}). {heterogeneity}",
+            f"**Results:** The search identified {records_identified} records; {screening_entry_phrase}; {full_text_assessed} underwent full-text assessment. {review_inclusion_text}The primary meta-analysis included {n_primary} studies{population_suffix}. {study_intervention_text}{non_primary_retained_text} The included trial comparisons recorded {event_text}. The pooled effect was {effect_text} ({p_text}). {heterogeneity}",
             f"**Conclusions and relevance:** In this systematic review and meta-analysis, {hedged_core_claim}. Certainty was rated {str(certainty).lower()} because of {abstract_downgrade_text}.{warning_text}",
         ])
 
@@ -1328,7 +1335,7 @@ class FallbackReportsMixin:
         ])
 
         discussion = "\n\n".join([
-            f"In this synthesis of {short_population}, {discussion_core_claim}, with {effect_text}. The confidence interval {'crossed' if ci_crosses_null else 'did not cross'} the null value of {null_text}, and certainty was {str(certainty).lower()}; the included trials contributed {total_n:,} participants{self._cite_suffix(background_cites, 0)}.",
+            f"In this synthesis of {short_population}, {discussion_core_claim}, with {effect_text}. The confidence interval {'crossed' if ci_crosses_null else 'did not cross'} the null value of {null_text}, and certainty was {str(certainty).lower()}. {population_sentence}{self._cite_suffix(background_cites, 0)}.",
             "### Clinical interpretation\n",
             clinical_interpretation,
             component_interpretation,

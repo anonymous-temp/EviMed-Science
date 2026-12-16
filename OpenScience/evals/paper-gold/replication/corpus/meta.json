@@ -1,0 +1,2309 @@
+{
+ "schema": "paper-replication-corpus/1",
+ "family": "meta",
+ "cases": [
+  {
+   "id": "meta-raudenbush1985-md-fixed",
+   "family": "meta",
+   "researchFamily": "book:cooper-hedges-valentine-2009-ch16",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "book:cooper-hedges-valentine-2009-ch16",
+    "citation": "Raudenbush, S. W. (2009). Analyzing effect sizes: Random-effects models. In Cooper, Hedges & Valentine (Eds.), The Handbook of Research Synthesis and Meta-Analysis (2nd ed.), Table 16.2 (p. 301) and Table 16.3 (p. 309); data from Raudenbush & Bryk (1985) Table 1. Failsafe N: Becker (2005), Publication Bias in Meta-Analysis, Ch. 7.",
+    "numbersVia": "https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_analysis_example_raudenbush2009.r (metafor's reproduction of the printed tables) and test_misc_fsn.r",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "not-applicable-book"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: fixed-effect (inverse-variance) pooled estimate. Report the pooled estimate, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "fixed-effect (inverse-variance) pooled estimate",
+     "code": {
+      "model": "fixed",
+      "measure": "MD"
+     }
+    },
+    "input": {
+     "studies": [
+      {
+       "id": "1",
+       "yi": 0.03,
+       "vi": 0.0156
+      },
+      {
+       "id": "2",
+       "yi": 0.12,
+       "vi": 0.0216
+      },
+      {
+       "id": "3",
+       "yi": -0.14,
+       "vi": 0.0279
+      },
+      {
+       "id": "4",
+       "yi": 1.18,
+       "vi": 0.1391
+      },
+      {
+       "id": "5",
+       "yi": 0.26,
+       "vi": 0.1362
+      },
+      {
+       "id": "6",
+       "yi": -0.06,
+       "vi": 0.0106
+      },
+      {
+       "id": "7",
+       "yi": -0.02,
+       "vi": 0.0106
+      },
+      {
+       "id": "8",
+       "yi": -0.32,
+       "vi": 0.0484
+      },
+      {
+       "id": "9",
+       "yi": 0.27,
+       "vi": 0.0269
+      },
+      {
+       "id": "10",
+       "yi": 0.8,
+       "vi": 0.063
+      },
+      {
+       "id": "11",
+       "yi": 0.54,
+       "vi": 0.0912
+      },
+      {
+       "id": "12",
+       "yi": 0.18,
+       "vi": 0.0497
+      },
+      {
+       "id": "13",
+       "yi": -0.02,
+       "vi": 0.0835
+      },
+      {
+       "id": "14",
+       "yi": 0.23,
+       "vi": 0.0841
+      },
+      {
+       "id": "15",
+       "yi": -0.18,
+       "vi": 0.0253
+      },
+      {
+       "id": "16",
+       "yi": -0.06,
+       "vi": 0.0279
+      },
+      {
+       "id": "17",
+       "yi": 0.3,
+       "vi": 0.0193
+      },
+      {
+       "id": "18",
+       "yi": 0.07,
+       "vi": 0.0088
+      },
+      {
+       "id": "19",
+       "yi": -0.07,
+       "vi": 0.0303
+      }
+     ],
+     "scale": "as given (yi, vi)",
+     "effectMeasure": "MD"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "estimate": {
+      "value": 0.0604,
+      "printed": "0.0604",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_lower": {
+      "value": -0.0111,
+      "printed": "-0.0111",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_upper": {
+      "value": 0.1318,
+      "printed": "0.1318",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "q": {
+      "value": 35.8295,
+      "printed": "35.8295",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "se": {
+      "value": 0.0365,
+      "printed": "0.0365",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     }
+    }
+   }
+  },
+  {
+   "id": "meta-raudenbush1985-md-dl",
+   "family": "meta",
+   "researchFamily": "book:cooper-hedges-valentine-2009-ch16",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "book:cooper-hedges-valentine-2009-ch16",
+    "citation": "Raudenbush, S. W. (2009). Analyzing effect sizes: Random-effects models. In Cooper, Hedges & Valentine (Eds.), The Handbook of Research Synthesis and Meta-Analysis (2nd ed.), Table 16.2 (p. 301) and Table 16.3 (p. 309); data from Raudenbush & Bryk (1985) Table 1. Failsafe N: Becker (2005), Publication Bias in Meta-Analysis, Ch. 7.",
+    "numbersVia": "https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_analysis_example_raudenbush2009.r (metafor's reproduction of the printed tables) and test_misc_fsn.r",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "not-applicable-book"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: random-effects estimate with the DerSimonian-Laird between-study variance. Report the pooled estimate, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "random-effects estimate with the DerSimonian-Laird between-study variance",
+     "code": {
+      "model": "random",
+      "tau": "DL",
+      "interval": "wald",
+      "measure": "MD"
+     }
+    },
+    "input": {
+     "studies": [
+      {
+       "id": "1",
+       "yi": 0.03,
+       "vi": 0.0156
+      },
+      {
+       "id": "2",
+       "yi": 0.12,
+       "vi": 0.0216
+      },
+      {
+       "id": "3",
+       "yi": -0.14,
+       "vi": 0.0279
+      },
+      {
+       "id": "4",
+       "yi": 1.18,
+       "vi": 0.1391
+      },
+      {
+       "id": "5",
+       "yi": 0.26,
+       "vi": 0.1362
+      },
+      {
+       "id": "6",
+       "yi": -0.06,
+       "vi": 0.0106
+      },
+      {
+       "id": "7",
+       "yi": -0.02,
+       "vi": 0.0106
+      },
+      {
+       "id": "8",
+       "yi": -0.32,
+       "vi": 0.0484
+      },
+      {
+       "id": "9",
+       "yi": 0.27,
+       "vi": 0.0269
+      },
+      {
+       "id": "10",
+       "yi": 0.8,
+       "vi": 0.063
+      },
+      {
+       "id": "11",
+       "yi": 0.54,
+       "vi": 0.0912
+      },
+      {
+       "id": "12",
+       "yi": 0.18,
+       "vi": 0.0497
+      },
+      {
+       "id": "13",
+       "yi": -0.02,
+       "vi": 0.0835
+      },
+      {
+       "id": "14",
+       "yi": 0.23,
+       "vi": 0.0841
+      },
+      {
+       "id": "15",
+       "yi": -0.18,
+       "vi": 0.0253
+      },
+      {
+       "id": "16",
+       "yi": -0.06,
+       "vi": 0.0279
+      },
+      {
+       "id": "17",
+       "yi": 0.3,
+       "vi": 0.0193
+      },
+      {
+       "id": "18",
+       "yi": 0.07,
+       "vi": 0.0088
+      },
+      {
+       "id": "19",
+       "yi": -0.07,
+       "vi": 0.0303
+      }
+     ],
+     "scale": "as given (yi, vi)",
+     "effectMeasure": "MD"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "estimate": {
+      "value": 0.0893,
+      "printed": "0.0893",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_lower": {
+      "value": -0.02,
+      "printed": "-0.0200",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_upper": {
+      "value": 0.1987,
+      "printed": "0.1987",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "tau2": {
+      "value": 0.0259,
+      "printed": "0.0259",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "se": {
+      "value": 0.0558,
+      "printed": "0.0558",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     }
+    }
+   }
+  },
+  {
+   "id": "meta-raudenbush1985-md-reml",
+   "family": "meta",
+   "researchFamily": "book:cooper-hedges-valentine-2009-ch16",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "book:cooper-hedges-valentine-2009-ch16",
+    "citation": "Raudenbush, S. W. (2009). Analyzing effect sizes: Random-effects models. In Cooper, Hedges & Valentine (Eds.), The Handbook of Research Synthesis and Meta-Analysis (2nd ed.), Table 16.2 (p. 301) and Table 16.3 (p. 309); data from Raudenbush & Bryk (1985) Table 1. Failsafe N: Becker (2005), Publication Bias in Meta-Analysis, Ch. 7.",
+    "numbersVia": "https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_analysis_example_raudenbush2009.r (metafor's reproduction of the printed tables) and test_misc_fsn.r",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "not-applicable-book"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: random-effects estimate with the restricted maximum-likelihood (REML) between-study variance. Report the pooled estimate, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "random-effects estimate with the restricted maximum-likelihood (REML) between-study variance",
+     "code": {
+      "model": "random",
+      "tau": "REML",
+      "interval": "wald",
+      "measure": "MD"
+     }
+    },
+    "input": {
+     "studies": [
+      {
+       "id": "1",
+       "yi": 0.03,
+       "vi": 0.0156
+      },
+      {
+       "id": "2",
+       "yi": 0.12,
+       "vi": 0.0216
+      },
+      {
+       "id": "3",
+       "yi": -0.14,
+       "vi": 0.0279
+      },
+      {
+       "id": "4",
+       "yi": 1.18,
+       "vi": 0.1391
+      },
+      {
+       "id": "5",
+       "yi": 0.26,
+       "vi": 0.1362
+      },
+      {
+       "id": "6",
+       "yi": -0.06,
+       "vi": 0.0106
+      },
+      {
+       "id": "7",
+       "yi": -0.02,
+       "vi": 0.0106
+      },
+      {
+       "id": "8",
+       "yi": -0.32,
+       "vi": 0.0484
+      },
+      {
+       "id": "9",
+       "yi": 0.27,
+       "vi": 0.0269
+      },
+      {
+       "id": "10",
+       "yi": 0.8,
+       "vi": 0.063
+      },
+      {
+       "id": "11",
+       "yi": 0.54,
+       "vi": 0.0912
+      },
+      {
+       "id": "12",
+       "yi": 0.18,
+       "vi": 0.0497
+      },
+      {
+       "id": "13",
+       "yi": -0.02,
+       "vi": 0.0835
+      },
+      {
+       "id": "14",
+       "yi": 0.23,
+       "vi": 0.0841
+      },
+      {
+       "id": "15",
+       "yi": -0.18,
+       "vi": 0.0253
+      },
+      {
+       "id": "16",
+       "yi": -0.06,
+       "vi": 0.0279
+      },
+      {
+       "id": "17",
+       "yi": 0.3,
+       "vi": 0.0193
+      },
+      {
+       "id": "18",
+       "yi": 0.07,
+       "vi": 0.0088
+      },
+      {
+       "id": "19",
+       "yi": -0.07,
+       "vi": 0.0303
+      }
+     ],
+     "scale": "as given (yi, vi)",
+     "effectMeasure": "MD"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "estimate": {
+      "value": 0.0837,
+      "printed": "0.0837",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_lower": {
+      "value": -0.0175,
+      "printed": "-0.0175",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_upper": {
+      "value": 0.1849,
+      "printed": "0.1849",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "tau2": {
+      "value": 0.0188,
+      "printed": "0.0188",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "se": {
+      "value": 0.0516,
+      "printed": "0.0516",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     }
+    }
+   }
+  },
+  {
+   "id": "meta-raudenbush1985-md-hksj_dl",
+   "family": "meta",
+   "researchFamily": "book:cooper-hedges-valentine-2009-ch16",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "book:cooper-hedges-valentine-2009-ch16",
+    "citation": "Raudenbush, S. W. (2009). Analyzing effect sizes: Random-effects models. In Cooper, Hedges & Valentine (Eds.), The Handbook of Research Synthesis and Meta-Analysis (2nd ed.), Table 16.2 (p. 301) and Table 16.3 (p. 309); data from Raudenbush & Bryk (1985) Table 1. Failsafe N: Becker (2005), Publication Bias in Meta-Analysis, Ch. 7.",
+    "numbersVia": "https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_analysis_example_raudenbush2009.r (metafor's reproduction of the printed tables) and test_misc_fsn.r",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "not-applicable-book"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: Hartung-Knapp-Sidik-Jonkman interval around the DerSimonian-Laird random-effects estimate. Report the pooled estimate, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "Hartung-Knapp-Sidik-Jonkman interval around the DerSimonian-Laird random-effects estimate",
+     "code": {
+      "model": "random",
+      "tau": "DL",
+      "interval": "hksj",
+      "measure": "MD"
+     }
+    },
+    "input": {
+     "studies": [
+      {
+       "id": "1",
+       "yi": 0.03,
+       "vi": 0.0156
+      },
+      {
+       "id": "2",
+       "yi": 0.12,
+       "vi": 0.0216
+      },
+      {
+       "id": "3",
+       "yi": -0.14,
+       "vi": 0.0279
+      },
+      {
+       "id": "4",
+       "yi": 1.18,
+       "vi": 0.1391
+      },
+      {
+       "id": "5",
+       "yi": 0.26,
+       "vi": 0.1362
+      },
+      {
+       "id": "6",
+       "yi": -0.06,
+       "vi": 0.0106
+      },
+      {
+       "id": "7",
+       "yi": -0.02,
+       "vi": 0.0106
+      },
+      {
+       "id": "8",
+       "yi": -0.32,
+       "vi": 0.0484
+      },
+      {
+       "id": "9",
+       "yi": 0.27,
+       "vi": 0.0269
+      },
+      {
+       "id": "10",
+       "yi": 0.8,
+       "vi": 0.063
+      },
+      {
+       "id": "11",
+       "yi": 0.54,
+       "vi": 0.0912
+      },
+      {
+       "id": "12",
+       "yi": 0.18,
+       "vi": 0.0497
+      },
+      {
+       "id": "13",
+       "yi": -0.02,
+       "vi": 0.0835
+      },
+      {
+       "id": "14",
+       "yi": 0.23,
+       "vi": 0.0841
+      },
+      {
+       "id": "15",
+       "yi": -0.18,
+       "vi": 0.0253
+      },
+      {
+       "id": "16",
+       "yi": -0.06,
+       "vi": 0.0279
+      },
+      {
+       "id": "17",
+       "yi": 0.3,
+       "vi": 0.0193
+      },
+      {
+       "id": "18",
+       "yi": 0.07,
+       "vi": 0.0088
+      },
+      {
+       "id": "19",
+       "yi": -0.07,
+       "vi": 0.0303
+      }
+     ],
+     "scale": "as given (yi, vi)",
+     "effectMeasure": "MD"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ci_lower": {
+      "value": -0.0442,
+      "printed": "-0.0442",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_upper": {
+      "value": 0.2229,
+      "printed": "0.2229",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "se": {
+      "value": 0.0636,
+      "printed": "0.0636",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     }
+    }
+   }
+  },
+  {
+   "id": "meta-raudenbush1985-md-hksj_reml",
+   "family": "meta",
+   "researchFamily": "book:cooper-hedges-valentine-2009-ch16",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "book:cooper-hedges-valentine-2009-ch16",
+    "citation": "Raudenbush, S. W. (2009). Analyzing effect sizes: Random-effects models. In Cooper, Hedges & Valentine (Eds.), The Handbook of Research Synthesis and Meta-Analysis (2nd ed.), Table 16.2 (p. 301) and Table 16.3 (p. 309); data from Raudenbush & Bryk (1985) Table 1. Failsafe N: Becker (2005), Publication Bias in Meta-Analysis, Ch. 7.",
+    "numbersVia": "https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_analysis_example_raudenbush2009.r (metafor's reproduction of the printed tables) and test_misc_fsn.r",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "not-applicable-book"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: Hartung-Knapp-Sidik-Jonkman interval around the REML random-effects estimate. Report the pooled estimate, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "Hartung-Knapp-Sidik-Jonkman interval around the REML random-effects estimate",
+     "code": {
+      "model": "random",
+      "tau": "REML",
+      "interval": "hksj",
+      "measure": "MD"
+     }
+    },
+    "input": {
+     "studies": [
+      {
+       "id": "1",
+       "yi": 0.03,
+       "vi": 0.0156
+      },
+      {
+       "id": "2",
+       "yi": 0.12,
+       "vi": 0.0216
+      },
+      {
+       "id": "3",
+       "yi": -0.14,
+       "vi": 0.0279
+      },
+      {
+       "id": "4",
+       "yi": 1.18,
+       "vi": 0.1391
+      },
+      {
+       "id": "5",
+       "yi": 0.26,
+       "vi": 0.1362
+      },
+      {
+       "id": "6",
+       "yi": -0.06,
+       "vi": 0.0106
+      },
+      {
+       "id": "7",
+       "yi": -0.02,
+       "vi": 0.0106
+      },
+      {
+       "id": "8",
+       "yi": -0.32,
+       "vi": 0.0484
+      },
+      {
+       "id": "9",
+       "yi": 0.27,
+       "vi": 0.0269
+      },
+      {
+       "id": "10",
+       "yi": 0.8,
+       "vi": 0.063
+      },
+      {
+       "id": "11",
+       "yi": 0.54,
+       "vi": 0.0912
+      },
+      {
+       "id": "12",
+       "yi": 0.18,
+       "vi": 0.0497
+      },
+      {
+       "id": "13",
+       "yi": -0.02,
+       "vi": 0.0835
+      },
+      {
+       "id": "14",
+       "yi": 0.23,
+       "vi": 0.0841
+      },
+      {
+       "id": "15",
+       "yi": -0.18,
+       "vi": 0.0253
+      },
+      {
+       "id": "16",
+       "yi": -0.06,
+       "vi": 0.0279
+      },
+      {
+       "id": "17",
+       "yi": 0.3,
+       "vi": 0.0193
+      },
+      {
+       "id": "18",
+       "yi": 0.07,
+       "vi": 0.0088
+      },
+      {
+       "id": "19",
+       "yi": -0.07,
+       "vi": 0.0303
+      }
+     ],
+     "scale": "as given (yi, vi)",
+     "effectMeasure": "MD"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "ci_lower": {
+      "value": -0.0457,
+      "printed": "-0.0457",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_upper": {
+      "value": 0.2131,
+      "printed": "0.2131",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "se": {
+      "value": 0.0616,
+      "printed": "0.0616",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     }
+    }
+   }
+  },
+  {
+   "id": "meta-normand1999-md-fixed",
+   "family": "meta",
+   "researchFamily": "doi:10.1002/(sici)1097-0258(19990215)18:3<321::aid-sim28>3.0.co;2-p",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.1002/(sici)1097-0258(19990215)18:3<321::aid-sim28>3.0.co;2-p",
+    "doi": "10.1002/(sici)1097-0258(19990215)18:3<321::aid-sim28>3.0.co;2-p",
+    "citation": "Normand, S.-L. T. (1999). Meta-analysis: Formulating, evaluating, combining, and reporting. Statistics in Medicine, 18, 321-359. Table VIII (study effects and variances, mean difference in days, pooled-SD variances) and Table IX (pooled results).",
+    "numbersVia": "https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_analysis_example_normand1999.r",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: fixed-effect (inverse-variance) pooled estimate. Report the pooled estimate, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "fixed-effect (inverse-variance) pooled estimate",
+     "code": {
+      "model": "fixed",
+      "measure": "MD"
+     }
+    },
+    "input": {
+     "studies": [
+      {
+       "id": "1",
+       "yi": -20,
+       "vi": 40.5863
+      },
+      {
+       "id": "2",
+       "yi": -2,
+       "vi": 2.0468
+      },
+      {
+       "id": "3",
+       "yi": -55,
+       "vi": 15.2809
+      },
+      {
+       "id": "4",
+       "yi": -71,
+       "vi": 150.2222
+      },
+      {
+       "id": "5",
+       "yi": -4,
+       "vi": 20.1923
+      },
+      {
+       "id": "6",
+       "yi": 1,
+       "vi": 1.2235
+      },
+      {
+       "id": "7",
+       "yi": 11,
+       "vi": 95.3756
+      },
+      {
+       "id": "8",
+       "yi": -10,
+       "vi": 8.0321
+      },
+      {
+       "id": "9",
+       "yi": 7,
+       "vi": 20.6936
+      }
+     ],
+     "scale": "as given (yi, vi)",
+     "effectMeasure": "MD"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "estimate": {
+      "value": -3.4939,
+      "printed": "-3.4939",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_lower": {
+      "value": -5.0265,
+      "printed": "-5.0265",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_upper": {
+      "value": -1.9613,
+      "printed": "-1.9613",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     }
+    }
+   }
+  },
+  {
+   "id": "meta-normand1999-md-dl",
+   "family": "meta",
+   "researchFamily": "doi:10.1002/(sici)1097-0258(19990215)18:3<321::aid-sim28>3.0.co;2-p",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.1002/(sici)1097-0258(19990215)18:3<321::aid-sim28>3.0.co;2-p",
+    "doi": "10.1002/(sici)1097-0258(19990215)18:3<321::aid-sim28>3.0.co;2-p",
+    "citation": "Normand, S.-L. T. (1999). Meta-analysis: Formulating, evaluating, combining, and reporting. Statistics in Medicine, 18, 321-359. Table VIII (study effects and variances, mean difference in days, pooled-SD variances) and Table IX (pooled results).",
+    "numbersVia": "https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_analysis_example_normand1999.r",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: random-effects estimate with the DerSimonian-Laird between-study variance. Report the pooled estimate, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "random-effects estimate with the DerSimonian-Laird between-study variance",
+     "code": {
+      "model": "random",
+      "tau": "DL",
+      "interval": "wald",
+      "measure": "MD"
+     }
+    },
+    "input": {
+     "studies": [
+      {
+       "id": "1",
+       "yi": -20,
+       "vi": 40.5863
+      },
+      {
+       "id": "2",
+       "yi": -2,
+       "vi": 2.0468
+      },
+      {
+       "id": "3",
+       "yi": -55,
+       "vi": 15.2809
+      },
+      {
+       "id": "4",
+       "yi": -71,
+       "vi": 150.2222
+      },
+      {
+       "id": "5",
+       "yi": -4,
+       "vi": 20.1923
+      },
+      {
+       "id": "6",
+       "yi": 1,
+       "vi": 1.2235
+      },
+      {
+       "id": "7",
+       "yi": 11,
+       "vi": 95.3756
+      },
+      {
+       "id": "8",
+       "yi": -10,
+       "vi": 8.0321
+      },
+      {
+       "id": "9",
+       "yi": 7,
+       "vi": 20.6936
+      }
+     ],
+     "scale": "as given (yi, vi)",
+     "effectMeasure": "MD"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "estimate": {
+      "value": -14.0972,
+      "printed": "-14.0972",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_lower": {
+      "value": -24.4454,
+      "printed": "-24.4454",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_upper": {
+      "value": -3.749,
+      "printed": "-3.7490",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "tau2": {
+      "value": 218.7216,
+      "printed": "218.7216",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     }
+    }
+   }
+  },
+  {
+   "id": "meta-normand1999-md-reml",
+   "family": "meta",
+   "researchFamily": "doi:10.1002/(sici)1097-0258(19990215)18:3<321::aid-sim28>3.0.co;2-p",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.1002/(sici)1097-0258(19990215)18:3<321::aid-sim28>3.0.co;2-p",
+    "doi": "10.1002/(sici)1097-0258(19990215)18:3<321::aid-sim28>3.0.co;2-p",
+    "citation": "Normand, S.-L. T. (1999). Meta-analysis: Formulating, evaluating, combining, and reporting. Statistics in Medicine, 18, 321-359. Table VIII (study effects and variances, mean difference in days, pooled-SD variances) and Table IX (pooled results).",
+    "numbersVia": "https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_analysis_example_normand1999.r",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: random-effects estimate with the restricted maximum-likelihood (REML) between-study variance. Report the pooled estimate, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "random-effects estimate with the restricted maximum-likelihood (REML) between-study variance",
+     "code": {
+      "model": "random",
+      "tau": "REML",
+      "interval": "wald",
+      "measure": "MD"
+     }
+    },
+    "input": {
+     "studies": [
+      {
+       "id": "1",
+       "yi": -20,
+       "vi": 40.5863
+      },
+      {
+       "id": "2",
+       "yi": -2,
+       "vi": 2.0468
+      },
+      {
+       "id": "3",
+       "yi": -55,
+       "vi": 15.2809
+      },
+      {
+       "id": "4",
+       "yi": -71,
+       "vi": 150.2222
+      },
+      {
+       "id": "5",
+       "yi": -4,
+       "vi": 20.1923
+      },
+      {
+       "id": "6",
+       "yi": 1,
+       "vi": 1.2235
+      },
+      {
+       "id": "7",
+       "yi": 11,
+       "vi": 95.3756
+      },
+      {
+       "id": "8",
+       "yi": -10,
+       "vi": 8.0321
+      },
+      {
+       "id": "9",
+       "yi": 7,
+       "vi": 20.6936
+      }
+     ],
+     "scale": "as given (yi, vi)",
+     "effectMeasure": "MD"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "estimate": {
+      "value": -15.1217,
+      "printed": "-15.1217",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_lower": {
+      "value": -32.6716,
+      "printed": "-32.6716",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_upper": {
+      "value": 2.4282,
+      "printed": "2.4282",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "tau2": {
+      "value": 685.1965,
+      "printed": "685.1965",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     }
+    }
+   }
+  },
+  {
+   "id": "meta-hine1989-rd-reml",
+   "family": "meta",
+   "researchFamily": "doi:10.1002/(sici)1097-0258(19990215)18:3<321::aid-sim28>3.0.co;2-p",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.1002/(sici)1097-0258(19990215)18:3<321::aid-sim28>3.0.co;2-p",
+    "doi": "10.1002/(sici)1097-0258(19990215)18:3<321::aid-sim28>3.0.co;2-p",
+    "citation": "Normand (1999) Table III (risk differences in percentage points and variances of six trials, Hine et al. 1989) and Table VII (pooled results, tau-squared = 0).",
+    "numbersVia": "https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_analysis_example_normand1999.r",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: random-effects estimate with the restricted maximum-likelihood (REML) between-study variance. Report the pooled estimate, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "random-effects estimate with the restricted maximum-likelihood (REML) between-study variance",
+     "code": {
+      "model": "random",
+      "tau": "REML",
+      "interval": "wald",
+      "measure": "RD"
+     }
+    },
+    "input": {
+     "studies": [
+      {
+       "id": "1",
+       "yi": 2.8026,
+       "vi": 17.7575
+      },
+      {
+       "id": "2",
+       "yi": 0.0,
+       "vi": 37.5657
+      },
+      {
+       "id": "3",
+       "yi": 1.9711,
+       "vi": 8.1323
+      },
+      {
+       "id": "4",
+       "yi": 1.7961,
+       "vi": 10.8998
+      },
+      {
+       "id": "5",
+       "yi": 3.5334,
+       "vi": 8.0114
+      },
+      {
+       "id": "6",
+       "yi": 4.4031,
+       "vi": 6.132
+      }
+     ],
+     "scale": "as given (yi, vi)",
+     "effectMeasure": "RD"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "estimate": {
+      "value": 2.9444,
+      "printed": "2.9444",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_lower": {
+      "value": 0.3831,
+      "printed": "0.3831",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "ci_upper": {
+      "value": 5.5058,
+      "printed": "5.5058",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     },
+     "tau2": {
+      "value": 0.0,
+      "printed": "0.0000",
+      "quantity": "other",
+      "absoluteTolerance": 0.0002,
+      "relativeTolerance": 0,
+      "toleranceReason": "inputs-rounded-in-source"
+     }
+    }
+   }
+  },
+  {
+   "id": "meta-clasp-or-dl",
+   "family": "meta",
+   "researchFamily": "doi:10.1016/j.cct.2006.04.004",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.1016/j.cct.2006.04.004",
+    "doi": "10.1016/j.cct.2006.04.004",
+    "citation": "DerSimonian, R., & Laird, N. (2007). Evaluating the effect of treatment on a binary outcome in meta-analysis: Is 'one size fits all'? Contemporary Clinical Trials 28, Tables 3-4 (CLASP trials, log odds ratios).",
+    "numbersVia": "https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_analysis_example_dersimonian2007.r",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: random-effects estimate with the DerSimonian-Laird between-study variance. Report the pooled estimate on the natural-log scale, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "random-effects estimate with the DerSimonian-Laird between-study variance",
+     "code": {
+      "model": "random",
+      "tau": "DL",
+      "interval": "wald",
+      "measure": "OR"
+     }
+    },
+    "input": {
+     "trials": [
+      {
+       "id": "1",
+       "ai": 5,
+       "n1i": 156,
+       "ci": 8,
+       "n2i": 74
+      },
+      {
+       "id": "2",
+       "ai": 5,
+       "n1i": 303,
+       "ci": 17,
+       "n2i": 303
+      },
+      {
+       "id": "3",
+       "ai": 12,
+       "n1i": 565,
+       "ci": 9,
+       "n2i": 477
+      },
+      {
+       "id": "4",
+       "ai": 69,
+       "n1i": 1570,
+       "ci": 94,
+       "n2i": 1565
+      },
+      {
+       "id": "5",
+       "ai": 9,
+       "n1i": 103,
+       "ci": 11,
+       "n2i": 105
+      },
+      {
+       "id": "6",
+       "ai": 313,
+       "n1i": 4659,
+       "ci": 352,
+       "n2i": 4650
+      }
+     ],
+     "effectMeasure": "OR"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "estimate": {
+      "value": -0.324,
+      "printed": "-0.324",
+      "quantity": "other"
+     },
+     "tau": {
+      "value": 0.2323,
+      "printed": "0.2323",
+      "quantity": "other"
+     },
+     "se": {
+      "value": 0.154,
+      "printed": "0.154",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "meta-clasp-or-reml",
+   "family": "meta",
+   "researchFamily": "doi:10.1016/j.cct.2006.04.004",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.1016/j.cct.2006.04.004",
+    "doi": "10.1016/j.cct.2006.04.004",
+    "citation": "DerSimonian, R., & Laird, N. (2007). Evaluating the effect of treatment on a binary outcome in meta-analysis: Is 'one size fits all'? Contemporary Clinical Trials 28, Tables 3-4 (CLASP trials, log odds ratios).",
+    "numbersVia": "https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_analysis_example_dersimonian2007.r",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: random-effects estimate with the restricted maximum-likelihood (REML) between-study variance. Report the pooled estimate on the natural-log scale, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "random-effects estimate with the restricted maximum-likelihood (REML) between-study variance",
+     "code": {
+      "model": "random",
+      "tau": "REML",
+      "interval": "wald",
+      "measure": "OR"
+     }
+    },
+    "input": {
+     "trials": [
+      {
+       "id": "1",
+       "ai": 5,
+       "n1i": 156,
+       "ci": 8,
+       "n2i": 74
+      },
+      {
+       "id": "2",
+       "ai": 5,
+       "n1i": 303,
+       "ci": 17,
+       "n2i": 303
+      },
+      {
+       "id": "3",
+       "ai": 12,
+       "n1i": 565,
+       "ci": 9,
+       "n2i": 477
+      },
+      {
+       "id": "4",
+       "ai": 69,
+       "n1i": 1570,
+       "ci": 94,
+       "n2i": 1565
+      },
+      {
+       "id": "5",
+       "ai": 9,
+       "n1i": 103,
+       "ci": 11,
+       "n2i": 105
+      },
+      {
+       "id": "6",
+       "ai": 313,
+       "n1i": 4659,
+       "ci": 352,
+       "n2i": 4650
+      }
+     ],
+     "effectMeasure": "OR"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "estimate": {
+      "value": -0.298,
+      "printed": "-0.298",
+      "quantity": "other"
+     },
+     "tau": {
+      "value": 0.1843,
+      "printed": "0.1843",
+      "quantity": "other"
+     },
+     "se": {
+      "value": 0.1343,
+      "printed": "0.1343",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "meta-bcg-rr-fixed",
+   "family": "meta",
+   "researchFamily": "doi:10.1001/jama.1994.03510330076038",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.1001/jama.1994.03510330076038",
+    "doi": "10.1001/jama.1994.03510330076038",
+    "citation": "Colditz et al. (1994) BCG trials (13 trials), pooled with Stata's metan; the numbers are the ones metafor's test suite compares rma() against (metan tpos tneg cpos cneg, fixedi/randomi, with and without log).",
+    "numbersVia": "https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_misc_metan_vs_rma.uni_with_dat.bcg.r; REML: https://wviechtb.github.io/metafor/reference/rma.uni.html; trim-and-fill: https://wviechtb.github.io/metafor/reference/trimfill.html",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: fixed-effect (inverse-variance) pooled estimate. Report the pooled estimate on the natural-log scale, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "fixed-effect (inverse-variance) pooled estimate",
+     "code": {
+      "model": "fixed",
+      "measure": "RR"
+     }
+    },
+    "input": {
+     "trials": [
+      {
+       "id": "1",
+       "ai": 4,
+       "n1i": 123,
+       "ci": 11,
+       "n2i": 139
+      },
+      {
+       "id": "2",
+       "ai": 6,
+       "n1i": 306,
+       "ci": 29,
+       "n2i": 303
+      },
+      {
+       "id": "3",
+       "ai": 3,
+       "n1i": 231,
+       "ci": 11,
+       "n2i": 220
+      },
+      {
+       "id": "4",
+       "ai": 62,
+       "n1i": 13598,
+       "ci": 248,
+       "n2i": 12867
+      },
+      {
+       "id": "5",
+       "ai": 33,
+       "n1i": 5069,
+       "ci": 47,
+       "n2i": 5808
+      },
+      {
+       "id": "6",
+       "ai": 180,
+       "n1i": 1541,
+       "ci": 372,
+       "n2i": 1451
+      },
+      {
+       "id": "7",
+       "ai": 8,
+       "n1i": 2545,
+       "ci": 10,
+       "n2i": 629
+      },
+      {
+       "id": "8",
+       "ai": 505,
+       "n1i": 88391,
+       "ci": 499,
+       "n2i": 88391
+      },
+      {
+       "id": "9",
+       "ai": 29,
+       "n1i": 7499,
+       "ci": 45,
+       "n2i": 7277
+      },
+      {
+       "id": "10",
+       "ai": 17,
+       "n1i": 1716,
+       "ci": 65,
+       "n2i": 1665
+      },
+      {
+       "id": "11",
+       "ai": 186,
+       "n1i": 50634,
+       "ci": 141,
+       "n2i": 27338
+      },
+      {
+       "id": "12",
+       "ai": 5,
+       "n1i": 2498,
+       "ci": 3,
+       "n2i": 2341
+      },
+      {
+       "id": "13",
+       "ai": 27,
+       "n1i": 16913,
+       "ci": 29,
+       "n2i": 17854
+      }
+     ],
+     "effectMeasure": "RR"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "estimate": {
+      "value": -0.4303,
+      "printed": "-0.4303",
+      "quantity": "other"
+     },
+     "ci_lower": {
+      "value": -0.5097,
+      "printed": "-0.5097",
+      "quantity": "other"
+     },
+     "ci_upper": {
+      "value": -0.3509,
+      "printed": "-0.3509",
+      "quantity": "other"
+     },
+     "q": {
+      "value": 152.233,
+      "printed": "152.2330",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "meta-bcg-rr-dl",
+   "family": "meta",
+   "researchFamily": "doi:10.1001/jama.1994.03510330076038",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.1001/jama.1994.03510330076038",
+    "doi": "10.1001/jama.1994.03510330076038",
+    "citation": "Colditz et al. (1994) BCG trials (13 trials), pooled with Stata's metan; the numbers are the ones metafor's test suite compares rma() against (metan tpos tneg cpos cneg, fixedi/randomi, with and without log).",
+    "numbersVia": "https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_misc_metan_vs_rma.uni_with_dat.bcg.r; REML: https://wviechtb.github.io/metafor/reference/rma.uni.html; trim-and-fill: https://wviechtb.github.io/metafor/reference/trimfill.html",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: random-effects estimate with the DerSimonian-Laird between-study variance. Report the pooled estimate on the natural-log scale, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "random-effects estimate with the DerSimonian-Laird between-study variance",
+     "code": {
+      "model": "random",
+      "tau": "DL",
+      "interval": "wald",
+      "measure": "RR"
+     }
+    },
+    "input": {
+     "trials": [
+      {
+       "id": "1",
+       "ai": 4,
+       "n1i": 123,
+       "ci": 11,
+       "n2i": 139
+      },
+      {
+       "id": "2",
+       "ai": 6,
+       "n1i": 306,
+       "ci": 29,
+       "n2i": 303
+      },
+      {
+       "id": "3",
+       "ai": 3,
+       "n1i": 231,
+       "ci": 11,
+       "n2i": 220
+      },
+      {
+       "id": "4",
+       "ai": 62,
+       "n1i": 13598,
+       "ci": 248,
+       "n2i": 12867
+      },
+      {
+       "id": "5",
+       "ai": 33,
+       "n1i": 5069,
+       "ci": 47,
+       "n2i": 5808
+      },
+      {
+       "id": "6",
+       "ai": 180,
+       "n1i": 1541,
+       "ci": 372,
+       "n2i": 1451
+      },
+      {
+       "id": "7",
+       "ai": 8,
+       "n1i": 2545,
+       "ci": 10,
+       "n2i": 629
+      },
+      {
+       "id": "8",
+       "ai": 505,
+       "n1i": 88391,
+       "ci": 499,
+       "n2i": 88391
+      },
+      {
+       "id": "9",
+       "ai": 29,
+       "n1i": 7499,
+       "ci": 45,
+       "n2i": 7277
+      },
+      {
+       "id": "10",
+       "ai": 17,
+       "n1i": 1716,
+       "ci": 65,
+       "n2i": 1665
+      },
+      {
+       "id": "11",
+       "ai": 186,
+       "n1i": 50634,
+       "ci": 141,
+       "n2i": 27338
+      },
+      {
+       "id": "12",
+       "ai": 5,
+       "n1i": 2498,
+       "ci": 3,
+       "n2i": 2341
+      },
+      {
+       "id": "13",
+       "ai": 27,
+       "n1i": 16913,
+       "ci": 29,
+       "n2i": 17854
+      }
+     ],
+     "effectMeasure": "RR"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "estimate": {
+      "value": -0.7141,
+      "printed": "-0.7141",
+      "quantity": "other"
+     },
+     "ci_lower": {
+      "value": -1.0644,
+      "printed": "-1.0644",
+      "quantity": "other"
+     },
+     "ci_upper": {
+      "value": -0.3638,
+      "printed": "-0.3638",
+      "quantity": "other"
+     },
+     "tau2": {
+      "value": 0.3088,
+      "printed": "0.3088",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "meta-bcg-or-fixed",
+   "family": "meta",
+   "researchFamily": "doi:10.1001/jama.1994.03510330076038",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.1001/jama.1994.03510330076038",
+    "doi": "10.1001/jama.1994.03510330076038",
+    "citation": "Colditz et al. (1994) BCG trials (13 trials), pooled with Stata's metan; the numbers are the ones metafor's test suite compares rma() against (metan tpos tneg cpos cneg, fixedi/randomi, with and without log).",
+    "numbersVia": "https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_misc_metan_vs_rma.uni_with_dat.bcg.r; REML: https://wviechtb.github.io/metafor/reference/rma.uni.html; trim-and-fill: https://wviechtb.github.io/metafor/reference/trimfill.html",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: fixed-effect (inverse-variance) pooled estimate. Report the pooled estimate on the natural-log scale, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "fixed-effect (inverse-variance) pooled estimate",
+     "code": {
+      "model": "fixed",
+      "measure": "OR"
+     }
+    },
+    "input": {
+     "trials": [
+      {
+       "id": "1",
+       "ai": 4,
+       "n1i": 123,
+       "ci": 11,
+       "n2i": 139
+      },
+      {
+       "id": "2",
+       "ai": 6,
+       "n1i": 306,
+       "ci": 29,
+       "n2i": 303
+      },
+      {
+       "id": "3",
+       "ai": 3,
+       "n1i": 231,
+       "ci": 11,
+       "n2i": 220
+      },
+      {
+       "id": "4",
+       "ai": 62,
+       "n1i": 13598,
+       "ci": 248,
+       "n2i": 12867
+      },
+      {
+       "id": "5",
+       "ai": 33,
+       "n1i": 5069,
+       "ci": 47,
+       "n2i": 5808
+      },
+      {
+       "id": "6",
+       "ai": 180,
+       "n1i": 1541,
+       "ci": 372,
+       "n2i": 1451
+      },
+      {
+       "id": "7",
+       "ai": 8,
+       "n1i": 2545,
+       "ci": 10,
+       "n2i": 629
+      },
+      {
+       "id": "8",
+       "ai": 505,
+       "n1i": 88391,
+       "ci": 499,
+       "n2i": 88391
+      },
+      {
+       "id": "9",
+       "ai": 29,
+       "n1i": 7499,
+       "ci": 45,
+       "n2i": 7277
+      },
+      {
+       "id": "10",
+       "ai": 17,
+       "n1i": 1716,
+       "ci": 65,
+       "n2i": 1665
+      },
+      {
+       "id": "11",
+       "ai": 186,
+       "n1i": 50634,
+       "ci": 141,
+       "n2i": 27338
+      },
+      {
+       "id": "12",
+       "ai": 5,
+       "n1i": 2498,
+       "ci": 3,
+       "n2i": 2341
+      },
+      {
+       "id": "13",
+       "ai": 27,
+       "n1i": 16913,
+       "ci": 29,
+       "n2i": 17854
+      }
+     ],
+     "effectMeasure": "OR"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "estimate": {
+      "value": -0.4361,
+      "printed": "-0.4361",
+      "quantity": "other"
+     },
+     "ci_lower": {
+      "value": -0.519,
+      "printed": "-0.5190",
+      "quantity": "other"
+     },
+     "ci_upper": {
+      "value": -0.3533,
+      "printed": "-0.3533",
+      "quantity": "other"
+     },
+     "q": {
+      "value": 163.1649,
+      "printed": "163.1649",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "meta-bcg-or-dl",
+   "family": "meta",
+   "researchFamily": "doi:10.1001/jama.1994.03510330076038",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.1001/jama.1994.03510330076038",
+    "doi": "10.1001/jama.1994.03510330076038",
+    "citation": "Colditz et al. (1994) BCG trials (13 trials), pooled with Stata's metan; the numbers are the ones metafor's test suite compares rma() against (metan tpos tneg cpos cneg, fixedi/randomi, with and without log).",
+    "numbersVia": "https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_misc_metan_vs_rma.uni_with_dat.bcg.r; REML: https://wviechtb.github.io/metafor/reference/rma.uni.html; trim-and-fill: https://wviechtb.github.io/metafor/reference/trimfill.html",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: random-effects estimate with the DerSimonian-Laird between-study variance. Report the pooled estimate on the natural-log scale, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "random-effects estimate with the DerSimonian-Laird between-study variance",
+     "code": {
+      "model": "random",
+      "tau": "DL",
+      "interval": "wald",
+      "measure": "OR"
+     }
+    },
+    "input": {
+     "trials": [
+      {
+       "id": "1",
+       "ai": 4,
+       "n1i": 123,
+       "ci": 11,
+       "n2i": 139
+      },
+      {
+       "id": "2",
+       "ai": 6,
+       "n1i": 306,
+       "ci": 29,
+       "n2i": 303
+      },
+      {
+       "id": "3",
+       "ai": 3,
+       "n1i": 231,
+       "ci": 11,
+       "n2i": 220
+      },
+      {
+       "id": "4",
+       "ai": 62,
+       "n1i": 13598,
+       "ci": 248,
+       "n2i": 12867
+      },
+      {
+       "id": "5",
+       "ai": 33,
+       "n1i": 5069,
+       "ci": 47,
+       "n2i": 5808
+      },
+      {
+       "id": "6",
+       "ai": 180,
+       "n1i": 1541,
+       "ci": 372,
+       "n2i": 1451
+      },
+      {
+       "id": "7",
+       "ai": 8,
+       "n1i": 2545,
+       "ci": 10,
+       "n2i": 629
+      },
+      {
+       "id": "8",
+       "ai": 505,
+       "n1i": 88391,
+       "ci": 499,
+       "n2i": 88391
+      },
+      {
+       "id": "9",
+       "ai": 29,
+       "n1i": 7499,
+       "ci": 45,
+       "n2i": 7277
+      },
+      {
+       "id": "10",
+       "ai": 17,
+       "n1i": 1716,
+       "ci": 65,
+       "n2i": 1665
+      },
+      {
+       "id": "11",
+       "ai": 186,
+       "n1i": 50634,
+       "ci": 141,
+       "n2i": 27338
+      },
+      {
+       "id": "12",
+       "ai": 5,
+       "n1i": 2498,
+       "ci": 3,
+       "n2i": 2341
+      },
+      {
+       "id": "13",
+       "ai": 27,
+       "n1i": 16913,
+       "ci": 29,
+       "n2i": 17854
+      }
+     ],
+     "effectMeasure": "OR"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "estimate": {
+      "value": -0.7474,
+      "printed": "-0.7474",
+      "quantity": "other"
+     },
+     "ci_lower": {
+      "value": -1.1242,
+      "printed": "-1.1242",
+      "quantity": "other"
+     },
+     "ci_upper": {
+      "value": -0.3706,
+      "printed": "-0.3706",
+      "quantity": "other"
+     },
+     "tau2": {
+      "value": 0.3663,
+      "printed": "0.3663",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "meta-egger2001-or-reml",
+   "family": "meta",
+   "researchFamily": "book:egger-davey-smith-altman-2001-ch18",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "book:egger-davey-smith-altman-2001-ch18",
+    "citation": "Egger, Davey Smith & Altman (2001), Systematic Reviews in Health Care, Table 18.2: 16 trials of intravenous magnesium in acute myocardial infarction (the last is ISIS-4). Log odds ratios; trials without ISIS-4 for the REML fit and the Egger test, all 16 for Begg's test.",
+    "numbersVia": "https://wviechtb.github.io/metafor/reference/regtest.html (random-effects fit and the classical Egger test) and https://github.com/wviechtb/metafor/blob/master/tests/testthat/test_misc_pub_bias.r (rank test); data https://wviechtb.github.io/metadat/reference/dat.egger2001.html",
+    "license": "numbers and data as published (facts); corpus file in this repository",
+    "transcribedIn": "项目代码/meta/validation/corpora/published_worked_examples.json",
+    "sha256": "38235b2d2bac97fc11af1b1f1be054a899c803759dc48e833e7792e144f5a8fb",
+    "retrieved": "2026-10-04",
+    "version": "as published",
+    "retraction": {
+     "status": "not-applicable-book"
+    }
+   },
+   "task": {
+    "question": "Pool these studies as the source does: random-effects estimate with the restricted maximum-likelihood (REML) between-study variance. Report the pooled estimate on the natural-log scale, its 95% interval, and the between-study variance and Q where defined.",
+    "specification": {
+     "quote": "random-effects estimate with the restricted maximum-likelihood (REML) between-study variance",
+     "code": {
+      "model": "random",
+      "tau": "REML",
+      "interval": "wald",
+      "measure": "OR"
+     }
+    },
+    "input": {
+     "trials": [
+      {
+       "id": "1",
+       "ai": 1,
+       "n1i": 40,
+       "ci": 2,
+       "n2i": 36
+      },
+      {
+       "id": "2",
+       "ai": 9,
+       "n1i": 135,
+       "ci": 23,
+       "n2i": 135
+      },
+      {
+       "id": "3",
+       "ai": 2,
+       "n1i": 200,
+       "ci": 7,
+       "n2i": 200
+      },
+      {
+       "id": "4",
+       "ai": 1,
+       "n1i": 48,
+       "ci": 1,
+       "n2i": 46
+      },
+      {
+       "id": "5",
+       "ai": 10,
+       "n1i": 150,
+       "ci": 8,
+       "n2i": 148
+      },
+      {
+       "id": "6",
+       "ai": 1,
+       "n1i": 59,
+       "ci": 9,
+       "n2i": 56
+      },
+      {
+       "id": "7",
+       "ai": 1,
+       "n1i": 25,
+       "ci": 3,
+       "n2i": 23
+      },
+      {
+       "id": "8",
+       "ai": 0,
+       "n1i": 22,
+       "ci": 1,
+       "n2i": 21
+      },
+      {
+       "id": "9",
+       "ai": 6,
+       "n1i": 76,
+       "ci": 11,
+       "n2i": 75
+      },
+      {
+       "id": "10",
+       "ai": 1,
+       "n1i": 27,
+       "ci": 7,
+       "n2i": 27
+      },
+      {
+       "id": "11",
+       "ai": 2,
+       "n1i": 89,
+       "ci": 12,
+       "n2i": 80
+      },
+      {
+       "id": "12",
+       "ai": 5,
+       "n1i": 23,
+       "ci": 13,
+       "n2i": 33
+      },
+      {
+       "id": "13",
+       "ai": 4,
+       "n1i": 130,
+       "ci": 8,
+       "n2i": 122
+      },
+      {
+       "id": "14",
+       "ai": 90,
+       "n1i": 1159,
+       "ci": 118,
+       "n2i": 1157
+      },
+      {
+       "id": "15",
+       "ai": 4,
+       "n1i": 107,
+       "ci": 17,
+       "n2i": 108
+      }
+     ],
+     "effectMeasure": "OR"
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "estimate": {
+      "value": -0.8745,
+      "printed": "-0.8745",
+      "quantity": "other"
+     },
+     "tau2": {
+      "value": 0.1911,
+      "printed": "0.1911",
+      "quantity": "other"
+     },
+     "q": {
+      "value": 20.9184,
+      "printed": "20.9184",
+      "quantity": "other"
+     }
+    }
+   }
+  }
+ ]
+}

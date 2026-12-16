@@ -15,6 +15,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { hostSandboxPatch } from './host-sandbox.mjs';
 import { applyPersona } from './persona.mjs';
 
 const OS = process.env.OS;
@@ -173,11 +174,7 @@ class HostKernelProvider extends rm.DockerRuntimeProvider {
     const result = await super.bootstrap(project, plan, options);
     const patchFile = path.join(plan.dshHomeDir, 'control-plane-patch.yml');
     const text = await fs.readFile(patchFile, 'utf8');
-    // The image's custom Landlock executable is Linux-only. A host-local
-    // macOS run uses the pinned kernel's native Seatbelt implementation,
-    // retaining workspace-write confinement rather than requesting escalation.
-    const nativeSandbox = process.platform === 'darwin'
-      ? '\n- id: sandbox\n  config:\n    runnerCommand: []\n    runnerFailureSignatures: []\n' : '';
+    const nativeSandbox = hostSandboxPatch(TREE, process.platform);
     await fs.writeFile(patchFile, plan.hostMap.text(text) + nativeSandbox + `\n- insert:\n    - id: eval-memory-observer\n      name: ${JSON.stringify(`${SOCK}/eval-memory-observer.mjs`)}\n`, { mode: 0o600 });
     return result;
   }

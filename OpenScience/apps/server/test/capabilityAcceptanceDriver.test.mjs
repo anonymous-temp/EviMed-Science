@@ -43,6 +43,7 @@ async function fixture(fn, { deleteStatus = 200, dispatchStatus = 202 } = {}) {
   const script = path.join(root, "scripts/ops/capability-acceptance.mjs");
   await fs.mkdir(path.dirname(script), { recursive: true }); await fs.copyFile(driver, script);
   await fs.copyFile(helper, path.join(root, "scripts/ops/throwaway-account.mjs"));
+  await fs.copyFile(fileURLToPath(new URL("../../../scripts/ops/connectRetry.mjs", import.meta.url)), path.join(root, "scripts/ops/connectRetry.mjs"));
   await fs.mkdir(path.join(root, "evals/fixture"), { recursive: true });
   await fs.writeFile(path.join(root, "evals/acceptance-ledger.json"), JSON.stringify({ capabilities: [{ id: "meta-analysis", evalHarness: "evals/fixture" }] }));
   await fs.writeFile(path.join(root, "evals/fixture/briefs.json"), JSON.stringify({ capability: "meta-analysis", briefs: [{ id: "fixture-case", inputs: { topic: "Offline fixture" } }] }));

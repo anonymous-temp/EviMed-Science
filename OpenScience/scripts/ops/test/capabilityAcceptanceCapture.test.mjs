@@ -9,6 +9,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { inspectRun } from "../research-release.mjs";
 
 const execute = promisify(execFile);
 const ops = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -16,14 +17,27 @@ const rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /** The driver against a server that is a function from a file path to a read_artifact answer. */
-async function capture(files, { limit } = {}) {
+async function capture(files, { limit, trial, drift, checks: extraChecks } = {}) {
+  let readyChecks = 0, registrations = 0;
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "acceptance-capture-"));
-  const run = { id: "run-1", sessionId: "s", status: "succeeded", effectiveAgentId: "meta-analysis", startedAt: "2026-12-11T01:00:00Z",
-    finishedAt: "2026-12-11T01:10:00Z", artifacts: Object.keys(files) };
+  const run = { id: "run-1", sessionId: "s", status: "succeeded", effectiveAgentId: "meta-analysis", model: "deepseek-reasoner",
+    startedAt: "2026-12-11T01:00:00Z", finishedAt: "2026-12-11T01:10:00Z", durationMs: 600_000, artifacts: Object.keys(files) };
   const server = createServer(async (request, response) => {
     let raw = ""; for await (const chunk of request) raw += chunk;
     let data = null, status = 200;
-    if (request.url === "/api/auth/register") { response.setHeader("set-cookie", "f=1; HttpOnly"); data = { csrfToken: "f" }; status = 201; }
+    if (request.url === "/api/ready") {
+      readyChecks++;
+      const custom = typeof extraChecks === "function" ? extraChecks(readyChecks) : (extraChecks ?? {});
+      const checks = {
+        release: { tracked: true, ok: true, revision: (trial ?? "").slice(0, 12),
+          releaseId: drift && readyChecks === 2 ? "other" : "candidate" },
+        ...custom,
+      };
+      const ok = Object.values(checks).every((entry) => entry && entry.ok === true);
+      status = ok ? 200 : 503;
+      data = { ok, checks };
+    }
+    else if (request.url === "/api/auth/register") { registrations++; response.setHeader("set-cookie", "f=1; HttpOnly"); data = { csrfToken: "f" }; status = 201; }
     else if (request.url === "/api/account" && request.method === "DELETE") data = true;
     else if (request.url === "/api/projects" && request.method === "POST") { status = 201; data = { id: "created" }; }
     else if (request.url === "/api/agents") data = [{ id: "meta-analysis", version: "1", runtimeAgent: "meta" }];
@@ -40,23 +54,31 @@ async function capture(files, { limit } = {}) {
     await fs.mkdir(path.dirname(script), { recursive: true });
     await fs.copyFile(path.join(ops, "capability-acceptance.mjs"), script);
     await fs.copyFile(path.join(ops, "throwaway-account.mjs"), path.join(root, "scripts/ops/throwaway-account.mjs"));
+    await fs.copyFile(path.join(ops, "connectRetry.mjs"), path.join(root, "scripts/ops/connectRetry.mjs"));
     await fs.mkdir(path.join(root, "evals/fixture"), { recursive: true });
     await fs.writeFile(path.join(root, "evals/acceptance-ledger.json"), JSON.stringify({ capabilities: [{ id: "meta-analysis", evalHarness: "evals/fixture" }] }));
     await fs.writeFile(path.join(root, "evals/fixture/briefs.json"), JSON.stringify({ capability: "meta-analysis", briefs: [{ id: "case", inputs: { topic: "x" } }] }));
     const args = [script, "--capability", "meta-analysis", "--brief", "case", "--base", `http://127.0.0.1:${server.address().port}`, "--project", "shared",
       "--timeout-ms", "30", "--poll-ms", "1", "--artifact-timeout-ms", "5000", ...(limit === undefined ? [] : ["--binary-bytes-limit", String(limit)])];
+    if (trial) args.push("--release-trial", trial);
     let result;
     try { result = { ...(await execute(process.execPath, args, { timeout: 20000, env: { PATH: process.env.PATH } })), code: 0 }; }
     catch (error) { if (typeof error.code !== "number") throw error; result = { code: error.code, stdout: error.stdout, stderr: error.stderr }; }
     const results = path.join(root, "evals/fixture/results");
-    const [name] = await fs.readdir(results);
-    const record = JSON.parse(await fs.readFile(path.join(results, name, "run.json"), "utf8"));
+    const names = await fs.readdir(results).catch(error => { if (error.code === "ENOENT") return []; throw error; });
+    const [name] = names;
+    if (!name) return { result, record: undefined, proof: undefined, readyChecks, registrations, deliverable: () => undefined };
+    const runDir = path.join(results, name);
+    const record = JSON.parse(await fs.readFile(path.join(runDir, "run.json"), "utf8"));
     // Read before the finally clause removes the tree.
     const kept = new Map();
     for (const entry of record.artifactCapture.files ?? []) {
-      if (entry.stored) kept.set(entry.path, await fs.readFile(path.join(results, name, "deliverable", entry.path)));
+      if (entry.stored) kept.set(entry.path, await fs.readFile(path.join(runDir, "deliverable", entry.path)));
     }
-    return { result, record, deliverable: (relative) => kept.get(relative) };
+    const proof = await fs.readFile(path.join(runDir, "trial.json"), "utf8")
+      .catch(error => { if (error.code !== "ENOENT") throw error; });
+    const inspected = proof ? inspectRun(runDir, { id: "meta-analysis", brief: "case", outputs: [] }) : undefined;
+    return { result, record, proof: proof && JSON.parse(proof), inspected, readyChecks, registrations, deliverable: (relative) => kept.get(relative) };
   } finally { await new Promise((resolve) => server.close(resolve)); await fs.rm(root, { recursive: true, force: true }); }
 }
 
@@ -110,4 +132,45 @@ test("D2-5: a payload that is not base64, or whose size disagrees, is a named fa
   const reasons = Object.fromEntries(record.artifactCapture.failed.map((item) => [item.path, item.reason]));
   assert.deepEqual(reasons, { "garbage.bin": "invalid_base64", "short.bin": "size_mismatch", "odd.bin": "unsupported_encoding" });
   assert.deepEqual(record.artifactCapture.saved, []);
+});
+
+test("release trials bind the exact cleaned-up run and reject a release change", async () => {
+  const trial = "a".repeat(40);
+  const files = { "report.md": { encoding: "utf8", data: "Done" } };
+  const good = await capture(files, { trial });
+  assert.equal(good.result.code, 0);
+  assert.equal(good.readyChecks, 2);
+  assert.deepEqual(good.proof, { revision: trial, releaseId: "candidate", inputsSha256: sha("[]"),
+    runSha256: sha(JSON.stringify(good.record, null, 2) + "\n"), accountDeleted: true, redChecks: [] });
+  const bad = await capture(files, { trial, drift: true });
+  assert.notEqual(bad.result.code, 0);
+  assert.equal(bad.proof, undefined);
+  assert.equal(bad.readyChecks, 2);
+});
+
+test("release trials admit an unhealthy backup (and record redChecks) while refusing any other failing readiness check by name", async () => {
+  const trial = "b".repeat(40);
+  const files = { "report.md": { encoding: "utf8", data: "Done" } };
+
+  // Unhealthy backup alone returns HTTP 503 on /api/ready, yet switch item 10 does not hold a release for it.
+  const backupRed = await capture(files, {
+    trial,
+    checks: { backup: { ok: false, code: "backup_scheduler_unhealthy" }, runtime: { ok: true } },
+  });
+  assert.equal(backupRed.result.code, 0);
+  assert.equal(backupRed.readyChecks, 2);
+  assert.deepEqual(backupRed.proof.redChecks, ["backup"]);
+  assert.equal(backupRed.inspected?.binding?.releaseId, "candidate");
+  assert.deepEqual(backupRed.inspected?.redChecks, ["backup"]);
+
+  // Any other failing check refuses the trial by name before registering a throwaway account.
+  const runtimeRed = await capture(files, {
+    trial,
+    checks: { backup: { ok: false, code: "backup_scheduler_unhealthy" }, runtime: { ok: false }, modelGateway: { ok: false } },
+  });
+  assert.notEqual(runtimeRed.result.code, 0);
+  assert.equal(runtimeRed.readyChecks, 1);
+  assert.equal(runtimeRed.registrations, 0);
+  assert.equal(runtimeRed.proof, undefined);
+  assert.match(runtimeRed.result.stderr, /release trial readiness failed: modelGateway, runtime/);
 });

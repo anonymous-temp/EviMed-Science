@@ -8,7 +8,8 @@ Properties:
   for a quarterly release cycle and count only while openFDA still serves the
   release they came from (``meta.last_updated``); labels keep the default TTL;
 - 404 NOT_FOUND maps to :class:`NoResults` — "zero matching reports" is a
-  first-class outcome, not an error;
+  first-class outcome, not an error, and is cached like any answer (for
+  :data:`NO_RESULTS_TTL_SECONDS` at most, voided by a new FAERS release);
 - responses are parsed defensively (``.get`` chains + explicit shape
   checks); any payload surprise raises :class:`OpenFDAError` with a
   sanitized message instead of a bare ``KeyError``/``TypeError``.
@@ -66,6 +67,11 @@ class DrugLabel:
     adverse_reactions: tuple[str, ...]
     warnings: tuple[str, ...]
     warnings_and_cautions: tuple[str, ...]
+
+
+#: How long an openFDA 404 ("no records match") is remembered at most: 7 days.
+NO_RESULTS_TTL_SECONDS = 7 * 24 * 3600.0
+_NO_RESULTS_MARK = "__no_results__"
 
 
 class OpenFDAClient:
@@ -231,11 +237,34 @@ class OpenFDAClient:
             if cached is not None and (release is None or _last_updated(cached) == release):
                 logger.debug("cache hit for %s", endpoint)
                 self._note_release(endpoint, cached)
+                if cached.get(_NO_RESULTS_MARK):
+                    raise NoResults(search=str(params.get("search", "")))
                 return cached
             if cached is not None:
                 logger.info("cached %s answer is from a superseded FAERS release; refetching", endpoint)
                 self._cache.discard(cache_key)
-        payload = await self._get(endpoint, params)
+        try:
+            payload = await self._get(endpoint, params)
+        except NoResults:
+            # A 404 is an answer, not a failure: "no report matches" is as stable
+            # as a count. Without this every re-run re-asked each empty
+            # pre-launch year (15 requests for one analysis, measured 2026-12-10).
+            if self._cache is not None:
+                regular = self._event_ttl if event else None
+                self._cache.set(
+                    cache_key,
+                    {
+                        _NO_RESULTS_MARK: True,
+                        # Same release rule as a count: a new FAERS release voids it.
+                        "meta": {"last_updated": release} if release else {},
+                    },
+                    # Never longer than an ordinary answer of the same endpoint.
+                    ttl_seconds=min(
+                        NO_RESULTS_TTL_SECONDS,
+                        regular if regular is not None else self._cache.ttl_seconds,
+                    ),
+                )
+            raise
         if self._cache is not None:
             self._cache.set(cache_key, payload, ttl_seconds=self._event_ttl if event else None)
         self._note_release(endpoint, payload)

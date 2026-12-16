@@ -259,3 +259,40 @@ test('an unknown observation time preserves a known closure and records unresolv
   const fact = (await database.query('SELECT statements,errors_owed FROM evimed_geo.facts WHERE snapshot_id=$1', [unknown.snapshot.id])).rows[0];
   assert.equal(fact.statements[0].verdict, 'wrong'); assert.equal(fact.errors_owed, false);
 });
+
+// Fix ledger E6-c45ff5c0f (P03, provenance): a legacy-identity promotion is bookkeeping. Re-recording the snapshot that already
+// produced the handled row, or an older one, through the migrating upsert must keep the row's occurrence clock (updated_at,
+// last_snapshot_id) and its handling; only a strictly newer observation may move the clock (positive control).
+test('identity migration keeps the original occurrence clock on same-snapshot and older replays and advances it only for a newer occurrence', options, async () => {
+  const f = await fixture('legacy_occurrence_clock');
+  const upsert = (snapshotId, now) => store.upsertError({ id: `clock_insert_${snapshotId}_${now.replace(/\W/g, '')}`, userId: f.project.userId, geoProjectId: f.id,
+    fingerprint: legacyHash, engine: 'deepseek', questionId: f.snapshot.questionId, snapshotId, statement: legacy.text, verifiedStatement: legacy,
+    claimId: claim.id, severity: 'S3', errorType: legacy.errorType, now: new Date(now), askedAt: new Date(f.snapshot.askedAt) });
+  const original = (await errors(f))[0];
+  assert.equal(original.fingerprint, legacyHash, 'precondition: the handled row still carries its legacy identity');
+  const clock = row => [row.id, row.fingerprint, row.first_snapshot_id, row.last_snapshot_id, row.created_at.toISOString(), row.updated_at.toISOString(),
+    row.status, row.materials.length, row.notified_at?.toISOString() ?? null, row.judgment_state];
+  const kept = [`${f.id}_error`, errorFingerprint(canonical), f.snapshot.id, f.snapshot.id, '2026-10-24T01:02:00.000Z', '2026-10-24T01:03:00.000Z', 'acting', 1, '2026-10-24T01:02:00.000Z', 'active'];
+
+  // Counterexample 1: the migrating upsert of the same snapshot, a day later, promotes the identity but is not a new occurrence.
+  const migrated = await upsert(f.snapshot.id, '2026-10-25T00:00:00Z');
+  assert.equal(migrated.created, false); assert.equal(migrated.error.id, `${f.id}_error`);
+  let rows = await errors(f); assert.equal(rows.length, 1); assert.deepEqual(clock(rows[0]), kept);
+  assert.equal(rows[0].judgment_history.filter(receipt => receipt.kind === 'legacy_identity_promoted').length, 1);
+  // Counterexample 2: replaying the same snapshot after promotion stays a no-op for the clock and adds no second receipt.
+  await upsert(f.snapshot.id, '2026-10-25T00:30:00Z');
+  rows = await errors(f); assert.equal(rows.length, 1); assert.deepEqual(clock(rows[0]), kept);
+  assert.equal(rows[0].judgment_history.filter(receipt => receipt.kind === 'legacy_identity_promoted').length, 1);
+  // Counterexample 3: an older wrong observation arriving late cannot move the clock forward or back.
+  const older = await addClockSnapshot(f, 'older', '2026-10-24T00:30:00Z', [legacy]);
+  await upsert(older.snapshot.id, '2026-10-25T01:00:00Z');
+  rows = await errors(f); assert.equal(rows.length, 1); assert.deepEqual(clock(rows[0]), kept);
+
+  // Positive control: a strictly newer wrong observation is a real occurrence and advances updated_at and last_snapshot_id only.
+  const newer = await addClockSnapshot(f, 'newer', '2026-10-24T03:00:00Z', [legacy]);
+  const advanced = await upsert(newer.snapshot.id, '2026-10-25T02:00:00Z');
+  assert.equal(advanced.created, false); assert.equal(advanced.error.id, `${f.id}_error`);
+  rows = await errors(f); assert.equal(rows.length, 1);
+  assert.deepEqual(clock(rows[0]), [`${f.id}_error`, errorFingerprint(canonical), f.snapshot.id, newer.snapshot.id, '2026-10-24T01:02:00.000Z', '2026-10-25T02:00:00.000Z', 'acting', 1, '2026-10-24T01:02:00.000Z', 'active']);
+  assert.equal(f.notices.length, 0);
+});

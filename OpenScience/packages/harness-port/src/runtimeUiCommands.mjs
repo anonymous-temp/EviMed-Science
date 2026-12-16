@@ -225,6 +225,55 @@ export function chipClearLabel(title, blank) {
 }
 
 /**
+ * Whether a pick needs the shell at all (2026-12-12). A pick of what is already shown and confirmed, or of what is already
+ * waiting for its confirmation, changes nothing: the second click is not a second write. A pick after a failure always asks
+ * again, because the failure is what the person is retrying.
+ * @param {{ confirmed: string | null, pending: string | null, failed: string | null }} state
+ *   `pending` and `failed` use `'__clear__'` for a removal, as the frame keeps them.
+ * @param {string | null} id the pick; null removes the tool
+ * @returns {boolean}
+ */
+export function pickNeedsShell(state, id) {
+  const wanted = id ?? '__clear__';
+  if (state.pending === wanted) return false;
+  if (!state.pending && !state.failed && state.confirmed === id) return false;
+  return true;
+}
+
+/**
+ * The lines at the foot of the open picker: what happens without a pick, what a pick costs on a conversation that already
+ * ran (a new conversation, the typed text carried), and that a list read only in part says nothing about which tools can run
+ * now. Unknown is said as unknown; nothing here is a gate.
+ * @param {{ blank: boolean, catalogue?: unknown, availabilityKnown?: boolean }} state
+ * @returns {string[]}
+ */
+export function pickerFootnotes({ blank, catalogue, availabilityKnown }) {
+  const lines = ['也可以直接提问，会自动选用合适的科研工具'];
+  if (!blank) lines.push('这段对话已开始，选用后会新开一段对话，输入框里的文字会一起带过去');
+  if (catalogue === 'partial' || availabilityKnown === false) lines.push('部分工具的可用状态暂未读到，仍可选用；不可用时会提示并保留原来的选择');
+  return lines;
+}
+
+/**
+ * Where focus goes in the open picker for a key (2026-12-12): the arrows move through the rows and wrap, Home and End go to
+ * the ends, Tab and Shift+Tab stay inside the dialog. Any other key is not the picker's (null).
+ * @param {{ key: string, shiftKey?: boolean }} event @param {number} index the focused row, -1 for none @param {number} count
+ * @returns {number | null}
+ */
+export function pickerFocusIndex(event, index, count) {
+  if (!(count > 0)) return null;
+  const forward = (/** @type {number} */ by) => ((index < 0 ? (by > 0 ? -1 : 0) : index) + by + count) % count;
+  switch (event.key) {
+    case 'ArrowDown': case 'ArrowRight': return forward(1);
+    case 'ArrowUp': case 'ArrowLeft': return forward(-1);
+    case 'Home': return 0;
+    case 'End': return count - 1;
+    case 'Tab': return forward(event.shiftKey ? -1 : 1);
+    default: return null;
+  }
+}
+
+/**
  * The `@` menu's knowledge-base rows, from the shell's answer.
  * @param {any} result the shell's `kb-result`
  * @returns {{ name: string, description?: string, icon: 'file', value: string }[]}
@@ -379,6 +428,16 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
         || editor.hasAttribute('data-composer-composing')) return;
     }
     event.preventDefault(); event.stopImmediatePropagation();
+    // A send that was held is said, once, where the pending notice is: a silent dead Send key is not predictable.
+    setHeldSend(true);
+  };
+  /** Whether a send was held while the pick waited for the shell. @type {{ held: boolean }} */
+  const heldSend = { held: false };
+  /** @param {boolean} held */
+  const setHeldSend = (held) => {
+    if (heldSend.held === held) return;
+    heldSend.held = held;
+    for (const listener of [...toolListeners]) { try { listener(); } catch { /* a listener must not stop the others */ } }
   };
   const guardEvents = ['click', 'keydown'];
   const setSendGuard = (/** @type {boolean} */ enabled) => {
@@ -391,6 +450,7 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
     if (pendingTool.id === id) return;
     pendingTool.id = id;
     setSendGuard(Boolean(id));
+    if (!id) heldSend.held = false;
     for (const listener of [...toolListeners]) { try { listener(); } catch { /* a listener must not stop the others */ } }
   };
   const usePendingTool = () => React.useSyncExternalStore(
@@ -433,8 +493,15 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
       setFailedPick(lost);
     }, PENDING_TOOL_DEADLINE_MS) ?? null;
   };
-  /** The tool the chip and the starters show: the pick that is waiting for its confirmation, else the confirmed one. */
-  const shownToolId = () => (pendingTool.id && pendingTool.id !== '__clear__' ? pendingTool.id : tool.id);
+  /**
+   * The tool the chip and the starters show: the pick that is waiting for its confirmation, else the confirmed one. A removal
+   * is as optimistic as a pick (2026-12-12): the chip goes at once and comes back, with a message, if the shell does not answer.
+   */
+  const shownToolId = () => (pendingTool.id === '__clear__' ? null : pendingTool.id || tool.id);
+  const useHeldSend = () => React.useSyncExternalStore(
+    (/** @type {() => void} */ listener) => { toolListeners.add(listener); return () => { toolListeners.delete(listener); }; },
+    () => heldSend.held, () => heldSend.held,
+  );
   const useShownTool = () => React.useSyncExternalStore(
     (/** @type {() => void} */ listener) => { toolListeners.add(listener); return () => { toolListeners.delete(listener); }; },
     shownToolId, shownToolId,
@@ -468,6 +535,7 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
    * @param {string | null} id
    */
   const bind = (id) => {
+    if (!pickNeedsShell({ confirmed: tool.id, pending: pendingTool.id, failed: failedPick.id }, id)) return;
     setFailedPick(null);
     setPendingTool(id ?? '__clear__');
     armPendingDeadline();
@@ -553,6 +621,21 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
     if (!vcrOptions.value) return;
     setVcrOptions({ ...vcrOptions.value, ...patch });
     kit.hub.send('vcr-options', { sessionId: currentSession(), ...patch });
+  };
+
+  /**
+   * After a pick or a removal the control that was pressed is gone (the picker closes, the chip leaves), so focus goes to
+   * where the next step is typed: the composer's editor. After the next frame, once the slot has re-rendered.
+   */
+  const focusComposer = () => {
+    const later = typeof target.requestAnimationFrame === 'function' ? target.requestAnimationFrame.bind(target) : null;
+    if (!later) return;
+    later(() => {
+      try {
+        const editor = target.document?.querySelector?.('[data-composer-card] [data-input-scroll] [contenteditable="true"], [data-composer-card] [data-input-scroll] textarea');
+        if (editor && typeof editor.focus === 'function') editor.focus();
+      } catch { /* focus is a courtesy */ }
+    });
   };
 
   /**
@@ -727,6 +810,8 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
     const ToolChip = ({ placement = 'bar' }) => {
       const id = useShownTool();
       const blank = useBlank();
+      // The pick on screen that the shell has not confirmed yet: drawn, but visibly not settled (2026-12-12).
+      const waiting = usePendingTool() === id && Boolean(id);
       const geoState = useGeoOptions();
       const vcrState = useVcrOptions();
       const model = modelOf(id);
@@ -783,7 +868,8 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
         suffix ? h('span', { style: { flex: 'none', whiteSpace: 'nowrap' } }, ` · ${suffix}`) : null);
       return h('span', {
         ref: wrap, 'data-evimed-tool-chip': model.id, 'data-evimed-chip-placement': placement,
-        style: { ...chipStyle, position: 'relative', flex: '0 1 auto', maxWidth: placement === 'bar' ? barChipBudget : '100%' },
+        ...(waiting ? { 'aria-busy': 'true', 'data-evimed-tool-pending': '', title: `正在选用「${model.title}」` } : {}),
+        style: { ...chipStyle, position: 'relative', flex: '0 1 auto', maxWidth: placement === 'bar' ? barChipBudget : '100%', ...(waiting ? { opacity: 0.72 } : {}) },
       },
       hasMenu
         ? h('button', {
@@ -798,7 +884,7 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
       h('button', {
         type: 'button', 'aria-label': chipClearLabel(model.title, blank), 'data-evimed-chip-clear': '',
         style: { ...textButton, flex: 'none', height: '20px', lineHeight: '20px', padding: '0 4px', borderRadius: '999px', fontSize: '14px' },
-        onClick: () => bind(null),
+        onClick: () => { bind(null); focusComposer(); },
       }, '×'),
       menuOpen ? h('div', { ref: menuRef, id: menuId, role: 'dialog', 'aria-label': `${model.title}设置`, 'data-evimed-chip-menu': model.id, style: { ...menuStyle, left: `${slide}px` } },
         model.geo ? h(GeoMenu) : h(VcrMenu)) : null);
@@ -830,6 +916,7 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
       const geoState = useGeoOptions();
       const vcrState = useVcrOptions();
       const pending = usePendingTool();
+      const blank = useBlank();
       const [open, setOpen] = React.useState(false);
       const [slide, setSlide] = React.useState(0);
       const slideRef = React.useRef(0);
@@ -897,6 +984,21 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
         setSlide(slideRef.current);
       }, [menuOpen, usePortal]);
       React.useLayoutEffect(() => { positionMenu(); }, [positionMenu]);
+      // The menu is portaled to the end of the page, out of the trigger's tab order, so opening it moves focus to its first
+      // row (2026-12-12): a keyboard reader lands where the choices are, and Escape brings focus back to the trigger.
+      React.useEffect(() => {
+        if (!menuOpen) return;
+        const first = menuRef.current?.querySelector?.('[data-evimed-workflow-grid] button:not(:disabled)');
+        if (first && typeof first.focus === 'function') first.focus({ preventScroll: true });
+      }, [menuOpen]);
+      /** @param {any} event */
+      const onMenuKey = (event) => {
+        const rows = [...(menuRef.current?.querySelectorAll?.('[data-evimed-workflow-grid] button:not(:disabled)') ?? [])];
+        const next = pickerFocusIndex(event, rows.indexOf(target.document?.activeElement), rows.length);
+        if (next === null) return;
+        event.preventDefault();
+        rows[next]?.focus?.();
+      };
       React.useEffect(() => {
         if (!menuOpen || !usePortal) return undefined;
         const onUpdate = () => positionMenu();
@@ -971,7 +1073,7 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
           : { position: 'fixed', left: '-9999px', top: '-9999px', visibility: 'hidden' })
         : { left: `${slide}px` };
       const menuNode = menuOpen ? h('div', {
-        ref: menuRef, id: menuId, role: 'dialog', 'aria-label': '选择科研工具',
+        ref: menuRef, id: menuId, role: 'dialog', 'aria-label': '选择科研工具', onKeyDown: onMenuKey,
         'data-evimed-home-workflows': '', 'data-placement': menuPlacement,
         ...(usePortal ? { 'data-portal': '' } : {}),
         style: workflowMenuStyle,
@@ -988,17 +1090,18 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
               key: option.id, type: 'button', disabled: Boolean(pending), title: option.detail,
               // UX-20: the purpose, duration and materials are the button's description for a screen reader, not hidden from it.
               ...(summary || availability ? { 'aria-describedby': `${menuId}-d-${option.id}` } : {}),
-              onClick: () => { setOpen(false); bind(option.id); },
+              onClick: () => { setOpen(false); bind(option.id); focusComposer(); },
             },
             h('span', { 'data-evimed-workflow-title': '' }, option.label,
               // UX-3: a label on the tool when its engine cannot run now — never a gate: the row stays clickable.
               availability ? h('span', { 'data-evimed-workflow-tag': '', style: { marginLeft: '6px', fontSize: '11px', opacity: 0.7 } }, availability.label) : null),
             summary || availability ? h('span', { 'data-evimed-workflow-desc': '', id: `${menuId}-d-${option.id}` }, [availability?.text, summary].filter(Boolean).join(' · ')) : null))));
         })),
-        h('div', { 'data-evimed-workflow-footer': '' }, '也可以直接提问，会自动选用合适的科研工具'))
+        h('div', { 'data-evimed-workflow-footer': '' }, pickerFootnotes({ blank, catalogue: kit.frame.catalogue, availabilityKnown: kit.frame.availabilityKnown })
+          .map((line, index) => h('p', { key: index, style: { margin: index ? '2px 0 0' : 0 } }, line))))
         : h('p', { role: 'status', style: { ...textStyle, padding: '12px 10px', margin: 0 } },
           // UX-9: a list that could not be read is not a platform with no tools.
-          kit.frame.catalogue === 'unavailable' ? '科研工具列表暂时读不到。可以直接输入问题，稍后再试。' : '暂无可选择的科研工具')) : null;
+          kit.frame.catalogue === 'unavailable' ? '科研工具列表暂时读不到。可以直接输入问题，稍后再试。' : '暂无可选择的科研工具，可以直接输入问题')) : null;
       return h('span', { ref: wrap, 'data-evimed-workflow-picker': '' },
         h('button', {
           ref: trigger, type: 'button', disabled: Boolean(pending),
@@ -1006,6 +1109,7 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
           'aria-haspopup': 'dialog', 'aria-expanded': menuOpen, 'aria-controls': menuOpen ? menuId : undefined,
           onMouseDown: (/** @type {any} */ event) => event.preventDefault(),
           onClick: () => setOpen((/** @type {boolean} */ shown) => !shown),
+          onKeyDown: (/** @type {any} */ event) => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true); } },
         },
         h('svg', { 'aria-hidden': true, width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
           strokeWidth: 1.5, strokeLinejoin: 'round', strokeLinecap: 'round' },
@@ -1028,10 +1132,18 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
     // is said once, with a way to try it again and the way out of a stuck binding.
     const PendingToolNotice = () => {
       const failed = useFailedPick();
+      const held = useHeldSend();
+      const pending = usePendingTool();
+      // A send pressed while the pick waits: said once, so the Send key is never silently dead.
+      if (!failed && held && pending) {
+        const waiting = pending === '__clear__' ? null : modelOf(pending);
+        return h('div', { role: 'status', 'data-evimed-pending-tool': '', 'data-evimed-send-held': '', style: { ...textStyle, margin: '0 auto 8px' } },
+          waiting ? `正在选用「${waiting.title}」，确认后即可发送` : '正在取消科研工具，确认后即可发送');
+      }
       if (!failed) return null;
       const lost = failed === '__clear__' ? null : modelOf(failed);
       return h('div', { role: 'status', 'data-evimed-pending-tool': '', style: { ...textStyle, margin: '0 auto 8px' } },
-        failed === '__clear__' ? '没有取消科研工具，请重试' : `没有选上「${lost?.title ?? '这个科研工具'}」，请重试`,
+        failed === '__clear__' ? '没有取消科研工具，已保留原来的选择，请重试' : `没有选上「${lost?.title ?? '这个科研工具'}」，已保留原来的选择，请重试`,
         h('button', { type: 'button', 'data-evimed-pending-retry': '', style: { ...textButton, marginLeft: 8 }, onClick: () => bind(failed === '__clear__' ? null : failed) }, '重试'),
         h('button', { type: 'button', style: { ...textButton, marginLeft: 8 }, onClick: () => {
           const draft = draftOf(currentSession());
@@ -1243,5 +1355,5 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
 export const BODY = Object.freeze({
   name: 'commands',
   inject,
-  parts: Object.freeze([frameStyles, mainViewSession, capabilityOptions, toolPageModel, toolDurationText, toolFactLines, toolRowDescription, chipClearLabel, chipSuffix, knowledgeCandidates, knowledgeReference, knowledgeSerialization, apply]),
+  parts: Object.freeze([frameStyles, mainViewSession, capabilityOptions, toolPageModel, toolDurationText, toolFactLines, toolRowDescription, chipClearLabel, pickNeedsShell, pickerFootnotes, pickerFocusIndex, chipSuffix, knowledgeCandidates, knowledgeReference, knowledgeSerialization, apply]),
 });

@@ -1,3 +1,4 @@
+import { REMOVED_CLAIMS_FENCE, revisionCopies } from "../../../packages/domain/src/revisionCopies.mjs";
 import { mergeRecallReceipt } from './memoryRecallReceipt.mjs';
 import { sourcePrivacyOf } from '@evimed/domain';
 import { sourceReceiptState } from './memorySourceReceipts.mjs';
@@ -11,6 +12,7 @@ import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { ANALYSIS_NOT_RUN_CODE, FILE_DELIVERABLE_KIND, availableRunActions, availableRunStepActions, compareArtifacts, fileFormatIssues, methodSourceIdentifierShapesIn, runIsStalled } from "@evimed/domain";
+import { clinicalStudyIdentityChecks } from "@evimed/domain/clinical-evidence";
 import {
   HttpError,
   assertNoSymlinkPath,
@@ -77,6 +79,9 @@ import {
   capabilityBriefTask,
   capabilityTitle,
   connectorForMissingCode,
+  declaredOutputCopies,
+  deliverablePath,
+  deliverableIdOfPath,
   gateIssueSeverity,
   isContractKind,
   isMcpToolName,
@@ -126,7 +131,8 @@ import {
   unretrievedCitationMessage,
 } from "@evimed/domain";
 import { recordPlatformContentCited } from "./evidenceCitationMetrics.mjs";
-import { engineRunNotRun } from "./engineRunRecord.mjs";
+import { engineRunRecords, isRunRecordPath, topicJobOmitted, worstEngineRecord } from "./engineRunRecord.mjs";
+import { firstUsefulFile, normalizeStoredResearchOutcome, researchOutcome } from "./runResearchOutcome.mjs";
 import { DeadlineError, withDeadline } from "./deadline.mjs";
 import { normalizePagesRead } from "./webReadPages.mjs";
 import { noteIsolatedFailure } from "./isolatedFailure.mjs";
@@ -194,6 +200,10 @@ const maxLedgerPrefixBytes = 16 * 1024 * 1024;
 // whole list to the run; a reader needs the shape of the problem, not 300 lines.
 const maxDeliverableIssues = 40;
 const maxArtifacts = 64;
+/** How many folder levels below `deliverables/<id>/` a package's files are read from (`figures/`, `tables/a/`). */
+const maxDeliverableDepth = 2;
+/** The largest engine run record read at a run's end (`#researchFacts`). A run record is a few kilobytes; a larger file is no record. */
+const ENGINE_RECORD_MAX_BYTES = 1024 * 1024;
 const maxObservedChildSessions = 64;
 
 // Which rule picked the agent: `matched:adr-analysis`, `matched:named:peer-review`
@@ -989,7 +999,7 @@ function foldEvents(events, prefix = new Map(), finalize = true) {
         const restored = { ...current };
         const base = current[terminalBase];
         for (const key of ["deliverables", "progress", "claimSummary", "canceledBy", "errorSubCode", "errorDetail", "connectorNeeds",
-          "presentedFiles", "outputFiles"]) {
+          "presentedFiles", "outputFiles", "research", "firstUsefulFileAt", "firstUsefulFile"]) {
           if (Object.hasOwn(base, key)) restored[key] = base[key]; else delete restored[key];
         }
         // An unchecked admission can arrive after the first terminal. Restoring
@@ -1056,6 +1066,10 @@ function foldEvents(events, prefix = new Map(), finalize = true) {
         // Absent on a run that owed a capability's files, and on every run recorded before it existed — which the read
         // side classifies by the registry as it always did.
         ...(Array.isArray(event.outputFiles) && event.outputFiles.length ? { outputFiles: normalizeStoredArtifacts(event.outputFiles) } : {}),
+        // What the run came to as research (`runResearchOutcome.mjs`), and when a reader first held a useful file. Absent on every
+        // run recorded before they existed and on a run that left no such fact; a shape this build does not know reads as absent.
+        ...(normalizeStoredResearchOutcome(event.research) ? { research: normalizeStoredResearchOutcome(event.research) } : {}),
+        ...(storedFirstUsefulFile(event) ?? {}),
         // A judgement can land either side of the delivery decision, so both
         // orders must fold to the same run. An admission already on the record
         // survives a terminal event that says nothing; a terminal finding
@@ -1365,6 +1379,18 @@ function normalizeClaimSummary(value) {
 }
 
 /**
+ * When a reader first held a useful file, from the ledger's `finished` event (`firstUsefulFile`): both fields or neither, a
+ * readable instant and a workspace path; anything else reads as not recorded.
+ * @param {Record<string, any>} event @returns {{ firstUsefulFileAt: string, firstUsefulFile: string } | null}
+ */
+function storedFirstUsefulFile(event) {
+  const at = typeof event?.firstUsefulFileAt === "string" ? Date.parse(event.firstUsefulFileAt) : NaN;
+  let file = null;
+  try { file = typeof event?.firstUsefulFile === "string" ? normalizeWorkspaceRelativePath(event.firstUsefulFile, "artifact path") : null; } catch { file = null; }
+  return Number.isFinite(at) && file ? { firstUsefulFileAt: new Date(at).toISOString(), firstUsefulFile: file } : null;
+}
+
+/**
  * The data sources a run went without, from the ledger's `finished` event: a
  * closed list of registry ids, deduplicated, in the order they were met.
  * Anything else a stored row carries is dropped rather than trusted.
@@ -1620,6 +1646,8 @@ export function pendingQuestionCall(history) {
 
 /** How long the hooks of a finished run (inbox, learning, billing settle) are waited for before `finishInternal` returns without them. */
 const RUN_FINISHED_HOOK_DEADLINE_MS = 120_000;
+// Keep the registered retry message and outcome; the subcode distinguishes startup from a prompt in flight.
+const STARTUP_TIMEOUT = Object.freeze({ errorCode: "dispatch_timeout", errorSubCode: "runtime_never_started" });
 
 /**
  * Whether a native turn with no `turn/end` can never get one (B2-5, 2026-12-10): the runtime it began in is gone, replaced by another
@@ -2537,8 +2565,8 @@ function toolFailureNotices(failures, outcome) {
   });
 }
 
-/** @param {any} issues @param {any} shrinkage @param {boolean} revisionRequired */
-function clinicalEvidenceRepairPrompt(issues, shrinkage = null, revisionRequired = true) {
+/** @param {any} issues @param {any} shrinkage @param {boolean} revisionRequired @param {boolean} [hasCompanions] */
+function clinicalEvidenceRepairPrompt(issues, shrinkage = null, revisionRequired = true, hasCompanions = false) {
   const bounded = issues
     .filter((issue) => typeof issue === "string" && issue.trim())
     .slice(0, 40)
@@ -2552,7 +2580,9 @@ function clinicalEvidenceRepairPrompt(issues, shrinkage = null, revisionRequired
     "When a capability child wrote the package, this resumed root session is its authenticated repair successor. Continue from the existing files and preserved sources; do not delegate any file or source to another child.",
     ...measured,
     ...(revisionRequired ? ["This deliverable was delivered by an earlier turn and its bytes are frozen under a receipt. Before changing any file, call evimed_revise_deliverable with the deliverable id and this server verdict as the reason. The server has already retained the delivered bytes outside the runtime workspace; the tool opens a new revision, after which you must repair and resubmit the new bytes."] : []),
-    "Revise the named files in the existing academic package in place: clinical-evidence-report.md or clinical-evidence-matrix.json.",
+    hasCompanions
+      ? "Revise the named report, matrix or companion files in the existing academic package in place."
+      : "Revise the named files in the existing academic package in place: clinical-evidence-report.md or clinical-evidence-matrix.json.",
     "Patch clinical-evidence-report.md with the edit tool, changing only the lines the issues name. Do not rewrite it with the write tool: replacing the whole file regenerates it from what you still hold in context, which after a long run is a compressed recollection, so the report comes back shorter and you cannot tell that it did. Measured across four production repairs, every whole-file rewrite lost content — one shed 1,863 characters and the next 4,125 — while targeted edits held the report steady and ended slightly longer.",
     "The same applies to the matrix: change what an issue names and leave the rest alone, preserving already valid evidence and source metadata. Rewriting it whole is warranted only when its structure is what the issue rejects, such as JSON that no longer parses.",
     "The matrix must remain strict JSON. Escape embedded quotation marks correctly instead of changing scientific wording to work around JSON syntax.",
@@ -2604,8 +2634,9 @@ function clinicalEvidenceRepairPrompt(issues, shrinkage = null, revisionRequired
  * @param {any} agent the capability record, for its own required outputs
  * @param {readonly string[]} issues
  * @param {boolean} revisionRequired
+ * @param {boolean} [reconcileOnly]
  */
-function specialistRepairPrompt(agent, issues, revisionRequired = false) {
+function specialistRepairPrompt(agent, issues, revisionRequired = false, reconcileOnly = false) {
   const bounded = issues
     .filter((issue) => typeof issue === "string" && issue.trim())
     .slice(0, 40)
@@ -2619,7 +2650,9 @@ function specialistRepairPrompt(agent, issues, revisionRequired = false) {
     .map((output) => output.path)
     .slice(0, 20);
   return [
-    `The server-side delivery gate rejected this ${agent?.id ?? "capability"} package.`,
+    reconcileOnly
+      ? "The server found possible duplicate outputs or stale copies in companion files."
+      : `The server-side delivery gate rejected this ${agent?.id ?? "capability"} package.`,
     "When a capability child wrote the package, this resumed root session is its authenticated repair successor. Continue from the existing files; do not delegate any file to another child.",
     ...(revisionRequired ? ["This deliverable was delivered by an earlier turn and its bytes are frozen under a receipt. Before changing any file, call evimed_revise_deliverable with the deliverable id and this server verdict as the reason. The server has already retained the delivered bytes outside the runtime workspace; the tool opens a new revision, after which you must repair and resubmit the new bytes."] : []),
     ...(required.length ? [`Revise the existing package in place. Its required deliverables are: ${required.join(", ")}.`] : ["Revise the existing package in place."]),
@@ -2681,8 +2714,7 @@ function artifactCandidates(message, runtimeWorkspaceRoot) {
 function presentedCandidates(message, runtimeWorkspaceRoot) {
   const candidates = [];
   for (const part of message?.parts ?? []) {
-    if (part?.type !== "tool" || part.tool !== "present" || toolPartOutcome(part, false) !== "succeeded" || part.state?.error
-      || socketToolResult(part.state?.output)?.ok === false || parsedToolResult(part)?.ok === false) continue;
+    if (!isSuccessfulPresent(part)) continue;
     const files = part.state?.input?.files;
     for (const file of Array.isArray(files) ? files : []) {
       const candidate = workspaceRelativeCandidate(typeof file === "string" ? file : file?.path, runtimeWorkspaceRoot);
@@ -2690,6 +2722,36 @@ function presentedCandidates(message, runtimeWorkspaceRoot) {
     }
   }
   return [...new Set(candidates)].slice(0, maxArtifacts).sort();
+}
+
+/** A `present` call that handed its files over. @param {any} part */
+function isSuccessfulPresent(part) {
+  return part?.type === "tool" && part.tool === "present" && toolPartOutcome(part, false) === "succeeded" && !part.state?.error
+    && socketToolResult(part.state?.output)?.ok !== false && parsedToolResult(part)?.ok !== false;
+}
+
+/**
+ * When each file was first handed over with `present` (epoch ms): the call's own completion time, or its message's when the
+ * call carries none. What `firstUsefulFile` reads as the moment a reader held the file.
+ * @param {readonly any[]} messages @param {string} runtimeWorkspaceRoot
+ * @returns {Record<string, number>}
+ */
+export function presentedTimes(messages, runtimeWorkspaceRoot) {
+  /** @type {Record<string, number>} */
+  const times = {};
+  for (const message of messages ?? []) {
+    for (const part of message?.parts ?? []) {
+      if (!isSuccessfulPresent(part)) continue;
+      const ms = [part.state?.completedAt, message?.info?.time?.completed, message?.info?.time?.created].map(Number).find((value) => Number.isFinite(value) && value > 0);
+      if (ms === undefined) continue;
+      const files = part.state?.input?.files;
+      for (const file of Array.isArray(files) ? files : []) {
+        const candidate = workspaceRelativeCandidate(typeof file === "string" ? file : file?.path, runtimeWorkspaceRoot);
+        if (candidate && (!(candidate in times) || ms < times[candidate])) times[candidate] = ms;
+      }
+    }
+  }
+  return times;
 }
 
 /**
@@ -2805,6 +2867,128 @@ async function outputFormatNotices(project, files) {
     finally { await opened?.handle.close().catch(() => {}); }
   }
   return notices;
+}
+
+/** Ephemeral edit witnesses. The ledger only receives file locations.
+ * @param {any[]} messages @param {string} root */
+function revisionEdits(messages, root) {
+  /** @type {{file: string, before: string}[]} */
+  const edits = [];
+  for (const message of messages) for (const part of message.parts ?? []) {
+    if (part.type !== "tool" || part.tool !== "edit" || part.state?.status !== "completed") continue;
+    const input = part.state.input;
+    if (typeof input?.old_string !== "string") continue;
+    const file = workspaceRelativeCandidate(input.file_path ?? input.filePath ?? input.path, root);
+    if (file && [".md", ".markdown", ".txt"].includes(path.extname(file).toLowerCase())
+      && path.basename(file) !== workspaceLayout.revisionNotesFile) edits.push({ file, before: input.old_string });
+  }
+  return edits;
+}
+
+/**
+ * Check current files before a repair and after receipt refresh, including summaries omitted
+ * by the manifest. Never open a path supplied by notes or by an edit argument.
+ * @param {any} project @param {string[]} artifacts @param {{file: string, before: string}[]} edits
+ */
+async function deliveryRevisionNotices(project, artifacts, edits) {
+  const formats = new Set([".md", ".markdown", ".txt", ".json", ".jsonl", ".csv", ".tsv"]);
+  /** @type {Map<string, string[]>} */
+  const packages = new Map();
+  for (const file of artifacts) {
+    if (!formats.has(path.extname(file).toLowerCase())) continue;
+    const id = deliverableIdOfPath(file);
+    const prefix = id ? `${workspaceLayout.deliverablesDir}/${id}/` : "";
+    if (!packages.has(prefix)) packages.set(prefix, []);
+    packages.get(prefix)?.push(file.slice(prefix.length));
+  }
+  const notices = [];
+  let unchecked = false;
+  let remaining = 8 * 1024 * 1024;
+  for (const [prefix, names] of packages) {
+    const own = edits.filter(edit => edit.file.startsWith(prefix) && names.includes(edit.file.slice(prefix.length)));
+    // Most revision notes are prose. Read them first and skip the other files
+    // unless an actual withdrawal or an observed edit calls for comparison.
+    const notes = workspaceLayout.revisionNotesFile;
+    if (!own.length && !names.includes(notes)) continue;
+    const files = new Map();
+    const ordered = names.includes(notes) ? [notes, ...names.filter(name => name !== notes)] : names;
+    for (const name of ordered) {
+      if (!own.length && name !== notes && !files.get(notes)?.includes(REMOVED_CLAIMS_FENCE)) break;
+      let opened;
+      try {
+        opened = await openScopedFileNoFollow(project.workspaceDir, path.join(project.workspaceDir, prefix + name));
+        if (!opened.stat.isFile() || opened.stat.size > remaining) { unchecked = true; continue; }
+        remaining -= opened.stat.size;
+        const bytes = await readStableFileHandle(opened.handle, opened.stat);
+        files.set(name, new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      } catch { unchecked = true; }
+      finally { await opened?.handle.close().catch(() => {}); }
+    }
+    if (own.length > 128) unchecked = true;
+    const audit = revisionCopies(files, own.slice(0, 128).map(({ file, before }) => ({ path: file.slice(prefix.length), before })));
+    unchecked ||= audit.unchecked;
+    for (const copy of audit.copies) {
+      const file = prefix + copy.path;
+      const detail = `${file} · ${copy.location}`;
+      notices.push(runNotice("run_revision_copy", detail, { severity: "must-fix", file, detail }));
+    }
+  }
+  return { notices, unchecked };
+}
+
+// Use the same run-scoped plan as the terminal record. Never break a tie
+// between independently planned products by directory or submission order.
+/** @param {any} project @param {any} run */
+async function outputOwner(project, run) {
+  const recorded = run.deliverables?.length ? run.deliverables : run.nativeWorkflow?.plan?.items;
+  const items = recorded?.length ? recorded : (await readRunStateProjection(project, project.workspaceDir, run)).projection?.plan?.items;
+  const planned = Array.isArray(items) ? items.filter(item => item?.id) : [];
+  if (!planned.length) {
+    const receipt = await readDeliveryReceipt(project, run).catch(() => null);
+    for (const entry of receipt?.entries ?? []) planned.push({ id: entry.deliverableId, capability: entry.capability });
+  }
+  const matching = planned.filter(item => item.capability === run.effectiveAgentId);
+  const id = matching.length === 1 ? matching[0].id : null;
+  if (typeof id !== "string" || !id || id === "." || id === ".." || /[/\\]/.test(id)) return null;
+  return { id, planned: new Set(planned.map(item => String(item.id))) };
+}
+
+/** @param {any} project @param {any} run @param {any} agent @param {string[]} paths */
+async function outputCopies(project, run, agent, paths) {
+  const names = new Set((agent?.outputs ?? []).map((/** @type {any} */ output) => output.path));
+  const files = new Set(paths.filter(file => names.has(path.basename(file))));
+  if (files.size === new Set([...files].map(file => path.basename(file))).size) return [];
+  const owner = await outputOwner(project, run);
+  if (owner) {
+    const copies = declaredOutputCopies(files, names, owner.id, owner.planned);
+    const originals = await fileSizes(project, copies.map(copy => copy.canonical));
+    return copies.filter(copy => originals.some(file => file.path === copy.canonical && file.size > 0));
+  }
+
+  // Legacy runs and plans with multiple products can still have an exact
+  // root mirror. Collapse only proven aliases, never distinct versions.
+  const copies = [];
+  let remaining = 32 * 1024 * 1024;
+  const digest = async (/** @type {string} */ file) => {
+    let opened;
+    try {
+      opened = await openScopedFileNoFollow(project.workspaceDir, path.join(project.workspaceDir, file));
+      if (!opened.stat.isFile() || !opened.stat.size || opened.stat.size > remaining) return null;
+      remaining -= opened.stat.size;
+      return createHash("sha256").update(await readStableFileHandle(opened.handle, opened.stat)).digest("hex");
+    } catch { return null; }
+    finally { await opened?.handle.close().catch(() => {}); }
+  };
+  for (const canonical of files) {
+    if (!names.has(canonical)) continue;
+    const siblings = [...files].filter(file => deliverableIdOfPath(file) && path.basename(file) === canonical);
+    if (!siblings.length) continue;
+    const hash = await digest(canonical);
+    if (hash) for (const file of siblings) {
+      if (await digest(file) === hash) copies.push({ file, canonical });
+    }
+  }
+  return copies;
 }
 
 async function readRequiredFile(project, relative, freshSince = null, excludedDeliverableIds = new Set()) {
@@ -3043,7 +3227,9 @@ function assistantProse(messages) {
  *   qualityUnchecked?: boolean,
  *   qualityNotices?: StoredNotice[],
  *   answered?: boolean,
+ *   otherCapabilityDelivered?: boolean,
  *   engineNotRun?: { path: string, code: string },
+ *   engineState?: { path: string, state: string, code: string | null },
  * }} SpecialistCompletionVerdict
  *
  * `qualityIssues` are the strings the repair loop hands back to the run,
@@ -3129,10 +3315,15 @@ async function requiredSpecialistArtifacts(
     && !plannedCapabilities.includes(String(run.effectiveAgentId))) {
     const sentence = `这一轮计划交付的是「${plannedCapabilities.join("、")}」，不是这个对话绑定的「${run.effectiveAgentId}」；`
       + `交付物按它们各自的契约核验，不按「${run.effectiveAgentId}」的必需文件判定。`;
-    return { artifacts: [], errorCode: null, qualityNotices: [runNotice("run_other_capability_delivered", sentence, { detail: sentence })] };
+    return {
+      artifacts: [],
+      errorCode: null,
+      otherCapabilityDelivered: true,
+      qualityNotices: [runNotice("run_other_capability_delivered", sentence, { detail: sentence })],
+    };
   }
-  /** @type {{ path: string, code: string }[]} */
-  const engineNotRun = [];
+  /** What the capability's own engine records say, collected by the outcome below (`engineRunRecords`). @type {{ path: string, state: any, code: string | null }[]} */
+  const engineRecords = [];
   const outcome = await specialistCompletionOutcome(
     project,
     run,
@@ -3143,9 +3334,15 @@ async function requiredSpecialistArtifacts(
     briefText,
     skippedChecks,
     excludedDeliverableIds,
-    engineNotRun,
+    engineRecords,
   );
-  if (engineNotRun.length > 0) outcome.engineNotRun = engineNotRun[0];
+  // The worst state any record states is the run's (`worstEngineRecord`): a record that says nothing was analysed, or that the
+  // engine had not finished, labels the run whatever another record says.
+  const engineState = worstEngineRecord(engineRecords);
+  if (engineState) outcome.engineState = engineState;
+  if (engineState && (engineState.state === "not_run" || engineState.state === "incomplete") && engineState.code) {
+    outcome.engineNotRun = { path: engineState.path, code: engineState.code };
+  }
   // A turn asked in the conversation window that started no delivery — no
   // plan, no delegation, no submission — and left none of the capability's
   // outputs is an answer, whatever the classifier guessed the question was.
@@ -3302,7 +3499,7 @@ async function specialistCompletionOutcome(
   briefText,
   skippedChecks = [],
   excludedDeliverableIds = new Set(),
-  engineNotRun = [],
+  engineRecords = [],
 ) {
   if (!run.effectiveAgentId) return { artifacts: [], errorCode: null };
   const registry = await agentRegistry;
@@ -3315,7 +3512,59 @@ async function specialistCompletionOutcome(
   if (!agent || agent.version !== run.effectiveAgentVersion || agent.runtimeAgent !== run.effectiveRuntimeAgent) {
     return { artifacts: [], errorCode: "specialist_contract_unavailable" };
   }
+  const owner = agent.outputs?.length ? await outputOwner(project, run) : null;
+  /** Where this run's copy of one declared output is, if it wrote one. @param {string} relative */
+  const locate = async (relative) => {
+    let file = null;
+    let artifactPath = relative;
+    let outsideNativeTurn = false;
+    // Grade the same fresh bytes that will be delivered.
+    if (owner && !excludedDeliverableIds.has(owner.id) && !relative.includes("/")) {
+      const preferred = await openWorkspaceText(project, deliverablePath(owner.id, relative));
+      if (preferred && preferred.stat.mtimeMs + (run.nativeTurn ? 0 : 1_000) >= Date.parse(run.startedAt)
+        && (run.nativeTurn?.endTime == null || preferred.stat.mtimeMs <= run.nativeTurn.endTime + 1)) {
+        return { file: preferred, artifactPath: preferred.relativePath, outsideNativeTurn };
+      }
+    }
+    if (run.nativeTurn) {
+      // The same workspace holds every turn's files. Apply the existing
+      // freshness rule to the log's actual interval, not the later sweep time;
+      // a root file from yesterday must not hide today's nested deliverable.
+      const candidates = [relative, ...await deliverableCandidatePaths(project, relative, excludedDeliverableIds)];
+      for (const candidate of candidates) {
+        const found = await openWorkspaceText(project, candidate);
+        if (found && found.stat.mtimeMs >= Date.parse(run.startedAt)
+          && (run.nativeTurn.endTime == null || found.stat.mtimeMs <= run.nativeTurn.endTime + 1)) {
+          file = found;
+          artifactPath = candidate;
+          break;
+        }
+        if (found) outsideNativeTurn = true;
+      }
+    } else {
+      file = await readRequiredFile(project, relative, Date.parse(run.startedAt), excludedDeliverableIds);
+      if (file) artifactPath = file.relativePath;
+    }
+    return { file, artifactPath, outsideNativeTurn };
+  };
   if (!agent.completionChecks.includes("requiredOutputsExist")) {
+    // Capabilities without `requiredOutputsExist` (e.g. `statistical-analysis`, `dataset-research-scoping`,
+    // `gene-expression-analysis`) still declare optional outputs and execution receipts (`analysis-run.json`):
+    // collect any fresh files they wrote and read their engine records, without requiring any file to exist.
+    /** @type {string[]} */
+    const optionalArtifacts = [];
+    if (Array.isArray(agent.outputs) && agent.outputs.length > 0) {
+      const optionalFiles = new Map();
+      for (const output of agent.outputs) {
+        const relative = String(output?.path ?? "");
+        if (!relative) continue;
+        const { file, artifactPath } = await locate(relative);
+        if (!file || file.stat.mtimeMs + 1_000 < Date.parse(run.startedAt)) continue;
+        optionalFiles.set(relative, file.text);
+        optionalArtifacts.push(artifactPath);
+      }
+      if (optionalFiles.size > 0) engineRecords.push(...engineRunRecords(agent.outputs, optionalFiles));
+    }
     // Answer-mode contract: the deliverable is the assistant reply itself, not
     // workspace files, and the conversation is a general one — an e-mail, a
     // script, a look-up on an official site. The package's skill is the
@@ -3336,7 +3585,7 @@ async function specialistCompletionOutcome(
     // is the ordinary case, and it is delivered as it stands.
     const loadedSkills = await loadedOrInjectedSkills(project, assistantMessages, run);
     const method = [...(agent.companionSkills ?? []), agent.skill];
-    if (method.some((skill) => !loadedSkills.has(skill))) return { artifacts: [], errorCode: null };
+    if (method.some((skill) => !loadedSkills.has(skill))) return { artifacts: optionalArtifacts, errorCode: null };
     if (agent.completionChecks.includes("citationsResolvable")) {
       const prose = assistantProse(assistantMessages);
       const { blocking, advisory } = citationUrlDefects(prose);
@@ -3347,7 +3596,7 @@ async function specialistCompletionOutcome(
       }
       if (blocking.length > 0) {
         return {
-          artifacts: [],
+          artifacts: optionalArtifacts,
           errorCode: "specialist_citation_invalid",
           qualityDegradable: true,
           qualityUnverified: true,
@@ -3359,7 +3608,7 @@ async function specialistCompletionOutcome(
       const issues = citationIntegrityIssues(assistantProse(assistantMessages));
       if (issues.length > 0) {
         return {
-          artifacts: [],
+          artifacts: optionalArtifacts,
           errorCode: "specialist_citation_integrity_failed",
           qualityDegradable: true,
           qualityUnverified: true,
@@ -3367,7 +3616,7 @@ async function specialistCompletionOutcome(
         };
       }
     }
-    return { artifacts: [], errorCode: null };
+    return { artifacts: optionalArtifacts, errorCode: null };
   }
   let skillGap = "";
   if (agent.completionChecks.includes("skillsLoaded")) {
@@ -3397,32 +3646,6 @@ async function specialistCompletionOutcome(
   const optional = new Set(agent.outputs.filter((output) => !output.required).map((output) => output.path));
   const artifacts = [];
   const files = new Map();
-  /** Where this run's copy of one declared output is, if it wrote one. @param {string} relative */
-  const locate = async (relative) => {
-    let file = null;
-    let artifactPath = relative;
-    let outsideNativeTurn = false;
-    if (run.nativeTurn) {
-      // The same workspace holds every turn's files. Apply the existing
-      // freshness rule to the log's actual interval, not the later sweep time;
-      // a root file from yesterday must not hide today's nested deliverable.
-      const candidates = [relative, ...await deliverableCandidatePaths(project, relative, excludedDeliverableIds)];
-      for (const candidate of candidates) {
-        const found = await openWorkspaceText(project, candidate);
-        if (found && found.stat.mtimeMs >= Date.parse(run.startedAt)
-          && (run.nativeTurn.endTime == null || found.stat.mtimeMs <= run.nativeTurn.endTime + 1)) {
-          file = found;
-          artifactPath = candidate;
-          break;
-        }
-        if (found) outsideNativeTurn = true;
-      }
-    } else {
-      file = await readRequiredFile(project, relative, Date.parse(run.startedAt), excludedDeliverableIds);
-      if (file) artifactPath = file.relativePath;
-    }
-    return { file, artifactPath, outsideNativeTurn };
-  };
   const declared = [...required, ...optional];
   for (const [index, relative] of declared.entries()) {
     const { file, artifactPath, outsideNativeTurn } = await locate(relative);
@@ -3491,8 +3714,7 @@ async function specialistCompletionOutcome(
   }
   // What the capability's own record of its engine says about whether anything was analysed (D4-5 / D5-1): a label on the run,
   // read from the record's machine fields. The package is delivered whatever it says.
-  const notRun = engineRunNotRun(agent.outputs, files);
-  if (notRun) engineNotRun.push(notRun);
+  engineRecords.push(...engineRunRecords(agent.outputs, files));
   if (skillGap) {
     return { artifacts, errorCode: "specialist_required_skill_missing", qualityDegradable: true, qualityUnverified: true, qualityIssues: [skillGap] };
   }
@@ -3769,6 +3991,8 @@ async function specialistCompletionOutcome(
       // sentence. `clinical_evidence_issue` / `_notice` are the codes the
       // run-side gate gives the same findings.
       const checkOf = new Map((validation.issueChecks ?? []).map((/** @type {{ check: string | null, text: string }} */ entry) => [entry.text, entry.check]));
+      // These findings ask for a matrix revision without adding a blocking
+      // contract check. Their messages already carry the repair label.
       /** @param {string} issue @param {'safety'|'must-fix'|'advice'} severity @param {string} text */
       const finding = (issue, severity, text) => runNotice(severity === "advice" ? "clinical_evidence_notice" : "clinical_evidence_issue", text, {
         severity,
@@ -3796,7 +4020,7 @@ async function specialistCompletionOutcome(
           ...(delegationNotice ? [runNotice("specialist_delegated_evidence_read", `MUST FIX — ${delegationNotice}`, { severity: "must-fix" })] : []),
           ...sourceGapFindings,
           ...blocking.filter((/** @type {string} */ issue) => !validation.safetyIssues.includes(issue)).map((/** @type {string} */ issue) => finding(issue, "must-fix", `MUST FIX — ${issue}`)),
-          ...rest.map((/** @type {string} */ issue) => finding(issue, "advice", issue)),
+          ...rest.map((/** @type {string} */ issue) => finding(issue, clinicalStudyIdentityChecks.includes(checkOf.get(issue) ?? "") ? "must-fix" : "advice", issue)),
         ],
         qualityDegradable: true,
         // "Unverified" is a statement about the evidence, so only a finding
@@ -3861,6 +4085,11 @@ async function specialistCompletionOutcome(
  * @returns {Promise<import('@evimed/domain').DeliveryReceipt|null>}
  */
 export async function readDeliveryReceipt(project, run = null) {
+  return (await readVerifiedDelivery(project, run))?.receipt ?? null;
+}
+
+// Keep the resolved file list for callers that need it as well as the receipt.
+async function readVerifiedDelivery(project, run) {
   const validated = await readValidatedReceipt(project, receiptRunIds(run));
   if (!validated) return null;
   // Another run's receipt is no receipt. Only native turns were ever checked
@@ -3872,7 +4101,7 @@ export async function readDeliveryReceipt(project, run = null) {
   // the project-wide file older runs wrote is still read for a run without one.
   if (run && !run.nativeTurn && run.id && validated.runId !== run.id) return null;
   const receipt = run?.nativeTurn ? scopeNativeReceipt(validated, run) : validated;
-  return receipt ? (await verifiedReceiptArtifacts(project, receipt)).receipt : null;
+  return receipt ? verifiedReceiptArtifacts(project, receipt) : null;
 }
 
 /** Exact receipt for an explicit capture repair. Unlike delivery's partial recovery, no changed file is omitted.
@@ -4199,7 +4428,7 @@ function receiptNotices(entries, projection) {
  * (`run_repair_not_dispatched`) and goes on to the same delivery decision as a
  * package that was never sent back, which ships what is on disk. It is only
  * reached when server repair rounds are on (`OPEN_SCIENCE_GATE_REPAIR_ROUNDS`,
- * default 0): with none, `canRepair` is false before this is called.
+ * default 0): with none, no repair is dispatched.
  */
 async function snapshotAcceptedPackageForRepair(project, run, runtimeGeneration = null) {
   const receipt = await readDeliveryReceipt(project, run);
@@ -4353,11 +4582,20 @@ async function consumeRepairAuthorization(project, input, {
  * question a receipt cannot answer: a run that never submitted, or whose
  * submission the gate refused, has no receipt and still has files.
  *
- * Bounded by `maxArtifacts` and one directory deep on purpose. The ids come out
- * of directories the container created, so they are input — the same
- * single-segment rule `deliverableCandidatePaths` and `unsubmittedDeliverables`
- * apply, for the same reason: joined unchecked, `..` here names a path outside
- * the workspace.
+ * Bounded by `maxArtifacts`. The ids come out of directories the container
+ * created, so they are input — the same single-segment rule
+ * `deliverableCandidatePaths` and `unsubmittedDeliverables` apply, for the same
+ * reason: joined unchecked, `..` here names a path outside the workspace.
+ *
+ * A package's own subfolders count (`figures/`, `tables/`, `manuscript/`, up to
+ * `maxDeliverableDepth` below the id): 2026-12-13, a bibliometric report linked
+ * 49 files in its figures/ and tables/ folders and the run registered 3 of them,
+ * so the downloaded package and the release battery had a report whose figures
+ * and tables were missing, on the serving release and the candidate alike. Files
+ * directly in the id folder come first, then each level in name order, so the
+ * report keeps its place when the cap is reached. Entries are read as directory
+ * entries, never followed: a symbolic link is neither a file nor a folder here,
+ * and names starting with "." or `__pycache__` are scratch, not deliverables.
  *
  * @param {Record<string, any>} project
  * @returns {Promise<string[]>}
@@ -4369,7 +4607,7 @@ async function consumeRepairAuthorization(project, input, {
  * @param {number | null} [until] epoch ms the run's turn ended, when it is
  *   known; a file written after it is a later turn's of the same conversation
  */
-async function writtenDeliverableFiles(project, since = null, until = null, excludedDeliverableIds = new Set()) {
+export async function writtenDeliverableFiles(project, since = null, until = null, excludedDeliverableIds = new Set()) {
   /** @type {string[]} */
   const found = [];
   /** @type {import('node:fs').Dirent[]} */
@@ -4379,28 +4617,46 @@ async function writtenDeliverableFiles(project, since = null, until = null, excl
   } catch {
     return found;
   }
+  const scratch = (/** @type {string} */ name) => name.startsWith(".") || name === "__pycache__";
   for (const entry of ids) {
     if (found.length >= maxArtifacts) break;
     if (!entry.isDirectory()) continue;
     const id = entry.name;
     if (excludedDeliverableIds.has(id)) continue;
     if (!id || id.includes("/") || id.includes("\\") || id === "." || id === "..") continue;
-    let files;
-    try {
-      files = await readdir(path.join(project.workspaceDir, workspaceLayout.deliverablesDir, id), { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const file of files) {
-      if (found.length >= maxArtifacts) break;
-      if (!file.isFile()) continue;
-      if (since != null || until != null) {
-        // The same second of slack the required-output freshness rule allows.
-        const written = await stat(path.join(project.workspaceDir, workspaceLayout.deliverablesDir, id, file.name)).catch(() => null);
-        if (!written || (since != null && written.mtimeMs + 1_000 < since)
-          || (until != null && written.mtimeMs > until + 1)) continue;
+    // Breadth first: the id folder's own files, then its subfolders level by level.
+    /** @type {string[]} */
+    let level = [`${workspaceLayout.deliverablesDir}/${id}`];
+    for (let depth = 0; depth <= maxDeliverableDepth && level.length && found.length < maxArtifacts; depth += 1) {
+      /** @type {string[]} */
+      const next = [];
+      for (const folder of level) {
+        if (found.length >= maxArtifacts) break;
+        let entries;
+        try {
+          entries = (await readdir(path.join(project.workspaceDir, folder), { withFileTypes: true }))
+            .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+        } catch {
+          continue;
+        }
+        for (const file of entries) {
+          if (found.length >= maxArtifacts) break;
+          if (depth > 0 && scratch(file.name)) continue;
+          if (file.isDirectory()) {
+            if (depth < maxDeliverableDepth && !scratch(file.name)) next.push(`${folder}/${file.name}`);
+            continue;
+          }
+          if (!file.isFile()) continue;
+          if (since != null || until != null) {
+            // The same second of slack the required-output freshness rule allows.
+            const written = await stat(path.join(project.workspaceDir, folder, file.name)).catch(() => null);
+            if (!written || (since != null && written.mtimeMs + 1_000 < since)
+              || (until != null && written.mtimeMs > until + 1)) continue;
+          }
+          found.push(`${folder}/${file.name}`);
+        }
       }
-      found.push(`${workspaceLayout.deliverablesDir}/${id}/${file.name}`);
+      level = next;
     }
   }
   return found;
@@ -4439,6 +4695,98 @@ async function fileSizes(project, candidates) {
     finally { await opened?.handle.close().catch(() => {}); }
   }
   return found;
+}
+
+/**
+ * The one decision for a finished run's terminal status and research outcome, from facts only.
+ *
+ * Every terminal path (`reconcileSession`, `finishFromDurableRecord`, direct `finishInternal`, cancel, timeout)
+ * funnels through this single pure decision before anything is announced to the browser, written to the ledger,
+ * or turned into an inbox notice:
+ * - An answered prose turn (`answered: true`) with no engine record is a succeeded conversation turn (`research: null`),
+ *   never unfinished research.
+ * - A turn where another capability delivered under its own contract (`otherCapabilityDelivered: true`) is not judged
+ *   by the conversation's bound capability.
+ * - An engine record that says nothing was analysed (`not_run`) or that the engine had not finished (`incomplete`)
+ *   prevents a succeeded run from being called completed (`status: "failed"`, `ANALYSIS_NOT_RUN_CODE`). A prior failure
+ *   or cancellation always wins.
+ * - A capability without `requiredOutputsExist` that declares a run-record output (`hasRunRecordOutput`, e.g.
+ *   `statistical-analysis` with `analysis-run.json`) reads its record on every terminal path and records partial/absent
+ *   completion on abnormal exits, while still allowing a succeeded prose-only reply with no files and no record.
+ *
+ * @param {{
+ *   status: 'succeeded' | 'failed' | 'canceled',
+ *   errorCode?: string | null,
+ *   errorSubCode?: string | null,
+ *   verification?: string | null,
+ *   answered?: boolean,
+ *   otherCapabilityDelivered?: boolean,
+ *   requiresOutputs?: boolean,
+ *   hasRunRecordOutput?: boolean,
+ *   requiresRunRecord?: boolean,
+ *   usefulFiles?: number,
+ *   engine?: { path?: string, state: string, code: string | null } | null,
+ * }} facts
+ * @returns {{
+ *   status: 'succeeded' | 'failed' | 'canceled',
+ *   errorCode: string | null,
+ *   errorSubCode: string | null,
+ *   research: import('./runResearchOutcome.mjs').ResearchOutcome | null,
+ * }}
+ */
+export function decideRunResearchOutcome(facts) {
+  let status = facts.status;
+  let errorCode = facts.errorCode ?? null;
+  let errorSubCode = facts.errorSubCode ?? null;
+  const verification = facts.verification ?? null;
+  const answered = facts.answered === true;
+  const otherCapabilityDelivered = facts.otherCapabilityDelivered === true;
+  const requiresOutputs = facts.requiresOutputs === true;
+  const hasRunRecordOutput = facts.hasRunRecordOutput === true;
+  const requiresRunRecord = facts.requiresRunRecord === true;
+  const usefulFiles = Number.isSafeInteger(facts.usefulFiles) && /** @type {number} */ (facts.usefulFiles) > 0
+    ? /** @type {number} */ (facts.usefulFiles) : 0;
+  let engine = facts.engine && typeof facts.engine === "object" ? facts.engine : null;
+
+  if (answered && !engine) {
+    return { status, errorCode, errorSubCode, research: null };
+  }
+
+  if (otherCapabilityDelivered && !engine) {
+    return {
+      status,
+      errorCode,
+      errorSubCode,
+      research: usefulFiles > 0 ? researchOutcome({ status, verification, engine: null, usefulFiles }) : null,
+    };
+  }
+
+  if (!engine && status === "succeeded" && requiresRunRecord && !answered && !otherCapabilityDelivered) {
+    engine = { path: "", state: "unknown", code: "missing_execution_record" };
+  }
+
+  if (status === "succeeded" && (engine?.state === "incomplete" || engine?.state === "not_run") && engine.code) {
+    status = "failed";
+    errorCode = ANALYSIS_NOT_RUN_CODE;
+    errorSubCode = engine.code;
+  }
+
+  const tracksResearch = Boolean(engine) || requiresOutputs || (hasRunRecordOutput && (status !== "succeeded" || usefulFiles > 0));
+  if (!tracksResearch) {
+    return { status, errorCode, errorSubCode, research: null };
+  }
+
+  return {
+    status,
+    errorCode,
+    errorSubCode,
+    research: researchOutcome({
+      status,
+      verification,
+      engine: engine ? { path: typeof engine.path === "string" ? engine.path : "", state: engine.state, code: engine.code ?? null } : null,
+      usefulFiles,
+    }),
+  };
 }
 
 
@@ -4923,7 +5271,7 @@ export class AgentRunStore {
     /** Projects whose ledger could not be read when their running runs were last adopted, retried by every sweep (C-24). @type {Map<string, any>} */
     this.adoptionPending = new Map();
     // A dispatch that answered before its runtime was up goes on in a task of its own (`dispatch`, `background`). Each of its two
-    // steps - reading the baseline (which wakes the runtime) and sending the prompt - has this deadline, so a start that hangs
+    // steps - admission through baseline capture, then sending the prompt - has this deadline, so a start that hangs
     // settles the run as failed instead of leaving it starting for ever (config `agentRunDispatchStepTimeoutMs`).
     this.dispatchStepTimeoutMs = options.dispatchStepTimeoutMs ?? 10 * 60_000;
     // A dispatch whose prompt may have gone out (`dispatchStatus: "unknown"`) and that the kernel's own log never shows - no input with the
@@ -4932,7 +5280,7 @@ export class AgentRunStore {
     this.unseenDispatchGraceMs = options.unseenDispatchGraceMs ?? 15 * 60_000;
     /** Stops the kernel's turn of a session, for a run cancelled while its prompt was in flight. @type {((project: any, sessionId: string) => Promise<unknown>) | null} */
     this.stopKernelTurn = typeof options.stopKernelTurn === "function" ? options.stopKernelTurn : null;
-    /** runId -> the task still carrying a background dispatch, and what stops it. @type {Map<string, { promise: Promise<void>, abort: () => void }>} */
+    /** runId -> the task still carrying a background dispatch, and what stops it. @type {Map<string, { promise: Promise<void>, abort: () => void, expire: () => void, pendingFor: (project: any) => boolean }>} */
     this.dispatchTails = new Map();
     /**
      * How the monitor waits between polls: `(ms, onWake) => Promise`, where
@@ -5332,6 +5680,14 @@ export class AgentRunStore {
       .filter(includeManaged ? isResearcherOwnedWork : isResearcherRun).filter(run => !deletedSources.has(run.sessionId)).map(run => structuredClone(run));
   }
 
+  /** Storage-only occupancy check for the final idle-stop decision under the reservation lock.
+   * It exposes no run data and needs no source-deletion or recall database connection. @param {any} project */
+  async hasRunningRuns(project) {
+    const { events, prefix } = await this.sharedLedgerSnapshot(project);
+    for (const run of foldEvents(events, prefix?.runs).values()) if (run.status === "running") return true;
+    return false;
+  }
+
   /**
    * The runs of a project that are still going, with the conversation each is
    * in — what the capsule gateway asks to know whose recall it is answering
@@ -5430,6 +5786,7 @@ export class AgentRunStore {
         'sessionId','mode','agentId','agentVersion','runtimeAgent','effectiveAgentId','effectiveAgentVersion','effectiveRuntimeAgent','effectiveRouteReason',
         'model','accountCreatedAt','automated','kernelRequestIds','requestIds','nativeTurn','kind','messages','toolCalls','lastProgressAt',
         'artifacts','unverifiedArtifacts','outputFiles','presentedFiles','errorCode','errorSubCode','canceledBy','verification','usage',
+        'research','firstUsefulFileAt','firstUsefulFile',
         'transcriptSha256','inventorySha256','deleted']);
       // A prior deletion is an irreversible fence, including between segment rewrites.
       // Keep its flag and timestamp while stripping all source-only notice text.
@@ -5580,7 +5937,12 @@ export class AgentRunStore {
             witness: handedOver.includes(relative) ? "present" : written.includes(relative) ? "write" : disk.includes(relative) ? "deliverable-directory" : "existing-inventory" });
         } finally { await opened?.handle.close(); }
       }
-      const discovered = evidence.map(file => file.path);
+      // A refresh can discover new files but cannot reintroduce copies
+      // deliberately omitted from the original handover.
+      const registry = await Promise.resolve(this.agentRegistry).catch(() => null);
+      const agent = run.effectiveAgentId ? registry?.get?.(run.effectiveAgentId, { products: deliveryProducts(run) }) : null;
+      const aliases = new Set((await outputCopies(project, run, agent, evidence.map(file => file.path))).map(copy => copy.file));
+      const discovered = evidence.map(file => file.path).filter(file => !aliases.has(file));
       // History keeps its places; only additions compete for the remaining capacity.
       const append = (previous, additions) => {
         const held = new Set(previous);
@@ -5589,7 +5951,7 @@ export class AgentRunStore {
       const artifacts = append(run.artifacts, run.status === "succeeded" ? discovered : []);
       const unverifiedArtifacts = append(run.unverifiedArtifacts, run.status !== "succeeded" ? discovered : []);
       const outputFiles = run.outputFiles ? append(run.outputFiles, discovered) : null;
-      const presentedFiles = append(run.presentedFiles ?? [], evidence.filter(file => handedOver.includes(file.path)).map(file => file.path));
+      const presentedFiles = append(run.presentedFiles ?? [], discovered.filter(file => handedOver.includes(file)));
       const inventorySha256 = createHash("sha256").update(JSON.stringify({ runId, transcriptSha256: options.expectedTranscriptSha256, artifacts, unverifiedArtifacts, outputFiles, presentedFiles, evidence })).digest("hex");
       const plan = { runId, transcriptSha256: options.expectedTranscriptSha256, inventorySha256, artifacts, unverifiedArtifacts, ...(outputFiles ? { outputFiles } : {}), presentedFiles, evidence };
       if (options.expectedInventorySha256 && options.expectedInventorySha256 !== inventorySha256) throw new HttpError(409, "run_artifact_inventory_changed", "The artifact inventory changed after planning.");
@@ -5999,7 +6361,9 @@ export class AgentRunStore {
       }
     }
     if (background) {
-      this.startDispatchTail(project, record, session, sendPrompt, { sessionId, waitForRoom: input.waitForRoom === true, admit });
+      // Admission detaches its own callback. Its caller (including failure settlement) must also leave the request's
+      // transaction: once the response returns, even list() can reject on a closed source-deletion ledger scope.
+      this.independentWork(() => this.startDispatchTail(project, record, session, sendPrompt, { sessionId, waitForRoom: input.waitForRoom === true, admit }));
       return record;
     }
     try {
@@ -6023,6 +6387,7 @@ export class AgentRunStore {
       // `failed` through the catch below, which is what releases the hold. A hold that could not be placed never
       // stops research.
       try { await this.bounded(() => this.onRunReserved(project, record), deadlineMs); } catch { /* billing failing never stops a run */ }
+      if (signal?.aborted) return record;
       const result = await this.bounded(() => sendPrompt(session, record), deadlineMs);
       if (result?.accepted === false) {
         throw new HttpError(502, "runtime_prompt_rejected", "Runtime rejected the prompt before accepting it.");
@@ -6078,6 +6443,11 @@ export class AgentRunStore {
     return deadlineMs ? withDeadline(work, deadlineMs, "dispatch_timeout") : work();
   }
 
+  /** The reservation time survives process restarts. @param {any} run */
+  startupDeadlineOf(run) {
+    return Date.parse(run.createdAt) + this.dispatchStepTimeoutMs;
+  }
+
   /**
    * The rest of a background dispatch, in a task of its own (`dispatch`, `background`).
    * @param {any} project @param {any} record @param {any} session @param {(session: any, run: any, repairText?: string | null) => Promise<any>} sendPrompt
@@ -6086,35 +6456,68 @@ export class AgentRunStore {
   startDispatchTail(project, record, session, sendPrompt, { sessionId, waitForRoom, admit }) {
     const controller = new AbortController();
     const deadlineMs = this.dispatchStepTimeoutMs;
+    // Admission can wait before invoking work or drain a nested startup after work throws. The deadline must
+    // wake both the admitted callback and its caller. Only the pre-prompt wait can be abandoned safely.
+    let waiting = true;
+    const interrupted = new Promise((resolve, reject) => {
+      controller.signal.addEventListener("abort", () => {
+        if (!waiting) return;
+        if (controller.signal.reason instanceof DeadlineError) reject(controller.signal.reason);
+        else resolve(null);
+      }, { once: true });
+    });
+    const expire = () => {
+      if (waiting) controller.abort(new DeadlineError(STARTUP_TIMEOUT.errorSubCode, deadlineMs));
+    };
+    const timer = setTimeout(expire, Math.max(0, this.startupDeadlineOf(record) - this.now().getTime()));
+    timer.unref();
     const work = async () => {
       if (controller.signal.aborted) return;
-      // The cursor the run's own messages are read after, taken before the prompt goes out (and so before the runtime can answer
-      // it): this is what wakes the runtime, and with every slot taken it stands in line for one.
-      const baselineCursor = await withDeadline(() => this.captureBaseline(project, sessionId, { waitForRoom }), deadlineMs, "dispatch_timeout");
+      const baselineCursor = await Promise.race([this.captureBaseline(project, sessionId, { waitForRoom }), interrupted]);
       if (controller.signal.aborted) return;
+      waiting = false;
+      clearTimeout(timer);
       const noted = await this.recordBaseline(project, record.id, baselineCursor);
       if (noted.status !== "running" || controller.signal.aborted) return;
       await this.sendDispatch(project, record, session, sendPrompt, { sessionId, deadlineMs, signal: controller.signal });
     };
     const task = (async () => {
       try {
-        await (admit ? admit(work) : work());
+        await Promise.race([admit ? admit(work) : work(), interrupted]);
       } catch (error) {
-        // Before the prompt: nothing was sent, so the run is settled failed with the error's own code (or a deadline's). After it,
-        // `sendDispatch` has already settled or handed the run on; this only makes sure no run is left `starting`.
-        const current = (await this.list(project).catch(() => [])).find((item) => item.id === record.id);
+        // An admission that calls back late must never send. A prompt that may have gone out belongs to
+        // sendDispatch and its monitor. A controller timeout before the baseline is a startup failure too.
+        controller.abort();
+        const current = (await this.readRuns(project)).get(record.id);
         if (current?.status === "running" && (current.baselinePending === true || current.dispatchStatus === "dispatching")) {
-          const code = error instanceof DeadlineError ? error.code
-            : typeof error?.code === "string" && error.code ? error.code : "internal_error";
-          await this.markDispatch(project, record.id, "rejected").catch(() => {});
-          await this.finishInternal(project, record.id, { status: "failed", errorCode: code, artifacts: [] }).catch(() => {});
+          const code = typeof error?.code === "string" && error.code ? error.code : "internal_error";
+          const timedOut = current.baselinePending && [STARTUP_TIMEOUT.errorSubCode, "runtime_controller_timeout", "runtime_start_timeout"].includes(code);
+          await this.markDispatch(project, record.id, "rejected");
+          await this.finishInternal(project, record.id, { status: "failed", artifacts: [],
+            ...(timedOut ? STARTUP_TIMEOUT : { errorCode: code }) });
         }
       } finally {
+        clearTimeout(timer);
         this.dispatchOwners.delete(record.id);
         this.dispatchTails.delete(record.id);
       }
-    })();
-    this.dispatchTails.set(record.id, { promise: task, abort: () => controller.abort() });
+    })().catch(error => {
+      noteIsolatedFailure("evimed_agent_run_dispatch_settlement_failures_total", error);
+      this.scheduleMonitor(project, record.id);
+    });
+    this.dispatchTails.set(record.id, { promise: task, abort: () => controller.abort(), expire,
+      pendingFor: candidate => waiting && candidate.userId === project.userId && candidate.id === project.id });
+  }
+
+  /** An account being deleted may have a dispatch in admission and no runtime to stop yet.
+   * Only a pending baseline proves that no prompt was sent. @param {any} project */
+  async cancelPendingStarts(project) {
+    const pending = [...this.dispatchTails].filter(([, tail]) => tail.pendingFor(project));
+    for (const [, tail] of pending) tail.abort();
+    for (const [id, tail] of pending) {
+      await tail.promise;
+      await this.cancelRun(project, id, { by: "user" });
+    }
   }
 
   /** Stops the background task of a run (a cancel, a close): it sends nothing further. @param {string} runId */
@@ -6634,6 +7037,7 @@ export class AgentRunStore {
             errorCode: null,
             artifacts: [],
             verification: "unchecked",
+            answered: true,
             qualityNotices: [stoppedAfterAnswerNotice(), ...labels].slice(0, 20),
           });
         }
@@ -6965,6 +7369,18 @@ export class AgentRunStore {
       const started = Date.parse(current?.startedAt ?? "");
       const excluded = current ? foreignDeliverableIds(current, runs) : new Set();
       const recovered = await writtenDeliverableFiles(project, Number.isFinite(started) ? started : null, null, excluded).catch(() => []);
+      // A capability's declared outputs at the workspace root, the layout its required-file check also accepts: a run stopped with its
+      // report written there kept nothing on the record before (2026-12-12 review). Only what this run wrote, by the same second of
+      // slack the freshness rule allows.
+      if (current?.effectiveAgentId && Number.isFinite(started)) {
+        try {
+          const declared = (await this.agentRegistry)?.get?.(current.effectiveAgentId)?.outputs;
+          const names = Array.isArray(declared) ? declared.map((/** @type {any} */ output) => String(output?.path ?? "")).filter(Boolean) : [];
+          for (const file of await fileSizes(project, names)) {
+            if (file.mtimeMs + 1_000 >= started && !recovered.includes(file.path)) recovered.push(file.path);
+          }
+        } catch { /* isolated: the deliverable directories above are still recovered */ }
+      }
       if (recovered.length > 0) {
         normalized.unverifiedArtifacts = normalizeArtifacts(recovered);
         const notice = (normalized.status === "canceled" ? "运行已取消。" : "") + UNVERIFIED_DELIVERY_NOTICE;
@@ -6987,6 +7403,7 @@ export class AgentRunStore {
           const found = await ordinaryConversationOutputs({
             project, run: current, registry: await this.agentRegistry.catch(() => null), assistants: [],
             runtimeWorkspaceRoot: project.workspaceDir, endTime: Number.isFinite(endTime) ? endTime : this.now().getTime(),
+            answered: terminal.answered === true,
             excludedDeliverableIds: foreignDeliverableIds(current, await this.list(project)),
           });
           if (found.files.length > 0) {
@@ -7001,6 +7418,36 @@ export class AgentRunStore {
     if (normalized.artifacts.length || normalized.unverifiedArtifacts.length) {
       const runs = await this.list(project);
       const current = runs.find((item) => item.id === runId);
+      if (current?.effectiveAgentId && !terminal.answered && !terminal.otherCapabilityDelivered) {
+        const registry = await Promise.resolve(this.agentRegistry).catch(() => null);
+        const agent = registry?.get?.(current.effectiveAgentId, { products: deliveryProducts(current) });
+        const copies = await outputCopies(project, current, agent, [...normalized.artifacts, ...normalized.unverifiedArtifacts]);
+        if (copies.length) {
+          const aliases = new Set(copies.map(copy => copy.file));
+          normalized.artifacts = normalized.artifacts.filter(file => !aliases.has(file));
+          normalized.unverifiedArtifacts = normalized.unverifiedArtifacts.filter(file => !aliases.has(file));
+          for (const key of ["outputFiles", "presentedFiles"]) {
+            if (normalized[key]) normalized[key] = normalized[key].filter(file => !aliases.has(file));
+          }
+          const text = `已按交付记录列出文件，同名副本仍保留在项目中（${copies.length} 个）。`;
+          normalized.qualityNotices = normalizeQualityNotices([...normalized.qualityNotices, runNotice("run_output_copies", text)]);
+        }
+      }
+      // Recheck the delivered bytes after all repairs. On recovery notes still work.
+      if (current && normalized.status === "succeeded" && !terminal.answered && !isOrdinaryRun(current, this.loadedAgentRegistry)) {
+        const audit = await deliveryRevisionNotices(project, [...normalized.artifacts, ...normalized.unverifiedArtifacts], terminal.revisionEdits ?? [])
+          .catch(() => ({ notices: [], unchecked: true }));
+        if (audit.notices.length) normalized.verification = "unverified";
+        if (audit.unchecked) {
+          normalized.verification ??= "unchecked";
+          audit.notices.push(runNotice("run_revision_unchecked", "部分文件未完成修订核对"));
+        }
+        if (audit.notices.length) {
+          const held = normalized.qualityNotices;
+          normalized.qualityNotices = normalizeQualityNotices([...held.filter(n => n.severity !== "advice"), ...audit.notices,
+            ...held.filter(n => n.severity === "advice")]);
+        }
+      }
       const end = terminal.finishedAt ?? this.now().toISOString();
       if (current && overlappingRuns({ ...current, finishedAt: end }, runs).length) {
         const text = "同一项目中有其他任务与本次运行同时进行。未明确记录归属的文件可能混入或遗漏，请核对项目文件及来源。";
@@ -7018,11 +7465,26 @@ export class AgentRunStore {
         if (picked.length > 0) normalized.presentedFiles = normalizeArtifacts(picked);
       } catch { /* isolated: the files stay in the record's lists; only the choice among them is not recorded */ }
     }
+    // Decide the run's research outcome and final terminal status ONCE before
+    // anything is announced to the browser (`finalRunFacts` / `publishProgress`),
+    // written to the ledger, or turned into an inbox notice. Isolated: a run
+    // whose files cannot be read is still a finished run.
+    const research = await this.#researchFacts(project, runId, normalized, terminal).catch((error) => {
+      noteIsolatedFailure("evimed_run_research_outcome_failures_total", error);
+      return null;
+    });
+    if (research) {
+      normalized.status = research.status;
+      normalized.errorCode = sanitizeErrorCode(research.errorCode);
+      const subCode = sanitizeErrorCode(research.errorSubCode);
+      if (subCode) /** @type {any} */ (normalized).errorSubCode = subCode;
+    }
     // The plan as the run ends it, what its claims came to, and its last
-    // progress picture — computed before the terminal write and published
-    // ahead of it, because a watching tab closes its stream on the terminal
-    // `run/state` and a frame sent after that reaches nobody. Best effort: a
-    // record the run cannot be described in is still a finished run.
+    // progress picture — computed from the one decided terminal status and
+    // published ahead of the terminal ledger write, because a watching tab
+    // closes its stream on the terminal `run/state` and a frame sent after that
+    // reaches nobody. Best effort: a record the run cannot be described in is
+    // still a finished run.
     const facts = await this.finalRunFacts(project, runId, normalized).catch(() => null);
     if (facts?.tracker && facts.progress) this.publishProgress(project, runId, facts.tracker, facts.progress, { force: true });
     const outcome = await withProjectStorageMutation(project, async () => {
@@ -7044,6 +7506,8 @@ export class AgentRunStore {
         ...(facts?.deliverables?.length ? { deliverables: facts.deliverables } : {}),
         ...(facts?.claimSummary ? { claimSummary: facts.claimSummary } : {}),
         ...(facts?.snapshot ? { snapshot: facts.snapshot } : {}),
+        ...(research?.research ? { research: research.research } : {}),
+        ...(research?.first ? { firstUsefulFileAt: research.first.at, firstUsefulFile: research.first.path } : {}),
       };
       await this.writeLedger(project, event);
       countTerminalNotices(event.qualityNotices);
@@ -7116,6 +7580,144 @@ export class AgentRunStore {
       }
     }
     return { run: result, transitioned: outcome.transitioned };
+  }
+
+  /**
+   * The research outcome of a run about to be finished, its one decided terminal status, and its first useful file (`runResearchOutcome.mjs`).
+   *
+   * Read from what is on disk at the end, in the same funnel every terminal path passes: a stop, a failure and a success alike, so
+   * a run that timed out with half its package written says so as `partial`, and one that wrote nothing says `none`. The engine
+   * state comes from the caller when it already read the records (`requiredSpecialistArtifacts`), and otherwise from the
+   * capability's declared `work` records among the run's own files (or fresh on disk for this run).
+   * @param {any} project @param {string} runId @param {Record<string, any>} normalized @param {Record<string, any>} terminal
+   * @returns {Promise<{
+   *   status: 'succeeded' | 'failed' | 'canceled',
+   *   errorCode: string | null,
+   *   errorSubCode: string | null,
+   *   research: import('./runResearchOutcome.mjs').ResearchOutcome | null,
+   *   first: { path: string, at: string } | null,
+   * } | null>}
+   */
+  async #researchFacts(project, runId, normalized, terminal) {
+    const runs = await this.list(project);
+    const current = runs.find((item) => item.id === runId);
+    if (!current || current.status !== "running") return null;
+    const registry = await Promise.resolve(this.agentRegistry).catch(() => null);
+    const plannedDeliverables = Array.isArray(current.deliverables) && current.deliverables.length > 0
+      ? current.deliverables
+      : (Array.isArray(current.nativeWorkflow?.plan?.items) ? current.nativeWorkflow.plan.items : []);
+    const described = this.withArtifactKinds(
+      { ...current, ...normalized, ...(plannedDeliverables.length ? { deliverables: plannedDeliverables } : {}) },
+      registry,
+    );
+    const kinds = /** @type {Record<string, string>} */ (described.artifactKinds ?? {});
+    const roles = /** @type {Record<string, string>} */ (described.artifactRoles ?? {});
+    const handed = new Set([...(normalized.presentedFiles ?? []), ...(normalized.outputFiles ?? [])]);
+    // Useful: a file the run handed over or named as its output, or a deliverable of its contract that is not its own work record.
+    const useful = (/** @type {string} */ file) => handed.has(file) || (kinds[file] === "deliverable" && roles[file] !== "work");
+    const paths = [...new Set([...normalized.artifacts, ...normalized.unverifiedArtifacts, ...(normalized.outputFiles ?? []), ...(normalized.presentedFiles ?? [])])];
+    const files = await fileSizes(project, paths);
+    const startedMs = Date.parse(current.startedAt);
+    const endMs = current.nativeTurn && terminal.finishedAt ? Date.parse(String(terminal.finishedAt)) : this.now().getTime();
+    const presentedAt = new Map(Object.entries(terminal.presentedAt && typeof terminal.presentedAt === "object" ? terminal.presentedAt : {})
+      .filter(([, ms]) => Number.isFinite(ms)).map(([file, ms]) => [file, Number(ms)]));
+    const first = firstUsefulFile({ files, useful, presentedAt, startedMs, endMs });
+    const usefulFiles = files.filter((file) => file.size > 0 && useful(file.path)).length;
+    const answered = terminal.answered === true;
+    const otherCapabilityDelivered = terminal.otherCapabilityDelivered === true
+      || (Array.isArray(normalized.qualityNotices) && normalized.qualityNotices.some((/** @type {any} */ notice) => notice?.code === "run_other_capability_delivered"));
+    let engine = terminal.engineState && typeof terminal.engineState === "object" ? terminal.engineState : null;
+    const capability = current.effectiveAgentId ?? null;
+    let requiresOutputs = false;
+    let hasRunRecordOutput = false;
+    let requiresRunRecord = false;
+    /**
+     * Read declared `role: work` JSON records from the run's files, plus any fresh declared run-record
+     * file (`isRunRecordPath`) on disk for this run (e.g. `statistical-analysis`'s `analysis-run.json`).
+     * @param {ReadonlyArray<any>} declaredOutputs
+     * @returns {Promise<Map<string, string>>}
+     */
+    const readWorkRecordTexts = async (declaredOutputs) => {
+      /** @type {Map<string, string>} */
+      const texts = new Map();
+      const records = declaredOutputs.filter((/** @type {any} */ output) => output?.role === "work" && String(output?.path ?? "").endsWith(".json"));
+      if (records.length === 0) return texts;
+      for (const file of files) {
+        if (file.size > ENGINE_RECORD_MAX_BYTES || !records.some((/** @type {any} */ output) => file.path === output.path || file.path.endsWith(`/${output.path}`))) continue;
+        const text = await readTextFileNoFollow(project.workspaceDir, path.join(project.workspaceDir, file.path), "").catch(() => "");
+        if (text) texts.set(file.path, text);
+      }
+      if (Number.isFinite(startedMs)) {
+        const excluded = foreignDeliverableIds(current, runs);
+        for (const row of records) {
+          const relative = String(row?.path ?? "");
+          if (!relative || !isRunRecordPath(relative)) continue;
+          if ([...texts.keys()].some((key) => key === relative || key.endsWith(`/${relative}`))) continue;
+          const candidates = [relative, ...(await deliverableCandidatePaths(project, relative, excluded).catch(() => []))];
+          for (const candidate of candidates) {
+            const sized = (await fileSizes(project, [candidate]).catch(() => []))[0];
+            if (!sized || sized.size <= 0 || sized.size > ENGINE_RECORD_MAX_BYTES) continue;
+            const fresh = current.nativeTurn
+              ? sized.mtimeMs >= startedMs && (!Number.isFinite(endMs) || sized.mtimeMs <= endMs + 1)
+              : sized.mtimeMs + 1_000 >= startedMs;
+            if (!fresh) continue;
+            const text = await readTextFileNoFollow(project.workspaceDir, path.join(project.workspaceDir, candidate), "").catch(() => "");
+            if (text) {
+              texts.set(candidate, text);
+              break;
+            }
+          }
+        }
+      }
+      return texts;
+    };
+
+    if (!answered) {
+      if (otherCapabilityDelivered) {
+        if (!engine) {
+          const plannedCaps = [...new Set(plannedDeliverables
+            .map((/** @type {any} */ item) => (typeof item?.capability === "string" ? item.capability.trim() : ""))
+            .filter(Boolean))];
+          const plannedOutputs = plannedCaps.flatMap((cap) => {
+            const declared = registry?.get?.(cap)?.outputs;
+            return Array.isArray(declared) ? declared : [];
+          });
+          if (plannedOutputs.length > 0) {
+            const texts = await readWorkRecordTexts(plannedOutputs);
+            engine = worstEngineRecord(engineRunRecords(plannedOutputs, texts));
+          }
+        }
+      } else {
+        const agent = capability ? registry?.get?.(capability, { products: deliveryProducts(current) }) : null;
+        requiresOutputs = agent?.completionChecks?.includes("requiredOutputsExist") === true;
+        const outputs = Array.isArray(agent?.outputs) ? agent.outputs : [];
+        const records = outputs.filter((/** @type {any} */ output) => output?.role === "work" && String(output?.path ?? "").endsWith(".json"));
+        hasRunRecordOutput = records.some((/** @type {any} */ row) => isRunRecordPath(row.path));
+        /** @type {Map<string, string>} */
+        let texts = new Map();
+        if (!engine && records.length > 0) {
+          texts = await readWorkRecordTexts(outputs);
+          engine = worstEngineRecord(engineRunRecords(outputs, texts));
+        }
+        requiresRunRecord = requiresOutputs && records.some((/** @type {any} */ row) => row.required && isRunRecordPath(row.path)
+          && !topicJobOmitted(capability, row.path, texts));
+      }
+    }
+
+    const decision = decideRunResearchOutcome({
+      status: normalized.status,
+      errorCode: normalized.errorCode,
+      errorSubCode: normalized.errorSubCode ?? null,
+      verification: normalized.verification,
+      answered,
+      otherCapabilityDelivered,
+      requiresOutputs,
+      hasRunRecordOutput,
+      requiresRunRecord,
+      usefulFiles,
+      engine,
+    });
+    return { ...decision, first };
   }
 
   /**
@@ -7362,8 +7964,14 @@ export class AgentRunStore {
       // Started and answered before its runtime was up, and its baseline was never read: while its own task is on it, there is
       // nothing of the run's to observe; with no task left (the process restarted) nothing was ever sent - the baseline comes
       // before the prompt - and the run is over.
-      if (this.dispatchOwners.has(run.id) || this.dispatchTails.has(run.id)) return run;
-      return this.finishInternal(project, run.id, { status: "failed", errorCode: "dispatch_interrupted", artifacts: [] });
+      const expired = this.now().getTime() >= this.startupDeadlineOf(run);
+      const tail = this.dispatchTails.get(run.id);
+      if (tail || this.dispatchOwners.has(run.id)) {
+        if (expired) tail?.expire();
+        return run;
+      }
+      return this.finishInternal(project, run.id, { status: "failed",
+        ...(expired ? STARTUP_TIMEOUT : { errorCode: "dispatch_interrupted" }), artifacts: [] });
     }
     const baselineCursor = run.baselineCursor ?? null;
     let history;
@@ -7496,15 +8104,30 @@ export class AgentRunStore {
       allRunAssistants.flatMap((message) => artifactCandidates(message, runtimeWorkspaceRoot)),
     )].slice(0, maxArtifacts).sort();
     let artifacts = await existingArtifacts(project, candidates, run, ownEnd?.time);
+    // Use the same attribution for repair and delivery, including companions
+    // written by shell. Take a fresh inventory after receipt reconciliation.
+    const deliveryFiles = async (receiptFiles = []) => {
+      const presented = await existingArtifacts(project, allRunAssistants.flatMap(message => presentedCandidates(message, runtimeWorkspaceRoot)));
+      const outputStartedAt = Date.parse(run.startedAt);
+      const written = await writtenDeliverableFiles(project, Number.isFinite(outputStartedAt) ? outputStartedAt : null, ownEnd?.time ?? null, excludedDeliverableIds).catch(() => []);
+      // Another conversation of this project was at work in the same workspace: what only the workspace saw is this run's when the run
+      // itself names it (`withoutOtherSessionsFiles`). A receipt and a `present` call are witnesses of their own and are not asked.
+      const others = overlappingRuns({ ...run, finishedAt: ownEnd?.time ? new Date(ownEnd.time).toISOString() : this.now().toISOString() }, await this.list(project))
+        .filter((/** @type {any} */ other) => other.sessionId !== run.sessionId);
+      const ownFiles = (/** @type {string[]} */ files) => withoutOtherSessionsFiles(files, others, allRunAssistants);
+      const files = [...new Set([...artifacts, ...receiptFiles, ...await existingArtifacts(project, ownFiles(written), run, ownEnd?.time, true), ...presented])].slice(0, maxArtifacts).sort();
+      return { files, presented, ownFiles };
+    };
     // Whether the control plane itself ran the full evidence gate over the
     // bytes on disk and found nothing. Only then may a package the run never
     // got a receipt for go out without a mark.
     let serverGateClean = false;
     // The turn was an answer, whatever capability the conversation is bound to (`requiredSpecialistArtifacts`).
     let answeredTurn = false;
-    // The capability's own record says its engine did not analyse anything (`engineRecordNotRun`): the run is labelled so below.
-    /** @type {{ path: string, code: string } | null} */
-    let engineNotRun = null;
+    // Another capability delivered under its own contract (`run_other_capability_delivered`).
+    let otherCapabilityDelivered = false;
+    /** The worst state the capability's engine records state (`worstEngineRecord`), for the run's research outcome. @type {{ path: string, state: string, code: string | null } | null} */
+    let engineState = null;
     if (terminal.status === "succeeded" && run.effectiveAgentId) {
       let completion;
       try {
@@ -7551,17 +8174,19 @@ export class AgentRunStore {
       }
       artifacts = [...new Set([...artifacts, ...completion.artifacts])].sort();
       answeredTurn = completion.answered === true;
-      engineNotRun = completion.engineNotRun ?? null;
+      otherCapabilityDelivered = completion.otherCapabilityDelivered === true;
+      engineState = completion.engineState ?? null;
       serverGateClean = !completion.errorCode && !completion.qualityUnchecked
         && (await this.agentRegistry)?.get?.(run.effectiveAgentId)?.completionChecks?.includes("evidenceClaimsTraceable") === true;
-      if (completion.errorCode) {
-        const repairSender = this.clinicalRepairSenders.get(run.id);
-        // Read here and written below, across awaits. Safe because a run's
-        // whole evaluation is single-flight (`reconcileSession` hands every
-        // concurrent caller the evaluation already in flight), so no second
-        // reader can see the count between the two — the lock this
-        // read-modify-write needs, and the reason it has no other.
-        const repairAttempts = this.clinicalRepairAttempts.get(run.id) ?? 0;
+      const repairSender = this.clinicalRepairSenders.get(run.id);
+      // reconcileSession is single-flight per run across the awaits below.
+      const repairAttempts = this.clinicalRepairAttempts.get(run.id) ?? 0;
+      const contentRoundAvailable = repairAttempts < this.maxClinicalRepairAttempts && typeof repairSender === "function";
+      let repairNotRun = "";
+      let repairNotRunCode = "";
+      const canCheckCopies = contentRoundAvailable && !answeredTurn && !otherCapabilityDelivered;
+      const currentDelivery = completion.errorCode ? null : await readVerifiedDelivery(project, run);
+      if (completion.errorCode || canCheckCopies) {
         // A rejection whose every issue is one structural fact — the deliverable
         // did not parse, or a required file is not there — teaches the run one
         // thing, not N. On 2026-08-26 a single JSON syntax error came back as 24
@@ -7602,20 +8227,33 @@ export class AgentRunStore {
         // order a run to patch files it was never asked to write. That line
         // already has the right behaviour for a citation it cannot vouch for:
         // deliver the answer and mark it unverified.
-        const repairAgent = (await this.agentRegistry)?.get?.(run.effectiveAgentId, { products: deliveryProducts(run) });
+        const registry = await this.agentRegistry;
+        const repairAgent = registry?.get?.(run.effectiveAgentId, { products: deliveryProducts(run) });
         const fileDeliverable = repairAgent?.completionChecks?.includes("requiredOutputsExist") === true;
-        const canRepair = fileDeliverable
+        const gateRepair = fileDeliverable
           && repairableEvidencePackageErrorCodes.has(completion.errorCode)
           && Array.isArray(completion.qualityIssues)
           && completion.qualityIssues.length > 0
           && (structuralRound || repairAttempts < this.maxClinicalRepairAttempts)
           && typeof repairSender === "function";
-        // Why a repair that was due did not happen, when it did not. The
-        // package is still what it was, so it goes on to the same delivery
-        // decision as one that was never sent back, with this said first.
-        let repairNotRun = "";
-        let repairNotRunCode = "";
-        if (canRepair) {
+        // A stale copy can use an available content round or accompany a
+        // gate repair. It cannot open a structural round or override a refusal.
+        /** @type {string[]} */
+        let revisionIssues = [];
+        if (canCheckCopies && fileDeliverable && (!completion.errorCode || gateRepair) && !isOrdinaryRun(run, registry)) {
+          try {
+            const verified = gateRepair ? await readVerifiedDelivery(project, run) : currentDelivery;
+            const { files } = await deliveryFiles(verified && !verified.mismatched.length ? verified.artifacts : []);
+            const audit = await deliveryRevisionNotices(project, files, revisionEdits(allRunAssistants, runtimeWorkspaceRoot));
+            revisionIssues = audit.notices.map(notice =>
+              `Reconcile retained values with the revised report, preserving supported evidence: ${JSON.stringify(notice.text)}`);
+            for (const copy of await outputCopies(project, run, repairAgent, files)) {
+              if (!deliverableIdOfPath(copy.canonical)) continue; // Exact root mirrors need no model turn.
+              revisionIssues.push(`Keep the declared output at ${JSON.stringify(copy.canonical)}. Reconcile and rename this run's duplicate ${JSON.stringify(copy.file)}, preserving distinct work.`);
+            }
+          } catch { /* Finalization independently checks what actually ships. */ }
+        }
+        if (gateRepair || revisionIssues.length) {
           let revision;
           let repairRefusal = "";
           try {
@@ -7629,7 +8267,8 @@ export class AgentRunStore {
             repairNotRun = `The accepted package could not be preserved outside the runtime workspace before repair (${String(error?.message ?? error).slice(0, 300)}), so no revision was authorized.`;
           }
           if (revision) {
-            if (structuralRound) this.clinicalStructuralRepairAttempts.set(run.id, structuralAttempts + 1);
+            // As with advisories, a mixed round is no longer purely structural.
+            if (structuralRound && !revisionIssues.length) this.clinicalStructuralRepairAttempts.set(run.id, structuralAttempts + 1);
             else this.clinicalRepairAttempts.set(run.id, repairAttempts + 1);
             // The count has to reach the ledger here rather than at the end: the
             // maps are deleted in `finishInternal`, so a run that finishes takes
@@ -7655,9 +8294,10 @@ export class AgentRunStore {
               const previous = sizes.length > 0 && beforeRepair > 0 && beforeRepair < sizes[0]
                 ? { startSize: sizes[0], currentSize: beforeRepair, lost: sizes[0] - beforeRepair }
                 : null;
-              const repair = await sendRepair(repairSender, run.effectiveAgentId === "clinical-evidence-synthesis"
-                ? clinicalEvidenceRepairPrompt(completion.qualityIssues, previous, revision.revisionRequired)
-                : specialistRepairPrompt(repairAgent, completion.qualityIssues, revision.revisionRequired), this.repairRetryDelaysMs);
+              const issues = gateRepair ? [...completion.qualityIssues, ...revisionIssues] : revisionIssues;
+              const repair = await sendRepair(repairSender, gateRepair && run.effectiveAgentId === "clinical-evidence-synthesis"
+                ? clinicalEvidenceRepairPrompt(issues, previous, revision.revisionRequired, revisionIssues.length > 0)
+                : specialistRepairPrompt(repairAgent, issues, revision.revisionRequired, !gateRepair), this.repairRetryDelaysMs);
               if (repair.accepted) return run;
               // Not silent: see `sendRepair`.
               repairRefusal = repairDispatchFailure(repair.failures);
@@ -7668,6 +8308,8 @@ export class AgentRunStore {
             repairNotRun = repairRefusal;
           }
         }
+      }
+      if (completion.errorCode) {
         // The findings with their identity (C2), and why a repair that was due
         // did not happen, when it did not.
         const notices = [
@@ -7709,25 +8351,23 @@ export class AgentRunStore {
         if (Array.isArray(completion.qualityNotices) && completion.qualityNotices.length > 0) {
           terminal.qualityNotices = [...(terminal.qualityNotices ?? []), ...completion.qualityNotices];
         }
+        if (repairNotRun) {
+          terminal.qualityNotices = [...(terminal.qualityNotices ?? []), runNotice("run_repair_not_dispatched", repairNotRun)];
+        }
         // The model can spend its last local attempt, repair the returned issue
         // in place, and then discover that the ceiling prevents the corrected
         // bytes from writing a receipt. The server has just run the same domain
         // gate over those current bytes and accepted them; failing the run now
         // would discard a valid package over missing bookkeeping. Send one
         // bounded, same-run request whose only job is to submit unchanged bytes.
-        const repairSender = this.clinicalRepairSenders.get(run.id);
-        const repairAttempts = this.clinicalRepairAttempts.get(run.id) ?? 0;
-        const currentReceipt = await readDeliveryReceipt(project, run);
         const projection = await readRunStateProjection(project, project.workspaceDir, run);
         const unaccepted = projection.state === "read" && Array.isArray(projection.projection?.plan?.items)
           ? projection.projection.plan.items.filter((item) => item?.status !== "accepted" && Number(item?.attempts ?? 0) > 0)
           : [];
-        const canResubmit = run.effectiveAgentId === "clinical-evidence-synthesis"
+        const canResubmit = !repairNotRun && run.effectiveAgentId === "clinical-evidence-synthesis"
           && completion.artifacts.length > 0
-          && !currentReceipt
-          && unaccepted.length > 0
-          && repairAttempts < this.maxClinicalRepairAttempts
-          && typeof repairSender === "function";
+          && !currentDelivery
+          && unaccepted.length > 0 && contentRoundAvailable;
         if (canResubmit) {
           this.clinicalRepairAttempts.set(run.id, repairAttempts + 1);
           this.clinicalRepairBaselineCursors.set(run.id, messageId(assistants.at(-1)));
@@ -8029,15 +8669,8 @@ export class AgentRunStore {
     // untouched. Held back until here so no verdict above reads a file this only adds.
     let outputs = { files: /** @type {string[]} */ ([]), presented: /** @type {string[]} */ ([]), notices: /** @type {any[]} */ ([]) };
     if (terminal.status === "succeeded") {
-      const presented = await existingArtifacts(project, allRunAssistants.flatMap(message => presentedCandidates(message, runtimeWorkspaceRoot)));
-      const outputStartedAt = Date.parse(run.startedAt);
-      const written = await writtenDeliverableFiles(project, Number.isFinite(outputStartedAt) ? outputStartedAt : null, ownEnd?.time ?? null, excludedDeliverableIds).catch(() => []);
-      // Another conversation of this project was at work in the same workspace: what only the workspace saw is this run's when the run
-      // itself names it (`withoutOtherSessionsFiles`). A receipt and a `present` call are witnesses of their own and are not asked.
-      const others = overlappingRuns({ ...run, finishedAt: ownEnd?.time ? new Date(ownEnd.time).toISOString() : this.now().toISOString() }, await this.list(project))
-        .filter((/** @type {any} */ other) => other.sessionId !== run.sessionId);
-      const ownFiles = (/** @type {string[]} */ files) => withoutOtherSessionsFiles(files, others, allRunAssistants);
-      artifacts = [...new Set([...artifacts, ...await existingArtifacts(project, ownFiles(written), run, ownEnd?.time, true), ...presented])].slice(0, maxArtifacts).sort();
+      const { files, presented, ownFiles } = await deliveryFiles();
+      artifacts = files;
       if (presented.length) terminal.presentedFiles = presented;
       try {
         outputs = await ordinaryConversationOutputs({ project, run, registry: await this.agentRegistry, assistants: allRunAssistants, runtimeWorkspaceRoot, endTime: ownEnd?.time, answered: answeredTurn, excludedDeliverableIds });
@@ -8055,17 +8688,19 @@ export class AgentRunStore {
       terminal.status = "failed";
       terminal.errorCode = "model_empty_reply";
     }
-    // The analysis did not run (D4-5 / D5-1, 2026-12-10): a peer review that never got a manuscript, a Mendelian randomization that
-    // failed at its data source. Recorded as such with the engine's own code, never as a success; what the run wrote is handed over
-    // all the same and the inbox says why. A label read from the capability's record, not a gate: it changes no file's fate.
-    if (engineNotRun && terminal.status === "succeeded") {
-      terminal.status = "failed";
-      terminal.errorCode = ANALYSIS_NOT_RUN_CODE;
-      terminal.errorSubCode = engineNotRun.code;
-    }
+    let handedOverAt = {};
+    try { handedOverAt = presentedTimes(allRunAssistants, runtimeWorkspaceRoot); } catch { /* isolated: the first useful file is then read from the files alone */ }
     return this.finishInternal(project, run.id, { ...terminal,
       // Said to the funnel so it does not look twice: it reads the workspace itself for the paths that did not.
       ordinaryChecked: terminal.status === "succeeded",
+      ...(terminal.status === "succeeded" && !answeredTurn && artifacts.length
+        ? { revisionEdits: revisionEdits(allRunAssistants, runtimeWorkspaceRoot) } : {}),
+      // For the run's research outcome (`decideRunResearchOutcome` / `#researchFacts`): whether the turn answered in prose
+      // or delivered another capability, when each file was handed over, and what the engine records said.
+      ...(answeredTurn ? { answered: true } : {}),
+      ...(otherCapabilityDelivered ? { otherCapabilityDelivered: true } : {}),
+      presentedAt: handedOverAt,
+      ...(engineState ? { engineState } : {}),
       artifacts: outputs.files.length ? [...new Set([...artifacts, ...outputs.files])].sort().slice(0, maxArtifacts) : artifacts,
       ...(outputs.notices.length ? { qualityNotices: [...(terminal.qualityNotices ?? []), ...outputs.notices] } : {}),
       ...(outputs.presented.length ? { presentedFiles: outputs.presented } : {}),
@@ -8742,7 +9377,7 @@ export class AgentRunStore {
         // record it just returned, not the stale pre-reconciliation snapshot;
         // otherwise the same counters look new on every poll and a dead run
         // reaches the global timeout instead of the stall threshold.
-        const moved = await this.recordProgress(project, reconciled).catch(() => null);
+        const moved = reconciled.baselinePending ? null : await this.recordProgress(project, reconciled).catch(() => null);
         if (moved === true) idlePolls = 0;
         else if (moved === false) idlePolls += 1;
         // A stall threshold is a guess about what "long enough that nothing
@@ -9355,6 +9990,10 @@ export class AgentRunStore {
       if (Number.isFinite(startedMs)) oldest = Math.max(oldest ?? 0, nowMs - startedMs);
       const runProject = await this.resolveRunProject(project, run).catch(() => null);
       if (!runProject) { this.lifecycle.adoptionProjectUnresolved += 1; continue; }
+      // Check startup even with an owner. A stale sweep cannot abort a prompt: expire only acts before the baseline.
+      if (run.baselinePending && nowMs >= this.startupDeadlineOf(run)) {
+        this.dispatchTails.get(run.id)?.expire();
+      }
       // A dispatch still starting is its own task's; a run already observed has its monitor.
       if (this.dispatchOwners.has(run.id) || this.dispatchTails.has(run.id)) continue;
       if (nowMs >= this.runDeadlineOf(run)) {

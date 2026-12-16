@@ -31,6 +31,9 @@ export function createCapabilityCatalogue({ agentRegistry = null, capabilityStat
   let registryCards = null;
   let partialRetryAt = 0;
 
+  /** @type {ReturnType<typeof readCards> | null} */
+  let pendingCards = null;
+
   /** The static part of a card: what the display table says, with the registry's own minutes when the registry is there. @param {string} id @param {any} display @param {readonly number[]} minutes */
   const cardOf = (id, display, minutes) => ({
     id,
@@ -58,16 +61,27 @@ export function createCapabilityCatalogue({ agentRegistry = null, capabilityStat
 
   /** @returns {Promise<{ cards: any[], catalogue: "ok" | "partial" | "unavailable" }>} */
   async function cards() {
+    if (!pendingCards) pendingCards = readCards().finally(() => { pendingCards = null; });
+    return pendingCards;
+  }
+
+  /** @returns {ReturnType<typeof cards>} */
+  async function readCards() {
     if (registryCards) return { cards: registryCards, catalogue: "ok" };
     if (partialRetryAt > now()) return partialCatalogue();
     try {
       if (!agentRegistry) throw new Error("no agent registry");
-      const registry = await agentRegistry;
-      registryCards = registry.list()
+      const registry = await withDeadline(
+        () => typeof agentRegistry === "function" ? agentRegistry() : agentRegistry,
+        availabilityDeadlineMs, "catalogue_deadline",
+      );
+      const entries = registry.list()
         .map((/** @type {any} */ agent) => ({ agent, display: CAPABILITY_DISPLAY[agent.id] }))
         .filter((/** @type {any} */ entry) => entry.display)
         .map((/** @type {any} */ { agent, display }) => cardOf(agent.id, display, agent.estimatedMinutes))
         .sort(order);
+      if (!entries.some((/** @type {any} */ card) => card.listed)) throw new Error("empty registry");
+      registryCards = entries;
       return { cards: registryCards, catalogue: "ok" };
     } catch {
       partialRetryAt = now() + retryAfterMs;
@@ -95,12 +109,12 @@ export function createCapabilityCatalogue({ agentRegistry = null, capabilityStat
   return {
     /** The bootstrap fields for one request. @param {any} user */
     async bootstrap(user) {
-      const { cards: list, catalogue } = await cards();
-      const limits = await limitsFor(user);
+      const [{ cards: list, catalogue }, limits] = await Promise.all([cards(), limitsFor(user)]);
       return {
         catalogue,
+        availabilityKnown: catalogue === "ok" && limits !== null,
         capabilities: list.map((card) => {
-          if (limits === null) return { ...card, availability: null };
+          if (catalogue !== "ok" || limits === null) return { ...card, availability: null };
           const limit = limits.get(card.id);
           return limit ? { ...card, availability: { label: limit.label.slice(0, 12), text: limit.text.slice(0, 120) } } : card;
         }),

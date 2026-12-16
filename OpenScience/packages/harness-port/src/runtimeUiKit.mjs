@@ -89,6 +89,7 @@ export function validFrame(value) {
     operator: value.operator === true,
     off,
     // UX-9: how far the list can be trusted — `ok`, `partial` (the display table alone) or `unavailable` (nothing could be read).
+    availabilityKnown: value.availabilityKnown !== false,
     catalogue: ['ok', 'partial', 'unavailable'].includes(value.catalogue) ? value.catalogue : 'ok',
     capabilities,
   };

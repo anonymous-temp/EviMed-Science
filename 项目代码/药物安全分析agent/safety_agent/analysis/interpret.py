@@ -34,7 +34,7 @@ _SYSTEM_PROMPT = (
     "年度报告数不是报告延迟分析；未分析的变化原因只能作为待检验假设，不得宣称已证实;"
     "4) 对 focus_reactions_required 中每个 ADR,逐项说明下列四类解释中哪些可能说明该比值,"
     "只写可能性并指向输入中的依据(年度报告数里的监管警示年份/刺激报告、适应症分布与用药倾向、"
-    "掩蔽效应、合并用药);scope 给出的口径(数据源、药名与角色绑定、研究窗与背景窗、药名字段回退、"
+    "掩蔽效应、合并用药);scope 给出的口径(数据源、药名与角色绑定、研究窗与背景窗、药名字段与暴露集、"
     "零格校正、数据版本)与 notes 中的降级说明必须在解读中被尊重,"
     "haldane_anscombe_applied 为真的行按小样本校正结果叙述,不得当作普通行;"
     "5) 只输出 JSON,不要输出任何额外解释。"
@@ -61,6 +61,7 @@ def build_interpretation_context(
     source, suspect binding, study/background windows, the drug field that was
     used, the data release and the degradation notes (W2-7, D1-7).
     """
+    live = (scope or {}).get("data_source") == "openfda_live"
     return {
         "drug": drug,
         "scope": scope or {},
@@ -72,8 +73,14 @@ def build_interpretation_context(
         "age_distribution": [b.model_dump() for b in overview.age_buckets],
         "outcome_distribution": [b.model_dump() for b in overview.outcomes],
         "top_countries": [b.model_dump() for b in overview.countries[:5]],
-        "top_concomitant_drugs": [b.model_dump() for b in overview.concomitant_drugs[:5]],
-        "top_indications": [b.model_dump() for b in overview.indications[:5]],
+        # openFDA flattens patient.drug[]: live counts are of the products named
+        # in the same reports, not of C-role co-medication, and the key says so.
+        (
+            "top_other_products_in_same_reports" if live else "top_concomitant_drugs"
+        ): [b.model_dump() for b in overview.concomitant_drugs[:5]],
+        (
+            "top_indications_listed_in_same_reports" if live else "top_indications"
+        ): [b.model_dump() for b in overview.indications[:5]],
         "signal_table": [row.model_dump() for row in signals],
         "label_cross_check": (
             {

@@ -35,6 +35,9 @@ class AdditionalSynthesis(BaseModel):
     # "synthesized", or "declined" with the reason: an outcome that could not be pooled is reported as such.
     status: str = Field(pattern=r"^(synthesized|declined)$")
     reason: str = ""
+    # Set when the protocol named the outcome but no analysis set was formed for it:
+    # "no_study_reported" or "too_few_studies". Left out of dumps while empty.
+    reason_code: str = Field(default="", exclude_if=lambda value: not value)
     estimator: str = ""
     executed_method: PoolingMethod | None = None
     estimate: SynthesisEstimate | None = None
@@ -52,6 +55,7 @@ class SynthesisResultEnvelope(BaseModel):
     planned_estimator: str | None = None
     executed_method: PoolingMethod | None = None
     n_studies: int = Field(ge=0)
+    n_participants: int | None = Field(default=None, gt=0, exclude_if=lambda value: value is None)
     input_result_ids: list[str] = Field(default_factory=list)
     primary_estimates: list[SynthesisEstimate] = Field(min_length=1)
     heterogeneity: dict[str, Any] = Field(default_factory=dict)
@@ -69,6 +73,7 @@ class SynthesisResultEnvelope(BaseModel):
         plan: MethodPlan,
         results,
         input_result_ids: list[str],
+        n_participants: int | None = None,
     ) -> "SynthesisResultEnvelope":
         primary = results.primary_outcome
         prediction = primary.prediction_interval or (None, None)
@@ -89,6 +94,7 @@ class SynthesisResultEnvelope(BaseModel):
             planned_estimator=plan.primary_estimator,
             executed_method=primary.execution_metadata(),
             n_studies=primary.n_studies,
+            n_participants=n_participants,
             input_result_ids=input_result_ids,
             primary_estimates=[
                 SynthesisEstimate(
@@ -374,6 +380,7 @@ class SynthesisResultEnvelope(BaseModel):
             planned_estimator=result.planned_estimator,
             executed_method=payload.get("executed_method"),
             n_studies=int(payload.get("n_studies") or len(result.input_result_ids)),
+            n_participants=payload.get("n_participants"),
             input_result_ids=result.input_result_ids,
             primary_estimates=estimates,
             heterogeneity=heterogeneity,
@@ -410,6 +417,29 @@ def _small_study_summary(results, primary) -> dict[str, Any]:
         return {"computed": False, "reason": "the tests were not run"}
     return {"computed": True, "egger_p_value": bias.egger_p_value, "begg_p_value": bias.begg_p_value,
             "trim_fill_missing": bias.trim_fill_missing}
+
+
+def unpooled_protocol_outcome(ref: str, label: str, *, n_studies: int, result_ids: list[str],
+                              issues: list[str]) -> AdditionalSynthesis:
+    """A prespecified outcome that reached no analysis set is still accounted for, with its count."""
+    if n_studies == 0:
+        code, reason = "no_study_reported", "no included study reported an extractable result for this prespecified outcome"
+    elif n_studies == 1:
+        code, reason = "too_few_studies", "one included study reported it; pooling needs at least two independent studies"
+    else:
+        code = "no_eligible_analysis_set"
+        reason = (f"{n_studies} included studies reported it, but their results formed no eligible analysis set"
+                  + (": " + "; ".join(sorted(set(issues))) if issues else ""))
+    return AdditionalSynthesis(
+        estimate_id="additional:protocol:" + ref,
+        outcome_id="protocol:" + ref,
+        outcome_label=label or ref,
+        result_ids=list(result_ids),
+        n_studies=n_studies,
+        status="declined",
+        reason=reason[:400],
+        reason_code=code,
+    )
 
 
 def additional_synthesis_from(candidate, envelope: SynthesisResultEnvelope) -> AdditionalSynthesis:

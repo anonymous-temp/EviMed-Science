@@ -26,6 +26,10 @@
  *     could not keep it — a tree cut outside the release scripts carries no
  *     manifest and sorts oldest, and on 2026-12-11 the release serving before
  *     the unified release was such a tree, due for removal by the weekly timer.
+ *   - a tree without a manifest that changed within the last day: a candidate still being prepared. Its manifest is
+ *     written near the end of the build, so until then the build-time rule sorts it oldest. On 2026-12-14 05:00 CST the
+ *     weekly timer removed the candidate 0e7ae9316056 thirteen minutes into its build. With `--apply` the run also stands
+ *     down while the host's preparation lock (`shared/candidate-deployment-preparation.lock`) is held.
  *
  * Refuses to follow symlinks and refuses to touch `current` or `previous`.
  */
@@ -246,7 +250,7 @@ export function releasesNamedBy(releasesDir, paths) {
  *   docker daemon; production always passes the real reader, and a caller that
  *   omits it gets the real reader rather than an empty set.
  */
-export async function plan(releasesDir, keep, heldBy = mountedReleases) {
+export async function plan(releasesDir, keep, heldBy = mountedReleases, { now = Date.now(), preparingMs = PREPARING_MS } = {}) {
   await assertReleasesDir(releasesDir);
   const entries = await fsp.readdir(releasesDir, { withFileTypes: true });
   const named = entries
@@ -257,16 +261,40 @@ export async function plan(releasesDir, keep, heldBy = mountedReleases) {
   const held = await heldBy(releasesDir);
   const current = await linkedRelease(releasesDir, "current");
   const previous = await linkedRelease(releasesDir, "previous");
+  const preparing = await releasesBeingPrepared(releasesDir, releases, now, preparingMs);
   const keptFor = new Map();
   for (const name of releases) {
     const reasons = [];
     if (newest.has(name)) reasons.push("newest");
+    if (preparing.has(name)) reasons.push("preparing");
     if (held.has(name)) reasons.push("mounted");
     if (name === current) reasons.push("current");
     if (name === previous) reasons.push("previous");
     if (reasons.length) keptFor.set(name, reasons.join("+"));
   }
   return { releases, keep: keptFor, remove: releases.filter((name) => !keptFor.has(name)) };
+}
+
+/** How long a tree without a manifest counts as a candidate still being prepared. */
+export const PREPARING_MS = 24 * 3_600_000;
+
+/**
+ * The trees without a readable manifest whose directory changed within `preparingMs` of `now`: candidates a build is
+ * still preparing (the manifest is written near its end). An older tree without one stays a removal candidate.
+ *
+ * @param {string} releasesDir @param {readonly string[]} names @param {number} now @param {number} preparingMs
+ */
+async function releasesBeingPrepared(releasesDir, names, now, preparingMs) {
+  const found = new Set();
+  for (const name of names) {
+    try {
+      await fsp.access(path.join(releasesDir, name, "OpenScience/deploy/web/release-manifest.json"));
+      continue;
+    } catch { /* no manifest yet */ }
+    const stat = await fsp.lstat(path.join(releasesDir, name)).catch(() => null);
+    if (stat?.isDirectory() && now - stat.mtimeMs < preparingMs) found.add(name);
+  }
+  return found;
 }
 
 /**
@@ -360,6 +388,23 @@ async function pruneImages(removable, apply) {
   return { removed, refused };
 }
 
+/**
+ * Whether a build holds the host's preparation lock (`<root>/shared/candidate-deployment-preparation.lock`, taken by the
+ * release kits from the first build step to the switch). Asked without waiting; a host without `flock` or without the
+ * lock file has no build holding it.
+ * @param {string} releasesDir
+ */
+export async function preparationLockHeld(releasesDir) {
+  const lock = path.join(path.dirname(path.resolve(releasesDir)), "shared", "candidate-deployment-preparation.lock");
+  try { await fsp.access(lock); } catch { return false; }
+  try {
+    await run("flock", ["-n", "-s", lock, "true"], { timeout: 10_000 });
+    return false;
+  } catch (error) {
+    return /** @type {any} */ (error)?.code === 1;
+  }
+}
+
 /** @returns {boolean} true when this module was started as a program, not imported by a test. */
 function invokedDirectly() {
   const entry = process.argv[1];
@@ -381,6 +426,10 @@ async function main() {
     else usage();
   }
 
+  if (apply && await preparationLockHeld(releasesDir)) {
+    console.log("a candidate is being prepared (the preparation lock is held): nothing removed this run");
+    return;
+  }
   const result = await plan(releasesDir, keep);
   for (const [name, reason] of result.keep) console.log(`keep    ${name} (${reason})`);
   for (const name of result.remove) console.log(`${apply ? "removed" : "would remove"} ${name}`);

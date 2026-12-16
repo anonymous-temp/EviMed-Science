@@ -54,6 +54,27 @@ test("REGISTER-2 every test the register names exists, and declares the invarian
   assert.ok(resolved >= 50, `resolved ${resolved} test references`);
 });
 
+test("REGISTER-4 every counterexample witness the register names is a test that exists, and every evidence path it leads with is a file", () => {
+  let witnesses = 0;
+  const broken = [];
+  for (const row of register.invariants) {
+    if (typeof row.counterexample === "string" && row.counterexample.includes("::")) {
+      const at = row.counterexample.indexOf("::");
+      const file = row.counterexample.slice(0, at);
+      const full = path.join(OPEN_SCIENCE, file);
+      if (!existsSync(full)) broken.push(`${row.id}: no file ${file}`);
+      else if (!titles(readFileSync(full, "utf8")).includes(row.counterexample.slice(at + 2))) broken.push(`${row.id}: ${file} declares no test "${row.counterexample.slice(at + 2)}"`);
+      // A witness stands for an open defect: its row is not closed by a test.
+      if (row.enforcement === "test" && !row.scope) broken.push(`${row.id}: closed by a test while naming an open counterexample, with no scope`);
+      witnesses += 1;
+    }
+    const lead = typeof row.evidence === "string" ? /^(apps\/[^\s:]+\.(?:mjs|py))/.exec(row.evidence) : null;
+    if (lead && !existsSync(path.join(OPEN_SCIENCE, lead[1]))) broken.push(`${row.id}: evidence names a missing file ${lead[1]}`);
+  }
+  assert.deepEqual(broken, []);
+  assert.ok(witnesses >= 5, `${witnesses} counterexample witnesses resolved`);
+});
+
 test("REGISTER-3 every INV id a test title or an invariant script declares is in the register", () => {
   const ids = new Set(register.invariants.map((/** @type {any} */ row) => row.id));
   /** @type {Set<string>} */

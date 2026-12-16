@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from new_meta.core.comparison_population import comparison_fields
 from new_meta.core.project import Project
 from new_meta.core.extraction_status import IncompletePhaseError, require_complete_extraction
 from new_meta.core.provenance import annotate_source_provenance
@@ -500,7 +501,7 @@ class PipelineRunner:
         one that cannot be pooled is recorded as declined with its reason and never stops the others or the
         primary result (platform principle 14).
         """
-        from new_meta.core.analysis_set import additional_outcome_strata
+        from new_meta.core.analysis_set import additional_outcome_strata, protocol_outcomes_without_analysis
         from new_meta.core.method_executor import (
             InsufficientSynthesisInputs,
             MethodExecutionBlocked,
@@ -511,7 +512,11 @@ class PipelineRunner:
         from new_meta.schemas.method_policy import ReviewFamily
         from new_meta.schemas.synthesis_result import SynthesisResultEnvelope
         from new_meta.schemas.analysis_set import AnalysisSetCandidates, AnalysisSetDecision
-        from new_meta.schemas.synthesis_result import additional_synthesis_from, declined_synthesis
+        from new_meta.schemas.synthesis_result import (
+            additional_synthesis_from,
+            declined_synthesis,
+            unpooled_protocol_outcome,
+        )
 
         decision = self.project.load_json("analysis_set.json", subdir="analysis")
         found = self.project.load_json("analysis_set_candidates.json", subdir="analysis")
@@ -542,6 +547,14 @@ class PipelineRunner:
             except Exception as exc:  # one outcome's failure never stops the primary result or the other outcomes
                 self.logger.exception("Outcome %s failed during synthesis", stratum.outcome_name)
                 results.append(declined_synthesis(stratum, f"unexpected {type(exc).__name__}: {str(exc)[:360]}"))
+        # A prespecified outcome with fewer than two studies forms no stratum; it is still reported, with its count.
+        covered = set(selected.result_ids) | {result_id for stratum in strata for result_id in stratum.result_ids}
+        for item in protocol_outcomes_without_analysis(
+                alignment_protocol or self.project_protocol(), source_rows, covered,
+                AnalysisSetCandidates.model_validate(found)):
+            results.append(unpooled_protocol_outcome(
+                item["ref"], item["label"], n_studies=item["n_studies"],
+                result_ids=item["result_ids"], issues=item["issues"]))
         return results
 
     def _ipd_data_required(self):
@@ -715,6 +728,7 @@ class PipelineRunner:
                     "total_intervention": outcome.total_intervention,
                     "events_control": outcome.events_control,
                     "total_control": outcome.total_control,
+                    **comparison_fields(outcome),
                     "decision": "candidate",
                     "reason": "",
                     "population_rank": None,

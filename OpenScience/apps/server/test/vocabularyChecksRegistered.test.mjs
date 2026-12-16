@@ -16,7 +16,6 @@ const SRC = fileURLToPath(new URL("../src/", import.meta.url));
  * Modules that declare a list CHECK and are not refreshed, each with its reason. The list may only shrink.
  */
 const NOT_REFRESHED = new Map([
-  ["controlPlaneDatabase.mjs", "the control plane's own schema, migrated once by `migrationSql` under its own lock; owned by lane L2a (follow-up: run refreshVocabularyChecks after `migrationSql`)"],
   ["evidenceCardMatchPersistence.mjs", "its DDL is a constant frontierPersistence runs and refreshes in the feed's migration (asserted below)"],
   ["legacySchedulerRetirement.mjs", "a one-shot ALTER that rebuilds evimed_product's job CHECKs from productPersistence's own lists; productPersistence refreshes those columns"],
 ]);

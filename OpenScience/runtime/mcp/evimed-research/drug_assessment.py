@@ -12,7 +12,7 @@ import math
 from jurisdictions import same_jurisdiction
 
 
-COMPILER_VERSION = "1.5.0"
+COMPILER_VERSION = "1.7.0"
 
 SELECTION_DOMAINS = (
     "pharmaceutical_properties",
@@ -257,53 +257,118 @@ def _result(summary, data, arguments, warnings, next_actions):
     }
 
 
+def _label_row_key(comparison):
+    return (
+        comparison["dimension"],
+        _text(comparison.get("jurisdiction")),
+        _text(comparison.get("product")),
+        _text(comparison.get("labelVersion")),
+    )
+
+
+def _label_dimensions(comparisons, jurisdiction):
+    """Each label axis's state for the target jurisdiction, with the rows behind it.
+
+    Only a row of the target jurisdiction speaks for its label. A mismatch
+    counts only when the label sections the axis rests on were read in full
+    (labelCoverage complete): a missing page, a failed retrieval or an unstated
+    coverage cannot show that the label lacks something. Rows of one axis from
+    different versions or products that disagree are a conflict, shown side by
+    side and never resolved by the compiler.
+    """
+    dimensions = {}
+    for dimension in LABEL_DIMENSIONS:
+        rows = [comparison for comparison in comparisons if comparison["dimension"] == dimension]
+        local = [row for row in rows if jurisdiction and same_jurisdiction(row["jurisdiction"], jurisdiction)]
+        foreign = [row for row in rows if row not in local]
+        decided = {row["status"] for row in local if row["status"] in ("match", "mismatch")}
+        unconfirmed = [
+            row for row in local
+            if row["status"] == "mismatch" and row.get("labelCoverage") != "complete"
+        ]
+        missing = []
+        if not rows:
+            state, reason = "not_compared", "No comparison row."
+        elif not jurisdiction:
+            state, reason = "no_target_jurisdiction", "No target jurisdiction was given, so no label speaks for it."
+        elif not local:
+            state, reason = "no_target_jurisdiction_label", (
+                "Only labels of another jurisdiction were compared (%s); they do not establish the target jurisdiction's label."
+                % ", ".join(sorted({row["jurisdiction"] for row in foreign}))
+            )
+        elif decided == {"match", "mismatch"}:
+            state, reason = "conflicting", "Label versions or products of the target jurisdiction disagree on this axis."
+        elif decided == {"mismatch"}:
+            if len(unconfirmed) == len([row for row in local if row["status"] == "mismatch"]):
+                state, reason = "mismatch_unconfirmed", (
+                    "The mismatch rests on a label whose relevant sections were not read in full (labelCoverage %s); "
+                    "a missing page or failed retrieval does not show the label lacks this use."
+                    % ", ".join(sorted({row.get("labelCoverage") or "not stated" for row in unconfirmed}))
+                )
+                if any("labelCoverage" not in row for row in unconfirmed):
+                    missing.append("labelCoverage")
+                    reason += " Report labelCoverage as complete after reading the relevant sections in full to confirm a sourced mismatch."
+            else:
+                state, reason = "mismatch", None
+        elif decided == {"match"}:
+            state, reason = "match", None
+        elif any(row["status"] == "unclear" for row in local):
+            state, reason = "unclear", "The label comparison on this axis is unclear."
+        else:
+            state, reason = "not_assessed", None
+        dimensions[dimension] = {
+            "state": state,
+            "reason": reason,
+            "missing": missing,
+            "targetJurisdictionRows": local,
+            "otherJurisdictionRows": foreign,
+        }
+    return dimensions
+
+
 def _compile_off_label(arguments):
     source_ids = _source_index(arguments)
     comparisons = arguments.get("labelComparisons")
     if not isinstance(comparisons, list) or not comparisons:
         raise AssessmentInputError("labelComparisons is required for an off-label compilation.")
-    by_dimension = {}
+    keys = set()
     for comparison in comparisons:
-        dimension = comparison["dimension"]
-        if dimension in by_dimension:
-            raise AssessmentInputError("Duplicate label comparison for %s." % dimension)
+        key = _label_row_key(comparison)
+        if key in keys:
+            raise AssessmentInputError(
+                "Duplicate label comparison for %s (same jurisdiction, product and label version)." % comparison["dimension"]
+            )
+        keys.add(key)
         evidence_ids = comparison.get("evidenceIds", [])
         unknown = sorted(set(evidence_ids) - source_ids)
         if unknown:
             raise AssessmentInputError("Label comparison references unknown evidence id %s." % unknown[0])
         if comparison["status"] in ("match", "mismatch") and not evidence_ids:
             raise AssessmentInputError("Label match or mismatch requires traceable label evidence.")
-        by_dimension[dimension] = comparison
-    if "indication" not in by_dimension:
+        if comparison["status"] in ("match", "mismatch") and comparison.get("labelCoverage") == "not_retrieved":
+            raise AssessmentInputError(
+                "A label that was not retrieved supports no match or mismatch; record the %s axis as unclear." % comparison["dimension"]
+            )
+    if not any(comparison["dimension"] == "indication" for comparison in comparisons):
         raise AssessmentInputError("The indication label dimension must be assessed.")
 
-    # Every label axis without a comparison row is uncertain: the label was
-    # not compared on it. An axis the analyst marked not_assessed with its
-    # rationale is a declared exclusion (listed, not silently dropped); only
-    # the indication axis cannot be excluded.
-    missing = [dimension for dimension in LABEL_DIMENSIONS if dimension not in by_dimension]
-    statuses = {dimension: row["status"] for dimension, row in by_dimension.items()}
-    mismatches = sorted(dimension for dimension, status in statuses.items() if status == "mismatch")
+    jurisdiction = arguments.get("jurisdiction", "").strip()
+    dimensions = _label_dimensions(comparisons, jurisdiction)
+    states = {dimension: item["state"] for dimension, item in dimensions.items()}
+    # A not_assessed axis with its rationale is a declared exclusion (listed,
+    # not silently dropped); only the indication axis cannot be excluded.
+    mismatches = sorted(dimension for dimension, state in states.items() if state == "mismatch")
     declared_exclusions = sorted(
-        dimension for dimension, status in statuses.items()
-        if status == "not_assessed" and dimension != "indication"
+        dimension for dimension, state in states.items()
+        if state == "not_assessed" and dimension != "indication"
     )
     uncertain = sorted(
-        set(missing)
-        | {dimension for dimension, status in statuses.items() if status == "unclear"}
-        | ({"indication"} if statuses["indication"] == "not_assessed" else set())
+        dimension for dimension, state in states.items()
+        if state not in ("match", "mismatch") and not (state == "not_assessed" and dimension != "indication")
     )
-    jurisdiction = arguments.get("jurisdiction", "").strip()
-    if jurisdiction:
-        incompatible = sorted({
-            comparison["jurisdiction"]
-            for comparison in comparisons
-            if not same_jurisdiction(comparison["jurisdiction"], jurisdiction)
-        })
-        if incompatible:
-            raise AssessmentInputError(
-                "Label comparison jurisdiction does not match the requested jurisdiction."
-            )
+    conflicting = sorted(dimension for dimension, state in states.items() if state == "conflicting")
+    unconfirmed = sorted(dimension for dimension, state in states.items() if state == "mismatch_unconfirmed")
+    foreign_only = sorted(dimension for dimension, state in states.items() if state == "no_target_jurisdiction_label")
     if not jurisdiction:
         classification = "insufficient_for_label_classification"
     elif mismatches:
@@ -350,6 +415,21 @@ def _compile_off_label(arguments):
         warnings.append("Jurisdiction is unspecified; no country's label may be treated as universal.")
     if uncertain:
         warnings.append("One or more label dimensions have no comparison row or remain unclear; the label was not compared on them.")
+    if foreign_only:
+        warnings.append(
+            "Only another jurisdiction's label was compared for %s; it is shown for reference and says nothing about the target jurisdiction's label."
+            % ", ".join(foreign_only)
+        )
+    if unconfirmed:
+        warnings.extend(
+            "Label dimension %s: %s" % (dimension, dimensions[dimension]["reason"])
+            for dimension in unconfirmed
+        )
+    if conflicting:
+        warnings.append(
+            "Label versions or products disagree on %s; the rows are shown side by side and no label status is concluded for those axes."
+            % ", ".join(conflicting)
+        )
     return _result(
         "Compiled a traceable preliminary label-dimension assessment.",
         {
@@ -359,6 +439,10 @@ def _compile_off_label(arguments):
             "mismatchDimensions": mismatches,
             "uncertainDimensions": uncertain,
             "declaredNotAssessedDimensions": declared_exclusions,
+            "conflictingDimensions": conflicting,
+            "unconfirmedMismatchDimensions": unconfirmed,
+            "otherJurisdictionOnlyDimensions": foreign_only,
+            "labelDimensions": dimensions,
             "labelComparisons": comparisons,
             "evidenceSupport": {
                 "status": evidence_support_status,
@@ -401,6 +485,35 @@ def _economic_context_missing(context):
 
 def _economic_context_complete(context):
     return not _economic_context_missing(context)
+
+
+def _price_date_problem(price_date, superseded_on, decision_date):
+    """Why a dated price cannot stand for the decision date, or None.
+
+    ISO dates compare as strings. A price first dated after the decision date
+    did not exist then; a price that stopped applying on or before it (a
+    supplier disqualified, a tender or listing replaced) no longer applied.
+    Without a decision date neither can be checked, which is not a pass.
+    """
+    price_date = str(price_date or "").strip()
+    superseded_on = str(superseded_on or "").strip()
+    decision_date = str(decision_date or "").strip()
+    if price_date and superseded_on and superseded_on <= price_date:
+        return "price_validity_inconsistent"
+    if not decision_date:
+        return None
+    if price_date and price_date > decision_date:
+        return "price_dated_after_decision_date"
+    if superseded_on and superseded_on <= decision_date:
+        return "price_not_valid_at_decision_date"
+    return None
+
+
+PRICE_DATE_REASONS = {
+    "price_validity_inconsistent": "the price stops applying on or before its own price date",
+    "price_dated_after_decision_date": "the price is dated after the decision date",
+    "price_not_valid_at_decision_date": "the price no longer applied on the decision date",
+}
 
 
 def _finite(*values):
@@ -584,63 +697,192 @@ def _weight_perturbation(normalized, weights):
 
 
 # --- comparison basis (a favourable row is only as good as what it was compared with) ---
+#
+# Two observed rows of one domain may be ordered against each other only when
+# what they were measured on is the same: the endpoint, the population and the
+# time window, and - unless both come from one head-to-head comparison - the
+# comparator. "The same" is decided by exact equality after folding case and
+# whitespace (a format operation), or by a sourced conceptMappings entry that
+# says two wordings name one concept. The compiler never reads the wording for
+# meaning, and a comparableGroup label is the analyst's grouping, not a
+# decision: rows that share a group but differ on a field are not comparable.
+# An unrecorded or incomplete basis is unknown, and unknown is never ordered.
+
+OBSERVED_SELECTION_STATUSES = ("favorable", "neutral", "unfavorable")
+MAPPABLE_BASIS_FIELDS = ("comparator", "endpoint", "population", "timeWindow")
+CLINICAL_BASIS_FIELDS = ("endpoint", "population", "timeWindow")
+
+
+def _concept_mappings(arguments, source_ids, source_access):
+    """Sourced term mappings: ({(field, folded term): concept}, report rows).
+
+    A mapping is applied when it cites at least one source that is more than a
+    bibliographic record and when none of its terms is mapped to a different
+    concept by another applied mapping (conflicting mappings are both set
+    aside, with the reason).
+    """
+    entries = arguments.get("conceptMappings") or []
+    report, claims = [], {}
+    for entry in entries:
+        evidence = list(entry.get("evidenceIds") or [])
+        unknown = sorted(set(evidence) - source_ids)
+        if unknown:
+            raise AssessmentInputError("conceptMappings references unknown evidence id %s." % unknown[0])
+        concept = _text(entry["concept"])
+        terms = sorted({_text(term) for term in entry["terms"]} | {concept})
+        reason = None
+        if not evidence:
+            reason = "A concept mapping needs at least one source that states the terms name the same concept."
+        elif all(source_access.get(identifier) == "bibliographic_only" for identifier in evidence):
+            reason = "A bibliographic-only record cannot establish that these terms name the same concept."
+        report.append({
+            "field": entry["field"],
+            "concept": entry["concept"],
+            "terms": list(entry["terms"]),
+            "evidenceIds": evidence,
+            "rationale": entry.get("rationale"),
+            "applied": reason is None,
+            "reason": reason,
+            "_folded": (concept, terms),
+        })
+        if reason is None:
+            for term in terms:
+                claims.setdefault((entry["field"], term), set()).add(concept)
+    conflicting = {key for key, concepts in claims.items() if len(concepts) > 1}
+    table = {}
+    for item in report:
+        concept, terms = item.pop("_folded")
+        if not item["applied"]:
+            continue
+        clashes = sorted(term for term in terms if (item["field"], term) in conflicting)
+        if clashes:
+            item["applied"] = False
+            item["reason"] = "The term %s is mapped to more than one %s concept; conflicting mappings are not applied." % (
+                ", ".join(clashes), item["field"])
+            continue
+        for term in terms:
+            table[(item["field"], term)] = concept
+    return table, report
+
+
+def _concept(mappings, field, value):
+    """(comparison key, mapped concept or None) for one basis value."""
+    folded = _text(value)
+    concept = mappings.get((field, folded))
+    if concept is None:
+        return folded, None
+    return "concept:" + concept, concept
+
 
 def _basis_text(candidate, basis):
-    return "%s: %s / %s (%s)" % (
-        candidate, basis.get("comparator") or "no comparator", basis.get("endpoint") or "no endpoint",
+    return "%s: %s / %s / %s / %s (%s)" % (
+        candidate,
+        basis.get("comparator") or "no comparator",
+        basis.get("endpoint") or "no endpoint",
+        basis.get("population") or "no population",
+        basis.get("timeWindow") or "no time window",
         basis.get("directness", "directness not stated"),
     )
 
 
-def _domain_comparability(rows):
-    """Whether the observed rows of one domain may be ordered against each other.
-
-    comparable True: one declared group, a head-to-head on one endpoint, label
-    facts, or one common comparator and one endpoint. False: the rows rest on
-    different comparators or endpoints. None: not every observed row records
-    its comparison basis, so the question could not be checked (a label, not a
-    block).
-    """
-    observed = [row for row in rows if row["status"] in ("favorable", "neutral", "unfavorable")]
-    if len(observed) < 2:
-        return {"comparable": True, "state": "fewer_than_two_observed_rows", "reason": None}
-    missing = [row["candidate"] for row in observed if not row.get("comparisonBasis")]
-    if missing:
-        return {
-            "comparable": None,
-            "state": "basis_not_recorded",
-            "reason": "No comparison basis (comparator, endpoint, direct or indirect) is recorded for %s, so whether these rows can be ordered against each other was not checked." % ", ".join(missing),
-        }
-    bases = [(row["candidate"], row["comparisonBasis"]) for row in observed]
-    groups = {basis.get("comparableGroup") for _, basis in bases}
-    kinds = {basis.get("directness") for _, basis in bases}
-    if None not in groups and len(groups) == 1:
-        return {"comparable": True, "state": "declared_same_basis", "reason": None}
-    if kinds == {"not_applicable"}:
-        return {"comparable": True, "state": "facts_not_comparisons", "reason": None}
-    if kinds == {"direct"} and len({_text(basis.get("endpoint")) for _, basis in bases}) == 1:
-        return {"comparable": True, "state": "direct_comparison", "reason": None}
-    pairs = {(_text(basis.get("comparator")), _text(basis.get("endpoint"))) for _, basis in bases}
-    if len(pairs) == 1 and all(pairs.copy().pop()):
-        return {
-            "comparable": True,
-            "state": "indirect_common_comparator" if "indirect" in kinds else "same_basis",
-            "reason": None,
-        }
+def _verdict(comparable, state, reason=None, directness=None, mappings_used=(), missing=()):
     return {
-        "comparable": False,
-        "state": "different_comparators_or_endpoints",
-        "reason": "Not comparable: the rows rest on different comparators or endpoints and are not ordered against each other (%s)." % "; ".join(
-            _basis_text(candidate, basis) for candidate, basis in bases
-        ),
+        "comparable": comparable,
+        "state": state,
+        "reason": reason,
+        "directness": directness,
+        "missing": list(missing),
+        "conceptMappingsUsed": sorted(set(mappings_used)),
     }
 
 
-def _comparability(rows):
+def _domain_comparability(rows, mappings):
+    """Whether the observed rows of one domain may be ordered against each other.
+
+    comparable True: label or product facts only, or comparisons on one
+    endpoint, population and time window (and one comparator unless every row
+    is head-to-head). False: the rows rest on a different basis, mix facts with
+    comparisons, or were declared in different groups. None: a basis is not
+    recorded or not complete, so the question could not be checked; unknown is
+    never ordered.
+    """
+    observed = sorted(
+        (row for row in rows if row["status"] in OBSERVED_SELECTION_STATUSES),
+        key=lambda row: (_text(row.get("candidate")), str(row.get("candidate"))),
+    )
+    if len(observed) < 2:
+        return _verdict(True, "fewer_than_two_observed_rows")
+    missing = [row.get("candidate") for row in observed if not row.get("comparisonBasis")]
+    if missing:
+        return _verdict(None, "basis_not_recorded", (
+            "No comparison basis (comparator, endpoint, population, time window, direct or indirect) is recorded for %s, "
+            "so whether these rows can be ordered against each other is unknown and they are not ordered." % ", ".join(missing)
+        ))
+    bases = [(row.get("candidate"), row["comparisonBasis"]) for row in observed]
+    listing = "; ".join(_basis_text(candidate, basis) for candidate, basis in bases)
+    kinds = {basis.get("directness") for _, basis in bases}
+    if "not_applicable" in kinds:
+        if kinds == {"not_applicable"}:
+            return _verdict(True, "facts_not_comparisons", directness="not_applicable")
+        return _verdict(False, "mixed_facts_and_comparisons", (
+            "Not comparable: some rows are label or product facts and others are comparisons (%s)." % listing
+        ))
+    direct = kinds == {"direct"}
+    fields = CLINICAL_BASIS_FIELDS if direct else ("comparator",) + CLINICAL_BASIS_FIELDS
+    basis_fields = (*fields, "studyId") if direct else fields
+    incomplete = {
+        field: [candidate for candidate, basis in bases if not _text(basis.get(field))]
+        for field in basis_fields
+    }
+    incomplete = {field: candidates for field, candidates in incomplete.items() if candidates}
+    if any(field in incomplete for field in fields):
+        return _verdict(None, "basis_incomplete", (
+            "The comparison basis is incomplete (%s). Supply the missing fields to check comparability for ranking."
+            % "; ".join("%s for %s" % (field, ", ".join(candidates)) for field, candidates in incomplete.items())
+        ), missing=incomplete)
+    groups = {basis.get("comparableGroup") for _, basis in bases if basis.get("comparableGroup")}
+    if len(groups) > 1:
+        return _verdict(False, "declared_different_groups", (
+            "Not comparable: the rows were declared in different comparable groups (%s)." % listing
+        ))
+    if direct:
+        studies = {_text(basis.get("studyId")) for _, basis in bases}
+        shared = set.intersection(*(set(row.get("evidenceIds") or []) for row in observed))
+        if len(studies) != 1 or not all(studies) or not shared:
+            missing_note = " Missing studyId for %s." % ", ".join(incomplete["studyId"]) if incomplete else ""
+            return _verdict(None, "direct_study_unconfirmed", (
+                "Supply a shared studyId and a common cited source to check whether the direct comparison supports ranking."
+                + missing_note
+            ), missing=incomplete)
+    used, differing = set(), []
+    for field in fields:
+        keys = {}
+        for candidate, basis in bases:
+            key, concept = _concept(mappings, field, basis.get(field))
+            if concept is not None:
+                used.add("%s: %s" % (field, concept))
+            keys.setdefault(key, []).append(candidate)
+        if len(keys) > 1:
+            differing.append(field)
+    if differing:
+        note = (
+            " A shared comparableGroup label does not make different wordings the same; a sourced conceptMappings entry can."
+            if groups else ""
+        )
+        return _verdict(False, "different_basis", (
+            "Not comparable: the rows differ in %s and are not ordered against each other (%s).%s"
+            % (", ".join(differing), listing, note)
+        ), mappings_used=used)
+    if direct:
+        return _verdict(True, "direct_comparison", directness="direct", mappings_used=used)
+    return _verdict(True, "indirect_common_comparator", directness="indirect", mappings_used=used)
+
+
+def _comparability(rows, mappings):
     by_domain = {}
     for row in rows:
         by_domain.setdefault(row["domain"], []).append(row)
-    return {domain: _domain_comparability(domain_rows) for domain, domain_rows in by_domain.items()}
+    return {domain: _domain_comparability(domain_rows, mappings) for domain, domain_rows in by_domain.items()}
 
 
 def _comparison_table(rows, comparability):
@@ -654,8 +896,12 @@ def _comparison_table(rows, comparability):
             "status": row["status"],
             "comparator": basis.get("comparator"),
             "endpoint": basis.get("endpoint"),
+            "population": basis.get("population"),
+            "timeWindow": basis.get("timeWindow"),
+            "studyId": basis.get("studyId"),
             "directness": basis.get("directness"),
             "comparable": verdict["comparable"],
+            "comparabilityState": verdict["state"],
             "comparabilityNote": verdict["reason"],
         })
     return table
@@ -682,6 +928,21 @@ def _price_reasons(candidates, price_rows, context):
         if len(set(values.values())) > 1:
             reasons.append("Economics is not comparable: price %s differs across candidates (%s)." % (
                 field, "; ".join("%s=%s" % (candidate, value or "unstated") for candidate, value in values.items())))
+    return reasons
+
+
+def _price_currency_reasons(arguments):
+    """A price that did not apply on the decision date never enters a comparison."""
+    reasons = []
+    context = arguments.get("economicContext")
+    if isinstance(context, dict):
+        problem = _price_date_problem(context.get("priceDate"), context.get("priceSupersededOn"), arguments.get("decisionDate"))
+        if problem:
+            reasons.append("Economics is not comparable: %s." % PRICE_DATE_REASONS[problem])
+    for row in arguments.get("priceRows") or []:
+        problem = _price_date_problem(row.get("date"), row.get("supersededOn"), arguments.get("decisionDate"))
+        if problem:
+            reasons.append("Economics is not comparable: for %s %s." % (row.get("candidate"), PRICE_DATE_REASONS[problem]))
     return reasons
 
 
@@ -732,27 +993,33 @@ def _ranking(rows, candidates, arguments, declared_domains, comparability):
         if not _economic_context_complete(arguments.get("economicContext")):
             reasons.append("Economics is not comparable without currency, price date, dosage basis, duration, jurisdiction, and perspective.")
         reasons.extend(_price_reasons(candidates, arguments.get("priceRows"), arguments.get("economicContext")))
+        reasons.extend(_price_currency_reasons(arguments))
 
     domain_rules, normalized = {}, {candidate: {} for candidate in candidates}
     for domain in scored:
+        # A score is the institution's; an order between two scores also
+        # needs the rows to rest on one comparison basis. Unknown is not one.
         verdict = comparability.get(domain) or {}
-        if verdict.get("comparable") is False:
-            reasons.append("Domain %s is not comparable across candidates. %s" % (domain, verdict["reason"]))
-            continue
+        orderable = verdict.get("comparable") is True
+        if not orderable:
+            reasons.append("Domain %s is not ordered across candidates. %s" % (
+                domain, verdict.get("reason") or "Its comparability is unknown."))
         domain_rows = [by_candidate[candidate][domain] for candidate in candidates]
         resolved = [_row_rule(domain, row, rules[domain] if rules is not None else None, policy_version) for row in domain_rows]
-        failure = next((reason for _, reason in resolved if reason), None)
-        if failure:
-            reasons.append(failure)
+        failures = sorted({reason for _, reason in resolved if reason})
+        if failures:
+            reasons.extend(failures)
             continue
         rule = resolved[0][0]
         if any(item[0] != rule for item in resolved):
             reasons.append("Domain %s uses incompatible scoring rules across candidates." % domain)
             continue
         scores = [_row_score(domain, row, rule) for row in domain_rows]
-        failure = next((reason for _, reason in scores if reason), None)
-        if failure:
-            reasons.append(failure)
+        failures = sorted({reason for _, reason in scores if reason})
+        if failures:
+            reasons.extend(failures)
+            continue
+        if not orderable:
             continue
         domain_rules[domain] = rule
         for candidate, (score, _) in zip(candidates, scores):
@@ -784,12 +1051,61 @@ def _ranking(rows, candidates, arguments, declared_domains, comparability):
     return {
         "ranking": ranking,
         "method": "weighted_min_max_normalization",
+        "domainBasis": {
+            domain: {key: comparability[domain][key] for key in ("state", "directness", "conceptMappingsUsed")}
+            for domain in weights if domain in comparability
+        },
         "topCandidate": top_candidates[0] if len(top_candidates) == 1 else None,
         "topCandidates": top_candidates,
         "topRankStableUnderLeaveOneDomainOut": stable,
         "leaveOneDomainOutSensitivity": sensitivity,
         "weightPerturbation": _weight_perturbation(normalized, weights),
     }, []
+
+
+def _conditional_scores(rows, candidates, arguments, comparability):
+    """Each row's score under the supplied rubric, reviewable on its own basis.
+
+    Delivered whether or not a ranking is produced: an institution's score of a
+    candidate is kept, and `ordered` says whether the row's domain entered a
+    cross-candidate ordering. Without any supplied rubric there is nothing to
+    score against and the result is None.
+    """
+    rules, _ = _rubric(arguments)
+    if rules is None and not str(arguments.get("scoringRubric") or "").strip():
+        return None
+    policy_version = str(arguments.get("scoringPolicyVersion") or "").strip()
+    order = {candidate: index for index, candidate in enumerate(candidates)}
+    entries = []
+    for row in sorted(rows, key=lambda item: (order.get(item.get("candidate"), len(order)), item["domain"])):
+        domain = row["domain"]
+        if rules is not None and domain not in rules:
+            continue
+        if row["status"] in ("unclear", "not_assessed"):
+            entries.append({"candidate": row.get("candidate"), "domain": domain, "score": None,
+                            "reason": "Domain %s is %s for this candidate." % (domain, row["status"])})
+            continue
+        if rules is None and "score" not in row and "items" not in row:
+            continue
+        rule, reason = _row_rule(domain, row, rules.get(domain) if rules is not None else None, policy_version)
+        score, reason = (None, reason) if reason else _row_score(domain, row, rule)
+        verdict = comparability.get(domain) or {}
+        entry = {
+            "candidate": row.get("candidate"),
+            "domain": domain,
+            "score": score,
+            "reason": reason,
+            "comparabilityState": verdict.get("state"),
+            "orderable": verdict.get("comparable") is True,
+        }
+        if score is not None:
+            entry.update({
+                "scaleMin": rule["scaleMin"], "scaleMax": rule["scaleMax"], "direction": rule["direction"],
+                "weight": rule["weight"], "normalizedScore": round(_normalized(score, rule), 8),
+                "ruleVersion": rule.get("ruleVersion") or policy_version or None,
+            })
+        entries.append(entry)
+    return entries
 
 
 def _compile_selection(arguments):
@@ -804,7 +1120,9 @@ def _compile_selection(arguments):
         raise AssessmentInputError("selectionDomains is required for an action=compile selection assessment.")
     if len(set(declared_domains)) != len(declared_domains):
         raise AssessmentInputError("selectionDomains must not contain duplicates.")
-    comparability = _comparability(rows)
+    source_access = {source["id"]: source.get("evidenceAccess") for source in arguments["sourceInventory"]}
+    mappings, mapping_report = _concept_mappings(arguments, source_ids, source_access)
+    comparability = _comparability(rows, mappings)
     ranking, reasons = _ranking(rows, candidates, arguments, declared_domains, comparability)
     rules, _ = _rubric(arguments)
     warnings = [
@@ -821,6 +1139,17 @@ def _compile_selection(arguments):
         warnings.append("Leave-one-domain-out sensitivity is not assessable with only one ranked domain.")
     if ranking and ranking["weightPerturbation"] and not ranking["weightPerturbation"]["topCandidateStable"]:
         warnings.append("The top-ranked candidate changes when a single weight is perturbed by 20%.")
+    if ranking:
+        indirect = sorted(domain for domain, basis in ranking["domainBasis"].items() if basis["directness"] == "indirect")
+        if indirect:
+            warnings.append(
+                "The order in %s rests on an indirect comparison through a common comparator, not a head-to-head trial."
+                % ", ".join(indirect)
+            )
+    unapplied = [item for item in mapping_report if not item["applied"]]
+    if unapplied:
+        warnings.append("Concept mappings not applied: %s" % "; ".join(
+            "%s (%s): %s" % (item["concept"], item["field"], item["reason"]) for item in unapplied))
     for domain, verdict in comparability.items():
         if verdict["comparable"] is False:
             warnings.append("Domain %s: %s" % (domain, verdict["reason"]))
@@ -829,7 +1158,7 @@ def _compile_selection(arguments):
     ordering_reason = (
         "A ranking over the declared rubric domains was computed from the supplied rubric."
         if ranking else
-        "No cross-candidate ordering or tally is produced without a complete supplied rubric: favourable, neutral and unfavourable describe each candidate against its own recorded comparison basis only."
+        "No cross-candidate ordering or tally is produced (rankingWithheldReasons says why): favourable, neutral and unfavourable describe each candidate against its own recorded comparison basis only, and any conditional score is that candidate's score under the supplied rubric, not a position."
     )
     return _result(
         "Compiled a traceable formulary evidence assessment%s." % (
@@ -844,10 +1173,12 @@ def _compile_selection(arguments):
             "rubric": _rubric_label(arguments, rules),
             "crossCandidateOrdering": {"produced": bool(ranking), "reason": ordering_reason},
             "domainComparability": comparability,
+            "conceptMappings": mapping_report,
             "comparisonTable": _comparison_table(rows, comparability),
+            "conditionalScores": _conditional_scores(rows, candidates, arguments, comparability),
             "economicContext": arguments.get("economicContext"),
             "priceRows": arguments.get("priceRows"),
-            "economicsResolution": _economics_resolution(rows, arguments.get("economicContext")),
+            "economicsResolution": _economics_resolution(rows, arguments),
         },
         arguments,
         warnings,
@@ -858,12 +1189,35 @@ def _compile_selection(arguments):
     )
 
 
-def _economics_resolution(rows, context):
-    """An economics judgement without its inputs is labelled unresolved with the missing inputs."""
+def _economics_resolution(rows, arguments):
+    """An economics judgement without its inputs, or on a price that did not
+    apply on the decision date, is labelled unresolved with what it lacks."""
     if not any(row["domain"] == "economics" for row in rows):
         return None
-    missing = _economic_context_missing(context)
-    return {"status": "unresolved" if missing else "resolved", "missingInputs": missing}
+    context = arguments.get("economicContext")
+    context = context if isinstance(context, dict) else {}
+    decision_date = arguments.get("decisionDate")
+    prices = [(context.get("priceDate"), context.get("priceSupersededOn"))] + [
+        (row.get("date"), row.get("supersededOn")) for row in arguments.get("priceRows") or []
+    ]
+    problems = list(dict.fromkeys(
+        problem for problem in (_price_date_problem(date, until, decision_date) for date, until in prices) if problem
+    ))
+    missing = _economic_context_missing(arguments.get("economicContext"))
+    if problems:
+        check = "failed"
+    elif not any(str(date or "").strip() for date, _ in prices):
+        check = "no_price_date"
+    elif not str(decision_date or "").strip():
+        check = "not_checked_no_decision_date"
+    else:
+        check = "price_applies_on_decision_date"
+    return {
+        "status": "unresolved" if missing or problems else "resolved",
+        "missingInputs": missing,
+        "priceDateProblems": problems,
+        "decisionDateCheck": check,
+    }
 
 
 def _guidance_coverage(by_domain):
@@ -989,7 +1343,7 @@ def _compile_comprehensive(arguments):
             },
             "guidanceDimensionCoverage": guidance,
             "missingGuidanceDimensions": missing_guidance,
-            "economicsResolution": _economics_resolution(rows, arguments.get("economicContext")),
+            "economicsResolution": _economics_resolution(rows, arguments),
             "evaluationDomains": arguments.get("evaluationDomains"),
             "rubric": _rubric_label(arguments, rules),
             "compositeScore": composite_score,
@@ -1033,6 +1387,8 @@ def _comprehensive_score(arguments, rows):
         reasons.append("A scoringPolicyVersion is required for quantitative scoring.")
     if "economics" in set(by_domain) and not _economic_context_complete(arguments.get("economicContext")):
         reasons.append("Economics is not scoreable without currency, price date, dosage basis, duration, jurisdiction, and perspective.")
+    if "economics" in set(by_domain):
+        reasons.extend(reason.replace("not comparable", "not scoreable") for reason in _price_currency_reasons(arguments))
 
     contributions, normalized, weights = [], {"composite": {}}, {}
     unassessed = []

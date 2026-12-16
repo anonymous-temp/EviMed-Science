@@ -127,10 +127,19 @@ stage_socket_files
 target="$(readlink -f "$PROFILE/node_modules/@evimed/dsh-socket")"
 case "$target" in "$SEED"/*) ;; *) echo "socket copy is outside the seed: $target" >&2; exit 1;; esac
 chmod -R u+w "$SEED"
-# Delete-and-copy rather than write-through: pnpm hard-links package files from its store.
-# The socket's bundled @evimed/domain, harness-port and design-tokens are part of the copy, so the whole directory is replaced.
-find "$target" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-(cd "$SOCK" && tar -cf - .) | tar -xf - -C "$target"
+# pnpm can install separate socket instances for distinct peer sets. The kernel
+# may load the bundle through a peer instance rather than the top-level link.
+# Stage the same source into each real instance, never through a store link.
+instances=("$target")
+for instance in "$PROFILE"/node_modules/.pnpm/@evimed+dsh-socket@*/node_modules/@evimed/dsh-socket; do
+  if [ -d "$instance" ] && [ "$instance" != "$target" ]; then instances+=("$instance"); fi
+done
+for instance in "${instances[@]}"; do
+  [ "$instance" = "$(readlink -f "$instance")" ] || { echo "unexpected socket link" >&2; exit 1; }
+  case "$instance" in "$SEED"/*) ;; *) echo "socket outside seed" >&2; exit 1;; esac
+  find "$instance" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+  (cd "$SOCK" && tar -cf - .) | tar -xf - -C "$instance"
+done
 rm -f "$SEED/.evimed-profile-seed.json"
 chmod 0644 "$PROFILE/package.json"
 node "$OS/deploy/runtime-dsh/profile-seed.mjs" seal "$SEED" evimed-runtime >&2

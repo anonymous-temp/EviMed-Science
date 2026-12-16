@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { posix } from "node:path";
 import test from "node:test";
 
 import {
@@ -139,4 +140,46 @@ test("the shipped clinical method fits the cap with its safety boundaries inline
   const main = capped.inline.find((skill) => skill.name === "clinical-evidence-synthesis")?.body ?? "";
   const safety = splitSkillSections(bodies[0].body).sections.find((entry) => /^Safety/.test(entry.heading));
   assert.ok(safety && main.includes(safety.text), "the safety boundaries travel with the task");
+});
+
+// The paired prompts are for independent behavioral review. This walk tests
+// access to the relevant method under real injection limits, not model uptake.
+test("each paired research case has a reachable method section after skill capping", async () => {
+  const fixture = JSON.parse(await readFile(new URL("evals/capability-audit/fixtures/method-guidance.json", repo), "utf8"));
+  const root = new URL("capability-skills/", repo);
+  const checked = new Set();
+  for (const { skills, reference, cases } of fixture.groups) {
+    for (const skill of skills) {
+      const manifest = JSON.parse(await readFile(new URL(`deploy/runtime-dsh/capabilities/${skill}.json`, repo), "utf8"));
+      const bodies = [];
+      for (const name of manifest.skills) {
+        bodies.push({ name, body: await readFile(new URL(`${name}/SKILL.md`, root), "utf8") });
+      }
+      const { inline } = capSkillBodies(bodies);
+      const body = inline.find(entry => entry.name === skill)?.body;
+      const link = posix.relative(skill, reference);
+      assert.ok(body?.includes(`](${link})`), `${skill} must link to ${reference} inline`);
+      const { sections } = splitSkillSections(await readFile(new URL(reference, root), "utf8"));
+      for (const { section, prompt, expect, control, expectControl } of cases) {
+        assert.ok([prompt, expect, control, expectControl].every(value => value?.trim()), section);
+        assert.notEqual(prompt, control);
+        const method = sections.find(entry => entry.heading === section);
+        assert.ok(method?.text.split("\n").slice(1).join("").trim(), `${reference} / ${section}`);
+        assert.notEqual(expect, expectControl);
+        const key = `${skill} / ${section}`;
+        assert.ok(!checked.has(key), `duplicate pair: ${key}`);
+        checked.add(key);
+      }
+    }
+  }
+  assert.equal(checked.size, 21, "thirteen single-workflow cases and four cases in both product workflows");
+  for (const key of [
+    "research-topic-selection / Staffing",
+    "research-topic-selection / Attribution",
+    "research-topic-selection / Causal contrast",
+    "research-grant-development / Responsibilities",
+    "research-grant-development / Budget authority",
+    "research-grant-development / Aim dependencies",
+    "peer-review / Secondary estimates",
+  ]) assert.ok(checked.has(key), key);
 });

@@ -22,12 +22,22 @@ background counts:
 When the two windows are the same the correction is zero and no extra query is
 sent. The standalone service and the full pipeline both build their live rows
 here, so the two cannot disagree about the universe.
+
+Same-indication stratum (optional, only when a caller names an indication):
+``U_I = U ∩ I`` where ``I`` is the report-level indication clause. Every
+search of the stratum, its grand total included, ANDs ``I`` in, so no cell or
+margin of the stratum comes from the unrestricted universe. The stratum is a
+subset of ``U`` by construction, which gives deterministic consistency checks:
+each stratum margin and cell count is at most its main counterpart. A stratum
+that breaks them (live counts drifting between queries, a release change
+mid-run) is reported as inconsistent and dropped, never clamped.
 """
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Literal
 
 from safety_agent.signals import ContingencyTable2x2, build_table_from_counts
 
@@ -82,6 +92,104 @@ class LiveUniverse:
             )
             event_total = event_background - drug_event_background + joint
         return build_table_from_counts(joint, self.drug_total, event_total, self.n), event_background
+
+    async def within(self, count: Count, clause: str) -> "LiveUniverse":
+        """This universe restricted to reports matching ``clause`` (``U ∩ I``).
+
+        The drug set, the background, the drug's own background reports and
+        therefore N all carry the clause; with no background window the
+        stratum's background is the clause itself, never all of FAERS.
+        """
+
+        def restrict(search: str) -> str:
+            return f"({search}) AND ({clause})"
+
+        drug_search = restrict(self.drug_search)
+        return await build_live_universe(
+            count,
+            drug_search=drug_search,
+            drug_total=await count(drug_search),
+            background_search=(
+                restrict(self.background_search) if self.background_search else clause
+            ),
+            background_drug_search=(
+                restrict(self.background_drug_search) if self.background_drug_search else None
+            ),
+        )
+
+
+def stratum_scope_problems(main: LiveUniverse, stratum: LiveUniverse) -> list[str]:
+    """Why ``stratum`` cannot be a subset of ``main``; empty when it can.
+
+    ``U_I ⊆ U`` and, inside each, the study-window drug reports are a subset of
+    the background-window drug reports, which are a subset of the background.
+    """
+    problems = [
+        f"{name}: stratum {getattr(stratum, name)} > main {getattr(main, name)}"
+        for name in ("drug_total", "grand_total", "background_drug_total", "n")
+        if getattr(stratum, name) > getattr(main, name)
+    ]
+    if stratum.background_drug_total < stratum.drug_total:
+        problems.append(
+            f"background drug reports {stratum.background_drug_total} < study-window drug reports"
+            f" {stratum.drug_total}"
+        )
+    if stratum.grand_total < stratum.background_drug_total:
+        problems.append(
+            f"background {stratum.grand_total} < background drug reports {stratum.background_drug_total}"
+        )
+    return problems
+
+
+StratumRowStatus = Literal["ok", "not_estimable", "inconsistent"]
+
+
+@dataclass(frozen=True)
+class StratumRow:
+    """One PT's table inside a stratum, or why there is none."""
+
+    status: StratumRowStatus
+    table: ContingencyTable2x2 | None = None
+    reason: str = ""
+
+
+async def stratum_row(
+    count: Count,
+    stratum: LiveUniverse,
+    reaction_clause: str,
+    main_table: ContingencyTable2x2,
+) -> StratumRow:
+    """The PT's 2x2 over ``U_I``, checked against the same PT's table over ``U``.
+
+    Not estimable when no report in the stratum carries the PT (a = c = 0: any
+    ratio would be the continuity correction talking). Inconsistent when a
+    stratum count exceeds its counterpart over ``U`` or the four counts do not
+    form a table.
+    """
+    try:
+        table, _ = await stratum.table(count, reaction_clause)
+    except ValueError as error:  # build_table_from_counts refuses impossible counts
+        return StratumRow("inconsistent", reason=str(error))
+    if table is None or table.a + table.c == 0:
+        return StratumRow(
+            "not_estimable", reason="no report in the indication stratum carries this PT"
+        )
+    exceeded = [
+        name
+        for name, stratum_value, main_value in (
+            ("a", table.a, main_table.a),
+            ("a+b", table.a + table.b, main_table.a + main_table.b),
+            ("a+c", table.a + table.c, main_table.a + main_table.c),
+            ("N", table.n, main_table.n),
+        )
+        if stratum_value > main_value
+    ]
+    if exceeded:
+        return StratumRow(
+            "inconsistent",
+            reason="stratum count exceeds the main analysis: " + ", ".join(exceeded),
+        )
+    return StratumRow("ok", table=table)
 
 
 async def build_live_universe(

@@ -35,6 +35,9 @@ SYNTAX = {
     "<=", "==", ">", ">=", "||", "$", "break", "for", "function", "if", "next", "=", "|", "!=", ":", "~", "while",
 }
 BASE_R = {
+    "colSums", "conditionMessage", "exists", "file.rename", "force", "inherits", "lm", "matrix",
+    "numeric", "pmin", "proc.time", "replace", "rnorm", "row.names", "rowSums", "sample.int",
+    "seq.int", "setTimeLimit", "sign", "summary",
     "abs", "all", "any", "as.character", "as.data.frame", "as.integer", "as.numeric", "c", "cat", "ceiling",
     "character", "colnames", "complete.cases", "data.frame", "dev.off", "exp", "file.exists", "file.path",
     "floor", "grepl", "I", "identical", "invisible", "is.data.frame", "is.finite", "is.list", "is.na",

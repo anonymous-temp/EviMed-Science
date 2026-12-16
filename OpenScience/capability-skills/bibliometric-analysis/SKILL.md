@@ -12,12 +12,12 @@ It does not estimate clinical efficacy, treatment effects, or evidence certainty
 
 ## Show results as they come
 
-This work takes many minutes; the person sees its shape and its first findings early, not only at the end.
+This work takes many minutes. The person sees early what is under way and gets each sound result as soon as it exists; the full deliverable still arrives at the end. A form, length or file type the person asked for overrides these defaults.
 
-1. Open with a short step list (`todo_write`, five to eight steps in the person's language) and tick each step off as it finishes.
-2. As soon as there is something worth reading — what is already known about the question, the first sources read — say it in a few plain sentences, and say that it is a first look and the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
-3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply.
-4. The full result replaces the first look; where they differ, say what changed.
+1. When the work has several stages the person would want to follow, track them with `todo_write`: as many steps as the work actually has, each ticked off as it finishes.
+2. Once there is something sourced to say — what is already known about the question, the first sources read — give a first look in a few plain sentences and say that the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. With nothing sourced yet, say what is under way instead of writing one. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
+3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply. A file already handed over is rewritten only when its inputs or the request changed.
+4. The full result replaces the first look; where they differ, say what changed, without repeating what did not.
 
 ## Execute
 
@@ -34,8 +34,7 @@ is to run it, read what it returned, and write the deliverable from that.
 3. Read the result with `action=status` and that `jobId`, `waitSeconds=45`. The
    call returns as soon as the job's state changes, so there is nothing to poll
    on a timer; make a further call only when one has returned with the job still
-   running. The card allows up to two hours, so at most ⌈120 × 60 / 45⌉ status
-   calls are ever useful: stop at a terminal state, or when `updatedAt` has not
+   running. The engine's own wall clock ends a job that overruns, so keep no call count of your own: stop at a terminal state, or when `updatedAt` has not
    moved for 10 minutes, and write down the state you saw.
 4. The engine reports the corpus it analysed (`corpus` in its result: the number
    PubMed matched, the number analysed, whether the set was cut and by what rule)
@@ -61,7 +60,16 @@ other module's output as it is.
 ## What the report states, and from where
 
 - The query, the database, the retrieval date, the record count and the cleaning
-  rules are the engine's, copied from its result.
+  rules are the engine's, copied from its result. So are the deduplication key,
+  the counting unit (records, authorships, distinct name strings), the network
+  thresholds, any sampling rule and the clustering seed: a rerun on the same
+  records needs them, and the report gives them in its methods.
+- Each concept's search field is read from the query as sent: a term tagged
+  `[ti]` was required in the title, `[tiab]` in title or abstract. Describe the
+  corpus by those tags, never by what the topic implies.
+- A calendar year the retrieval date falls in, or one the engine marks
+  incomplete, is labelled partial wherever it appears and is left out of any
+  growth rate, peak or direction word.
 - What the corpus is about is counted from its records, never paraphrased from
   the query: a query may ask for a concept in titles only or in title or abstract,
   and a record can hold the concept only in its abstract. Count the share of
@@ -76,9 +84,15 @@ other module's output as it is.
 - A trend or share is read from the table it comes from. A direction word
   (rising, falling, steadily, monotonic) is a claim about that table's rows: write
   it only when the rows show it, and otherwise give the figures.
+- A trend word that covers several series ("all rose together") holds for
+  every one of them; check each series' first and last complete-year values.
 - A measure the engine did not compute (a burst, a frontier ranking, a
   centrality) is written as not computed, with the engine's own reason when it
-  gave one and no other.
+  gave one and no other. Not computed is not "no burst" or "no hotspot", and an
+  absence of a field a measure does not use (term bursts use only years and
+  terms) is not its reason.
+- A concept group built from a hand-made term list is named by what its terms
+  match (titles with observational-design words), not by a broader label.
 - Citation, co-authorship, keyword co-occurrence, burst and frontier measures are
   bibliometric signals. They say nothing about study quality, effect or clinical
   importance.

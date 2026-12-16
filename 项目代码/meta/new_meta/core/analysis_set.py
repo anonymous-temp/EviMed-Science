@@ -325,6 +325,42 @@ def additional_outcome_strata(
     return [recommend_analysis_set_candidate(project, group) for _, group in sorted(by_outcome.items())]
 
 
+def protocol_outcomes_without_analysis(protocol, source_rows: dict, covered_result_ids: set[str],
+                                       candidates: AnalysisSetCandidates | None = None) -> list[dict]:
+    """Every outcome the protocol names that no primary or additional analysis set covers.
+
+    A row belongs to a protocol outcome by the extractor's closed reference (``outcome_ref``), never
+    by its wording; an outcome is covered when any of its rows is in an executed or declined analysis
+    set. Each uncovered outcome is returned with the study records that reported it, so a review that
+    asked for three outcomes says what became of each instead of showing one (research review 12-12).
+    """
+    from new_meta.core.outcome_mapping import outcome_ref, protocol_outcome_ids
+
+    by_ref: dict[str, dict[str, set[str]]] = {}
+    for result_id, (study, index) in source_rows.items():
+        ref = outcome_ref(study.outcomes[index], protocol)
+        entry = by_ref.setdefault(ref, {"rows": set(), "studies": set()})
+        entry["rows"].add(result_id)
+        entry["studies"].add(str(study.characteristics.study_id))
+    issues_by_row: dict[str, list[str]] = {}
+    for candidate in (candidates.candidates if candidates else []):
+        for result_id in candidate.result_ids:
+            issues_by_row.setdefault(result_id, []).extend(candidate.issues)
+    uncovered = []
+    for ref, label in protocol_outcome_ids(protocol).items():
+        if not label.strip():
+            continue
+        entry = by_ref.get(ref, {"rows": set(), "studies": set()})
+        if entry["rows"] & covered_result_ids:
+            continue
+        uncovered.append({
+            "ref": ref, "label": label, "n_studies": len(entry["studies"]),
+            "result_ids": sorted(entry["rows"]),
+            "issues": [issue for row in entry["rows"] for issue in issues_by_row.get(row, [])],
+        })
+    return uncovered
+
+
 def _protocol_primary_norm(project) -> str:
     protocol = project.load_json("protocol.json") or {}
     pico = protocol.get("pico") if isinstance(protocol, dict) else {}

@@ -1395,6 +1395,7 @@ services:
       EVIMED_PHARMACY_REFERENCE_SEARCH_URL: ${EVIMED_PHARMACY_REFERENCE_SEARCH_URL:-http://evimed-drug-evidence-adapter:8026/api/v1/evimed/pharmacy-reference-search}
       EVIMED_TERMINOLOGY_SEARCH_URL: ${EVIMED_TERMINOLOGY_SEARCH_URL:-http://evimed-drug-evidence-adapter:8026/api/v1/evimed/terminology-lookup}
       EVIMED_DRUG_LABEL_SEARCH_URL: ${EVIMED_DRUG_LABEL_SEARCH_URL:-}
+      EVIMED_RESEARCH_KNOWLEDGE_SEARCH_URL: ${EVIMED_RESEARCH_KNOWLEDGE_SEARCH_URL:-}
       EVIMED_ADR_CASE_QUERY_URL: ${EVIMED_ADR_CASE_QUERY_URL:-http://evimed-drug-evidence-adapter:8026/api/v1/evimed/adr-cases}
       EVIMED_ADR_SIGNAL_ANALYSIS_URL: ${EVIMED_ADR_SIGNAL_ANALYSIS_URL:-http://evimed-drug-evidence-adapter:8026/api/v1/evimed/adr-signal}
       EVIMED_OFFLABEL_EVIDENCE_PACKET_URL: ${EVIMED_OFFLABEL_EVIDENCE_PACKET_URL:-http://evimed-drug-evidence-adapter:8026/api/v1/evimed/offlabel-evidence-packet}
@@ -2375,8 +2376,13 @@ services:
       # public connectors. Runtimes reach it when EVIMED_DRUG_LABEL_SEARCH_URL
       # points at this adapter.
       EVIMED_DRUG_LABEL_DB: /data/drug-label-index.sqlite
+      # The offline evals/research-knowledge/bundle.py output (public open-access material, about 1.5 GB, rebuildable), copied
+      # once into its own volume so the data volume's backups do not carry it. Optional: a missing archive is reported by
+      # /health and does not affect readiness.
+      EVIMED_RESEARCH_KNOWLEDGE_DB: /knowledge/research-knowledge.sqlite
     volumes:
       - open-science-data:/data:ro
+      - evimed-research-knowledge:/knowledge:ro
       - type: bind
         source: ${OPEN_SCIENCE_EVIMED_WORKLOAD_SIGNING_SECRET_HOST_FILE:?set OPEN_SCIENCE_EVIMED_WORKLOAD_SIGNING_SECRET_HOST_FILE}
         target: /run/secrets/evimed-workload-signing-key
@@ -2641,6 +2647,9 @@ volumes:
   # The drug-safety engine's openFDA answers (CACHE_DIR), per FAERS release;
   # public data, rebuildable, kept across releases.
   evimed-openfda-cache:
+  # The research knowledge snapshot (EVIMED_RESEARCH_KNOWLEDGE_DB): public
+  # open-access material, rebuildable, outside the data volume's backups.
+  evimed-research-knowledge:
   evimed-openviking-data:
   evimed-openviking-secrets:
   open-science-data:

@@ -27,10 +27,51 @@ const REFRESH_ATTEMPTS = 3;
 const refreshDelay = attempt => 30_000 * 2 ** (attempt - 1);
 const lockState = (client, project) => client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
   [`patient-matching-state:${project.userId}:${project.id}`]);
-async function tryProjectLock(client, project) {
-  const { rows } = await client.query('SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS acquired',
-    [`plugin-project:${project.userId}:${project.id}`]);
-  return rows[0]?.acquired === true;
+const fenceKey = project => `plugin-project:${project.userId}:${project.id}`;
+/** The project's apply fence lost: no write of this job may publish, and nothing it started may be touched (admission may be in). */
+const fenceLost = () => new HttpError(409, 'product_job_lease_lost', 'The project apply fence was lost.');
+
+/** The exclusive project fence every prompt admission (shared) and every extension apply (exclusive) takes, held as a SESSION lock
+ * on a connection of its own and outside any transaction. A session and a transaction advisory lock on one key exclude each other,
+ * so the fence is the same one; what changes is that no transaction is open while the runtime is replaced, probed or stopped (one
+ * transaction held the fence, the project's rows and a pool connection for 376 s on production, past the connection's
+ * idle-in-transaction bound, at which PostgreSQL ends the session and the fence with it). The database work of the apply is a
+ * series of short transactions on other connections, each re-checking the lease, the authorization and the revision it writes on.
+ *
+ * `held()` proves the fence is still this session's (a session lock ends only by unlock or with its backend), before every write.
+ * A session whose unlock is not confirmed never returns to the pool: it is ended, and the fence with it. A crash ends the session.
+ * @param {any} database @param {{userId:string,id:string}} project @param {(fence:{held:()=>Promise<void>}) => Promise<any>} operation
+ * @returns {Promise<{acquired:false}|{acquired:true,value:any}>} */
+async function withProjectFence(database, project, operation) {
+  if (typeof database?.withClient !== 'function') throw unavailable();
+  const fenced = () => database.withClient(async client => {
+    const key = fenceKey(project);
+    const { rows } = await client.query('SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS acquired, pg_backend_pid() AS pid', [key]);
+    if (rows[0]?.acquired !== true) return { acquired: false };
+    const pid = rows[0].pid;
+    let lost = false;
+    const fence = { held: async () => {
+      if (!lost) {
+        try { lost = (await client.query('SELECT pg_backend_pid() AS pid')).rows[0]?.pid !== pid; } catch { lost = true; }
+      }
+      if (lost) throw fenceLost();
+    } };
+    try { return { acquired: true, value: await operation(fence) }; }
+    finally {
+      let released = false;
+      if (!lost) {
+        try { released = (await client.query('SELECT pg_advisory_unlock(hashtextextended($1,0)) AS released', [key])).rows[0]?.released === true; }
+        catch { released = false; }
+      }
+      if (!released) {
+        process.stderr.write(`patient matching: apply fence ${lost ? 'lost' : 'not released'}; its connection is closed\n`);
+        // `end()` marks the client ending; the pool removes it at release instead of reusing a session that may hold the fence.
+        try { await client.end?.(); } catch { /* the session is gone either way */ }
+      }
+    }
+  });
+  // Never borrow an enclosing transaction's client: a session lock taken there would outlive that transaction.
+  return typeof database.withoutTransactionClient === 'function' ? database.withoutTransactionClient(fenced) : fenced();
 }
 function ownsState(job, state) {
   return job.payload.action === 'refresh' ? state?.payload.refresh?.jobId === job.id : state?.revision === job.payload.stateRevision;
@@ -268,101 +309,152 @@ export class PatientMatchingLifecycleWorker {
     return values.some(value => value !== false);
   }
 
-  /** The outcome has committed. Reacquire the admission fence and check activity again inside the stop. */
+  /** One short transaction; the work's nested reads and writes borrow its client. @param {(client:any)=>Promise<any>} work */
+  short(work) { return this.database.transaction(client => this.database.withTransactionClient(client, () => work(client))); }
+
+  /** The outcome has committed. Reacquire the admission fence and check activity again inside the stop; the stop waits on the
+   * runtime with no transaction open. */
   async releaseProofRuntime(project, generation) {
-    await this.database.transaction(client => this.database.withTransactionClient(client, async () => {
-      if (!await tryProjectLock(client, project)) return;
+    await withProjectFence(this.database, project, async fence => {
       const idle = async (ignoreStopping = false) => {
+        try { await fence.held(); } catch { return false; }
         if (this.runtime.runtimeGeneration(project) !== generation || await this.runtime.idleVerdict(project) !== 'idle'
           || await this.busy(project, { ignoreStopping })) return false;
         return this.runtime.activeProxyCountForProject(project) === 0 && this.runtime.runtimeGeneration(project) === generation;
       };
       if (await idle()) await this.runtime.stopIdleRuntime(project, { event: 'patient_matching_proof_finished', guard: () => idle(true) });
+    });
+  }
+  /** The immutable, content-addressed generation record, written by the lease holder before any runtime is replaced. It stands if
+   * the apply fails afterwards: it names files already on disk and is identical whoever writes it again. */
+  async recordGeneration(job, project, candidate) {
+    const id = `patient-matching:generation:${candidate.reference.generationHash}`;
+    const written = await this.jobs.withLease(job.userId, job.id, job.leaseToken, client => this.database.withTransactionClient(client, async () => {
+      const existing = await this.service.documents.get(project.userId, KIND, id);
+      if (existing && !same(existing.payload, candidate)) throw unavailable();
+      if (!existing) await this.service.documents.put(project.userId, KIND, id, candidate, { expectedRevision: 0, projectId: project.id, transactionClient: client });
+      return true;
     }));
+    if (!written) throw new HttpError(409, 'product_job_lease_lost', 'Apply ownership changed.');
+  }
+  /** What a rolled-back apply transaction used to close (`afterRollback`): the runtime this job created, when the apply fails after
+   * creating it. Only while the fence still keeps admission out — after a lost fence a prompt may already be in that runtime. */
+  async closeCreated(project, fence, generation, error) {
+    if (!generation || this.runtime.runtimeGeneration(project) !== generation) return;
+    try { await fence.held(); } catch { return; }
+    const live = this.runtime.runtimes?.get?.(this.runtime.key(project));
+    if (!live || typeof this.runtime.closeRejectedStart !== 'function') return;
+    try { await this.runtime.closeRejectedStart(project, live, error); }
+    catch (failure) { process.stderr.write(`patient matching: failed apply runtime cleanup for ${project.id} (${failure?.code ?? 'failed'})\n`); }
   }
   /** @param {any} job */
   async runClaimed(job) {
     if (job.kind !== PATIENT_MATCHING_LIFECYCLE_JOB) throw unavailable();
     let proofProject = null, proofGeneration = null;
     let lost = false, renewal = Promise.resolve();
-    const renew = async () => { if (lost || !await this.jobs.renew(job.userId, job.id, job.leaseToken, this.leaseMs)) { lost = true; throw new HttpError(409, 'product_job_lease_lost', 'Apply ownership changed.'); } };
+    const leaseLost = () => new HttpError(409, 'product_job_lease_lost', 'Apply ownership changed.');
+    const renew = async () => { if (lost || !await this.jobs.renew(job.userId, job.id, job.leaseToken, this.leaseMs)) { lost = true; throw leaseLost(); } };
     const timer = setInterval(() => { renewal = renewal.then(renew).catch(() => { lost = true; }); }, Math.floor(this.leaseMs / 3)); timer.unref();
     const defer = () => this.jobs.fail(job.userId, job.id, job.leaseToken, { code: 'plugin_runtime_busy', message: 'Waiting for current work to finish.' }, { retry: true, refundAttempt: true });
     try {
-      return await this.database.transaction(client => this.database.withTransactionClient(client, async () => {
-        if (!await tryProjectLock(client, { userId: job.userId, id: job.projectId })) return defer();
-        const project = await this.service.access({ id: job.payload.actorId }, job.projectId, { manage: true, client });
-        if (project.userId !== job.userId || !same(await this.service.scope(project, client), job.payload.scope)
-          || (project.extensionMembershipEpoch ?? null) !== job.payload.actorMembershipEpoch) throw unavailable();
-        const state = await this.service.current(project);
-        if (!ownsState(job, state)) return this.jobs.finish(job.userId, job.id, job.leaseToken, { superseded: true });
-        if (!this.runtime.runtimeGeneration(project)) proofProject = project;
-        const replace = async candidate => {
-          // A runtime already there, including one started during preparation, belongs to its caller.
-          const result = await this.runtime.replacePatientMatchingGeneration(project, candidate);
-          if (!result.runtimeGeneration || (result.replacedGeneration && result.replacedGeneration !== proofGeneration)) proofProject = null;
-          proofGeneration = result.runtimeGeneration;
+      // The fence is held for the whole apply, as before; no transaction is. Every database step below is its own short transaction.
+      const fenced = await withProjectFence(this.database, { userId: job.userId, id: job.projectId }, async fence => {
+        const authorize = async client => {
+          const project = await this.service.access({ id: job.payload.actorId }, job.projectId, { manage: true, client });
+          if (project.userId !== job.userId || !same(await this.service.scope(project, client), job.payload.scope)
+            || (project.extensionMembershipEpoch ?? null) !== job.payload.actorMembershipEpoch) throw unavailable();
+          return project;
         };
-        if (await this.busy(project)) return defer();
-        const selected = state.payload.selected, previous = state.payload.effective;
-        let candidate = null;
-        if (selected?.enabled) {
-          const entry = this.service.catalogue.get(selected.releaseId);
-          if (!entry) throw new HttpError(503, 'patient_matching_release_unavailable', 'The selected patient matching release is unavailable.');
-          if (await this.service.workerImageIdentity() !== entry.workerImageDigest) throw new HttpError(503, 'patient_matching_worker_unavailable', 'The patient matching worker image does not match the release.');
-          candidate = await preparePatientMatchingGeneration(this.service.config, project, state.payload.scope, entry, (await this.runtime.inspectRuntimeImage())?.imageId);
-          const id = `patient-matching:generation:${candidate.reference.generationHash}`, existing = await this.service.documents.get(project.userId, KIND, id);
-          if (existing && !same(existing.payload, candidate)) throw unavailable();
-          if (!existing) await this.service.documents.put(project.userId, KIND, id, candidate, { expectedRevision: 0, projectId: project.id, transactionClient: client });
-        }
-        await renew(); if (await this.busy(project)) return defer();
-        const guard = async () => {
-          await renew();
-          const authorized = await this.service.access({ id: job.payload.actorId }, job.projectId, { manage: true, client });
-          if (authorized.userId !== job.userId || !same(await this.service.scope(authorized, client), job.payload.scope)
-            || (authorized.extensionMembershipEpoch ?? null) !== job.payload.actorMembershipEpoch) throw unavailable();
-          if ((await this.service.current(project))?.revision !== state.revision) throw new HttpError(409, 'product_revision_conflict', 'Patient matching settings changed.');
-        };
-        let proof, phase = selected ? selected.enabled ? 'effective' : 'disabled' : 'uninstalled', failure = null;
-        try {
-          await replace(candidate);
-          await guard(); proof = await this.runtime.probePatientMatchingGeneration(project, candidate); await guard();
-        } catch (error) {
-          if (lost || error.code === 'product_job_lease_lost') throw error;
-          if (job.payload.action === 'refresh' && error.code === 'plugin_runtime_busy') return defer();
-          failure = error.code ?? 'patient_matching_apply_failed';
-          // Restore only the exact previous admitted code; fall back to the ordinary assistant when it cannot load.
-          let restore = previous;
-          if (restore) {
-            try {
-              const admitted = this.service.catalogue.get(restore.release.releaseId), { artifactPath: _path, ...release } = admitted ?? {};
-              if (!admitted || !same(release, restore.release) || await this.service.workerImageIdentity() !== admitted.workerImageDigest || (await this.runtime.inspectRuntimeImage())?.imageId !== restore.runtimeImageDigest) throw unavailable();
-              restore = await verifyPatientMatchingGeneration(this.service.config, project, restore.reference);
-            }
-            catch { restore = null; }
-          }
-          try {
-            await replace(restore);
-            proof = await this.runtime.probePatientMatchingGeneration(project, restore);
-          } catch {
-            restore = null;
-            await replace(null);
-            proof = await this.runtime.probePatientMatchingGeneration(project, null);
-          }
-          await guard();
-          candidate = restore; phase = 'rolled-back';
-        }
-        if (!proof || proof.runtimeGeneration !== this.runtime.runtimeGeneration(project) || !same(proof.reference, candidate?.reference)) throw unavailable();
-        if (failure && job.payload.action === 'refresh') {
-          return this.failRefresh(job, project, state, statePointer(candidate), proof.runtimeGeneration, failure, client);
-        }
-        return this.jobs.finishWithLease(job.userId, job.id, job.leaseToken, { phase, reference: candidate?.reference ?? null, failure }, async transactionClient => {
-          await guard(); await this.service.documents.put(project.userId, KIND, state.id, { ...state.payload, phase, refresh: null, effective: statePointer(candidate),
-            lastGood: phase === 'effective' ? previous ?? statePointer(candidate) : state.payload.lastGood, runtimeGeneration: proof.runtimeGeneration, failure },
-          { expectedRevision: state.revision, projectId: project.id, transactionClient });
+        const { project, state } = await this.short(async client => {
+          const authorized = await authorize(client);
+          return { project: authorized, state: await this.service.current(authorized) };
         });
-      }));
+        if (!ownsState(job, state)) return this.jobs.finish(job.userId, job.id, job.leaseToken, { superseded: true });
+        try {
+          if (!this.runtime.runtimeGeneration(project)) proofProject = project;
+          const replace = async candidate => {
+            // A runtime already there, including one started during preparation, belongs to its caller.
+            const result = await this.runtime.replacePatientMatchingGeneration(project, candidate);
+            if (!result.runtimeGeneration || (result.replacedGeneration && result.replacedGeneration !== proofGeneration)) proofProject = null;
+            proofGeneration = result.runtimeGeneration;
+          };
+          if (await this.busy(project)) return await defer();
+          const selected = state.payload.selected, previous = state.payload.effective;
+          let candidate = null;
+          if (selected?.enabled) {
+            const entry = this.service.catalogue.get(selected.releaseId);
+            if (!entry) throw new HttpError(503, 'patient_matching_release_unavailable', 'The selected patient matching release is unavailable.');
+            if (await this.service.workerImageIdentity() !== entry.workerImageDigest) throw new HttpError(503, 'patient_matching_worker_unavailable', 'The patient matching worker image does not match the release.');
+            candidate = await preparePatientMatchingGeneration(this.service.config, project, state.payload.scope, entry, (await this.runtime.inspectRuntimeImage())?.imageId);
+            await this.recordGeneration(job, project, candidate);
+          }
+          await fence.held(); await renew(); if (await this.busy(project)) return await defer();
+          /** The fence, the lease, the owner's authorization and the revision, read again: in its own short transaction, or in the
+           * transaction about to write (`client`), so the check and the write commit together. @param {any} [client] */
+          const guard = async client => {
+            await fence.held(); await renew();
+            const check = async transactionClient => {
+              await authorize(transactionClient);
+              if ((await this.service.current(project))?.revision !== state.revision) throw new HttpError(409, 'product_revision_conflict', 'Patient matching settings changed.');
+            };
+            return client ? check(client) : this.short(check);
+          };
+          let proof, phase = selected ? selected.enabled ? 'effective' : 'disabled' : 'uninstalled', failure = null;
+          try {
+            await replace(candidate);
+            await guard(); proof = await this.runtime.probePatientMatchingGeneration(project, candidate); await guard();
+          } catch (error) {
+            if (lost || error.code === 'product_job_lease_lost') throw error;
+            if (job.payload.action === 'refresh' && error.code === 'plugin_runtime_busy') return await defer();
+            failure = error.code ?? 'patient_matching_apply_failed';
+            // Restore only the exact previous admitted code; fall back to the ordinary assistant when it cannot load.
+            let restore = previous;
+            if (restore) {
+              try {
+                const admitted = this.service.catalogue.get(restore.release.releaseId), { artifactPath: _path, ...release } = admitted ?? {};
+                if (!admitted || !same(release, restore.release) || await this.service.workerImageIdentity() !== admitted.workerImageDigest || (await this.runtime.inspectRuntimeImage())?.imageId !== restore.runtimeImageDigest) throw unavailable();
+                restore = await verifyPatientMatchingGeneration(this.service.config, project, restore.reference);
+              }
+              catch { restore = null; }
+            }
+            await fence.held();
+            try {
+              await replace(restore);
+              proof = await this.runtime.probePatientMatchingGeneration(project, restore);
+            } catch {
+              restore = null;
+              await fence.held();
+              await replace(null);
+              proof = await this.runtime.probePatientMatchingGeneration(project, null);
+            }
+            await guard();
+            candidate = restore; phase = 'rolled-back';
+          }
+          if (!proof || proof.runtimeGeneration !== this.runtime.runtimeGeneration(project) || !same(proof.reference, candidate?.reference)) throw unavailable();
+          if (failure && job.payload.action === 'refresh') {
+            const failed = await this.jobs.withLease(job.userId, job.id, job.leaseToken, client => this.database.withTransactionClient(client, async () => {
+              await guard(client);
+              return this.failRefresh(job, project, state, statePointer(candidate), proof.runtimeGeneration, failure, client);
+            }));
+            if (!failed) throw leaseLost();
+            return failed;
+          }
+          return await this.jobs.finishWithLease(job.userId, job.id, job.leaseToken, { phase, reference: candidate?.reference ?? null, failure },
+            transactionClient => this.database.withTransactionClient(transactionClient, async () => {
+              await guard(transactionClient);
+              await this.service.documents.put(project.userId, KIND, state.id, { ...state.payload, phase, refresh: null, effective: statePointer(candidate),
+                lastGood: phase === 'effective' ? previous ?? statePointer(candidate) : state.payload.lastGood, runtimeGeneration: proof.runtimeGeneration, failure },
+              { expectedRevision: state.revision, projectId: project.id, transactionClient });
+            }));
+        } catch (error) {
+          await this.closeCreated(project, fence, proofGeneration, error);
+          throw error;
+        }
+      });
+      if (!fenced.acquired) return await defer();
+      return fenced.value;
     } catch (error) {
+      // A lost lease or a lost fence publishes nothing: the lease ends and the job is claimed again, from the start.
       if (lost || error.code === 'product_job_lease_lost') return null;
       return await this.jobs.withLease(job.userId, job.id, job.leaseToken, client => this.database.withTransactionClient(client, async () => {
         // Only record failure against the original owner, scope and still-current job.

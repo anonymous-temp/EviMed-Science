@@ -55,8 +55,8 @@ export async function apply(ctx, config) {
   const bySession = new Map()
 
   const digest = (/** @type {any} */ value) => {
-    // A stable non-cryptographic id is all a table key needs; the receipt's
-    // digests are the ones that must be verifiable, and they are sha256.
+    // This fingerprints an observed payload. Row identity uses the document
+    // metadata directly, and verifiable artifact digests use SHA-256.
     let hash = 2166136261
     for (let index = 0; index < value.length; index += 1) {
       hash ^= value.charCodeAt(index)

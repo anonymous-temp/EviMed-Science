@@ -4,6 +4,9 @@ Fetches the safety-relevant sections (boxed_warning / adverse_reactions /
 warnings / warnings_and_cautions) via the openFDA label endpoint and asks
 the Flash-tier LLM to classify each target ADR as ``labeled`` /
 ``partially_labeled`` / ``unlabeled`` with verbatim sentence-level quotes.
+When the model saw an excerpt of the label (a long section is cut to its head
+plus a window around each hit) and found nothing, the verdict is
+``undetermined``: absence from an excerpt is not absence from the label.
 
 Anti-hallucination guard: every returned quote is verified deterministically
 against the fetched label text; quotes that are not literal substrings are
@@ -21,6 +24,7 @@ from pydantic import BaseModel, Field
 
 from safety_agent.core.exceptions import LLMError, NoResults, OpenFDAError
 from safety_agent.core.logging import get_logger
+from safety_agent.normalize.vocabulary import american_variants, spelling_variants
 from safety_agent.openfda.client import DrugLabel, OpenFDAClient
 
 logger = get_logger(__name__)
@@ -33,6 +37,17 @@ LABEL_SECTIONS = ("boxed_warning", "adverse_reactions", "warnings", "warnings_an
 _HEAD_CHARS = 2000
 _HIT_WINDOW = 600
 _MAX_SECTION_CHARS = 8000
+#: Words of a multi-word PT that say nothing about which reaction it is; a hit
+#: on them alone would pull unrelated windows into the prompt. A closed list of
+#: search-needle stop words, not a judgement over the label's language.
+_GENERIC_PT_WORDS = frozenset(
+    {
+        "increased", "decreased", "abnormal", "disorder", "disease", "syndrome",
+        "issue", "event", "reaction", "associated", "related", "other", "with",
+        "and", "due", "the", "of", "in", "for", "from", "site", "level", "levels",
+    }
+)
+_MIN_WORD_CHARS = 4
 
 
 class LabelQuote(BaseModel):
@@ -42,7 +57,9 @@ class LabelQuote(BaseModel):
 
 class LabelCheckResult(BaseModel):
     reaction: str
-    status: Literal["labeled", "partially_labeled", "unlabeled"]
+    #: ``undetermined``: the label text shown to the model was an excerpt and no
+    #: mention was found in it, so "not labeled" cannot be concluded.
+    status: Literal["labeled", "partially_labeled", "unlabeled", "undetermined"]
     quotes: list[LabelQuote] = Field(default_factory=list)
 
 
@@ -107,7 +124,7 @@ async def check_label_coverage(
         )
     truncation_note = (
         "说明书原文过长,对照基于各章节开头+目标 ADR 命中窗口的节选文本,"
-        "「未标注」结论可能受截断影响。"
+        "节选中未找到的 ADR 记为「未确定」。"
         if truncated
         else ""
     )
@@ -136,11 +153,24 @@ async def check_label_coverage(
         )
 
     checks, dropped, missing = _verify_output(output, reactions, sections)
+    undetermined = 0
+    if truncated:
+        # The model saw an excerpt. Finding nothing in an excerpt is not finding
+        # nothing in the label, and "unlabeled" next to a signal reads as a new one.
+        undetermined = sum(1 for check in checks if check.status == "unlabeled")
+        checks = [
+            check.model_copy(update={"status": "undetermined"})
+            if check.status == "unlabeled"
+            else check
+            for check in checks
+        ]
     note = ""
     if dropped:
         note += f"已剔除 {dropped} 条无法在说明书原文中定位的引用句(防编造校验)。"
     if missing:
         note += "LLM 未给出判定的 ADR:" + "、".join(missing) + "。"
+    if undetermined:
+        note += f"{undetermined} 个 ADR 在节选文本中未找到,记为「未确定」而非「未标注」。"
     if truncation_note:
         note += truncation_note
     return LabelCheckReport(
@@ -173,11 +203,12 @@ def _collect_sections(
         if not text.strip():
             continue
         chunks = [text[:_HEAD_CHARS]]
-        for term in reactions:
-            term = term.strip()
-            if not term:
-                continue
-            for match in re.finditer(re.escape(term), text, re.IGNORECASE):
+        # The PT itself first, then its spelling variants ("diarrhoea" is
+        # "diarrhea" in a US label), then its content words ("prostatic
+        # specific antigen increased" -> "prostatic", "specific", "antigen").
+        needles = [needle for tier in _needle_tiers(reactions) for needle in tier]
+        for needle in dict.fromkeys(needles):
+            for match in re.finditer(re.escape(needle), text, re.IGNORECASE):
                 start = max(0, match.start() - _HIT_WINDOW)
                 chunks.append(text[start : match.end() + _HIT_WINDOW])
         merged_chunks: list[str] = []
@@ -189,6 +220,31 @@ def _collect_sections(
             truncated = True
         sections[name] = prompt_text
     return sections, truncated
+
+
+def _needle_tiers(
+    reactions: list[str] | tuple[str, ...],
+) -> tuple[list[str], list[str], list[str]]:
+    """(the PTs themselves, their spelling variants, their content words)."""
+    terms: list[str] = []
+    variants: list[str] = []
+    words: list[str] = []
+    for reaction in reactions:
+        term = " ".join(reaction.split()).casefold()
+        if not term:
+            continue
+        terms.append(term)
+        variants.extend(spelling_variants(term))
+        variants.extend(american_variants(term))
+        if " " in term:
+            words.extend(
+                word
+                for word in term.split(" ")
+                if len(word) >= _MIN_WORD_CHARS
+                and word not in _GENERIC_PT_WORDS
+                and word.isalpha()
+            )
+    return terms, variants, words
 
 
 def _label_refs(labels: list[DrugLabel]) -> list[str]:

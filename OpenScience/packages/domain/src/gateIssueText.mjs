@@ -94,6 +94,8 @@ export const GATE_CHECK_TITLES_ZH = Object.freeze({
   'reference-list-duplication': '同一文献被重复编号',
   'reference-number-unresolved': '引用编号缺少文献条目',
   'claim-reference-identity': '引用编号指向了另一篇来源',
+  'claim-study-id-shape': '研究注册号格式不符',
+  'claim-study-id-conflict': '同一来源的研究标识不一致',
   'claim-inline-citation': '结论未配正文编号引用',
   'advisory-notes': '写作层面的改进建议',
   // A claim's structured appraisal (`appraisalStructure.mjs`, S6 2026-09-18):
@@ -111,6 +113,7 @@ export const GATE_CHECK_TITLES_ZH = Object.freeze({
   'citations-resolvable': '引用链接读者打不开',
   'deliverable-json-parse': '交付文件不是有效的 JSON',
   'structured-output': '结构化产物格式有误',
+  'revision-copy': '需核对仍保留的修订前表述',
   'clinical-content-trigger': '文件提到药品，用药内容仅供参考',
   // `fileDeliverable.mjs`: an ordinary file that exists, is not empty and opens as its format. Advice, never a withholding.
   'file-format': '文件可能无法正常打开',
@@ -315,6 +318,9 @@ export const GATE_CODE_TITLES_ZH = Object.freeze({
   run_report_rewritten: '修订时整篇重写了报告',
   run_report_shrunk: '修订后报告明显变短',
   run_receipt_mismatch: '回执之后交付文件被改动',
+  run_output_copies: '同名副本已保留在项目中',
+  run_revision_copy: GATE_CHECK_TITLES_ZH['revision-copy'],
+  run_revision_unchecked: '部分文件未完成修订核对',
   run_revision_not_accepted: '修订版未通过核验',
   run_files_changed_after_receipt: '回执之后又改动了交付文件',
   run_resubmit_not_dispatched: '补交回执的请求未能送达',

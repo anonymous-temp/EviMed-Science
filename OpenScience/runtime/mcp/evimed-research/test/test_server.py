@@ -95,6 +95,7 @@ class ToolContractTests(unittest.TestCase):
             "clinical_trial_search",
             "patent_search",
             "pharmacy_reference_search",
+            "research_knowledge_search",
             "drug_label_search",
             "adr_case_query",
             "adr_signal_analysis",
@@ -645,6 +646,20 @@ class AdapterTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"EVIMED_ADAPTER_TIMEOUT_SECONDS": "15", "EVIMED_ADAPTER_TIMEOUT_SECONDS_ADR_SIGNAL_ANALYSIS": "30"}):
             self.assertEqual(self.server._adapter_timeout_seconds({}, "adr_signal_analysis"), 30)
 
+    def test_drug_safety_publishes_an_optional_bounded_indication(self):
+        definition = next(
+            tool for tool in self.server.TOOL_DEFINITIONS if tool["name"] == "drug_safety_analysis"
+        )
+        schema = definition["inputSchema"]
+        self.assertEqual(schema["properties"]["indication"]["maxLength"], 200)
+        self.assertNotIn("indication", schema.get("required", ()))
+        result = self.server.call_tool(
+            "drug_safety_analysis",
+            {"action": "start", "drug": "darolutamide", "indication": "x" * 201},
+        )
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(result["error"]["code"], "invalid_input")
+
     def test_managed_status_rejects_waits_that_compete_with_mcp_deadline(self):
         result = self.server.call_tool(
             "drug_safety_analysis",
@@ -933,6 +948,51 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(len(selection["data"]["items"]), 2)
         self.assertTrue(all(item["scores"] is None for item in selection["data"]["items"]))
         self.assertTrue(any("not validated formulary scores" in item for item in selection["warnings"]))
+
+    def test_frozen_research_knowledge_is_optional_and_proxied(self):
+        name = "research_knowledge_search"
+        env = "EVIMED_RESEARCH_KNOWLEDGE_SEARCH_URL"
+        self.assertIn(name, self.server.OPTIONAL_TOOLS)
+        with mock.patch.dict(os.environ, {"EVIMED_DISABLED_TOOLS": name}):
+            enabled = {tool["name"] for tool in self.server.list_tools()}
+            self.assertNotIn(name, enabled)
+            self.assertIn("literature_search", enabled)
+        description = next(tool["description"] for tool in self.server.list_tools() if tool["name"] == name)
+        self.assertIn("without tool by default", description)
+        self.assertIn("weak suggestion", description)
+        schema = next(tool["inputSchema"] for tool in self.server.list_tools() if tool["name"] == name)
+        self.assertEqual(schema["required"], ["query"])
+        self.assertEqual(set(schema["properties"]), {"query", "tool", "kind", "since", "limit"})
+        args = dict(query="bias", tool="meta-analysis", kind="pitfall", since=2023, limit=20)
+        for invalid in ({}, dict(args, limit=0), dict(args, limit=21), dict(args, kind="finding"),
+                        dict(args, since=True), dict(args, tool=42)):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.server._validate(invalid, schema, "arguments")
+        os.environ.pop(env, None)
+        missing = self.server.call_tool(name, args)
+        self.assertEqual(missing["error"]["code"], "adapter_unconfigured")
+        self.assertIn(env, missing["summary"])
+        os.environ[env] = "http://adapter.internal/api/v1/evimed/research-knowledge-search"
+        source = dict(id="PMC1", source="PMC archive", url="https://pmc.ncbi.nlm.nih.gov/articles/PMC1/",
+                      retrievedAt="2026-12-13T00:00:00Z")
+        with mock.patch.object(self.server.NO_REDIRECT_OPENER, "open") as send:
+            response = send.return_value.__enter__.return_value
+            response.headers.get_content_type.return_value = "application/json"
+            response.read.return_value = json.dumps(dict(
+                status="success", summary="Archive matches", sources=[source],
+                data={"items": [{"family_count": 3}], "status": "ok"})).encode()
+            result = self.server.call_tool(name, args)
+            request = send.call_args.args[0]
+            self.assertEqual(request.full_url, os.environ[env])
+            self.assertEqual(request.get_method(), "POST")
+            self.assertEqual(json.loads(request.data), args)
+            self.assertEqual(result["data"]["items"], [{"family_count": 3}])
+            self.assertEqual(result["sources"][0]["url"], source["url"])
+            for state in ("empty", "unavailable"):
+                response.read.return_value = json.dumps(dict(
+                    status="warning", summary=state, warnings=[state], next_actions=["Continue."],
+                    data={"status": state, "items": []})).encode()
+                self.assertEqual(self.server.call_tool(name, args)["data"]["status"], state)
 
     def test_adapter_passes_scoped_context_and_preserves_sources(self):
         captured = {}

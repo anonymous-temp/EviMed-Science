@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "peer-review",
-  "version": "sha256:b74bd68cfb4eaaa73e67cf67e4640f73ab3748fc6ba0e2ff65d8563eab581978",
+  "version": "sha256:f8511efe71b590ac91981fed10f878049b87014de8e2237b1d1253c6e5ef0957",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
-    "nodes": 26,
+    "nodes": 27,
     "edges": 3,
     "byVia": {
       "schema": 3,
@@ -1024,6 +1024,65 @@
       "typeTags": [],
       "requiredTypeTags": [],
       "outputTypeTags": [],
+      "stateEffect": "none"
+    },
+    {
+      "name": "mcp__evimed__research_knowledge_search",
+      "source": "mcp",
+      "description": "Find methods, pitfalls and open problems in a frozen PMC archive by keyword (prefer English). Support counts distinct study families, with report counts separate and a source link for each quote. This reflects only the archive up to its freeze date, not a current literature search. Search without tool by default. A tool slug is only a weak suggestion from any contributing article. Filter by kind or latest report year (since). Background gaps may have been answered by the study.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "tool": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "method",
+              "pitfall",
+              "problem"
+            ]
+          },
+          "since": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 9999
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "query"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "declaredBy": "scripts/dev/build-tool-graph.mjs",
+        "note": "MCP publishes no output schema for this tool; these are the result fields an edge may depend on.",
+        "fields": [
+          {
+            "path": "items[].evidence[].pmcid",
+            "type": "pmid"
+          }
+        ]
+      },
+      "typeTags": [],
+      "requiredTypeTags": [],
+      "outputTypeTags": [
+        "pmid"
+      ],
       "stateEffect": "none"
     },
     {

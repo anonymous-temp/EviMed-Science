@@ -96,6 +96,7 @@
  */
 
 import { quoteIsPresent } from './clinicalEvidence.mjs'
+import { studyRegistryShapes } from './studyRegistryShapes.mjs'
 
 /**
  * @typedef {object} AppraisalIssue
@@ -195,8 +196,8 @@ const IDENTIFIER_PATTERNS = Object.freeze([
   ['doi', /^10\.\d{4,9}\/\S+$/],
   ['pmid', /^\d{1,8}$/],
   ['pmcid', /^PMC\d{4,10}$/i],
-  ['nct', /^NCT\d{8}$/i],
-  ['isrctn', /^ISRCTN\d{8}$/i],
+  ['nct', studyRegistryShapes.nct.full],
+  ['isrctn', studyRegistryShapes.isrctn.full],
   ['url', /^https?:\/\/\S+$/i],
 ])
 

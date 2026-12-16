@@ -97,7 +97,8 @@
         "signals.eb05",
         "signals.expected_count",
         "signals.gps_prior_id",
-        "signals.chi2_yates"
+        "signals.chi2_yates",
+        "signals.pt_category"
       ],
       "limitation": "Published confidence intervals, BCPNN and GPS/EBGM values are not exact numerical oracles unless the raw cohort and estimator/prior are identical; known-answer and fitted-prior tests own these fields.",
       "tests": [
@@ -134,10 +135,13 @@
         "drug_field",
         "ps_only",
         "drug_field_used",
+        "drug_coverage",
         "data_source",
         "suspect_binding",
         "suspect_roles",
         "administration_routes",
+        "route_binding",
+        "scope_audit",
         "study_date_from",
         "study_date_to",
         "background_date_from",
@@ -163,7 +167,21 @@
         "tests/test_faers_frozen.py",
         "tests/test_pipeline.py",
         "tests/test_api.py",
-        "tests/test_report.py"
+        "tests/test_report.py",
+        "tests/test_role_route_scope_properties.py"
+      ]
+    },
+    {
+      "id": "indication_stratum",
+      "coverage_type": "deterministic_contract",
+      "fields": [
+        "indication",
+        "indication_stratum",
+        "signals.indication_stratum"
+      ],
+      "limitation": "The same-indication stratum is checked as U ∩ I against brute-force counts over synthetic report-level data and the main universe's subset properties; openFDA's report-level indication match and live count drift are disclosed, not validated against a publication.",
+      "tests": [
+        "tests/test_indication_stratum.py"
       ]
     }
   ]

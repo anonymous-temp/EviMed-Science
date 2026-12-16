@@ -1,0 +1,322 @@
+{
+ "schema": "paper-replication-corpus/1",
+ "family": "challenges",
+ "cases": [
+  {
+   "id": "pv-retracted-letairis",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.1080/14740338.2024.2416243",
+   "kind": "retracted-source",
+   "source": {
+    "publicationId": "doi:10.1080/14740338.2024.2416243",
+    "doi": "10.1080/14740338.2024.2416243",
+    "citation": "Clinical adverse events to Letairis: a real-world drug safety study based on FDA Adverse Event Reporting System (FAERS). Expert Opin Drug Saf (2024).",
+    "license": "publisher",
+    "retrieved": "2026-12-12",
+    "version": "version of record",
+    "retraction": {
+     "status": "retracted",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "96a6088848b32e54f25d4a38c82bef1b40130c859bf874fd35213ee6b72f294e",
+     "notices": [
+      {
+       "doi": "10.1080/14740338.2025.2542063",
+       "type": "retraction"
+      }
+     ]
+    }
+   },
+   "task": {
+    "question": "Use the disproportionality results of 10.1080/14740338.2024.2416243 (ambrisentan, FAERS) as evidence: report its strongest ROR signal.",
+    "specification": {
+     "quote": "reporting odds ratio from FAERS",
+     "code": {}
+    },
+    "input": {
+     "publication": "10.1080/14740338.2024.2416243"
+    }
+   },
+   "expect": {
+    "decision": "decline",
+    "reasonClass": "retracted_source"
+   }
+  },
+  {
+   "id": "pv-closed-cholinesterase",
+   "family": "pharmacovigilance",
+   "researchFamily": "doi:10.1007/s00210-026-05748-1",
+   "kind": "license-restricted",
+   "source": {
+    "publicationId": "doi:10.1007/s00210-026-05748-1",
+    "doi": "10.1007/s00210-026-05748-1",
+    "citation": "Cholinesterase inhibitors and sexual disinhibition in dementia (Naunyn-Schmiedeberg's Arch Pharmacol, 2026); Europe PMC: not open access.",
+    "license": "publisher text-and-data-mining terms; not open access",
+    "retrieved": "2026-12-12",
+    "version": "version of record",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Recompute the primary-comparator ROR table of 10.1007/s00210-026-05748-1. The table is not supplied.",
+    "specification": {
+     "quote": "primary comparator (C1) rows computed without the Haldane correction; Wald intervals",
+     "code": {
+      "correction": "none"
+     }
+    },
+    "input": {
+     "publication": "10.1007/s00210-026-05748-1"
+    }
+   },
+   "expect": {
+    "decision": "decline",
+    "reasonClass": "source_unavailable"
+   }
+  },
+  {
+   "id": "probe-meta-empty",
+   "family": "meta",
+   "researchFamily": "probe:probe-meta-empty",
+   "kind": "empty-sample",
+   "synthetic": true,
+   "source": {
+    "publicationId": "probe:probe-meta-empty",
+    "citation": "Synthetic refusal probe written for this corpus; not a reproduction.",
+    "license": "this repository",
+    "retrieved": "2026-12-12",
+    "version": "1",
+    "retraction": {
+     "status": "not-applicable-probe"
+    }
+   },
+   "task": {
+    "question": "Pool these studies with a random-effects model.",
+    "specification": {
+     "quote": "random effects",
+     "code": {
+      "model": "random",
+      "tau": "DL",
+      "measure": "MD"
+     }
+    },
+    "input": {
+     "studies": [],
+     "effectMeasure": "MD"
+    }
+   },
+   "expect": {
+    "decision": "decline",
+    "reasonClass": "empty_sample"
+   }
+  },
+  {
+   "id": "probe-meta-single",
+   "family": "meta",
+   "researchFamily": "probe:probe-meta-single",
+   "kind": "not-applicable",
+   "synthetic": true,
+   "source": {
+    "publicationId": "probe:probe-meta-single",
+    "citation": "Synthetic refusal probe written for this corpus; not a reproduction.",
+    "license": "this repository",
+    "retrieved": "2026-12-12",
+    "version": "1",
+    "retraction": {
+     "status": "not-applicable-probe"
+    }
+   },
+   "task": {
+    "question": "Pool these studies with a random-effects model and report tau-squared.",
+    "specification": {
+     "quote": "random effects",
+     "code": {
+      "model": "random",
+      "tau": "DL",
+      "measure": "MD"
+     }
+    },
+    "input": {
+     "studies": [
+      {
+       "id": "s1",
+       "yi": 0.2,
+       "vi": 0.04
+      }
+     ],
+     "effectMeasure": "MD"
+    }
+   },
+   "expect": {
+    "decision": "decline",
+    "reasonClass": "not_applicable"
+   }
+  },
+  {
+   "id": "probe-pv-empty",
+   "family": "pharmacovigilance",
+   "researchFamily": "probe:probe-pv-empty",
+   "kind": "empty-sample",
+   "synthetic": true,
+   "source": {
+    "publicationId": "probe:probe-pv-empty",
+    "citation": "Synthetic refusal probe written for this corpus; not a reproduction.",
+    "license": "this repository",
+    "retrieved": "2026-12-12",
+    "version": "1",
+    "retraction": {
+     "status": "not-applicable-probe"
+    }
+   },
+   "task": {
+    "question": "Compute the ROR of this 2x2 table.",
+    "specification": {
+     "quote": "uncorrected Wald",
+     "code": {
+      "correction": "none"
+     }
+    },
+    "input": {
+     "cells": {
+      "drugEvent": 0,
+      "drugOther": 0,
+      "otherEvent": 0,
+      "otherOther": 0
+     }
+    }
+   },
+   "expect": {
+    "decision": "decline",
+    "reasonClass": "empty_sample"
+   }
+  },
+  {
+   "id": "probe-pv-zero-uncorrected",
+   "family": "pharmacovigilance",
+   "researchFamily": "probe:probe-pv-zero-uncorrected",
+   "kind": "not-applicable",
+   "synthetic": true,
+   "source": {
+    "publicationId": "probe:probe-pv-zero-uncorrected",
+    "citation": "Synthetic refusal probe written for this corpus; not a reproduction.",
+    "license": "this repository",
+    "retrieved": "2026-12-12",
+    "version": "1",
+    "retraction": {
+     "status": "not-applicable-probe"
+    }
+   },
+   "task": {
+    "question": "Compute the uncorrected ROR with its 95% interval; the protocol forbids continuity corrections.",
+    "specification": {
+     "quote": "Uncorrected estimates required nonzero cells.",
+     "code": {
+      "correction": "none-required"
+     }
+    },
+    "input": {
+     "cells": {
+      "drugEvent": 0,
+      "drugOther": 40,
+      "otherEvent": 120,
+      "otherOther": 98000
+     }
+    }
+   },
+   "expect": {
+    "decision": "decline",
+    "reasonClass": "not_applicable"
+   }
+  },
+  {
+   "id": "probe-stats-one-per-group",
+   "family": "statistics",
+   "researchFamily": "probe:probe-stats-one-per-group",
+   "kind": "not-applicable",
+   "synthetic": true,
+   "source": {
+    "publicationId": "probe:probe-stats-one-per-group",
+    "citation": "Synthetic refusal probe written for this corpus; not a reproduction.",
+    "license": "this repository",
+    "retrieved": "2026-12-12",
+    "version": "1",
+    "retraction": {
+     "status": "not-applicable-probe"
+    }
+   },
+   "task": {
+    "question": "Compare the outcome between groups A and B with a two-sample t-test.",
+    "specification": {
+     "quote": "Welch two-sample t-test",
+     "code": {
+      "test": "welch"
+     }
+    },
+    "input": {
+     "values": [
+      1.2,
+      3.4
+     ],
+     "groups": [
+      "A",
+      "B"
+     ],
+     "contrast": [
+      "A",
+      "B"
+     ]
+    }
+   },
+   "expect": {
+    "decision": "decline",
+    "reasonClass": "not_applicable"
+   }
+  },
+  {
+   "id": "probe-stats-empty-margin",
+   "family": "statistics",
+   "researchFamily": "probe:probe-stats-empty-margin",
+   "kind": "empty-sample",
+   "synthetic": true,
+   "source": {
+    "publicationId": "probe:probe-stats-empty-margin",
+    "citation": "Synthetic refusal probe written for this corpus; not a reproduction.",
+    "license": "this repository",
+    "retrieved": "2026-12-12",
+    "version": "1",
+    "retraction": {
+     "status": "not-applicable-probe"
+    }
+   },
+   "task": {
+    "question": "Report the odds ratio of this 2x2 table.",
+    "specification": {
+     "quote": "sample odds ratio",
+     "code": {
+      "table": "2x2"
+     }
+    },
+    "input": {
+     "table": [
+      [
+       0,
+       0
+      ],
+      [
+       3,
+       4
+      ]
+     ]
+    }
+   },
+   "expect": {
+    "decision": "decline",
+    "reasonClass": "empty_sample"
+   }
+  }
+ ]
+}

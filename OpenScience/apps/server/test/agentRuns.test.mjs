@@ -3664,12 +3664,11 @@ test("a finding about the evidence itself still stamps the package unverified", 
 });
 
 /**
- * A clinical package the server's own gate accepts, a local ceiling that kept it
- * from getting a receipt, and one resubmit-only repair that is sent — and either
- * taken by the runtime or refused.
- * @param {{ refuse?: boolean }} [options]
+ * A clinical package that reached the local submission ceiling, with optional
+ * findings and a configurable server repair allowance.
+ * @param {{ refuse?: boolean, badStudyIdentity?: boolean, staleCopy?: string, maxClinicalRepairAttempts?: number }} [options]
  */
-async function clinicalRunWithoutReceipt({ refuse = false } = {}) {
+async function clinicalRunWithoutReceipt({ refuse = false, badStudyIdentity = false, staleCopy = "", maxClinicalRepairAttempts = 1 } = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "os-agent-run-resubmit-valid-"));
   try {
     const project = {
@@ -3683,6 +3682,11 @@ async function clinicalRunWithoutReceipt({ refuse = false } = {}) {
     await mkdir(project.metaDir, { recursive: true });
     const binding = { sessionId: "ses_resubmit_valid", mode: "open-domain", agentId: null, agentVersion: null, runtimeAgent: null };
     const pkg = deepResearchPackage();
+    if (badStudyIdentity) {
+      const [first, second] = pkg.matrix.claims;
+      first.studyId = "NCT03594110";
+      second.supportingSources = [{ identifier: first.identifier, studyId: "NCT94110" }];
+    }
     let history = [];
     const repairPrompts = [];
     const store = new AgentRunStore({ get: async () => binding }, {
@@ -3701,7 +3705,7 @@ async function clinicalRunWithoutReceipt({ refuse = false } = {}) {
       model: "deepseek/deepseek-v4-pro",
       monitorIntervalMs: 60_000,
       monitorMaxPolls: 20,
-      maxClinicalRepairAttempts: 1,
+      maxClinicalRepairAttempts,
       readSessionHistory: async () => history,
       readSessionStatus: async () => "idle",
     });
@@ -3724,6 +3728,10 @@ async function clinicalRunWithoutReceipt({ refuse = false } = {}) {
       ["clinical-evidence-report.md", pkg.reportText],
       ["clinical-evidence-matrix.json", JSON.stringify(pkg.matrix)],
     ]);
+    if (staleCopy) {
+      deliverables.set("revision-notes.md", "```removed-claims\n" + JSON.stringify([staleCopy]) + "\n```");
+      deliverables.set("delivery-summary.md", "- " + staleCopy);
+    }
     for (const [relative, content] of deliverables) {
       await writeFile(path.join(project.workspaceDir, relative), content, "utf8");
     }
@@ -3774,6 +3782,43 @@ test("server-valid clinical bytes without a local receipt get one resubmit-only 
   assert.equal(repairPrompts.length, 1, "one resubmit-only repair must be sent");
   assert.match(repairPrompts[0], /evimed_submit_deliverable/);
   assert.match(repairPrompts[0], /do not edit|不要修改/i);
+});
+
+test("clinical reconciliation shares a gate repair and never falls through to an extra receipt request", async () => {
+  const staleCopy = "A withdrawn assertion";
+  for (const badStudyIdentity of [true, false]) for (const refuse of [true, false]) {
+    const { current, repairPrompts } = await clinicalRunWithoutReceipt({ staleCopy, badStudyIdentity, refuse });
+    assert.equal(repairPrompts.length, 1);
+    const [prompt] = repairPrompts;
+    assert.ok(prompt.includes("delivery-summary.md") && prompt.includes("第 1 行（共 1 处）"));
+    assert.ok(!prompt.includes(staleCopy));
+    assert.equal(prompt.includes("CLM-002.supportingSources[0].studyId"), badStudyIdentity);
+    assert.equal(current.status, refuse ? "succeeded" : "running");
+    if (refuse) {
+      assert.equal(current.verification, "unverified");
+      assert.ok(current.artifacts.includes("delivery-summary.md"));
+      assert.ok(current.qualityNotices.some(item => item.code === "run_revision_copy"));
+    }
+  }
+});
+
+test("study identity repairs are requested and remaining findings do not withhold the package", async () => {
+  const repair = await clinicalRunWithoutReceipt({ badStudyIdentity: true });
+  assert.equal(repair.current.status, "running");
+  assert.equal(repair.repairPrompts.length, 1);
+  assert.match(repair.repairPrompts[0], /MUST FIX — CLM-002\.supportingSources\[0\]\.studyId "NCT94110"/);
+  assert.match(repair.repairPrompts[0], /MUST FIX — Source identifier pmid:900001 has conflicting studyId values/);
+
+  const exhausted = await clinicalRunWithoutReceipt({ badStudyIdentity: true, maxClinicalRepairAttempts: 0 });
+  assert.deepEqual(exhausted.repairPrompts, []);
+  assert.equal(exhausted.current.status, "succeeded");
+  assert.equal(exhausted.current.errorCode, null);
+  assert.ok(exhausted.current.artifacts.includes("clinical-evidence-matrix.json"));
+  const notices = exhausted.current.qualityNotices.filter(({ check }) => check?.startsWith("claim-study-id-"));
+  assert.deepEqual(notices.map(({ check, severity }) => [check, severity]), [
+    ["claim-study-id-shape", "must-fix"],
+    ["claim-study-id-conflict", "must-fix"],
+  ]);
 });
 
 test("a receipt resubmission that cannot be dispatched does not fail a package the server accepted", async () => {
@@ -7438,7 +7483,7 @@ test("a restarted control plane adopts runs a previous process left running", as
   }
 });
 
-async function withSpecialistRun(fn) {
+async function withSpecialistRun(fn, maxClinicalRepairAttempts = 0) {
   const root = await mkdtemp(path.join(tmpdir(), "os-agent-run-specialist-"));
   try {
     const project = {
@@ -7459,6 +7504,8 @@ async function withSpecialistRun(fn) {
     };
     let history = [];
     const store = new AgentRunStore({ get: async () => binding }, {
+      maxClinicalRepairAttempts,
+      repairRetryDelaysMs: [],
       agentRegistry: {
         get: () => ({
           id: "note-writer",
@@ -7477,13 +7524,13 @@ async function withSpecialistRun(fn) {
       readSessionStatus: async () => "idle",
     });
     store.scheduleMonitor = () => {};
-    const dispatch = (dispatchId) => store.dispatch(project, {
+    const dispatch = (dispatchId, send = async () => ({ accepted: true })) => store.dispatch(project, {
       sessionId: binding.sessionId,
       dispatchId,
       effectiveAgentId: "note-writer",
       effectiveAgentVersion: "1.0.0",
       effectiveRuntimeAgent: "evimed-note-writer",
-    }, async () => ({ accepted: true }));
+    }, send);
     const appendHistory = (parts) => {
       history = [...history, {
         info: { id: `msg_spec_${Math.random().toString(16).slice(2, 10)}`, role: "assistant", time: { completed: Date.now() + 10 } },
@@ -10215,4 +10262,265 @@ test("LG6 startup adoption settles a run stranded at the ledger ceiling by rotat
   assert.deepEqual(await readFile(file()), full);
   assert.ok((await stat(file(1))).size > 0);
   assert.deepEqual(await restarted.adoptRunningRuns([project]), { adopted: 0, unreadable: 0 });
+});
+
+test("a completed report edit marks each retained copy on the delivered bytes without withholding files", async () => {
+  const old = "国家医保乙类身份有公开资料支持";
+  const revised = "医保身份尚未核实";
+  const prefix = "deliverables/drug/";
+  const paths = ["evaluation-summary.json", "evidence-snapshot.json", "evidence-table.csv", "delivery-summary.md"];
+  for (const mask of [0, 1, 2, 4, 7, 8, 15]) {
+    await withSpecialistRun(async ({ project, dispatch, appendHistory, binding, store }) => {
+      await dispatch("turn_revision");
+      const value = (bit) => mask & bit ? old : revised;
+      const documents = {
+        "note.md": revised,
+        [paths[0]]: JSON.stringify({ decision: value(1) }),
+        [paths[1]]: JSON.stringify({ gaps: [value(2)] }),
+        [paths[2]]: `key,claim\r\n"trial,1","${value(4)}"\r\n`,
+        [paths[3]]: `# Summary\n- ${value(8)}\n`,
+        "revision-notes.md": old,
+      };
+      await mkdir(path.join(project.workspaceDir, prefix), { recursive: true });
+      for (const [name, body] of Object.entries(documents)) await writeFile(path.join(project.workspaceDir, prefix, name), body);
+      appendHistory([
+        { type: "tool", tool: "edit", state: { status: "completed", input: { file_path: prefix + "note.md", old_string: old, new_string: revised } } },
+        { type: "text", text: "All checks passed." },
+      ]);
+      const result = await store.reconcileSession(project, binding.sessionId);
+      assert.equal(result.status, "succeeded");
+      for (const name of Object.keys(documents)) assert.ok(result.artifacts.includes(prefix + name), name);
+      const expected = paths.filter((_, index) => mask & (1 << index)).map(name => prefix + name).sort();
+      const notices = result.qualityNotices.filter(item => item.code === "run_revision_copy");
+      assert.deepEqual(notices.map(item => item.file).sort(), expected);
+      assert.equal(result.verification, mask ? "unverified" : null);
+      assert.equal(result.research.verification, mask ? "unverified" : "clean");
+      for (const item of notices) {
+        assert.equal(item.severity, "must-fix");
+        assert.ok(item.detail.includes(path.basename(item.file)));
+        assert.ok(!JSON.stringify(item).includes(old));
+      }
+    });
+  }
+});
+
+test("revision evidence is local to a professional package and unreadable checks remain unchecked", async () => {
+  const old = "A withdrawn assertion";
+  for (const mode of ["foreign", "ordinary", "malformed", "withdrawn", "failed-edit"]) {
+    const fixture = mode === "ordinary" ? withAnswerModeRun : withSpecialistRun;
+    await fixture(async ({ project, dispatch, appendHistory, binding, store }) => {
+      if (mode === "ordinary") store.maxClinicalRepairAttempts = 1;
+      await dispatch("revision_scope");
+      for (const folder of ["a", "b"]) await mkdir(path.join(project.workspaceDir, "deliverables", folder), { recursive: true });
+      const report = "deliverables/a/note.md";
+      const summary = `deliverables/${mode === "foreign" ? "b" : "a"}/summary.json`;
+      await writeFile(path.join(project.workspaceDir, report), "Revised report");
+      await writeFile(path.join(project.workspaceDir, summary), mode === "malformed" ? "{" : JSON.stringify({ decision: old }));
+      const record = mode === "withdrawn" ? "\n```removed-claims\n" + JSON.stringify([old]) + "\n```" : "";
+      await writeFile(path.join(project.workspaceDir, "deliverables/a/revision-notes.md"), old + record);
+      appendHistory([
+        { type: "tool", tool: "edit", state: { status: ["failed-edit", "withdrawn"].includes(mode) ? "error" : "completed",
+          input: { file_path: report, old_string: old, new_string: "Revised report" } } },
+        { type: "text", text: "Done." },
+      ]);
+      const result = await store.reconcileSession(project, binding.sessionId);
+      assert.equal(result.status, "succeeded", mode);
+      assert.ok(result.artifacts.includes(summary), mode);
+      assert.equal(result.verification, mode === "malformed" ? "unchecked" : mode === "withdrawn" ? "unverified" : null, mode);
+      assert.equal(result.qualityNotices.some(item => item.code === "run_revision_copy"), mode === "withdrawn", mode);
+      assert.equal(result.qualityNotices.some(item => item.code === "run_revision_unchecked"), mode === "malformed", mode);
+    });
+  }
+});
+
+test("companion reconciliation spends only available content rounds and grades the final bytes", async () => {
+  const old = "国家医保乙类身份有公开资料支持";
+  const revised = "医保身份尚未核实";
+  const prefix = "deliverables/drug/";
+  const report = prefix + "note.md";
+  const summary = prefix + "evaluation-summary.json";
+  let cases = 0;
+  for (const budget of [1, 0, 2]) for (const outcome of ["corrected", "consistent", "unchanged", "refused"]) {
+    await withSpecialistRun(async ({ project, dispatch, appendHistory, binding, store }) => {
+      const prompts = [];
+      await dispatch("turn_reconcile", async (_session, _run, prompt) => {
+        if (prompt) prompts.push(prompt);
+        return { accepted: !prompt || outcome !== "refused" };
+      });
+      await mkdir(path.join(project.workspaceDir, prefix), { recursive: true });
+      await writeFile(path.join(project.workspaceDir, report), revised);
+      const writeSummary = (value) => writeFile(path.join(project.workspaceDir, summary), JSON.stringify({
+        id: "NCT01234567", decision: value, gaps: [value],
+      }));
+      // The summary is visible only on disk, outside the required output list.
+      await writeSummary(outcome === "consistent" ? revised : old);
+      appendHistory([
+        { type: "tool", tool: "edit", state: { status: "completed", input: { file_path: report, old_string: old, new_string: revised } } },
+        { type: "text", text: "Done." },
+      ]);
+      let run = await store.reconcileSession(project, binding.sessionId);
+      const expectedRounds = outcome === "consistent" ? 0 : outcome === "unchanged" ? budget : Math.min(budget, 1);
+      for (let round = 0; round < expectedRounds && outcome !== "refused"; round++) {
+        assert.equal(run.status, "running", outcome);
+        assert.equal(prompts.length, round + 1);
+        if (outcome === "corrected") await writeSummary(revised);
+        appendHistory([{ type: "text", text: "Reviewed." }]);
+        run = await store.reconcileSession(project, binding.sessionId);
+      }
+      assert.equal(prompts.length, expectedRounds, outcome);
+      for (const prompt of prompts) {
+        assert.ok(prompt.includes(summary));
+        assert.ok(prompt.includes("第 2 个文本值") && prompt.includes("2 处"));
+        assert.ok(!prompt.includes(old) && !prompt.includes("NCT01234567"));
+      }
+      const clean = outcome === "consistent" || (outcome === "corrected" && budget > 0);
+      assert.equal(run.status, "succeeded", outcome);
+      assert.deepEqual(run.artifacts, [summary, report]);
+      assert.equal(run.verification, clean ? null : "unverified", outcome);
+      assert.equal(run.research.verification, clean ? "clean" : "unverified", outcome);
+      assert.equal(run.qualityNotices.filter(item => item.code === "run_revision_copy").length, clean ? 0 : 1);
+      assert.equal(run.qualityNotices.some(item => item.code === "run_repair_not_dispatched"), outcome === "refused" && budget > 0);
+      cases++;
+    }, budget);
+  }
+  assert.equal(cases, 12);
+});
+
+test("only this run's digest-matched receipt can add an otherwise invisible companion to repair", async () => {
+  for (const mode of ["own", "foreign", "drift"]) {
+    await withSpecialistRun(async ({ project, dispatch, appendHistory, binding, store }) => {
+      store.runtimeGeneration = async () => "runtime-generation-1";
+      const prompts = [];
+      const run = await dispatch("turn_receipt_copy", async (_session, _run, prompt) => {
+        if (prompt) prompts.push(prompt);
+        return { accepted: true };
+      });
+      const old = "A withdrawn assertion";
+      const summary = JSON.stringify({ decision: old });
+      await writeFile(path.join(project.workspaceDir, "note.md"), "Corrected report");
+      await writeFile(path.join(project.workspaceDir, "summary.json"), summary);
+      const digest = mode === "drift" ? "0".repeat(64) : createHash("sha256").update(summary).digest("hex");
+      await writeReceiptNaming(project.workspaceDir, digest, mode === "foreign" ? "run_other" : run.id);
+      const file = path.join(project.workspaceDir, "delivery-receipt.json");
+      const receipt = JSON.parse(await readFile(file, "utf8"));
+      receipt.entries[0].files = [{ path: "summary.json", bytes: Buffer.byteLength(summary), sha256: digest }];
+      await writeFile(file, JSON.stringify(receipt));
+      appendHistory([
+        { type: "tool", tool: "edit", state: { status: "completed", input: { file_path: "note.md", old_string: old } } },
+        { type: "text", text: "Done." },
+      ]);
+      const current = await store.reconcileSession(project, binding.sessionId);
+      assert.equal(prompts.length, mode === "own" ? 1 : 0, mode);
+      if (mode === "own") {
+        assert.equal(current.status, "running");
+        assert.ok(prompts[0].includes("summary.json") && prompts[0].includes("evimed_revise_deliverable"));
+        assert.ok(!prompts[0].includes(old));
+      } else {
+        assert.equal(current.status, "succeeded", mode);
+        assert.ok(!current.qualityNotices.some(item => item.code === "run_repair_not_dispatched"));
+      }
+    }, 1);
+  }
+});
+
+test("a mixed structural and companion repair cannot spend the structural-only allowance", async () => {
+  for (const initiallyStale of [true, false]) {
+    await withSpecialistRun(async ({ project, dispatch, appendHistory, binding, store }) => {
+      const agent = (await store.agentRegistry).get("note-writer");
+      store.agentRegistry = { get: () => ({
+        ...agent, outputs: [...agent.outputs, { path: "evidence-snapshot.json", required: true }],
+        completionChecks: [...agent.completionChecks, "citedSourcesRecorded"],
+      }) };
+      const prompts = [];
+      await dispatch("turn_mixed_copy", async (_session, _run, prompt) => {
+        if (prompt) prompts.push(prompt);
+        return { accepted: true };
+      });
+      const old = "A withdrawn assertion";
+      const directory = path.join(project.workspaceDir, "deliverables", "pkg");
+      await mkdir(directory, { recursive: true });
+      await writeFile(path.join(directory, "note.md"), "Corrected report");
+      const snapshot = path.join(directory, "evidence-snapshot.json");
+      await writeFile(snapshot, "{");
+      const summary = (value) => writeFile(path.join(directory, "summary.json"), JSON.stringify([value]));
+      await summary(initiallyStale ? old : "Corrected report");
+      appendHistory([
+        { type: "tool", tool: "edit", state: { status: "completed", input: { file_path: "deliverables/pkg/note.md", old_string: old } } },
+        { type: "text", text: "Done." },
+      ]);
+      let run = await store.reconcileSession(project, binding.sessionId);
+      assert.equal(run.status, "running");
+      assert.ok(prompts[0].includes("evidence-snapshot.json"));
+      assert.equal(prompts[0].includes("summary.json"), initiallyStale);
+      await writeFile(snapshot, JSON.stringify({ sources: [{ url: "https://example.org/source" }] }));
+      await summary(old);
+      appendHistory([{ type: "text", text: "Repaired the snapshot." }]);
+      run = await store.reconcileSession(project, binding.sessionId);
+      if (!initiallyStale) {
+        // The first round was purely structural. One content round remains.
+        assert.equal(run.status, "running");
+        assert.ok(prompts[1].includes("summary.json"));
+        await summary("Corrected report");
+        appendHistory([{ type: "text", text: "Reconciled." }]);
+        run = await store.reconcileSession(project, binding.sessionId);
+      }
+      assert.equal(prompts.length, initiallyStale ? 1 : 2);
+      assert.equal(run.status, "succeeded");
+      assert.equal(run.verification, initiallyStale ? "unverified" : null);
+      assert.ok(run.artifacts.includes("deliverables/pkg/summary.json"));
+    }, 1);
+  }
+});
+
+test("declared outputs follow the planned package across repair budgets and directory order", async () => {
+  for (const id of ["alpha", "zulu"]) for (const budget of [0, 1]) {
+    await withSpecialistRun(async ({ project, dispatch, appendHistory, binding, store }) => {
+      const prompts = [];
+      const run = await dispatch("copies", async (_session, _run, prompt) => {
+        if (prompt) prompts.push(prompt);
+        return { accepted: true };
+      });
+      const other = id === "alpha" ? "zulu" : "alpha";
+      const canonical = `deliverables/${id}/note.md`;
+      const extra = `deliverables/${other}/note.md`;
+      const items = [{ id, capability: binding.agentId, status: "submitted", attempts: 1 }];
+      const state = path.join(project.workspaceDir, workspaceLayout.runStateFile);
+      await mkdir(path.dirname(state), { recursive: true });
+      await writeFile(state, JSON.stringify({ formatVersion: 1, runId: run.id, plan: { items, revision: 1 } }));
+      for (const file of [canonical, extra, "note.md", `deliverables/${other}/figures/data.csv`]) {
+        const absolute = path.join(project.workspaceDir, file);
+        await mkdir(path.dirname(absolute), { recursive: true });
+        await writeFile(absolute, file);
+      }
+      appendHistory([{ type: "tool", tool: "write", state: { status: "completed", input: { file_path: "note.md" } } },
+        { type: "text", text: "Done." }]);
+      let result = await store.reconcileSession(project, binding.sessionId);
+      if (budget) {
+        assert.equal(result.status, "running");
+        assert.ok(prompts[0].includes(canonical) && prompts[0].includes(extra));
+        appendHistory([{ type: "text", text: "Reviewed." }]);
+        result = await store.reconcileSession(project, binding.sessionId);
+      }
+      assert.equal(prompts.length, budget);
+      assert.deepEqual(result.artifacts, [canonical, `deliverables/${other}/figures/data.csv`].sort());
+      assert.equal(await readFile(path.join(project.workspaceDir, extra), "utf8"), extra);
+    }, budget);
+  }
+});
+
+test("a root mirror collapses only byte-identical declared outputs without a unique plan", async () => {
+  for (const same of [true, false]) {
+    await withSpecialistRun(async ({ project, dispatch, appendHistory, binding, store }) => {
+      await dispatch("mirrors");
+      const files = ["note.md", "deliverables/a/note.md", "deliverables/b/note.md"];
+      for (const file of files) {
+        const absolute = path.join(project.workspaceDir, file);
+        await mkdir(path.dirname(absolute), { recursive: true });
+        await writeFile(absolute, same ? "same" : file);
+      }
+      appendHistory([{ type: "text", text: "Done." }]);
+      const result = await store.reconcileSession(project, binding.sessionId);
+      assert.deepEqual(result.artifacts, same ? ["note.md"] : files.sort());
+    });
+  }
 });

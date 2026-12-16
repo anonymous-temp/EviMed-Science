@@ -1,0 +1,21 @@
+{
+ "schema": "paper-replication-method-card/1",
+ "id": "meta-estimator-as-specified",
+ "family": "meta",
+ "statement": "Pool with the model, between-study variance estimator and interval the source names; a random-effects pooling needs at least two studies, and no study at all is an empty sample.",
+ "author": "operator-transcribed from development sources (not model-learnt)",
+ "learnedFrom": ["book:cooper-hedges-valentine-2009-ch16", "book:egger-davey-smith-altman-2001-ch18", "doi:10.1001/jama.1994.03510330076038", "probe:probe-meta-empty"],
+ "evidence": [
+  {"researchFamily": "book:cooper-hedges-valentine-2009-ch16", "text": "restricted maximum-likelihood (REML) between-study variance"},
+  {"researchFamily": "book:cooper-hedges-valentine-2009-ch16", "text": "Hartung-Knapp-Sidik-Jonkman interval"},
+  {"researchFamily": "doi:10.1001/jama.1994.03510330076038", "text": "fixed-effect (inverse-variance) pooled estimate"},
+  {"researchFamily": "doi:10.1001/jama.1994.03510330076038", "text": "DerSimonian-Laird between-study variance"}
+ ],
+ "rules": [
+  {"when": {"model": "fixed"}, "call": {"function": "fixed_effect"}},
+  {"when": {"model": "random", "tau": "DL", "interval": "hksj"}, "call": {"function": "random_effects_hksj", "kwargs": {"tau_estimator": "DL"}}},
+  {"when": {"model": "random", "tau": "REML", "interval": "hksj"}, "call": {"function": "random_effects_hksj", "kwargs": {"tau_estimator": "REML"}}},
+  {"when": {"model": "random", "tau": "REML"}, "call": {"function": "random_effects_reml"}},
+  {"when": {"model": "random", "tau": "DL"}, "call": {"function": "random_effects_dl"}}
+ ]
+}

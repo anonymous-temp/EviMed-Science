@@ -336,9 +336,10 @@ async function combinedFixture({ subagentStart = null, deliveryAttemptLimit = 3,
       const names = new Set([...files.keys(), ...byteFiles.keys()].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length).split("/")[0]));
       return [...names].map((name) => ({ name, isDirectory: [...files.keys(), ...byteFiles.keys()].some((key) => key.startsWith(`${prefix}${name}/`)) }));
     },
-    readBytes: async (/** @type {string} */ target) => {
-      const found = byteFiles.get(target);
+    readBytes: async (/** @type {string} */ target, /** @type {AbortSignal} */ _signal, /** @type {number} */ maxBytes) => {
+      const found = byteFiles.get(target) ?? (files.has(target) ? new TextEncoder().encode(files.get(target)) : null);
       if (!found) throw new Error("FS_NOT_FOUND");
+      if (found.byteLength > maxBytes) throw new Error("FS_TOO_LARGE");
       return found;
     },
   });
@@ -651,6 +652,9 @@ test("a plan spanning two capabilities delegates twice, and each child submits o
   const appraisalAccepted = await f.asChild("child-appraise")("evimed_submit_deliverable", { deliverableId: "d-appraise" });
   assert.equal(appraisalAccepted.value?.ok, true, JSON.stringify(appraisalAccepted.value));
   assert.equal(appraisalAccepted.value.data.contractKind, "appraisal-table");
+  for (const submitted of [bibAccepted, appraisalAccepted]) {
+    assert.equal(submitted.value.data.deliveryVerification, "pending", "a submission cannot certify the final delivery");
+  }
 
   // Neither child may submit the other capability's item. Both directions are
   // checked: a binding that leaked in one direction only would still lose a
@@ -2024,6 +2028,8 @@ test("a submission records what the run retrieved into its snapshot and names a 
     skillBodies: { ...SKILL_BODIES, "comprehensive-drug-evaluation": "## 方法\n评价。\n" },
     evidenceRecords: [
       { runId: "combined_run", tool: "literature_search", query: "dapagliflozin CKD", sourceId: "pmid:32970396", pmid: "32970396", title: "DAPA-CKD", url: "https://pubmed.ncbi.nlm.nih.gov/32970396/", status: "queued", recordedAt: "2026-09-27T07:09:46Z" },
+      { runId: "combined_run", tool: "guideline_search", sourceId: "EVIMED-GUIDE:1", title: "Synthetic CKD guideline", status: "queued", recordedAt: "2026-09-27T07:10:00Z" },
+      { runId: "combined_run", tool: "comprehensive_drug_evaluation", sourceId: "EVIMED-GUIDE:1", title: "Synthetic polypharmacy consensus", status: "queued", recordedAt: "2026-09-27T07:11:00Z" },
       // Another conversation's retrieval in the same project container.
       { runId: "other_run", tool: "web_read", sourceId: "https://www.nmpa.gov.cn/", url: "https://www.nmpa.gov.cn/", status: "ready", recordedAt: "2026-09-27T07:00:00Z" },
     ],
@@ -2071,13 +2077,149 @@ test("a submission records what the run retrieved into its snapshot and names a 
   // and only this run's retrieval is in it.
   const snapshot = JSON.parse(String(f.files.get(`${base}/evidence-snapshot.json`)));
   assert.equal(snapshot.scope, "CKD");
-  assert.deepEqual(snapshot.retrieved.map((/** @type {any} */ row) => [row.sourceId, row.tool, row.url]), [["pmid:32970396", "literature_search", "https://pubmed.ncbi.nlm.nih.gov/32970396/"]]);
-  assert.deepEqual(first.value.data.retrieved, { file: "deliverables/d-cde/evidence-snapshot.json", sources: 1 });
+  assert.deepEqual(snapshot.retrieved.map((/** @type {any} */ row) => [row.sourceId, row.tool, row.identityStatus]), [
+    ["pmid:32970396", "literature_search", undefined],
+    ["EVIMED-GUIDE:1", "guideline_search", "source_id_collision"],
+    ["EVIMED-GUIDE:1", "comprehensive_drug_evaluation", "source_id_collision"],
+  ]);
+  assert.equal(snapshot.retrieved[0].url, "https://pubmed.ncbi.nlm.nih.gov/32970396/");
+  assert.deepEqual(first.value.data.retrieved, { file: "deliverables/d-cde/evidence-snapshot.json", sources: 3 });
 
   // Fixed inside the turn: the portal link is gone, the package is accepted.
   f.writeFiles(new Map([[`${base}/comprehensive-evaluation-report.md`, report(false)]]));
   const second = await f.execute("evimed_submit_deliverable", { deliverableId: "d-cde" });
   assert.equal(second.value.ok, true, JSON.stringify(second.value));
+});
+
+const WITHDRAWN = "国家医保乙类身份有公开资料支持";
+const CORRECTED = "医保身份尚未核实";
+const EVALUATION = { id: "d-cde", contractKind: "drug-evaluation-report", capability: DRUG_EVALUATION.id, title: "综合评价", dependsOn: [] };
+const REPORT = "comprehensive-evaluation-report.md";
+const SUMMARY = "evaluation-summary.json";
+
+/** @param {{ deliveryAttemptLimit?: number, children?: ReturnType<typeof controllableChildren>, ordinary?: boolean }} [options] */
+async function revisionFixture({ deliveryAttemptLimit = 3, children, ordinary = false } = {}) {
+  const f = await combinedFixture({
+    capabilities: [DRUG_EVALUATION], deliveryAttemptLimit, subagentStart: children?.subagentStart ?? null,
+    skillBodies: { ...SKILL_BODIES, "comprehensive-drug-evaluation": "## 方法\n评价。\n" },
+  });
+  await f.step(1);
+  const plan = () => f.execute("evimed_plan", {
+    action: "write", clarifications: ["按题面评价。"],
+    deliverables: [ordinary ? { id: EVALUATION.id, title: "会议纪要", contractKind: "file-deliverable" } : EVALUATION],
+  });
+  const planned = await plan();
+  assert.equal(planned.value.ok, true, JSON.stringify(planned.value));
+  const base = "/workspace/deliverables/d-cde/";
+  const summary = (/** @type {string} */ value) => f.files.set(base + SUMMARY, JSON.stringify({ id: "NCT01234567", decision: value, gaps: [value] }));
+  f.files.set(base + REPORT, CORRECTED);
+  f.files.set(base + "evidence-table.csv", "source,domain\nS01,effectiveness\n");
+  f.files.set(base + "evidence-snapshot.json", JSON.stringify({ sources: [{ id: "S01", url: "https://example.org/source" }] }));
+  summary(WITHDRAWN);
+  const edit = (path = base + REPORT, before = WITHDRAWN, failed = false, agent = f.agent) =>
+    f.ctx.emit(SEAMS.events.toolObserved, {
+      agent, name: "edit", arguments: { file_path: path, old_string: before, new_string: CORRECTED },
+    }, { isError: failed });
+  const args = { deliverableId: EVALUATION.id };
+  const submit = () => f.execute("evimed_submit_deliverable", args);
+  const check = () => f.execute("evimed_package_check", args);
+  return { ...f, plan, base, summary, edit, submit, check, args };
+}
+
+test("a submitted evaluation must reconcile retained copies before the next clean submission", async () => {
+  const control = await revisionFixture();
+  control.summary(CORRECTED);
+  const clean = (await control.submit()).value;
+  assert.equal(clean.ok, true, JSON.stringify(clean));
+  let cases = 0;
+  for (const source of ["absolute", "relative", "fence"]) for (const stale of [true, false]) {
+    const f = await revisionFixture();
+    if (source === "fence") {
+      // This optional witness is outside the manifest. It must not enter the receipt.
+      f.files.set(f.base + "revision-notes.md", "```removed-claims\n" + JSON.stringify([WITHDRAWN]) + "\n```");
+    } else {
+      f.edit(source === "absolute" ? f.base + REPORT : "./deliverables/d-cde/" + REPORT);
+      // Keep earlier edits even when a later one updates the same file.
+      f.edit(f.base + REPORT, "Another sentence removed later.");
+    }
+    if (!stale) f.summary(CORRECTED);
+    const check = await f.check();
+    assert.equal(f.gateRuns.length, 0);
+    assert.equal(f.receipt(), null);
+    const first = await f.submit();
+    assert.equal(first.value.ok, !stale, source);
+    assert.equal(check.value.ok, first.value.ok);
+    if (stale) {
+      assert.deepEqual(first.value.issues, check.value.issues);
+      const found = first.value.issues.filter((/** @type {any} */ item) => item.code === "run_revision_copy");
+      assert.equal(found.length, 1);
+      assert.equal(found[0].severity, "required");
+      assert.equal(found[0].check, "revision-copy");
+      assert.equal(found[0].path, SUMMARY);
+      assert.ok(first.content[0].text.includes(`(required) run_revision_copy [${SUMMARY}]`));
+      assert.ok(first.content[0].text.includes("第 2 个文本值（共 2 处）"));
+      assert.ok(found[0].message.includes(SUMMARY) && found[0].message.includes("第 2 个文本值（共 2 处）"));
+      assert.ok(!JSON.stringify([first, check, f.gateRuns, await f.status()]).includes(WITHDRAWN));
+      assert.equal(f.receipt(), null);
+      assert.equal(f.files.get(f.base + REPORT), CORRECTED);
+      assert.ok(f.files.get(f.base + SUMMARY)?.includes(WITHDRAWN));
+      f.summary(CORRECTED);
+      assert.deepEqual((await f.submit()).value, clean);
+    } else {
+      assert.deepEqual(first.value, clean);
+    }
+    assert.deepEqual(f.gateRuns.map(row => row.attempt), stale ? [1, 2] : [1]);
+    assert.equal(f.receipt().entries[0].files.length, 4);
+    assert.deepEqual((await f.status())[EVALUATION.id].issues, []);
+    cases++;
+  }
+  assert.equal(cases, 6);
+});
+
+test("unrelated and failed edits cannot change a submission or reach a different dispatch", async () => {
+  for (const mode of ["failed", "other-package", "outside", "unlisted", "short", "restored", "ordinary", "new-run", "next-turn"]) {
+    const f = await revisionFixture({ ordinary: mode === "ordinary" });
+    const path = mode === "other-package" ? "deliverables/d-other/" + REPORT
+      : mode === "outside" ? "/deliverables/d-cde/" + REPORT
+        : mode === "unlisted" ? f.base + "scratch.md" : f.base + REPORT;
+    if (mode === "restored") f.files.set(path, WITHDRAWN);
+    f.edit(path, mode === "short" ? "NCT01234567" : WITHDRAWN, mode === "failed");
+    if (mode === "next-turn") {
+      assert.equal((await f.check()).value.ok, false);
+      await f.endTurn();
+      await f.step(2);
+    }
+    if (mode === "new-run") {
+      assert.equal((await f.check()).value.ok, false);
+      f.files.set("/workspace/.evimed-brief/sessions/root-session/index.json", JSON.stringify({
+        protocol: RUN_CONTEXT_PROTOCOL, runId: "new_dispatch", sessionId: "root-session", contextRevision: "next",
+      }));
+      await f.step(2);
+      assert.equal((await f.plan()).value.data.runId, "new_dispatch");
+    }
+    const submitted = await f.submit();
+    assert.equal(submitted.value.ok, true, mode);
+    assert.ok(!JSON.stringify(submitted.value).includes("run_revision_copy"), mode);
+  }
+});
+
+test("a reconciliation costs an existing content attempt and cannot revoke an accepted package", async () => {
+  for (const previouslyAccepted of [false, true]) {
+    const f = await revisionFixture({ deliveryAttemptLimit: previouslyAccepted ? 2 : 1 });
+    if (previouslyAccepted) assert.equal((await f.submit()).value.ok, true);
+    const receipt = f.receipt();
+    f.edit();
+    assert.equal((await f.submit()).value.ok, false);
+    assert.deepEqual(f.receipt(), receipt);
+    assert.equal((await f.status())[EVALUATION.id].status, previouslyAccepted ? "accepted" : "rejected");
+    assert.equal((await f.submit()).error?.code, "GUARDED");
+    assert.equal(f.gateRuns.length, previouslyAccepted ? 2 : 1);
+    assert.ok(f.files.has(f.base + SUMMARY));
+    f.summary(CORRECTED);
+    const checked = (await f.check()).value;
+    assert.equal(checked.ok, true);
+    assert.equal(checked.data.attempts.remaining, 0);
+  }
 });
 
 test("two sessions concurrently write distinct plans and projections while sharing project materials", async () => {
@@ -2302,6 +2444,39 @@ const nativeSubagentTool = (/** @type {string[]} */ ids) => ({
   parameters: { type: "object", properties: {} },
   output: { render: (/** @type {any} */ _args, /** @type {any} */ value) => [{ type: "text", text: `started subagent ${value.subagentId}` }] },
   execute: async () => ({ kind: "activation", subagentId: ids.shift() }),
+});
+
+test("a child edit witness reaches its owner only in the active run", async () => {
+  for (const mode of ["delegated", "native", "unrelated", "settled"]) {
+    const children = controllableChildren();
+    const f = await revisionFixture({ children });
+    let id = "native-revision";
+    if (mode === "delegated") {
+      const started = await f.execute("evimed_delegate", { ...f.args, inputs: {} });
+      assert.equal(started.value.ok, true, JSON.stringify(started.value));
+      id = started.value.data.childSessionId;
+    } else if (mode !== "unrelated") {
+      f.ctx.tools.register(nativeSubagentTool([id]));
+      assert.equal((await f.execute("subagent", { description: "d", prompt: "p" })).value.subagentId, id);
+      if (mode === "settled") f.ctx.emit(SEAMS.events.subagentSettled, { id, stopReason: "completed" });
+    }
+    f.edit(f.base + REPORT, WITHDRAWN, false, {
+      ...f.agent, id: "agent-" + id, session: { id, header: { cwd: "/workspace" } },
+    });
+    if (mode === "native") f.ctx.emit(SEAMS.events.subagentSettled, { id, stopReason: "completed" });
+    const submit = mode === "delegated" ? () => f.asChild(id)("evimed_submit_deliverable", f.args) : f.submit;
+    const first = await submit();
+    assert.equal(first.value.ok, mode === "unrelated" || mode === "settled", mode);
+    if (!first.value.ok) {
+      assert.ok(first.value.issues.some((/** @type {any} */ issue) => issue.path === SUMMARY && issue.code === "run_revision_copy"));
+      f.summary(CORRECTED);
+      assert.equal((await submit()).value.ok, true);
+    }
+    if (mode === "delegated") {
+      children.settlers.get(id)?.({ stopReason: "completed", output: "done" });
+      await f.execute("evimed_await", { mode: "all" });
+    }
+  }
 });
 
 test("a sub-agent the kernel started is counted once, holds the root's turn open until it settles, and is stopped with a cancelled turn", async () => {
@@ -2629,4 +2804,20 @@ test("N12: a delegated child reads the evidence rules only when its parent does 
   assert.equal(childSections().includes(EVIDENCE_DELIVERABLE_SECTION_NAME), false, "nothing planned yet: a general parent");
   await f.plan();
   assert.equal(childSections().includes(EVIDENCE_DELIVERABLE_SECTION_NAME), true, "an appraisal table is planned: the child reads the rules");
+});
+
+test("submission names a duplicate written this turn and clears it after rename", async () => {
+  const f = await revisionFixture();
+  f.summary(CORRECTED);
+  const duplicate = "/workspace/deliverables/old/" + REPORT;
+  f.files.set(duplicate, "draft");
+  const before = await f.check();
+  assert.ok(!JSON.stringify(before.value).includes("old/" + REPORT), "unattributed workspace file");
+  f.edit(duplicate);
+  const submitted = await f.submit();
+  assert.equal(submitted.value.ok, true);
+  assert.ok(submitted.value.data.notices.some((/** @type {string} */ line) => line.includes("old/" + REPORT) && line.includes("d-cde/" + REPORT)));
+  f.files.delete(duplicate);
+  const clean = await f.check();
+  assert.ok(!JSON.stringify(clean.value).includes("old/" + REPORT));
 });

@@ -1,0 +1,16 @@
+{
+ "schema": "paper-replication-method-card/1",
+ "id": "faers-correction-as-specified",
+ "family": "pharmacovigilance",
+ "statement": "Compute the ROR (and PRR) with Wald intervals exactly as the source states its continuity correction: none when it gives the plain formula, 0.5 added to every cell of every table when it says so; four zero cells are an empty sample.",
+ "author": "operator-transcribed from development sources (not model-learnt)",
+ "learnedFrom": ["doi:10.3389/fphar.2025.1682276", "doi:10.3390/ph19081181", "probe:probe-pv-empty"],
+ "evidence": [
+  {"researchFamily": "doi:10.3389/fphar.2025.1682276", "text": "ROR=a/cb/d=adbc"},
+  {"researchFamily": "doi:10.3390/ph19081181", "text": "a Haldane–Anscombe continuity correction of 0.5 was added to every cell"}
+ ],
+ "rules": [
+  {"when": {"correction": "none", "estimand": "disproportionality"}, "call": {"correction": "none"}},
+  {"when": {"correction": "haldane-all-cells", "estimand": "disproportionality"}, "call": {"correction": "haldane-all-cells"}}
+ ]
+}

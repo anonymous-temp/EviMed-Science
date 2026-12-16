@@ -254,9 +254,10 @@ export class EvimedCreditsService {
     /** Where an inbox notice is written; absent, a reminder is not sent and nothing else changes. */
     this.notify = notify;
     this.rate = evimedCreditsRate(config);
-    /** How long a hold lives if its run's process dies: the run's own timeout and a margin. */
+    // Keep a crashed run covered through its next lifecycle sweep, plus processing time.
+    const sweepMs = Number(config?.agentRunLifecycleSweepMs);
     this.holdTtlMs = (Number.isFinite(Number(config?.agentRunMonitorTimeoutMs)) && Number(config.agentRunMonitorTimeoutMs) > 0
-      ? Number(config.agentRunMonitorTimeoutMs) : 24 * 3_600_000) + 10 * 60_000;
+      ? Number(config.agentRunMonitorTimeoutMs) : 24 * 3_600_000) + (Number.isSafeInteger(sweepMs) && sweepMs > 0 ? sweepMs : 60_000) + 10 * 60_000;
     /** lot id -> the instant before which a reminder that failed is not tried again. @type {Map<string, number>} */
     this.reminderFailures = new Map();
     this.counters = {

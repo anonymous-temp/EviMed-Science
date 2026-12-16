@@ -616,3 +616,16 @@ def test_W1_9_background_papers_match_on_the_protocols_own_terms_and_no_vocabula
         off_topic = {"title": f"{other} guideline for adults", "abstract": f"About {other} only."}
         assert _background_paper_matches_protocol(protocol, off_topic) is False
         assert other.lower() not in _pubmed_background_query(protocol).lower()
+
+
+@given(st.integers(0, 20000), st.integers(1, 20000))
+@example(0, 1)
+@example(1609, 2000)
+def test_screening_ledger_matches_the_actual_budget(total, requested):
+    from new_meta.agents.paper_retriever import screening_budget, screening_cap_rule
+
+    budget = screening_budget(total, requested)
+    rule = screening_cap_rule(total, requested, budget)
+    expected = min(total, requested, rule["ceiling"], max(rule["floor"], math.ceil(total * rule["fraction"])))
+    assert budget == expected
+    assert budget == min(screening_budget(total), requested)

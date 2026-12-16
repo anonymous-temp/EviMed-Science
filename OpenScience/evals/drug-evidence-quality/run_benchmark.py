@@ -5,6 +5,7 @@ import argparse
 import importlib.util
 import json
 import pathlib
+import sys
 from datetime import datetime, timezone
 
 
@@ -19,7 +20,11 @@ COMPREHENSIVE_SKILL = ROOT / "capability-skills/comprehensive-drug-evaluation/SK
 def load_compiler():
     spec = importlib.util.spec_from_file_location("evimed_drug_quality_benchmark", COMPILER_FILE)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    sys.path.insert(0, str(COMPILER_FILE.parent))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.pop(0)
     return module
 
 

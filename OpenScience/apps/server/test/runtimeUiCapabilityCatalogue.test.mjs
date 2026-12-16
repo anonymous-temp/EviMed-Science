@@ -72,7 +72,8 @@ test("UX-3: availability is a label per card, per account: a limit is drawn, not
       : outcome < 0.35 ? () => new Promise(() => {})
         : async () => states;
     const catalogue = createCapabilityCatalogue({ agentRegistry: registryOf(ids), capabilityStates, availabilityDeadlineMs: 20 });
-    const { capabilities } = await catalogue.bootstrap({ id: "u" });
+    const { capabilities, availabilityKnown } = await catalogue.bootstrap({ id: "u" });
+    assert.equal(availabilityKnown, outcome >= 0.35);
     assert.equal(capabilities.length, ids.filter((id) => CAPABILITY_DISPLAY[id]).length);
     for (const card of capabilities) {
       if (outcome < 0.35) assert.equal(card.availability, null, "not known is null, never 'available'");
@@ -90,4 +91,28 @@ test("UX-3: the label never takes a tool off the list: every registry card is st
   assert.equal(state, "ok");
   assert.equal(capabilities.length, IDS.length);
   assert.ok(capabilities.every((/** @type {any} */ card) => card.availability?.label));
+});
+
+test("A stalled or empty registry degrades, coalesces concurrent reads and can recover from a fresh load", async () => {
+  for (const initial of [() => new Promise(() => {}), () => Promise.reject(new Error("offline")), () => registryOf([])]) {
+    let clock = 0;
+    let attempts = 0;
+    const catalogue = createCapabilityCatalogue({
+      agentRegistry: () => ++attempts === 1 ? initial() : registryOf(IDS),
+      now: () => clock,
+      availabilityDeadlineMs: 20,
+      capabilityStates: async () => new Map(),
+    });
+    const read = () => catalogue.bootstrap({});
+    const batch = await Promise.all(Array.from({ length: 12 }, read));
+    for (const result of batch) {
+      assert.equal(result.catalogue, "partial");
+      assert.ok(result.capabilities.length > 0 && result.capabilities.every(card => card.availability === null));
+    }
+    assert.equal((await read()).catalogue, "partial");
+    assert.equal(attempts, 1);
+    clock = 61_000;
+    assert.equal((await read()).catalogue, "ok");
+    assert.equal(attempts, 2);
+  }
 });

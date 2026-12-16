@@ -16,14 +16,19 @@ it is never an incidence, a risk or a causal probability, and a table of such
 signals gives no direction to regulators, prescribers or monitoring plans - the
 report states the signals and their limits and stops there.
 
+For resumption, rechallenge or dose adjustment, read the cited source text and
+keep every condition with the action, including any recovery threshold. Omit
+the instruction if the text is incomplete. If currency is unverified, omit it
+or mark it there as historical and unverified. Check [label conditions](references/endpoints.md).
+
 ## Show results as they come
 
-This work takes many minutes; the person sees its shape and its first findings early, not only at the end.
+This work takes many minutes. The person sees early what is under way and gets each sound result as soon as it exists; the full deliverable still arrives at the end. A form, length or file type the person asked for overrides these defaults.
 
-1. Open with a short step list (`todo_write`, five to eight steps in the person's language) and tick each step off as it finishes.
-2. As soon as there is something worth reading — what is already known about the question, the first sources read — say it in a few plain sentences, and say that it is a first look and the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
-3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply.
-4. The full result replaces the first look; where they differ, say what changed.
+1. When the work has several stages the person would want to follow, track them with `todo_write`: as many steps as the work actually has, each ticked off as it finishes.
+2. Once there is something sourced to say — what is already known about the question, the first sources read — give a first look in a few plain sentences and say that the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. With nothing sourced yet, say what is under way instead of writing one. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
+3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply. A file already handed over is rewritten only when its inputs or the request changed.
+4. The full result replaces the first look; where they differ, say what changed, without repeating what did not.
 
 Clarify the drug, target population, adverse event, geography, database, and
 analysis period only when they materially change the result. Otherwise state
@@ -34,7 +39,7 @@ all deliverables in Simplified Chinese. Preserve official product names,
 database fields, statistical symbols, identifiers, and source titles where
 translation would reduce traceability.
 
-Normalize drug and event terms before querying. Prefer traceable evidence with
+Normalize drug and event terms before querying, and send several endpoints to one job; read [query terms and endpoints](references/endpoints.md). Prefer traceable evidence with
 stable source identifiers and retrieval dates. Separate spontaneous-reporting
 signals from clinical evidence, describe important limitations, and never infer
 incidence from a reporting database. Use the declared EviMed tools only; do not
@@ -56,11 +61,9 @@ pharmacovigilance report, call `mcp__evimed__drug_safety_analysis` with
 `action=capabilities`, then start the managed job with the drug and optional
 reaction terms. Record its job id and call `action=status` with `waitSeconds=45`
 until terminal: the call returns when the job's state changes or after 45 s, so
-it is the wait itself - add no sleep or interval of your own. The job takes
-20–40 minutes, so about 55 status calls bound the wait; stop calling when that
-budget is spent and report the last state observed. Treat the job as failed only
-on a terminal failure or when `updatedAt` has not moved for 10 minutes, and
-record the state you observed either way.
+it is the wait itself. Add no extra sleep. Stop on a terminal response, the
+engine deadline, or ten minutes without a change to `updatedAt`. Report the last
+observed state. A stale response alone does not prove a terminal failure.
 
 The managed job is the source of record for signals. The screening tool returns `data.signal` (the managed engine's own rule: at least three cases and either a ROR whose interval lower bound exceeds 1 or PRR ≥ 2 with a Yates chi-square ≥ 4; a table with a zero cell is corrected and says so in `data.zeroCellCorrection`, one with no cases is not estimable) and `data.signalRule`, which states that rule and that drug matching is on the reported product name (`medicinalproduct`), not the generic name: say both in the report. A broad endpoint is passed to the job as an explicit list of preferred terms; the job returns each term's row, the pooled `user-pooled` row and the overlap between terms, and the pooled row is a report-level endpoint, not a sum of the term rows. `mcp__evimed__adr_signal_analysis` is a
 screening read: its counts follow the scope in the `countScope` it returns
@@ -90,6 +93,26 @@ pass them as `drugAliases`, `suspectRoles`, `administrationRoutes`,
 `studyDateFrom`/`studyDateTo`, and
 `backgroundDateFrom`/`backgroundDateTo`. Do not invent these scope controls;
 the background window must contain the target window.
+
+Same-indication stratum. `indication` is optional and takes one English MedDRA
+indication term (the indications listed in the drug's case profile are the
+usual source). Pass it when the person or protocol asks for a same-indication
+comparison, or when confounding by indication is the question that decides the
+reading; without it the job sends no stratum query. The job keeps the main
+table and adds to each row a second 2×2 over the same report set restricted to
+reports that list the indication: the drug set, the background and N are all
+restricted, so the stratum never borrows the whole-database denominator. The
+restriction is report-level (the indication may belong to another drug in the
+report) and live-tier only. Present it as a sensitivity analysis beside the
+main row, never in its place. Say in words what the stratum's and each row's
+status mean — computed; no exposed report with that indication; no comparator
+reports; counts that did not form a consistent subset and were dropped; not
+estimable because no report in the stratum carries the term; failed; or not
+computed on a frozen snapshot or for a non-English term — and never fill a
+missing stratum estimate yourself or read a non-estimable stratum as no
+signal. A signal that weakens within the stratum is consistent with confounding
+by indication but does not prove it: the stratum is smaller, its intervals are
+wider, and it does not control severity, co-medication or reporting motives.
 The language model may explain the returned findings, but must not replace the
 specialist's case retrieval, statistics, evidence search, or report artifacts.
 Before interpreting a completed run, inspect `data_source`, `suspect_binding`,
@@ -104,6 +127,19 @@ approximation: never describe it as PS-only or as same-drug-object binding. A
 aliases, roles, date range, and deduplication rules. If `gps_prior_fitted` is
 false, describe EBGM/EB05 as exploratory output from an unfitted starting
 prior; never call it a paper-grade or full-matrix empirical-Bayes fit.
+On the live tier the job's exposure set is the union of three drug-name fields
+(standardized generic name, reporter-supplied active substance, product name);
+`drug_coverage` gives each field's count alone and the union, and the report
+quotes it as the job states it.
+
+Each signal row carries `pt_category` and `clinical_signal`. `is_signal` is the
+statistical rule alone; `clinical_signal` is true only when the term is also an
+adverse reaction, not a product issue, medication error, use circumstance, lack
+of efficacy, non-specific outcome (such as death) or the disease's own course.
+Present a non-reaction row by its category, never as a drug-safety finding;
+a term the person asked for is reported either way. A label-check verdict of
+`undetermined` means the term was not found in the excerpt of the label the
+check read: write it as not determined, never as absent from the label.
 
 When the declared safety, label, or literature adapters leave a material gap,
 use `mcp__evimed__data_source_catalog` to select a relevant active source and then

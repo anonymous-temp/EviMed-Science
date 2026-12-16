@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 from new_meta.agents.grade_agent import GRADEAgent
+from new_meta.core.comparison_population import comparison_participant_total, comparison_rows_with_extractions
 from new_meta.core.project import Project
 from new_meta.schemas.grade import GRADEDomain, GRADEOutcome, GRADEProfile
 from new_meta.schemas.meta_result import MetaAnalysisResults
@@ -30,9 +31,11 @@ def build_grade_input_snapshot(
     primary = meta_results.primary_outcome
     primary_ids = [str(study.study_id) for study in primary.studies]
     selected_rows = _selected_effect_rows(project, primary_ids, primary.outcome_name)
-    selected_total_n = _selected_total_n_from_rows(selected_rows)
+    selected_total_n = comparison_participant_total(
+        comparison_rows_with_extractions(selected_rows, extracted_studies), study_ids=set(primary_ids)
+    ) or 0
     selected_verified_count = sum(1 for row in selected_rows if row.get("source_quote_verified") is True)
-    if selected_total_n <= 0:
+    if not selected_rows:
         selected_total_n = _selected_total_n_from_extracted(extracted_studies, set(primary_ids), primary.outcome_name)
 
     selected_result_ids = {
@@ -157,18 +160,6 @@ def _selected_effect_rows(project: Project | None, primary_ids: list[str], outco
         seen.add(key)
         selected.append(row)
     return selected
-
-
-def _selected_total_n_from_rows(rows: list[dict[str, Any]]) -> int:
-    total = 0
-    for row in rows:
-        for left, right in (("total_intervention", "total_control"), ("n_intervention", "n_control")):
-            a = _int_or_none(row.get(left))
-            b = _int_or_none(row.get(right))
-            if a is not None and b is not None:
-                total += a + b
-                break
-    return int(total)
 
 
 def _selected_total_n_from_extracted(studies: list[ExtractedStudy], primary_ids: set[str], outcome_name: str) -> int:

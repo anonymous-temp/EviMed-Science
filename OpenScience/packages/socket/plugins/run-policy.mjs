@@ -42,11 +42,14 @@ import {
   contractCompanionPaths,
   contractKindLabel,
   delegationToolFilter,
+  declaredOutputCopies,
   deliverableDir,
+  deliverableIdOfPath,
   deliverablePath,
   errorCodeMessage,
   fileFormatOf,
   mcpToolName,
+  normalizeWorkspacePath,
   resolveContractKind,
   sourceTypeOfSidecar,
   sourceTypeSidecarPath,
@@ -489,6 +492,8 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
         revisionSubmissionGrants: new Map(),
         redelegated: new Set(),
         producedTexts: [],
+        // Old spans stay in memory, off the plan, receipt and run mirror.
+        revisionEdits: revisionHistory(),
         finalReply: '',
         steered: false,
         /** How many times a stopping turn was told children are outstanding. */
@@ -1461,7 +1466,7 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
     entry.nativeChildren ??= new Map()
     // Each child's wall-clock limit (E2-liveness-2): the kernel bounds a child by nothing, so a child that never settles is stopped here.
     const limit = armChildLimit({ limitMs: nativeChildMaxMs(config.childMaxMs), expire: () => expireNativeChild(entry, childId) })
-    entry.nativeChildren.set(childId, { startedAt: new Date().toISOString(), limit })
+    entry.nativeChildren.set(childId, { startedAt: new Date().toISOString(), limit, runId: entry.runId, turn: entry.turn })
     nativeChildOwners.set(childId, entry)
   }
   ctx.effect(() => onSubagentSettled(ctx, (childId) => {
@@ -1634,10 +1639,18 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
         if(scope) applyRootNarrowing(agent,[...scope.allowed,...['trial_registry_record','curve_digitize','evidence_pool'].map(mcpToolName).filter(toolName=>registeredToolNames(ctx).includes(toolName))])
       }
     }
-    if (call.name !== 'write'  && call.name !== 'edit') return
-    const path = String(call.args?.path ?? call.args?.file_path ?? '')
+    if (call.name !== 'write' && call.name !== 'edit') return
+    const { entry, binding } = ownedSessionState(call.sessionId)
+    const edited = call.args?.file_path ?? call.args?.filePath ?? call.args?.path
+    if (call.name === 'edit' && typeof edited === 'string' && typeof call.args?.old_string === 'string') {
+      const parent = nativeChildOwners.get(call.sessionId)
+      const child = parent?.nativeChildren?.get(call.sessionId)
+      if (!parent || (child && child.runId === parent.runId && child.turn === parent.turn)) {
+        rememberRevisionEdit(parent ?? entry, binding, edited, call.args.old_string)
+      }
+    }
+    const path = String(edited ?? '')
     if (!path) return
-    const { entry } = ownedSessionState(call.sessionId)
     entry.producedTexts = entry.producedTexts.filter((/** @type {any} */ item) => item.path !== path)
     entry.producedTexts.push({ path, text: String(call.args?.content ?? call.args?.new_string ?? '') })
   }))
@@ -1760,6 +1773,7 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
     if (session.subagent) return
     const entry = sessionState(session.sessionId)
     entry.lastTurnEnd = end
+    if (end.kind === 'aborted' || !runningDelegations(entry).length) entry.revisionEdits = revisionHistory()
     entry.rootActive = false
     // A root turn that was cancelled cancels the run's children. The turn a
     // child was started in cascades on its own (the child holds that turn's
@@ -2512,6 +2526,11 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
     const checks = Array.isArray(produced?.checks) ? produced.checks.map(String) : []
     const files = await readDeliverableFiles(ctx, entry.cwd || call.cwd, item.id, expectedOutputs, item.contractKind)
     const sourceArtifacts = await collectSourceArtifacts(ctx, entry, call)
+    /** @type {import('@evimed/domain').GateInput['revisionWitnesses']} */
+    const revisionWitnesses = item.contractKind === FILE_DELIVERABLE_KIND ? undefined : {
+      edits: entry.revisionEdits.byPackage.get(item.id)?.slice() ?? [],
+      notes: files.has(workspaceLayout.revisionNotesFile) ? null : await readRevisionNotes(ctx, entry.cwd || call.cwd, item.id, call.signal),
+    }
     const matrix = parseJson(files.get('clinical-evidence-matrix.json'))
     const verdict = gateDeliverable({
       contractKind: item.contractKind,
@@ -2524,9 +2543,29 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
       sourceTypes: await collectSourceTypes(ctx, entry, call, citedSourcePaths(matrix?.claims, sourceArtifacts)),
       staleEvidenceCount: 0,
       checks,
+      ...(revisionWitnesses ? { revisionWitnesses } : {}),
       ...(checks.includes('citedSourcesRecorded') ? { retrievedSources: retrievedSourcesOf(ctx, entry, call) } : {}),
       ...(item.contractKind === FILE_DELIVERABLE_KIND ? { fileBytes: await readFileDeliverableBytes(ctx, entry.cwd || call.cwd, item.id) } : {}),
     })
+    // Native writes are turn-scoped. Never ask the writer to rename a file
+    // merely because it exists in this shared workspace. Shell copies are
+    // reconciled by the server against the final, attributed inventory.
+    if (expectedOutputs.length && entry.producedTexts.length) {
+      const cwd = entry.cwd || call.cwd
+      const paths = new Set([...files.keys()].map(fileName => deliverablePath(item.id, fileName)))
+      for (const { path } of entry.producedTexts) {
+        if (path.startsWith('/') && !path.startsWith(cwd + '/')) continue
+        const relative = normalizeWorkspacePath(path.startsWith('/') ? path.slice(cwd.length + 1) : path)
+        if (relative) paths.add(relative)
+      }
+      const copies = declaredOutputCopies(paths, expectedOutputs.map((/** @type {any} */ output) => output.path), item.id,
+        new Set(entry.items.map((/** @type {any} */ sibling) => sibling.id)))
+      for (const { file, canonical } of copies.slice(0, 8)) {
+        if (await readFileAt(ctx, cwd, file, call.signal) == null) continue
+        verdict.issues.unshift({ code: 'duplicate_output', severity: 'advisory', path: file,
+          message: `计划交付的是「${canonical}」。「${file}」与它同名，请核对内容并将本轮的副本改名，保留有效内容。` })
+      }
+    }
     return { verdict, files, expectedOutputs }
   }
 
@@ -2695,7 +2734,12 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
         const review = await requestReview(judged.entry, item, call, judged.digest)
         const reviewed = withReview(withAnswers, review)
         // The sentence the call ends on: what, if anything, is still required.
-        return { ...reviewed, data: { ...(reviewed.data ?? {}), next: settledNote(review) } }
+        // A receipt answers this submission only. The server judges the final bytes after turn/end.
+        const delivery = item.contractKind === FILE_DELIVERABLE_KIND ? {} : {
+          deliveryVerification: 'pending',
+          scope: '本次提交检查的结果仅适用于当前版本。最终交付核验在本轮结束后进行，回复中不要宣称整包已通过核验。',
+        }
+        return { ...reviewed, data: { ...(reviewed.data ?? {}), ...delivery, next: settledNote(review) } }
       },
     })
   }
@@ -3382,6 +3426,52 @@ async function digestFiles(files, deliverableId) {
   })))
 }
 
+const REVISION_MAX_BYTES = 8 * 1024 * 1024
+
+// Bound temporary spans across the whole run, including edits before the plan.
+function revisionHistory() {
+  return { byPackage: new Map(), bytes: 0 }
+}
+
+/**
+ * Never open a path from an edit. The gate joins
+ * successful edits to the files it already read for this deliverable.
+ * @param {Record<string, any>} entry @param {Record<string, any> | null} binding
+ * @param {string} path @param {string} before
+ */
+function rememberRevisionEdit(entry, binding, path, before) {
+  if (!entry.runId) return
+  const root = entry.cwd.endsWith('/') ? entry.cwd : `${entry.cwd}/`
+  if (path.startsWith('/') && (!entry.cwd || !path.startsWith(root))) return
+  const file = normalizeWorkspacePath(path.startsWith('/') ? path.slice(root.length) : path)
+  const id = file && deliverableIdOfPath(file)
+  if (!file || !id || (binding && binding.deliverableId !== id)) return
+  if (entry.items.some((/** @type {any} */ item) => item.id === id && item.contractKind === FILE_DELIVERABLE_KIND)) return
+  const relative = file.slice(deliverableDir(id).length + 1)
+  if (relative.split('/').at(-1) === workspaceLayout.revisionNotesFile
+    || !['.md', '.markdown', '.txt'].some(ext => relative.toLowerCase().endsWith(ext))) return
+  const history = entry.revisionEdits
+  const edits = history.byPackage.get(id) ?? []
+  if (edits.length >= 128 || before.length > REVISION_MAX_BYTES - history.bytes) return
+  const bytes = byteLength(before)
+  if (!bytes || bytes > REVISION_MAX_BYTES - history.bytes) return
+  history.bytes += bytes
+  edits.push({ path: relative, before })
+  history.byPackage.set(id, edits)
+}
+
+/**
+ * Some manifests omit revision-notes.md. Only this fixed witness may be
+ * read beside the named files. It does not extend the receipt's file list.
+ * @param {any} ctx @param {string} cwd @param {string} id @param {AbortSignal} signal
+ */
+async function readRevisionNotes(ctx, cwd, id, signal) {
+  const bytes = await readBytesAt(ctx, cwd, deliverablePath(id, workspaceLayout.revisionNotesFile), REVISION_MAX_BYTES, signal)
+  if (!bytes || bytes.length > REVISION_MAX_BYTES) return null
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes) }
+  catch { return null }
+}
+
 /**
  * A deliverable's files as the gate and the receipt read them: every output
  * the manifest declares, then every file the contract's own index names.
@@ -3712,6 +3802,7 @@ function resetRunState(entry, runId) {
   entry.revisionSubmissionGrants = new Map()
   entry.redelegated = new Set()
   entry.producedTexts = []
+  entry.revisionEdits = revisionHistory()
   entry.finalReply = ''
   entry.lastTurnEnd = null
   entry.steered = false

@@ -94,6 +94,7 @@ export const ISOLATED_FAILURE_METRICS = Object.freeze({
   evimed_run_projection_publish_failures_total: "Run projection listeners that threw.",
   evimed_run_deliverable_publish_failures_total: "Run deliverable listeners that threw.",
   evimed_run_progress_publish_failures_total: "Run progress publications that failed.",
+  evimed_agent_run_dispatch_settlement_failures_total: "Background dispatch failures handed to the monitor after settlement failed.",
   evimed_agent_run_close_all_failures_total: "Projects whose runs could not be closed during shutdown.",
   open_science_attendance_receipt_write_failures_total: "Attended-turn receipts that could not be written (the turn reads as unattended).",
   evimed_usage_late_attribution_failures_total: "Late model-usage attributions that failed.",
@@ -125,6 +126,7 @@ export const ISOLATED_FAILURE_METRICS = Object.freeze({
   evimed_runtime_event_pump_compaction_record_failed_total: "Kernel compactions that could not be recorded.",
   evimed_run_stream_write_failures_total: "Run event stream writes to a browser that failed.",
   evimed_run_stream_heartbeat_failures_total: "Run event stream heartbeats that failed.",
+  evimed_run_research_outcome_failures_total: "Finished runs whose research outcome or first usable file time could not be recorded.",
   evimed_runtime_event_pump_adoption_sweep_fatal_total: "Event pump adoption sweeps that exited unexpectedly (the supervisor restarts them).",
 });
 

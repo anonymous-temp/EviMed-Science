@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "drug-selection",
-  "version": "sha256:f0ada271e0f2652a7a126f4c5e9ba0a45af6056abdd9a7a7593e9a7b71b345e1",
+  "version": "sha256:ac83cd9b037a91b64ce498a1a4f983837b164cae99d3f87f90ef4852860792bd",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 39,
@@ -995,7 +995,7 @@
     {
       "name": "mcp__evimed__drug_selection_evaluation",
       "source": "mcp",
-      "description": "Retrieve candidate evidence or deterministically compile a traceable formulary assessment. Ranking is withheld unless every scale, weight, source, and economic context is comparable.",
+      "description": "Retrieve candidate evidence or deterministically compile a traceable formulary assessment. Ranking is withheld unless every scale, weight, source, economic context and comparison basis (comparator, endpoint, population, time window) is comparable; each candidate's rubric score is still returned.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1148,6 +1148,11 @@
                 "type": "string",
                 "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
               },
+              "priceSupersededOn": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "description": "The first date the price no longer applied (supplier disqualified, tender or listing replaced); omit when no later decision is known. When decisionDate is given, economics stays unresolved for a price dated after that date or superseded on or before it."
+              },
               "dosageBasis": {
                 "type": "string",
                 "minLength": 1,
@@ -1200,6 +1205,11 @@
                   "type": "string",
                   "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                 },
+                "supersededOn": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                  "description": "The first date this price no longer applied (supplier disqualified, tender or listing replaced); omit when no later decision is known."
+                },
                 "sourceType": {
                   "type": "string",
                   "minLength": 1,
@@ -1218,6 +1228,63 @@
                 "unit",
                 "date",
                 "sourceType"
+              ]
+            }
+          },
+          "conceptMappings": {
+            "type": "array",
+            "maxItems": 50,
+            "description": "Sourced statements that different wordings of a comparison-basis field name one concept (for example 'VKA' and 'warfarin', or two names of one endpoint definition). Without one, only identical wordings are treated as the same.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "comparator",
+                    "endpoint",
+                    "population",
+                    "timeWindow"
+                  ]
+                },
+                "concept": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "terms": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 10,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  }
+                },
+                "evidenceIds": {
+                  "type": "array",
+                  "maxItems": 200,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "minItems": 1
+                },
+                "rationale": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4000
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "field",
+                "concept",
+                "terms",
+                "evidenceIds",
+                "rationale"
               ]
             }
           },
@@ -1347,11 +1414,29 @@
                       ],
                       "description": "direct = candidates compared with each other in one study; indirect = each against its own comparator in separate studies; not_applicable = a label or product fact."
                     },
+                    "population": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "description": "The population the result was measured in. Omitting it from a comparative row prevents a cross-candidate ranking on that basis, while conditional scores can still be reported. Optional for label or product facts."
+                    },
+                    "timeWindow": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "description": "The follow-up or time point of the endpoint. Omitting it from a comparative row prevents a cross-candidate ranking on that basis, while conditional scores can still be reported. Optional for label or product facts."
+                    },
+                    "studyId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "description": "The same trial identifier from a shared cited study on all direct comparison rows. Omitting it leaves the direct comparison unconfirmed for ranking, while conditional scores can still be reported."
+                    },
                     "comparableGroup": {
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 128,
-                      "description": "Optional: rows you judge to rest on the same comparator and endpoint share one group id."
+                      "description": "Optional grouping label. It never makes rows comparable by itself: rows are ordered only when comparator, endpoint, population and time window agree, word for word or through a sourced conceptMappings entry."
                     }
                   },
                   "additionalProperties": false,

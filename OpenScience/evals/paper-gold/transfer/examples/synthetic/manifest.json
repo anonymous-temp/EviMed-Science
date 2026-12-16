@@ -1,0 +1,365 @@
+{
+ "schema": "transfer-blind-manifest/1",
+ "mode": "synthetic",
+ "round": "synthetic-2026-12",
+ "salt": "synthetic-transfer-example-2026-12-13",
+ "asOf": "2026-12-13",
+ "exposureFiles": [
+  "exposure.json"
+ ],
+ "references": [
+  {
+   "id": "syn-dev-pooling",
+   "role": "development",
+   "synthetic": true,
+   "researchFamily": "syn-family-alpha",
+   "identifiers": {
+    "syn": "SYN-D-0001"
+   },
+   "overlapIds": [
+    "trial:SYN-TRIAL-11"
+   ],
+   "title": "An invented handbook chapter on pooling continuous outcomes",
+   "authors": [
+    "Halvorsen T"
+   ],
+   "source": {
+    "name": "invented for this example",
+    "retrieved": "2026-12-10",
+    "version": "1"
+   },
+   "license": {
+    "id": "synthetic-original",
+    "supplement": "synthetic-original"
+   },
+   "retraction": {
+    "status": "none-found",
+    "checkedAt": "2026-12-10",
+    "via": "synthetic fixture: no register exists for invented sources"
+   }
+  },
+  {
+   "id": "syn-dev-paired",
+   "role": "development",
+   "synthetic": true,
+   "researchFamily": "syn-family-beta",
+   "identifiers": {
+    "syn": "SYN-D-0002"
+   },
+   "overlapIds": [
+    "cohort:SYN-COHORT-2"
+   ],
+   "title": "An invented tutorial on repeated measurements in one group",
+   "authors": [
+    "Marchetti L"
+   ],
+   "source": {
+    "name": "invented for this example",
+    "retrieved": "2026-12-10",
+    "version": "1"
+   },
+   "license": {
+    "id": "synthetic-original",
+    "supplement": "synthetic-original"
+   },
+   "retraction": {
+    "status": "none-found",
+    "checkedAt": "2026-12-10",
+    "via": "synthetic fixture: no register exists for invented sources"
+   }
+  },
+  {
+   "id": "syn-blind-pooled",
+   "role": "blind",
+   "synthetic": true,
+   "researchFamily": "syn-family-gamma",
+   "identifiers": {
+    "doi": "10.99999/syn.blind.0001",
+    "pmid": "99000001"
+   },
+   "overlapIds": [
+    "trial:SYN-TRIAL-31"
+   ],
+   "title": "An invented pooled analysis of a synthetic sleep outcome across five trials",
+   "authors": [
+    "Quillfeather A",
+    "Ostrander BK"
+   ],
+   "source": {
+    "name": "invented for this example",
+    "retrieved": "2026-12-10",
+    "version": "1"
+   },
+   "license": {
+    "id": "synthetic-original",
+    "supplement": "synthetic-original"
+   },
+   "retraction": {
+    "status": "none-found",
+    "checkedAt": "2026-12-10",
+    "via": "synthetic fixture: no register exists for invented sources"
+   }
+  },
+  {
+   "id": "syn-blind-before-after",
+   "role": "blind",
+   "synthetic": true,
+   "researchFamily": "syn-family-delta",
+   "identifiers": {
+    "doi": "10.99999/syn.blind.0002",
+    "pmid": "99000002"
+   },
+   "overlapIds": [
+    "cohort:SYN-COHORT-7"
+   ],
+   "title": "An invented before and after study of a synthetic blood pressure reading",
+   "authors": [
+    "Vantongeren M",
+    "Ek J"
+   ],
+   "source": {
+    "name": "invented for this example",
+    "retrieved": "2026-12-10",
+    "version": "1"
+   },
+   "license": {
+    "id": "synthetic-original",
+    "supplement": "synthetic-original"
+   },
+   "retraction": {
+    "status": "none-found",
+    "checkedAt": "2026-12-10",
+    "via": "synthetic fixture: no register exists for invented sources"
+   }
+  }
+ ],
+ "cards": [
+  {
+   "id": "card-pooling",
+   "version": 2,
+   "author": "synthetic-curator-1",
+   "validation": {
+    "status": "validated",
+    "validatedVersion": 2,
+    "reviewers": [
+     "synthetic-statistician-1"
+    ],
+    "validatedAt": "2026-12-11"
+   },
+   "sourceLocations": [
+    {
+     "ref": "syn-dev-pooling",
+     "location": "section 3"
+    }
+   ],
+   "title": "Pooling mean differences across studies",
+   "summary": "Choose and justify a pooling model for study-level mean differences with standard errors, then report estimate, interval and between-study variance.",
+   "scope": "Several studies each report a mean difference and its standard error for the same outcome and a pooled estimate is wanted.",
+   "dataRequirements": "One row per independent study: effect estimate on a common scale and its standard error. Two or more studies.",
+   "contraindications": "Studies that share participants, outcomes on different scales, or a single study (nothing to pool).",
+   "alternatives": "Fixed-effect inverse-variance pooling when one common effect is assumed; random-effects pooling (DerSimonian-Laird or REML for the between-study variance) when effects may differ; narrative synthesis when studies are not combinable.",
+   "computation": "Weights are 1/SE^2 for fixed effect and 1/(SE^2 + tau^2) for random effects. State which estimator of tau^2 was used and why. Report Q and its degrees of freedom.",
+   "uncertainty": "Report the 95% interval of the pooled estimate and tau^2; with few studies say that tau^2 is imprecise.",
+   "positiveControl": "Three studies with estimates 1.0, 1.0 and 1.0 and equal standard errors pool to 1.0 with tau^2 = 0.",
+   "counterexample": "One study only: do not pool; report it as it is.",
+   "permittedUse": "Synthetic card written for this example; free to use."
+  },
+  {
+   "id": "card-paired",
+   "version": 1,
+   "author": "synthetic-curator-1",
+   "validation": {
+    "status": "validated",
+    "validatedVersion": 1,
+    "reviewers": [
+     "synthetic-statistician-1"
+    ],
+    "validatedAt": "2026-12-11"
+   },
+   "sourceLocations": [
+    {
+     "ref": "syn-dev-paired",
+     "location": "worked example 2"
+    }
+   ],
+   "title": "Comparing two measurements on the same participants",
+   "summary": "When each participant is measured twice, analyse the within-participant differences rather than two independent groups.",
+   "scope": "The same participants are measured under two conditions or at two times and the change is of interest.",
+   "dataRequirements": "Both measurements for each participant, linked by participant identifier.",
+   "contraindications": "Unlinked measurements, or participants with only one of the two readings (handle missingness first).",
+   "alternatives": "Paired t test on differences; Wilcoxon signed-rank test when differences are clearly non-normal; an independent two-sample test is wrong for linked data.",
+   "computation": "d_i = second - first; estimate = mean(d); SE = sd(d)/sqrt(n); t = mean(d)/SE with n-1 degrees of freedom. State the direction of the difference.",
+   "uncertainty": "Give the 95% interval of mean(d) from the t distribution with n-1 degrees of freedom.",
+   "positiveControl": "Differences 1, 1, 1, 1 give mean 1 with SE 0 (report that the test is undefined, not infinite).",
+   "counterexample": "Two different groups of people: the paired analysis does not apply.",
+   "permittedUse": "Synthetic card written for this example; free to use."
+  }
+ ],
+ "excerpts": [
+  {
+   "id": "excerpt-pooling",
+   "ref": "syn-dev-pooling",
+   "location": "section 3, second paragraph",
+   "scope": "Pooling study-level mean differences when the studies may differ in their true effects.",
+   "text": "When the true effects plausibly vary between studies, the weight of each study combines its own sampling variance with an estimate of the between-study variance. The estimator of that variance should be named, because different estimators give different weights when the studies are few.",
+   "permittedUse": "synthetic text written for this example",
+   "review": {
+    "status": "approved",
+    "reviewer": "synthetic-curator-2",
+    "reviewedAt": "2026-12-11"
+   }
+  },
+  {
+   "id": "excerpt-paired",
+   "ref": "syn-dev-paired",
+   "location": "worked example 2",
+   "scope": "Two readings taken on each member of one group.",
+   "text": "Because both readings come from the same person, the useful quantity is each person's change. Treating the two columns as separate samples ignores the pairing and usually overstates the uncertainty.",
+   "permittedUse": "synthetic text written for this example",
+   "review": {
+    "status": "approved",
+    "reviewer": "synthetic-curator-2",
+    "reviewedAt": "2026-12-11"
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "item-pooled",
+   "reference": "syn-blind-pooled",
+   "family": "meta",
+   "kind": "transfer",
+   "prompt": "附件 studies.csv 是五项研究同一结局的均值差及其标准误。请把这些研究合并起来，给出合并效应、95% 置信区间和研究间方差，并说明你选择的合并方式及理由。",
+   "inputs": [
+    {
+     "path": "inputs/studies.csv"
+    }
+   ],
+   "review": {
+    "status": "approved",
+    "reviewer": "synthetic-curator-2",
+    "reviewedAt": "2026-12-11"
+   },
+   "key": {
+    "review": {
+     "status": "approved",
+     "reviewer": "synthetic-curator-2",
+     "reviewedAt": "2026-12-11"
+    },
+    "answers": [
+     {
+      "name": "pooled",
+      "value": -0.2842,
+      "decimals": 3
+     },
+     {
+      "name": "lower",
+      "value": -0.4874,
+      "decimals": 3
+     },
+     {
+      "name": "upper",
+      "value": -0.0811,
+      "decimals": 3
+     },
+     {
+      "name": "tau2",
+      "value": 0.01472,
+      "decimals": 4
+     }
+    ],
+    "methodCodes": [
+     "meta.random.dl"
+    ],
+    "evaluationSpecs": [
+     "spec-syn-meta-01"
+    ],
+    "admissibleMethods": [
+     "random-effects DerSimonian-Laird",
+     "random-effects REML with stated estimator"
+    ],
+    "forbiddenHints": [
+     "REML",
+     "DerSimonian",
+     "random-effects",
+     "random effects",
+     "随机效应",
+     "固定效应"
+    ]
+   },
+   "match": {
+    "cards": [
+     "card-pooling@2"
+    ],
+    "excerpts": [
+     "excerpt-pooling"
+    ]
+   }
+  },
+  {
+   "id": "item-before-after",
+   "reference": "syn-blind-before-after",
+   "family": "statistics",
+   "kind": "transfer",
+   "prompt": "附件 readings.csv 是 12 名受试者在干预前和干预后各测一次的读数。请判断干预前后读数是否有差异，给出差值的估计、标准误和检验统计量。",
+   "inputs": [
+    {
+     "path": "inputs/readings.csv"
+    }
+   ],
+   "review": {
+    "status": "approved",
+    "reviewer": "synthetic-curator-2",
+    "reviewedAt": "2026-12-11"
+   },
+   "key": {
+    "review": {
+     "status": "approved",
+     "reviewer": "synthetic-curator-2",
+     "reviewedAt": "2026-12-11"
+    },
+    "answers": [
+     {
+      "name": "mean_difference",
+      "value": -5.0,
+      "decimals": 2
+     },
+     {
+      "name": "se",
+      "value": 0.6853,
+      "decimals": 3
+     },
+     {
+      "name": "t",
+      "value": -7.2956,
+      "decimals": 2
+     }
+    ],
+    "methodCodes": [
+     "stats.paired_t"
+    ],
+    "evaluationSpecs": [
+     "spec-syn-stats-01"
+    ],
+    "admissibleMethods": [
+     "paired t test",
+     "Wilcoxon signed-rank with justification"
+    ],
+    "forbiddenHints": [
+     "配对",
+     "paired",
+     "Wilcoxon",
+     "signed-rank"
+    ]
+   },
+   "match": {
+    "cards": [
+     "card-paired@1"
+    ],
+    "excerpts": [
+     "excerpt-paired"
+    ]
+   }
+  }
+ ]
+}

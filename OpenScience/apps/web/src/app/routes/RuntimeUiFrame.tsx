@@ -250,6 +250,11 @@ const SESSION_ID = /^[A-Za-z0-9_-]{1,160}$/;
 
 /** What a member of a module project is told when the frame asks for the owner's file or source, or to keep a file. */
 const MEMBER_OPEN_TEXT = "这份内容在项目所有者的资料里，请在对话右侧查看。";
+/** What a research-tool pick that failed says (2026-12-12). The previous choice is back in each case; only a failure the
+ *  platform may get past offers 重试, because a tool this deployment does not offer will not appear by trying again. */
+const CAPABILITY_PICK_FAILED_TEXT = "科研工具暂时无法选择，已保留原来的选择，请重试。";
+const CAPABILITY_CLEAR_FAILED_TEXT = "没能取消科研工具，已保留原来的选择，请重试。";
+const CAPABILITY_UNOFFERED_TEXT = "这项科研工具现在不可用，已保留原来的选择。可以直接提问。";
 const MEMBER_SAVE_TEXT = "只有项目所有者可以把这份文件存入知识库。";
 
 /**
@@ -1383,55 +1388,71 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
           ? message.capabilityId : null;
         const draft = typeof message.draft === "string" && message.draft.length <= 100_000 ? message.draft : "";
         const from = typeof message.sessionId === "string" && SESSION_ID.test(message.sessionId) ? message.sessionId : null;
-        const owner = sessionOwner();
-        const task = currentFrameTask.current;
-        const target = currentSessionTarget.current;
-        const selection = ++capabilitySelection.current;
-        const isCurrent = () => owner === sessionOwner() && currentBinding.current?.frameId === binding.frameId
-          && currentFrameTask.current === task && currentSessionTarget.current === target && capabilitySelection.current === selection;
-        void (async () => {
-          const catalogue = capabilityId ? await readCapabilityAgents() : null;
-          if (!isCurrent()) return null;
-          const agent = capabilityId ? catalogue?.get(capabilityId) ?? null : null;
-          // A later pick must observe an earlier write before binding; hiding an
-          // old response alone cannot prevent the control plane ending on it.
-          const write = capabilityBindingQueue.current.then(() => {
+        // One pick, run again unchanged by the failure toast's 重试 while the person is still on the same conversation: the
+        // write is idempotent (same session, same binding), and every newer pick still supersedes it.
+        const select = () => {
+          const owner = sessionOwner();
+          const task = currentFrameTask.current;
+          const target = currentSessionTarget.current;
+          const selection = ++capabilitySelection.current;
+          const isCurrent = () => owner === sessionOwner() && currentBinding.current?.frameId === binding.frameId
+            && currentFrameTask.current === task && currentSessionTarget.current === target && capabilitySelection.current === selection;
+          /** Why a pick failed: the tool is not offered now (a retry will not help) or the platform did not answer. */
+          let cause: "unoffered" | "transient" = "transient";
+          void (async () => {
+            const catalogue = capabilityId ? await readCapabilityAgents() : null;
             if (!isCurrent()) return null;
-            if (capabilityId && !agent) throw new Error("Research tool unavailable");
-            // A binding the host already confirmed for this conversation is not asked for again: the pick is one write.
-            const known = from && confirmedFor.current === from ? { capabilityId: confirmedCapability.current } : undefined;
-            return bindConversationCapability(from, agent, known);
-          });
-          capabilityBindingQueue.current = write.then(() => {}, () => {});
-          return write;
-        })()
-          .then((bound) => {
-            if (!bound || !isCurrent()) return;
-            confirmedCapability.current = capabilityId; confirmedFor.current = bound.sessionId; setFrameCapability(capabilityId);
-            if (!bound.rebound) { postToFrame("capability", { capabilityId, sessionId: bound.sessionId }); return; }
-            knownBoundCapability.current = { sessionId: bound.sessionId, capabilityId };
-            // Address the bound session directly with its project scope so the
-            // live frame switches smoothly without mounting the new-home cover
-            // or triggering a second route canonicalisation redirect.
-            navigate(scopedConversationPath(`/app/chat/${encodeURIComponent(bound.sessionId)}`, projectId), {
-              replace: true,
-              state: {
-                ...conversationNavigationState(location.state, projectId),
-                runtimeUiIntent: prepareRuntimeUiIntent(newRuntimeUiIntent(draft || undefined, bound.sessionId)),
-                capabilityId,
-              },
+            const agent = capabilityId ? catalogue?.get(capabilityId) ?? null : null;
+            // A later pick must observe an earlier write before binding; hiding an
+            // old response alone cannot prevent the control plane ending on it.
+            const write = capabilityBindingQueue.current.then(() => {
+              if (!isCurrent()) return null;
+              if (capabilityId && !agent) {
+                // A list that was read and does not offer the tool is a different fact from a list that could not be read.
+                if (catalogue) cause = "unoffered";
+                throw new Error("Research tool unavailable");
+              }
+              // A binding the host already confirmed for this conversation is not asked for again: the pick is one write.
+              const known = from && confirmedFor.current === from ? { capabilityId: confirmedCapability.current } : undefined;
+              return bindConversationCapability(from, agent, known);
             });
-          })
-          .catch(async () => {
-            if (!isCurrent()) return;
-            // A previous queued choice may have completed while this choice was
-            // pending. Read the control plane before restoring the chip.
-            const actual = from ? await conversationCapability(from).catch(() => confirmedCapability.current) : null;
-            if (!isCurrent()) return;
-            confirmedCapability.current = actual; confirmedFor.current = from; setFrameCapability(actual);
-            postToFrame("capability", { capabilityId: actual, sessionId: from });
-            toast.error("科研工具暂时无法选择，请重试。");
-          });
+            capabilityBindingQueue.current = write.then(() => {}, () => {});
+            return write;
+          })()
+            .then((bound) => {
+              if (!bound || !isCurrent()) return;
+              confirmedCapability.current = capabilityId; confirmedFor.current = bound.sessionId; setFrameCapability(capabilityId);
+              if (!bound.rebound) { postToFrame("capability", { capabilityId, sessionId: bound.sessionId }); return; }
+              knownBoundCapability.current = { sessionId: bound.sessionId, capabilityId };
+              // Address the bound session directly with its project scope so the
+              // live frame switches smoothly without mounting the new-home cover
+              // or triggering a second route canonicalisation redirect.
+              navigate(scopedConversationPath(`/app/chat/${encodeURIComponent(bound.sessionId)}`, projectId), {
+                replace: true,
+                state: {
+                  ...conversationNavigationState(location.state, projectId),
+                  runtimeUiIntent: prepareRuntimeUiIntent(newRuntimeUiIntent(draft || undefined, bound.sessionId)),
+                  capabilityId,
+                },
+              });
+            })
+            .catch(async () => {
+              if (!isCurrent()) return;
+              // A previous queued choice may have completed while this choice was
+              // pending. Read the control plane before restoring the chip.
+              const actual = from ? await conversationCapability(from).catch(() => confirmedCapability.current) : null;
+              if (!isCurrent()) return;
+              confirmedCapability.current = actual; confirmedFor.current = from; setFrameCapability(actual);
+              postToFrame("capability", { capabilityId: actual, sessionId: from });
+              if (cause === "unoffered") { toast.error(CAPABILITY_UNOFFERED_TEXT); return; }
+              toast.error(capabilityId ? CAPABILITY_PICK_FAILED_TEXT : CAPABILITY_CLEAR_FAILED_TEXT, { action: { label: "重试", onClick: () => {
+                // A retry belongs to the conversation the pick was made in; on another one it does nothing.
+                if (owner === sessionOwner() && currentBinding.current?.frameId === binding.frameId
+                  && currentFrameTask.current === task && currentSessionTarget.current === target) select();
+              } } });
+            });
+        };
+        select();
       } else if (message.type === "evimed.runtime-ui.geo-options") {
         // 覆盖周期 or AI 引擎 changed beside the 「循证 GEO」 chip; the handler
         // validates it again and writes it to this project's GEO row.

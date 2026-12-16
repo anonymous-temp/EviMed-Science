@@ -15,7 +15,8 @@
   "docs",
   "ui-design",
   "upstream-behaviour",
-  "needs-seam"
+  "needs-seam",
+  "retired"
  ],
  "classes": [
   "budget",
@@ -52,8 +53,9 @@
    "source": [
     "E6 §C sample #1"
    ],
-   "kind": "pending",
-   "template": "P09"
+   "kind": "property",
+   "test": "../项目代码/药物安全分析agent/tests/test_properties_round2.py::test_W2_6_D1_1_live_cells_are_counted_over_one_report_set",
+   "note": "one 2x2 universe; the bibliometric half (whole set or stated sample) is ../项目代码/文献剂量分析/tests/test_properties_round2.py::test_W3_8_the_cut_is_stratified_by_year_and_every_year_is_stated, the signal rule test_E2_14_the_signal_flag_follows_the_stated_thresholds_with_yates_chi2"
   },
   {
    "id": "E6-b60996c2a",
@@ -64,8 +66,9 @@
    "source": [
     "E6 §C sample #2"
    ],
-   "kind": "pending",
-   "template": "eval"
+   "kind": "property",
+   "test": "packages/domain/test/researchTeam.test.mjs::the same figure file recorded under new ids is one figure, the latest",
+   "note": "the figure half; writing in the person's language is the model's"
   },
   {
    "id": "E6-0924306a5",
@@ -88,8 +91,8 @@
    "source": [
     "E6 §C sample #4"
    ],
-   "kind": "pending",
-   "template": "P05"
+   "kind": "property",
+   "test": "apps/server/test/platformDispatchTags.test.mjs::every dispatch site carries a registered platform tag on every path, or is named as the researcher's words"
   },
   {
    "id": "E6-35962fcd0",
@@ -100,8 +103,8 @@
    "source": [
     "E6 §C sample #5"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "apps/server/test/memoryGateway.test.mjs::the opening profile and an explicit model read share the earlier-preference label"
   },
   {
    "id": "E6-7c934d9a1",
@@ -112,8 +115,9 @@
    "source": [
     "E6 §C sample #6"
    ],
-   "kind": "pending",
-   "template": "P15"
+   "kind": "property",
+   "test": "apps/server/test/nativeMemoryForgetNeighbours.test.mjs::content identifiers fence paraphrases without a judge, but provenance identifiers do not",
+   "note": "the timestamped cases pass the message's created_at"
   },
   {
    "id": "E6-622759dc6",
@@ -124,8 +128,8 @@
    "source": [
     "E6 §C sample #7"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "packages/harness-port/test/memoryToolSource.test.mjs::MCP invocation binds concurrent native conversations without accepting model supplied identity"
   },
   {
    "id": "E6-20f804155",
@@ -136,8 +140,8 @@
    "source": [
     "E6 §C sample #8"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/server/test/nativeMemoryForgetTool.test.mjs::AL8 deferred sweep searches other files, freezes eight candidates, retries and never accepts malformed pairs"
   },
   {
    "id": "E6-0a43ab2ba",
@@ -148,8 +152,9 @@
    "source": [
     "E6 §C sample #9"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/server/test/memoryForgetPropagation.test.mjs::a paraphrased method and a merge inherit source withdrawal; undo restores without changing stored records",
+   "note": "exact copies: nativeMemoryForgetEverywhere.test.mjs 'an exact copy in another file is removed, whatever date it wears'"
   },
   {
    "id": "E6-96862361f",
@@ -160,8 +165,8 @@
    "source": [
     "E6 §C sample #10"
    ],
-   "kind": "pending",
-   "template": "P11"
+   "kind": "property",
+   "test": "apps/server/test/nativeMemoryForgetTool.test.mjs::a repeated statement and overlapping settle batch record each fingerprint only once"
   },
   {
    "id": "E6-a35265f44",
@@ -173,8 +178,8 @@
     "E6 §C sample #11",
     "E6 §E #22"
    ],
-   "kind": "pending",
-   "template": "P10"
+   "kind": "property",
+   "test": "apps/server/test/agentRuns.test.mjs::rotation commits an adopted cancellation and replacement together and tolerates a prefix without a final newline"
   },
   {
    "id": "E6-ef25521be",
@@ -185,8 +190,8 @@
    "source": [
     "E6 §C sample #12"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-ef25521be text that leaves the deployment carries no contact: every generated mobile number and address is masked, and the outbound modules use the outbound mask"
   },
   {
    "id": "E6-db0c92ddd",
@@ -210,8 +215,8 @@
    "source": [
     "E6 §C sample #14"
    ],
-   "kind": "pending",
-   "template": "P04"
+   "kind": "property",
+   "test": "apps/server/test/hostReleaseScripts.test.mjs::the switch refuses a release whose production state (the engine's rendered configuration) does not follow it, before current moves"
   },
   {
    "id": "E6-60382e394",
@@ -222,8 +227,9 @@
    "source": [
     "E6 §C sample #15"
    ],
-   "kind": "pending",
-   "template": "P05"
+   "kind": "property",
+   "test": "apps/server/test/vcrErrorCodesRegistered.test.mjs::every code the module's sources spell is registered, and the walk proves it walked",
+   "note": "the CI half: vcrCiWorkflow.test.mjs 'the tests that need the engine's R and Python are exactly the ones the durable-state step leaves out'"
   },
   {
    "id": "E6-410c16b42",
@@ -246,8 +252,8 @@
    "source": [
     "E6 §C sample #17"
    ],
-   "kind": "pending",
-   "template": "P09"
+   "kind": "property",
+   "test": "apps/server/test/vcrModelUsePage.test.mjs::a cohort outside the range the model was fitted on is computed by extrapolation and says so on the page (review stats P1-5)"
   },
   {
    "id": "E6-0a7d1c13c",
@@ -258,8 +264,8 @@
    "source": [
     "E6 §C sample #18"
    ],
-   "kind": "pending",
-   "template": "eval"
+   "kind": "property",
+   "test": "apps/server/test/vcrPremises.test.mjs::a premise with no number is one sentence in the same block: never dropped, never a number, and the five-decisive limit still holds"
   },
   {
    "id": "E6-d0dfce965",
@@ -270,8 +276,8 @@
    "source": [
     "E6 §C sample #19"
    ],
-   "kind": "pending",
-   "template": "P12"
+   "kind": "property",
+   "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-d0dfce965 a lease's operation runs with no transaction open, and the lease is checked before and after it"
   },
   {
    "id": "E6-17765d142",
@@ -282,8 +288,8 @@
    "source": [
     "E6 §C sample #20"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "packages/domain/test/memoryPrivacy.test.mjs::original private or unknown evidence cannot be made public by generic body text or share consent for another purpose"
   },
   {
    "id": "E6-38e98bb0c",
@@ -294,8 +300,8 @@
    "source": [
     "E6 §C sample #21"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "apps/server/test/runtimeSourceStorageController.test.mjs::raw sources without a cache directory receive a durable receipt mount before purge"
   },
   {
    "id": "E6-ae6b2ebd0",
@@ -306,8 +312,8 @@
    "source": [
     "E6 §C sample #22"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/server/test/conversationSourceDeletion.integration.test.mjs::a replay of the deleted source retains its source fence and cannot leave source lines or replay work behind"
   },
   {
    "id": "E6-52afe5b79",
@@ -318,8 +324,8 @@
    "source": [
     "E6 §C sample #23"
    ],
-   "kind": "pending",
-   "template": "P14"
+   "kind": "property",
+   "test": "apps/server/test/nativeMemoryConsolidation.integration.test.mjs::a pass walks the memory directories that hold files, one task at a time, and a directory that fails does not stop the others"
   },
   {
    "id": "E6-d4e899017",
@@ -331,8 +337,9 @@
     "E6 §C sample #24",
     "E6 §E #24"
    ],
-   "kind": "pending",
-   "template": "P09"
+   "kind": "property",
+   "note": "held by R numeric cases ../项目代码/vcr-engine/tests/numeric/N82_dose_finding_job.R vcr_case N82j and N87_win_ratio.R N87j",
+   "test": "../项目代码/vcr-engine/tests/numeric/N82_dose_finding_job.R::N82j"
   },
   {
    "id": "E6-65ac3dd42",
@@ -343,8 +350,9 @@
    "source": [
     "E6 §C sample #25"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "packages/domain/test/memoryVocabulary.test.mjs::verification codes and short passwords remain hard boundaries without masking clinical numbers",
+   "note": "detection and masking share one grammar: the generated cases 'structured secret detection and masking agree for …' in the same file"
   },
   {
    "id": "E6-633150c6d",
@@ -355,8 +363,8 @@
    "source": [
     "E6 §C sample #26"
    ],
-   "kind": "pending",
-   "template": "P14"
+   "kind": "property",
+   "test": "apps/server/test/openVikingResources.test.mjs::a page is written back after the check the engine no longer makes: read again, written only when it still hashes to what was read"
   },
   {
    "id": "E6-517191f83",
@@ -367,8 +375,8 @@
    "source": [
     "E6 §C sample #27"
    ],
-   "kind": "pending",
-   "template": "P09"
+   "kind": "property",
+   "test": "evals/vcr-matching-boards/narrow_board.test.mjs::a board comes out narrowed, and a second run asks nothing again"
   },
   {
    "id": "E6-e4d16f523",
@@ -379,8 +387,8 @@
    "source": [
     "E6 §C sample #28"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "property",
+   "test": "apps/server/test/deploymentComposition.test.mjs::without the statistics engine a study can still judge patients: vcr_simulate stays offered, what only the engine does is declined"
   },
   {
    "id": "E6-3dd909450",
@@ -391,8 +399,8 @@
    "source": [
     "E6 §C sample #29"
    ],
-   "kind": "pending",
-   "template": "P16"
+   "kind": "property",
+   "test": "packages/domain/test/vcrTrialJudgment.test.mjs::clauses: a number inside an item does not start the next one"
   },
   {
    "id": "E6-e36fbf388",
@@ -403,8 +411,8 @@
    "source": [
     "E6 §C sample #30"
    ],
-   "kind": "pending",
-   "template": "P09"
+   "kind": "property",
+   "test": "apps/server/test/vcrConfirmatory.test.mjs::an event-time design that counted its people says so in the headline, the table, the premises and the baselines (live check 2026-11-04: the conversation turned events into people itself)"
   },
   {
    "id": "E6-c49f4bd21",
@@ -415,8 +423,8 @@
    "source": [
     "E6 §C sample #31"
    ],
-   "kind": "pending",
-   "template": "eval"
+   "kind": "property",
+   "test": "apps/server/test/vcrViews.test.mjs::the data-generation line of the trial page names every number of a design's truth in Chinese, whichever endpoint states it (live 2026-11-04: `riskDifference 0`, `nullRate 0.2`)"
   },
   {
    "id": "E6-290a8dbc6",
@@ -439,8 +447,9 @@
    "source": [
     "E6 §C sample #33"
    ],
-   "kind": "pending",
-   "template": "P09"
+   "kind": "property",
+   "note": "held by R numeric case ../项目代码/vcr-engine/tests/numeric/N72_bias_analysis.R vcr_case N72g (fails on the old code per its commit)",
+   "test": "../项目代码/vcr-engine/tests/numeric/N72_bias_analysis.R::N72g"
   },
   {
    "id": "E6-cde0ce15d",
@@ -451,8 +460,8 @@
    "source": [
     "E6 §C sample #34"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "property",
+   "test": "packages/harness-port/test/runtimeUiBridge.test.mjs::a scoped startup releases workspace only after the authorized root is retained"
   },
   {
    "id": "E6-59ee93214",
@@ -463,8 +472,8 @@
    "source": [
     "E6 §C sample #35"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "property",
+   "test": "apps/server/test/researchGoalService.test.mjs::a kernel that came back without the driver armed: work left is taken up, work done is not"
   },
   {
    "id": "E6-ebe19c1c9",
@@ -475,8 +484,8 @@
    "source": [
     "E6 §C sample #36"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/server/test/accountExportKinds.test.mjs::an analysis through the data-analysis API leaves as what the person asked and got, its bytes named by path and digest, and nothing of its dispatch"
   },
   {
    "id": "E6-83f0f2eff",
@@ -487,8 +496,8 @@
    "source": [
     "E6 §C sample #37"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "property",
+   "test": "apps/server/test/researchTopicPortfolio.test.mjs::a retraction withholds; a status nobody recorded is advice"
   },
   {
    "id": "E6-349ef8260",
@@ -499,8 +508,8 @@
    "source": [
     "E6 §C sample #38"
    ],
-   "kind": "pending",
-   "template": "P11"
+   "kind": "property",
+   "test": "apps/server/test/vcrSubjects.test.mjs::a conversation that states other numbers than the design the study holds files a design of its own, and the same numbers are the one it holds"
   },
   {
    "id": "E6-8397da432",
@@ -511,8 +520,8 @@
    "source": [
     "E6 §C sample #39"
    ],
-   "kind": "pending",
-   "template": "P12"
+   "kind": "property",
+   "test": "apps/server/test/resultReplayLifecycle.integration.test.mjs::a project's deletion holds its row and never waits for the project's storage mutation, which a capture of the same project holds while it writes rows that name the project"
   },
   {
    "id": "E6-686001282",
@@ -523,8 +532,8 @@
    "source": [
     "E6 §C sample #40"
    ],
-   "kind": "pending",
-   "template": "P16"
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_vcr_platform.py::test_the_literature_population_says_where_a_pasted_table_goes"
   },
   {
    "id": "E6-17badef32",
@@ -547,8 +556,8 @@
    "source": [
     "E6 §C sample #42"
    ],
-   "kind": "pending",
-   "template": "P12"
+   "kind": "property",
+   "test": "apps/server/test/runNotices.test.mjs::concurrent artifact ambiguity is plainly titled for the reader"
   },
   {
    "id": "E6-e96553cad",
@@ -622,8 +631,9 @@
    "source": [
     "E6 §C sample #48"
    ],
-   "kind": "pending",
-   "template": "P16"
+   "kind": "not-property-testable",
+   "note": "code deleted: vcrPatientTrials.mjs and its tests went with the clause-compiling matcher (2026-11-04 free-text judgment)",
+   "reason": "retired"
   },
   {
    "id": "E6-34e164323",
@@ -634,8 +644,8 @@
    "source": [
     "E6 §C sample #49"
    ],
-   "kind": "pending",
-   "template": "P07"
+   "kind": "property",
+   "test": "apps/server/test/vcrMatchingIneligible.test.mjs::everyone assessed is listed even when nobody is eligible, and the funnel is not empty"
   },
   {
    "id": "E6-6619b2c5c",
@@ -646,8 +656,8 @@
    "source": [
     "E6 §C sample #50"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/server/test/evidenceZoneWrites.integration.test.mjs::drafting from a zone hands the model only what the reader may read of it: the full definition to its owner and an operator, the title, keywords and scope to anyone else"
   },
   {
    "id": "E6-ef99162a5",
@@ -670,8 +680,8 @@
    "source": [
     "E6 §C sample #52"
    ],
-   "kind": "pending",
-   "template": "P08"
+   "kind": "property",
+   "test": "apps/server/test/libraryApplicability.test.mjs::a replacement at the library's size limit is carried over: it takes the old entry's place and is not a new entry"
   },
   {
    "id": "E6-df17091ad",
@@ -695,8 +705,8 @@
     "E6 §C sample #54",
     "E6 §E #21"
    ],
-   "kind": "pending",
-   "template": "P11"
+   "kind": "property",
+   "test": "apps/server/test/agentRuns.test.mjs::a notice the run already carries is neither written again nor folded twice"
   },
   {
    "id": "E6-37b3bc370",
@@ -707,8 +717,8 @@
    "source": [
     "E6 §C sample #55"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/web/src/components/sources/SourcePdf.test.tsx::reads a personal PDF by its source id and never asks for the storage project's folder, which the server does not serve"
   },
   {
    "id": "E6-0f7e661e4",
@@ -744,8 +754,8 @@
    "source": [
     "E6 §C sample #58"
    ],
-   "kind": "pending",
-   "template": "eval"
+   "kind": "property",
+   "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-fd515cda2 the knowledge plugin's source registry audits clean: no row id is read as a prefixed credential"
   },
   {
    "id": "E6-d5f44f0d5",
@@ -756,8 +766,9 @@
    "source": [
     "E6 §C sample #59"
    ],
-   "kind": "pending",
-   "template": "P09"
+   "kind": "property",
+   "test": "evals/statistical-analysis/live/test_judge.py::test_prediction_reference_uses_source_malignant_label_and_actual_returned_probability",
+   "note": "its split_column case scores only the declared test rows"
   },
   {
    "id": "E6-7af686df6",
@@ -768,8 +779,9 @@
    "source": [
     "E6 §C sample #60"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "evals/rsi-campaigns/tests/finalizer.test.mjs::a record that does not match its own digest, source, policy or measurement never signs",
+   "note": "cases 'a freeze before the campaign existed' and 'a registered procedure other than the manifest's'; on 2026-12-12 every test of finalizer.test.mjs fails in its shared fixture (status awaiting-evaluation, not completed), independently of this row"
   },
   {
    "id": "E6-9d287ee0c",
@@ -780,8 +792,8 @@
    "source": [
     "E6 §C sample #61"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/server/test/rsiOnlineWorker.integration.test.mjs::owner-filtered claim skips foreign head and leaves foreign expired/exhausted rows unchanged"
   },
   {
    "id": "E6-4573b87af",
@@ -805,8 +817,8 @@
    "source": [
     "E6 §C sample #63"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "property",
+   "test": "apps/server/test/geoNativeAuthority.integration.test.mjs::a primary the kernel no longer has is replaced once, by its owner only"
   },
   {
    "id": "E6-3e0894c47",
@@ -829,8 +841,8 @@
    "source": [
     "E6 §C sample #65"
    ],
-   "kind": "pending",
-   "template": "P15"
+   "kind": "property",
+   "test": "apps/web/src/components/frontier/frontierText.test.ts::a moment that stands for a day and no hour (c4 review: the made-up 23:59)"
   },
   {
    "id": "E6-d9b2dc822",
@@ -841,8 +853,8 @@
    "source": [
     "E6 §C sample #66"
    ],
-   "kind": "pending",
-   "template": "eval"
+   "kind": "property",
+   "test": "apps/server/test/nativeMemoryObservations.integration.test.mjs::two different conversations make a preference of a choice; one alone never does"
   },
   {
    "id": "E6-9dcf7ecb3",
@@ -865,8 +877,8 @@
    "source": [
     "E6 §C sample #68"
    ],
-   "kind": "pending",
-   "template": "P05"
+   "kind": "property",
+   "test": "apps/server/test/workflowLoadedSkills.test.mjs::every platform skill a professional workflow loads by name is one a project cannot switch off"
   },
   {
    "id": "E6-b2bb7fc16",
@@ -877,8 +889,8 @@
    "source": [
     "E6 §C sample #69"
    ],
-   "kind": "pending",
-   "template": "P15"
+   "kind": "property",
+   "test": "apps/server/test/frontierTrack.integration.test.mjs::the approval list: the last 90 days by the decision's day, `other` left out, an agency's own, a page at a time, the year's count by agency"
   },
   {
    "id": "E6-ba3ba71ed",
@@ -889,8 +901,8 @@
    "source": [
     "E6 §C sample #70"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/web/src/lib/sourceClient.test.ts::saves a conversation's file by its path, and names no destination"
   },
   {
    "id": "E6-dfb6a1523",
@@ -901,8 +913,8 @@
    "source": [
     "E6 §C sample #71"
    ],
-   "kind": "pending",
-   "template": "P10"
+   "kind": "property",
+   "test": "apps/web/src/components/geo/GeoQuestionWorkbench.test.tsx::draws a long imported set fifty rows at a time and edits a row in place, keeping every row for the preview"
   },
   {
    "id": "E6-b1a17b386",
@@ -913,8 +925,8 @@
    "source": [
     "E6 §C sample #72"
    ],
-   "kind": "pending",
-   "template": "P07"
+   "kind": "property",
+   "test": "apps/web/src/app/routes/RuntimeUiFrame.test.tsx::forwards an explicit zero-document selection to the module conversation's source scope"
   },
   {
    "id": "E6-eb919c885",
@@ -925,8 +937,9 @@
    "source": [
     "E6 §C sample #73"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "property",
+   "test": "apps/server/test/backgroundRuntimeYield.test.mjs::a background runtime still coming up is waited for, then retired, instead of refusing the researcher",
+   "note": "asserts the background start is refused with RUNTIME_YIELDED_CODE"
   },
   {
    "id": "E6-63a2ec0c6",
@@ -949,8 +962,8 @@
    "source": [
     "E6 §C sample #75"
    ],
-   "kind": "pending",
-   "template": "P17"
+   "kind": "property",
+   "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-f5f3e3b15 every persistence module parses: a backtick inside DDL held in a template literal cannot end it"
   },
   {
    "id": "E6-3a036beb0",
@@ -974,8 +987,8 @@
    "source": [
     "E6 §C sample #77"
    ],
-   "kind": "pending",
-   "template": "P04"
+   "kind": "property",
+   "test": "apps/server/test/openVikingMemoryPlugin.test.mjs::a pinned archive is fetched through the build's mirrors when the build names them, and the digest still decides"
   },
   {
    "id": "E6-884aed1df",
@@ -986,8 +999,8 @@
    "source": [
     "E6 §C sample #78"
    ],
-   "kind": "pending",
-   "template": "P04"
+   "kind": "property",
+   "test": "../项目代码/knowledge-plugin/tests/social/test_social_media_spend.py::test_the_dajiala_cap_is_ninety_yuan_a_day_and_the_deployment_forwards_it"
   },
   {
    "id": "E6-b70d510b9",
@@ -998,8 +1011,8 @@
    "source": [
     "E6 §C sample #79"
    ],
-   "kind": "pending",
-   "template": "P10"
+   "kind": "property",
+   "test": "apps/server/test/geoRunFiles.integration.test.mjs::an invalid optional tier alias still writes canonical text and valid siblings through the shared writer"
   },
   {
    "id": "E6-313aaacf8",
@@ -1010,8 +1023,9 @@
    "source": [
     "E6 §C sample #80"
    ],
-   "kind": "pending",
-   "template": "P11"
+   "kind": "property",
+   "note": "PostgreSQL positive and negative cases, including a replay. Reintroducing the former defect fails this case.",
+   "test": "apps/server/test/geoDeliveryImport.integration.test.mjs::a bound content replay of its own unchanged article reconciles as existing, while changed bytes, a wrong declared digest or another run are refused"
   },
   {
    "id": "E6-d8aed40af",
@@ -1022,8 +1036,8 @@
    "source": [
     "E6 §C sample #81"
    ],
-   "kind": "pending",
-   "template": "P09"
+   "kind": "property",
+   "test": "apps/server/test/geoAnalysisD2.test.mjs::V22 only valid linked repeats supply presence while non-valid URL provenance stays drillable"
   },
   {
    "id": "E6-2fbc37c62",
@@ -1034,8 +1048,8 @@
    "source": [
     "E6 §C sample #82"
    ],
-   "kind": "pending",
-   "template": "P12"
+   "kind": "property",
+   "test": "apps/server/test/runtimeUiProjectionLifecycle.test.mjs::cancellation during async ready projection cannot recreate the closed event generation"
   },
   {
    "id": "E6-322b883ea",
@@ -1046,8 +1060,8 @@
    "source": [
     "E6 §C sample #83"
    ],
-   "kind": "pending",
-   "template": "P09"
+   "kind": "property",
+   "test": "apps/server/test/geoAnalysisComparison.test.mjs::V08 M16 retains registry-qualified refusals in the exact domain denominator"
   },
   {
    "id": "E6-96dbc1aa6",
@@ -1070,8 +1084,9 @@
    "source": [
     "E6 §C sample #85"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "note": "PostgreSQL positive and negative cases, including a replay. Reintroducing the former defect fails this case.",
+   "test": "apps/server/test/geoLegacyIdentity.integration.test.mjs::identity migration keeps the original occurrence clock on same-snapshot and older replays and advances it only for a newer occurrence"
   },
   {
    "id": "E6-140d00d62",
@@ -1082,8 +1097,8 @@
    "source": [
     "E6 §C sample #86"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "apps/server/test/geoArticleResults.integration.test.mjs::publication uses a later review of the pinned same bytes without copying review from another version"
   },
   {
    "id": "E6-da7019962",
@@ -1094,8 +1109,9 @@
    "source": [
     "E6 §C sample #87"
    ],
-   "kind": "pending",
-   "template": "P07"
+   "kind": "property",
+   "test": "apps/server/test/geoReadScope.test.mjs::a provided daily member date is required to be a real nonempty day",
+   "note": "the empty-cohort replay half (contextRoundWhere) has no unit property"
   },
   {
    "id": "E6-dac82c5bf",
@@ -1106,8 +1122,8 @@
    "source": [
     "E6 §C sample #88"
    ],
-   "kind": "pending",
-   "template": "P12"
+   "kind": "property",
+   "test": "apps/server/test/geoReadScope.integration.test.mjs::a diagnosis keeps its error page on the selection snapshot during a concurrent correction"
   },
   {
    "id": "E6-4f98c2146",
@@ -1118,8 +1134,9 @@
    "source": [
     "E6 §C sample #89"
    ],
-   "kind": "pending",
-   "template": "eval"
+   "kind": "eval",
+   "eval": "evals/memory-write-quality/cases-general/c19-own-cv-pasted.json#c19-own-cv-pasted",
+   "note": "the one-request condition: cases-general/g09-designer-one-off-and-mood.json"
   },
   {
    "id": "E6-7fc875931",
@@ -1142,8 +1159,8 @@
    "source": [
     "E6 §C sample #91"
    ],
-   "kind": "pending",
-   "template": "P16"
+   "kind": "property",
+   "test": "../项目代码/knowledge-plugin/tests/test_reader_text.py::test_a_wechat_body_is_read_from_the_article_s_own_html"
   },
   {
    "id": "E6-b7f943157",
@@ -1154,8 +1171,8 @@
    "source": [
     "E6 §C sample #92"
    ],
-   "kind": "pending",
-   "template": "P10"
+   "kind": "property",
+   "test": "apps/server/test/frontierWaveTwoApp.integration.test.mjs::the hot list and an event page; a merged event's old id answers 308 to the survivor, which fetch follows"
   },
   {
    "id": "E6-d1b6d1231",
@@ -1166,8 +1183,9 @@
    "source": [
     "E6 §C sample #93"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "property",
+   "test": "packages/harness-port/test/nativeStepInputs.test.mjs::pre-assembly identities come only from claimed batches and are drained on assembly, cancellation and turn boundaries",
+   "note": "memory half: apps/server/test/capsuleNativeExport.test.mjs 'native selected export uses full authoritative bodies, manual origin and explicit scope opt-ins'"
   },
   {
    "id": "E6-74482190c",
@@ -1178,8 +1196,8 @@
    "source": [
     "E6 §C sample #94"
    ],
-   "kind": "pending",
-   "template": "P04"
+   "kind": "property",
+   "test": "apps/server/test/skillPackages.test.mjs::a package's digest is the one the release computes over its directory, not a claim"
   },
   {
    "id": "E6-4953e8da6",
@@ -1202,8 +1220,9 @@
    "source": [
     "E6 §C sample #96"
    ],
-   "kind": "pending",
-   "template": "eval"
+   "kind": "eval",
+   "eval": "evals/memory-policy/cases.json#K12-researcher-project-shape",
+   "note": "the case's `never` list holds the assistant's open questions (TTR, INR, ITT …) out of the person's follow-ups"
   },
   {
    "id": "E6-3cd5116b5",
@@ -1214,8 +1233,8 @@
    "source": [
     "E6 §C sample #97"
    ],
-   "kind": "pending",
-   "template": "P07"
+   "kind": "property",
+   "test": "apps/server/test/nativeMemoryReads.test.mjs::three reads of one account that overlap are one read of the engine"
   },
   {
    "id": "E6-9226a43e2",
@@ -1226,8 +1245,8 @@
    "source": [
     "E6 §C sample #98"
    ],
-   "kind": "pending",
-   "template": "P10"
+   "kind": "property",
+   "test": "packages/harness-port/test/runtimeUiBridge.test.mjs::a session the control plane made opens under its own identity, whether or not the registry accounts it (0.2.1 mints a new one on create)"
   },
   {
    "id": "E6-6d74ab8cb",
@@ -1238,8 +1257,8 @@
    "source": [
     "E6 §C sample #99"
    ],
-   "kind": "pending",
-   "template": "P08"
+   "kind": "property",
+   "test": "packages/domain/test/pricing.test.mjs::DeepSeek Search and Fetch are priced by the successful call, in yuan, and only from 2026-10-17"
   },
   {
    "id": "E6-5e3e1cc8a",
@@ -1274,8 +1293,8 @@
    "source": [
     "E6 §C sample #102"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "property",
+   "test": "apps/web/src/components/vcr/VcrStates.test.tsx::lets a person stop a step that is only in line — the cancel holds the programme, with nothing out to stop"
   },
   {
    "id": "E6-9a9ad85c5",
@@ -1286,8 +1305,8 @@
    "source": [
     "E6 §C sample #103"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "property",
+   "test": "apps/server/test/vcrStartsWork.integration.test.mjs::a study made while no runtime can be opened has no conversation yet — never an id nobody made — and its owner's next read makes it"
   },
   {
    "id": "E6-5a92b4e49",
@@ -1298,8 +1317,8 @@
    "source": [
     "E6 §C sample #104"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "apps/server/test/memoryGateway.test.mjs::admission: a captured message belongs to the turn it was spoken in, then to the turn in progress"
   },
   {
    "id": "E6-e20a372af",
@@ -1310,8 +1329,8 @@
    "source": [
     "E6 §C sample #105"
    ],
-   "kind": "pending",
-   "template": "eval"
+   "kind": "property",
+   "test": "evals/general-tasks/tests/test_judges.py::test_web_off_but_the_shell_fetched_the_cited_pages"
   },
   {
    "id": "E6-4627dd92c",
@@ -1334,8 +1353,8 @@
    "source": [
     "E6 §C sample #107"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "apps/server/test/runWorkspaceChanges.test.mjs::the pictures a render step writes to look at its own file are not the file; a folder the person named is"
   },
   {
    "id": "E6-99eb2bbf9",
@@ -1346,8 +1365,8 @@
    "source": [
     "E6 §C sample #108"
    ],
-   "kind": "pending",
-   "template": "eval"
+   "kind": "property",
+   "test": "apps/server/test/routingDecision.test.mjs::the model decides and its answer is final; only the pharmacists' medicine list stands under it"
   },
   {
    "id": "E6-6d8f5773f",
@@ -1370,8 +1389,9 @@
    "source": [
     "E6 §C sample #110"
    ],
-   "kind": "pending",
-   "template": "P04"
+   "kind": "property",
+   "test": "packages/contracts/loopx/contract.test.mjs::the complete official distribution is pinned and installed before the immutable profile is sealed",
+   "note": "asserts Compose's NODE_VERSION default and .env.example equal deps-version's runtime Node"
   },
   {
    "id": "E6-b17f45a51",
@@ -1382,8 +1402,8 @@
    "source": [
     "E6 §C sample #111"
    ],
-   "kind": "pending",
-   "template": "P04"
+   "kind": "property",
+   "test": "apps/server/test/capsuleLeversReachConsumers.test.mjs::the capsule store's limits are handed to the gate and to the transfer service, and their fallbacks are the defaults config writes (review C4e)"
   },
   {
    "id": "E6-b83246554",
@@ -1394,8 +1414,8 @@
    "source": [
     "E6 §C sample #112"
    ],
-   "kind": "pending",
-   "template": "P04"
+   "kind": "property",
+   "test": "apps/server/test/vcrComposition.test.mjs::clinical enrichment is every study's unless the deployment lists study ids, and the deployment's config says so"
   },
   {
    "id": "E6-0393cb6ad",
@@ -1406,8 +1426,8 @@
    "source": [
     "E6 §C sample #113"
    ],
-   "kind": "pending",
-   "template": "P17"
+   "kind": "property",
+   "test": "apps/server/test/vcrOpenmed.integration.test.mjs::the batches of one candidate denominator are found by a stored, indexed digest of the manifest without its offset, which the migration fills for older rows (E-23)"
   },
   {
    "id": "E6-619053dbf",
@@ -1430,8 +1450,8 @@
    "source": [
     "E6 §C sample #115"
    ],
-   "kind": "pending",
-   "template": "P08"
+   "kind": "property",
+   "test": "apps/server/test/geoMarket.test.mjs::a budget of nothing is a stop, no budget is no budget, and only an open budget is told to place 'within budget' (G10h)"
   },
   {
    "id": "E6-0cb6bc518",
@@ -1442,8 +1462,9 @@
    "source": [
     "E6 §C sample #116"
    ],
-   "kind": "pending",
-   "template": "P10"
+   "kind": "property",
+   "note": "held by R numeric cases ../项目代码/vcr-engine/tests/numeric/N27_accrual_pool.R N27g and N31_single_arm.R N31h",
+   "test": "../项目代码/vcr-engine/tests/numeric/N27_accrual_pool.R::N27g"
   },
   {
    "id": "E6-cefea4551",
@@ -1454,8 +1475,8 @@
    "source": [
     "E6 §C sample #117"
    ],
-   "kind": "pending",
-   "template": "eval"
+   "kind": "property",
+   "test": "apps/server/test/geoValue.test.mjs::the drug-value skill states the six dimension words as the closed set a finding's dimension is written in (D-13)"
   },
   {
    "id": "E6-2db315a30",
@@ -1466,8 +1487,8 @@
    "source": [
     "E6 §C sample #118"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/server/test/feedbackEvents.integration.test.mjs::every removal of a memory is found by its key however long ago it was, and only this account's (review M-13)"
   },
   {
    "id": "E6-f64bd662e",
@@ -1478,8 +1499,8 @@
    "source": [
     "E6 §C sample #119"
    ],
-   "kind": "pending",
-   "template": "P08"
+   "kind": "property",
+   "test": "apps/server/test/runFinishedHookGuards.test.mjs::a clinical-privacy check that cannot answer is audited under its step and counted, the run still completes, and nothing is copied from it"
   },
   {
    "id": "E6-961e0b45d",
@@ -1503,8 +1524,9 @@
     "E6 §C sample #121",
     "E6 §E #18"
    ],
-   "kind": "pending",
-   "template": "P07"
+   "kind": "not-property-testable",
+   "note": "code deleted: AutopilotPage.tsx went with the control-plane scheduler (2026-11-05)",
+   "reason": "retired"
   },
   {
    "id": "E6-e54b9010e",
@@ -1540,8 +1562,8 @@
    "source": [
     "E6 §C sample #124"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/server/test/capsuleSenderName.test.mjs::a trial conversation is handed no pack that has been taken down since the trial began"
   },
   {
    "id": "E6-059197f68",
@@ -1552,8 +1574,8 @@
    "source": [
     "E6 §C sample #125"
    ],
-   "kind": "pending",
-   "template": "P08"
+   "kind": "property",
+   "test": "apps/server/test/frontierWorker.integration.test.mjs::the retention pass removes what produced nothing after 30 days and the logs after 90, and nothing else"
   },
   {
    "id": "E6-18993aa7c",
@@ -1564,8 +1586,8 @@
    "source": [
     "E6 §C sample #126"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "property",
+   "test": "apps/server/test/vcrCloudEgress.test.mjs::a project that holds no study is allowed before its session or its dependencies are looked at"
   },
   {
    "id": "E6-269d1ef66",
@@ -1576,8 +1598,8 @@
    "source": [
     "E6 §C sample #127"
    ],
-   "kind": "pending",
-   "template": "P10"
+   "kind": "property",
+   "test": "apps/server/test/runReceiptScope.test.mjs::two runs of one project each read their own receipt, whatever the other delivered"
   },
   {
    "id": "E6-b30b82033",
@@ -1588,8 +1610,8 @@
    "source": [
     "E6 §C sample #128"
    ],
-   "kind": "pending",
-   "template": "P09"
+   "kind": "property",
+   "test": "packages/domain/test/geoMetrics.test.mjs::a net effect is not computed from a window under the 30-answer floor (Q-2)"
   },
   {
    "id": "E6-f8fe42954",
@@ -1600,8 +1622,8 @@
    "source": [
     "E6 §C sample #129"
    ],
-   "kind": "pending",
-   "template": "P14"
+   "kind": "property",
+   "test": "apps/server/test/geoGateway.test.mjs::a write the database refuses by a constraint of its own is the payload's fault, not an outage"
   },
   {
    "id": "E6-ea03433c9",
@@ -1612,8 +1634,9 @@
    "source": [
     "E6 §C sample #130"
    ],
-   "kind": "pending",
-   "template": "P08"
+   "kind": "property",
+   "test": "evals/capability-audit/test_connector_pacing.py::test_rate_limit_stops_retries_and_further_queries_without_certifying_them",
+   "note": "the commit's other halves: runtime/mcp/evimed-research/test/test_public_sources.py::test_metadata_fallback_does_not_bypass_rate_limits_or_authorization; apps/server/test/publicSourceGateway.test.mjs credential profiles"
   },
   {
    "id": "E6-4df0779f1",
@@ -1636,8 +1659,9 @@
    "source": [
     "E6 §C sample #132"
    ],
-   "kind": "pending",
-   "template": "P14"
+   "kind": "property",
+   "test": "apps/server/test/server.test.mjs::an API or gateway path no route serves is a 404 in JSON, never the page",
+   "note": "the plugin half: ../项目代码/knowledge-plugin/tests/test_source_requests.py::test_a_page_where_the_manifest_should_be_is_deferred_not_raised"
   },
   {
    "id": "E6-a41a36b89",
@@ -1648,8 +1672,8 @@
    "source": [
     "E6 §C sample #133"
    ],
-   "kind": "pending",
-   "template": "P04"
+   "kind": "property",
+   "test": "apps/server/test/capsuleShareRoutes.test.mjs::with the share switch off every sharing route is a 404 by name and reaches nothing; the capsule's own routes are untouched"
   },
   {
    "id": "E6-ab7ed2da0",
@@ -1672,8 +1696,9 @@
    "source": [
     "E6 §C sample #135"
    ],
-   "kind": "pending",
-   "template": "P05"
+   "kind": "property",
+   "test": "apps/server/test/vcrComposedApp.integration.test.mjs::CS-45 every route, driven through the real server as the owner and as each member role: 403 exactly where the role lacks the ability, no 500 anywhere",
+   "note": "the routes' half; the byte-identical page without the knowledge package has no test"
   },
   {
    "id": "E6-b26525395",
@@ -1684,8 +1709,8 @@
    "source": [
     "E6 §C sample #136"
    ],
-   "kind": "pending",
-   "template": "P15"
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_meta_agent.py::test_a_hung_engine_is_stopped_by_the_wall_clock_and_its_files_are_kept"
   },
   {
    "id": "E6-dbf82e8cd",
@@ -1696,8 +1721,8 @@
    "source": [
     "E6 §C sample #137"
    ],
-   "kind": "pending",
-   "template": "P05"
+   "kind": "property",
+   "test": "apps/server/test/reviewGateway.test.mjs::the id a review is started under is an id the gateway will answer for"
   },
   {
    "id": "E6-1ad941517",
@@ -1708,8 +1733,8 @@
    "source": [
     "E6 §C sample #138"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "apps/server/test/resultRevisionCapture.test.mjs::a copy of the selected bytes is not a revision of them"
   },
   {
    "id": "E6-e5c4be8d2",
@@ -1720,8 +1745,8 @@
    "source": [
     "E6 §C sample #139"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/server/test/accountExportKinds.test.mjs::an account with captured results exports them, and nothing the customer did not write leaves with them"
   },
   {
    "id": "E6-c3b43603c",
@@ -1732,8 +1757,8 @@
    "source": [
     "E6 §C sample #140"
    ],
-   "kind": "pending",
-   "template": "P04"
+   "kind": "property",
+   "test": "scripts/ops/test/extensionSaasJourney.test.mjs::actual Docker omitted ReadOnly false is normalized narrowly while volume ownership/subpaths and explicit invalid flags still refuse"
   },
   {
    "id": "E6-1097afa4c",
@@ -1744,8 +1769,8 @@
    "source": [
     "E6 §C sample #141"
    ],
-   "kind": "pending",
-   "template": "P20"
+   "kind": "property",
+   "test": "packages/harness-port/test/runtimeUiManagedBrowser.test.mjs::concurrent presentation snapshots coalesce so toolbar actions cannot silently disappear behind obsolete polls"
   },
   {
    "id": "E6-f9e235334",
@@ -1756,8 +1781,9 @@
    "source": [
     "E6 §C sample #142"
    ],
-   "kind": "pending",
-   "template": "P09"
+   "kind": "property",
+   "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-f9e235334 the frontier editor is told to keep the intention-to-treat result and its interval when a paper also reports another analysis set",
+   "note": "pins the instruction; whether the model follows it is unmeasured (no ITT case in evals/frontier-writing)"
   },
   {
    "id": "E6-a7ba9dd1a",
@@ -1768,8 +1794,8 @@
    "source": [
     "E6 §C sample #143"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "apps/server/test/vcrReviewExport.integration.test.mjs::changed frozen figure bytes refuse refresh and preserve old verified downloads"
   },
   {
    "id": "E6-2d27f8dc2",
@@ -1780,8 +1806,8 @@
    "source": [
     "E6 §C sample #144"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "apps/server/test/vcrCorrectionCases.integration.test.mjs::held-out replay uses the actual evaluator without gold-label injection and rechecks grants/hash/window/seal"
   },
   {
    "id": "E6-11645cdcf",
@@ -1792,8 +1818,9 @@
    "source": [
     "E6 §C sample #145"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "property",
+   "test": "apps/server/test/agentRunUnverifiedNotice.test.mjs::a ${status} run preserves files without inventing a failed quality check",
+   "note": "parametrised over the run statuses, canceled among them"
   },
   {
    "id": "E6-7ace4f171",
@@ -1804,8 +1831,8 @@
    "source": [
     "E6 §C sample #146"
    ],
-   "kind": "pending",
-   "template": "P04"
+   "kind": "property",
+   "test": "apps/server/test/uiWalk.test.mjs::a slow route is measured after it settles, and an unresolved route or missing title still fails"
   },
   {
    "id": "E6-95409d1a9",
@@ -1816,8 +1843,8 @@
    "source": [
     "E6 §C sample #147"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "property",
+   "test": "../项目代码/孟德尔随机化/tests/test_failure_retention.py::test_incomplete_primary_csv_never_becomes_completed_partial_statistics"
   },
   {
    "id": "E6-fb294bafb",
@@ -1828,8 +1855,9 @@
    "source": [
     "E6 §C sample #148"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "property",
+   "test": "packages/harness-port/test/nativeStepInputs.test.mjs::a step canceled while the downstream decision settles never acknowledges attachment",
+   "note": "the steer half lived in nativeHandbookContext.mjs, deleted with the capability-handbook arm (2026-10-25); the aborted-step half in harness-port index.mjs is held here"
   },
   {
    "id": "E6-e42c756b8",
@@ -1840,8 +1868,9 @@
    "source": [
     "E6 §C sample #149"
    ],
-   "kind": "pending",
-   "template": "P08"
+   "kind": "not-property-testable",
+   "note": "code deleted: normalizeCapabilityHandbooks went with the capability-handbook arm (2026-10-25)",
+   "reason": "retired"
   },
   {
    "id": "E6-af168b360",
@@ -1852,8 +1881,8 @@
    "source": [
     "E6 §C sample #150"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "apps/server/test/modelGatewayEngineTokens.test.mjs::different engine jobs retain their signed reasoning choice despite interleaved bodies"
   },
   {
    "id": "E6-517d487c2",
@@ -1864,8 +1893,9 @@
    "source": [
     "E6 §C sample #151"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "../项目代码/meta/tests/test_trial_aliases.py::test_shared_registry_ids_and_trial_names_merge_transitively_in_any_order",
+   "note": "decisions: test_an_included_decision_joins_a_source_backed_group_and_an_excluded_one_does_not"
   },
   {
    "id": "E6-14b23824a",
@@ -1876,8 +1906,8 @@
    "source": [
     "E6 §C sample #152"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "property",
+   "test": "apps/server/test/vcrDataPlane.integration.test.mjs::AC-22 what the model is shown of a sealed snapshot is the column name and nothing else"
   },
   {
    "id": "E6-193bc8054",
@@ -1888,8 +1918,8 @@
    "source": [
     "E6 §C sample #153"
    ],
-   "kind": "pending",
-   "template": "P05"
+   "kind": "property",
+   "test": "apps/server/test/internalProjects.test.mjs::the platform's background projects are named, and nothing else is"
   },
   {
    "id": "E6-0405c79b3",
@@ -1913,8 +1943,8 @@
    "source": [
     "E6 §C sample #155"
    ],
-   "kind": "pending",
-   "template": "P09"
+   "kind": "property",
+   "test": "../项目代码/meta/tests/test_release_gate_conformance.py::test_a_starting_certainty_statement_is_checked_against_the_starting_level"
   },
   {
    "id": "E6-14bd51b87",
@@ -1925,8 +1955,8 @@
    "source": [
     "E6 §C sample #156"
    ],
-   "kind": "pending",
-   "template": "eval"
+   "kind": "property",
+   "test": "../项目代码/meta/tests/test_research_planner.py::test_a_plain_rct_request_is_planned_with_every_randomized_design"
   },
   {
    "id": "E6-7ce589e40",
@@ -1937,8 +1967,9 @@
    "source": [
     "E6 §C sample #157"
    ],
-   "kind": "pending",
-   "template": "P14"
+   "kind": "not-property-testable",
+   "note": "code deleted: the MR edge-proxy egress (_Egress._unusable) went with the Tokyo relay",
+   "reason": "retired"
   },
   {
    "id": "E6-8679a6fb8",
@@ -1950,8 +1981,8 @@
     "E6 §C sample #158",
     "E6 §E #27"
    ],
-   "kind": "pending",
-   "template": "P08"
+   "kind": "property",
+   "test": "../项目代码/meta/tests/test_llm_thinking_budget.py::test_truncation_retries_stop_at_the_cap"
   },
   {
    "id": "E6-284d8b353",
@@ -1976,8 +2007,8 @@
    "source": [
     "E6 §C sample #160"
    ],
-   "kind": "pending",
-   "template": "P05"
+   "kind": "property",
+   "test": "packages/domain/test/citedSources.test.mjs::the run-side gate now raises the check the control plane used to raise alone"
   },
   {
    "id": "E6-13cbf8358",
@@ -1989,8 +2020,8 @@
     "E6 §C sample #161",
     "E6 §E #30"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "property",
+   "test": "../项目代码/meta/tests/test_evimed_adapter.py::test_a_running_job_advances_while_metaagent_works"
   },
   {
    "id": "E6-e4201fb58",
@@ -2001,8 +2032,8 @@
    "source": [
     "E6 §C sample #162"
    ],
-   "kind": "pending",
-   "template": "P10"
+   "kind": "property",
+   "test": "../项目代码/药物安全分析agent/tests/test_live_scope.py::test_adr_001_scope_reaches_openfda_as_searchable_codes_and_names"
   },
   {
    "id": "E6-9b03be5f1",
@@ -2025,8 +2056,8 @@
    "source": [
     "E6 §C sample #164"
    ],
-   "kind": "pending",
-   "template": "P04"
+   "kind": "property",
+   "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-63c4ee93c the drug-safety engine is handed the deployment's openFDA key, from the same host variable the gateway reads"
   },
   {
    "id": "E6-c5a6fd222",
@@ -2038,8 +2069,8 @@
     "E6 §C sample #165",
     "E6 §E #26"
    ],
-   "kind": "pending",
-   "template": "P08"
+   "kind": "property",
+   "test": "apps/server/test/geoMeasure.integration.test.mjs::the daily budget counts an uncertain call at what it can have cost, and at its reservation only when nothing was counted"
   },
   {
    "id": "E6-d38a9789d",
@@ -2050,8 +2081,9 @@
    "source": [
     "E6 §C sample #166"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "apps/server/test/serverComposition.test.mjs::a GEO run records what it recalled in the run ledger, as a chat run does",
+   "note": "the autopilot-episode half went with the scheduler (2026-11-05)"
   },
   {
    "id": "E6-2a89af60d",
@@ -2062,8 +2094,8 @@
    "source": [
     "E6 §C sample #167"
    ],
-   "kind": "pending",
-   "template": "P04"
+   "kind": "property",
+   "test": "apps/server/test/hostReleaseSwitch.test.mjs::the switch restarts what still reads the previous release through current, and proves it from inside"
   },
   {
    "id": "E6-22e6a0f57",
@@ -2074,8 +2106,8 @@
    "source": [
     "E6 §C sample #168"
    ],
-   "kind": "pending",
-   "template": "P04"
+   "kind": "property",
+   "test": "apps/server/test/monitoring.test.mjs::the monitoring check fails when the probe list does not probe what the environment names"
   },
   {
    "id": "E6-f38760200",
@@ -2098,8 +2130,8 @@
    "source": [
     "E6 §C sample #170"
    ],
-   "kind": "pending",
-   "template": "P13"
+   "kind": "property",
+   "test": "apps/server/test/geoDeliveryImport.integration.test.mjs::the default reader finds a deliverable by its path in the workspace, from any working directory"
   },
   {
    "id": "E6-3315acdbf",
@@ -2110,8 +2142,8 @@
    "source": [
     "E6 §C sample #171"
    ],
-   "kind": "pending",
-   "template": "P14"
+   "kind": "property",
+   "test": "apps/server/test/geoMeasure.integration.test.mjs::a provider outage stops the judge without spending attempts; an answer the judge keeps failing on is written unjudged and counted as unparsed"
   },
   {
    "id": "E6-70124f414",
@@ -2122,8 +2154,8 @@
    "source": [
     "E6 §C sample #172"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "packages/harness-port/test/runtimeUiPanels.test.mjs::a helper script is not a card while there are readable files"
   },
   {
    "id": "E6-6eacf93eb",
@@ -2134,8 +2166,8 @@
    "source": [
     "E6 §C sample #173"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/server/test/derivedMemory.integration.test.mjs::deleting a document withdraws every memory it yielded, in the same transaction, and nothing else"
   },
   {
    "id": "E6-749faef68",
@@ -2147,8 +2179,8 @@
     "E6 §C sample #174",
     "E6 §E #29"
    ],
-   "kind": "pending",
-   "template": "P16"
+   "kind": "property",
+   "test": "apps/server/test/referenceResolver.test.mjs::a PubMed abstract reaches the reviewer decoded, so the quote a reader sees is the paper's own"
   },
   {
    "id": "E6-25c590647",
@@ -2159,8 +2191,9 @@
    "source": [
     "E6 §C sample #175"
    ],
-   "kind": "pending",
-   "template": "P04"
+   "kind": "property",
+   "test": "apps/server/test/knowledgePluginClient.test.mjs::a token file anyone else can read is refused by name, and the token never appears in an error",
+   "note": "0440 accepted, group-writable and world-readable refused"
   },
   {
    "id": "E6-468a7ec37",
@@ -2171,8 +2204,8 @@
    "source": [
     "E6 §C sample #176"
    ],
-   "kind": "pending",
-   "template": "P09"
+   "kind": "property",
+   "test": "packages/domain/test/methodGraph.test.mjs::a harmful revision is retired now; a stated one is only proposed; another revision's runs do not count"
   },
   {
    "id": "E6-3a2250cc0",
@@ -2183,8 +2216,8 @@
    "source": [
     "E6 §C sample #177"
    ],
-   "kind": "pending",
-   "template": "P08"
+   "kind": "property",
+   "test": "apps/server/test/runtimeController.test.mjs::runtime controller never counts the platform's background projects against a researcher's ceiling"
   },
   {
    "id": "E6-91624b978",
@@ -2195,8 +2228,8 @@
    "source": [
     "E6 §C sample #178"
    ],
-   "kind": "pending",
-   "template": "P13"
+   "kind": "property",
+   "test": "apps/web/src/lib/runLocation.test.ts::recognises the surface, with and without a conversation, and nothing else"
   },
   {
    "id": "E6-7483b9b1f",
@@ -2220,8 +2253,8 @@
    "source": [
     "E6 §C sample #180"
    ],
-   "kind": "pending",
-   "template": "P05"
+   "kind": "property",
+   "test": "packages/socket/test/webProvider.test.mjs::a ctx.web fetch is a web read: the page text, from where the bytes came"
   },
   {
    "id": "E6-c49a5477a",
@@ -2232,8 +2265,8 @@
    "source": [
     "E6 §C sample #181"
    ],
-   "kind": "pending",
-   "template": "P05"
+   "kind": "property",
+   "test": "apps/server/test/dshProfilePatch.test.mjs::the hosted slash menu lists no command that cannot work there"
   },
   {
    "id": "E6-fdc0d831f",
@@ -2244,8 +2277,8 @@
    "source": [
     "E6 §C sample #182"
    ],
-   "kind": "pending",
-   "template": "P05"
+   "kind": "property",
+   "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-fdc0d831f every code locate_quote and the PMID mode return is registered, with an outcome class and an audience"
   },
   {
    "id": "E6-e0a1eac55",
@@ -2256,8 +2289,9 @@
    "source": [
     "E6 §C sample #183"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "not-property-testable",
+   "note": "code deleted: memoryIntelligence.mjs (legacy engine, 2026-10-25) and evals/method-quality/run_paired.py",
+   "reason": "retired"
   },
   {
    "id": "E6-e68dc26d5",
@@ -2281,8 +2315,9 @@
    "source": [
     "E6 §C sample #185"
    ],
-   "kind": "pending",
-   "template": "P17"
+   "kind": "not-property-testable",
+   "note": "code deleted: scripts/ops/migrate-research-memory.mjs went with the legacy memory engine (2026-10-25)",
+   "reason": "retired"
   },
   {
    "id": "E6-b4dd05c9a",
@@ -2293,8 +2328,9 @@
    "source": [
     "E6 §C sample #186"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "apps/server/test/relationalIntegrity.test.mjs::a missing capsule owner key is a readiness failure rather than an optional table",
+   "note": "the audit-tolerance class; the three researchMemory fidelity fixes went with the legacy memory engine (2026-10-25)"
   },
   {
    "id": "E6-1e195cc6d",
@@ -2319,8 +2355,9 @@
     "E6 §C sample #188",
     "E6 §E #11"
    ],
-   "kind": "pending",
-   "template": "P05"
+   "kind": "not-property-testable",
+   "note": "code deleted: the socket compaction plugin no longer emits observations (structured compaction deleted 2026-10-25)",
+   "reason": "retired"
   },
   {
    "id": "E6-bf1daa1e5",
@@ -2331,8 +2368,8 @@
    "source": [
     "E6 §C sample #189"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "deploy/specialist-adapter/test_mr_cleanup.py::test_analysis_owned_private_directories_preserve_outcome_and_cleanup"
   },
   {
    "id": "E6-d1bb38424",
@@ -2343,8 +2380,9 @@
    "source": [
     "E6 §C sample #190"
    ],
-   "kind": "pending",
-   "template": "P06"
+   "kind": "not-property-testable",
+   "note": "code deleted: autopilotRunCompletion.mjs went with the control-plane scheduler (2026-11-05)",
+   "reason": "retired"
   },
   {
    "id": "E6-c032ad2ed",
@@ -2356,8 +2394,8 @@
     "E6 §C sample #191",
     "E6 §E #19"
    ],
-   "kind": "pending",
-   "template": "P12"
+   "kind": "property",
+   "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-c032ad2ed concurrent reconciliations of one session are one: callers join it, another session runs its own, and a later call runs again"
   },
   {
    "id": "E6-43c8e3996",
@@ -2368,8 +2406,9 @@
    "source": [
     "E6 §C sample #192"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "apps/server/test/nativeTurns.test.mjs::the adapter preserves actual user request identities and per-turn endings",
+   "note": "canonical receipts: 'a receipt cannot borrow a different deliverable's path even with a matching digest' in the same file"
   },
   {
    "id": "E6-142423e26",
@@ -2380,8 +2419,8 @@
    "source": [
     "E6 §C sample #193"
    ],
-   "kind": "pending",
-   "template": "P05"
+   "kind": "property",
+   "test": "apps/server/test/researchTopicPortfolio.test.mjs::deep optional context cannot escape the topic advisory validator"
   },
   {
    "id": "E6-fc4b43606",
@@ -2392,8 +2431,8 @@
    "source": [
     "E6 §C sample #194"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/server/test/runtimeUiPolicy.test.mjs::native workspace registration is limited to the bound project's exact runtime directory"
   },
   {
    "id": "E6-43613457f",
@@ -2404,8 +2443,8 @@
    "source": [
     "E6 §C sample #195"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/server/test/runtimeUiFrames.test.mjs::signed frame claims bind the login fingerprint and reject tampering, expiry, audience and path substitution"
   },
   {
    "id": "E6-329651e94",
@@ -2416,8 +2455,8 @@
    "source": [
     "E6 §C sample #196"
    ],
-   "kind": "pending",
-   "template": "eval"
+   "kind": "property",
+   "test": "apps/server/test/clinicalEvidenceQuality.test.mjs::rejects an unrequested medicine and exclusive safety language"
   },
   {
    "id": "E6-748c05a52",
@@ -2428,8 +2467,9 @@
    "source": [
     "E6 §C sample #197"
    ],
-   "kind": "pending",
-   "template": "P04"
+   "kind": "not-property-testable",
+   "note": "code deleted: the 记忆模块 Memos service left the repository with usememos",
+   "reason": "retired"
   },
   {
    "id": "E6-100e8a100",
@@ -2452,8 +2492,8 @@
    "source": [
     "E6 §E #1"
    ],
-   "kind": "pending",
-   "template": "P12"
+   "kind": "property",
+   "test": "apps/server/test/geoOrchestrator.integration.test.mjs::a run refused inside its own dispatch ends the step and frees the project: the fold does not wait for the turn its dispatch holds"
   },
   {
    "id": "E6-902c6323d",
@@ -2464,8 +2504,8 @@
    "source": [
     "E6 §E #3"
    ],
-   "kind": "pending",
-   "template": "P01/P02"
+   "kind": "property",
+   "test": "apps/server/test/nativeTurnCommit.integration.test.mjs::an account deleted while its turn's commit waited commits nothing, writes nothing and reports nothing"
   },
   {
    "id": "E6-950dd20b7",
@@ -2476,8 +2516,8 @@
    "source": [
     "E6 §E #4"
    ],
-   "kind": "pending",
-   "template": "P03"
+   "kind": "property",
+   "test": "apps/server/test/geoDeliveryImport.integration.test.mjs::an older insight folder is never read over a newer claim, at another run's end or at a late second ask"
   },
   {
    "id": "E6-144aa2642",
@@ -2488,8 +2528,9 @@
    "source": [
     "E6 §E #6"
    ],
-   "kind": "pending",
-   "template": "P14"
+   "kind": "property",
+   "test": "apps/server/test/modelGateway.test.mjs::a gateway failure is reported to the caller's ledger, including one that arrives after the stream started",
+   "note": "asserts model_gateway_client_closed 499 after headers were sent"
   },
   {
    "id": "E6-608e05219",
@@ -2524,8 +2565,8 @@
    "source": [
     "E6 §E #25"
    ],
-   "kind": "pending",
-   "template": "P09"
+   "kind": "property",
+   "test": "../项目代码/孟德尔随机化/tests/test_audit_1210_fixes.py::test_no_odds_ratio_is_printed_for_a_non_binary_outcome"
   },
   {
    "id": "E6-1aa5976e1",
@@ -2536,8 +2577,8 @@
    "source": [
     "E6 §E #28"
    ],
-   "kind": "pending",
-   "template": "P10"
+   "kind": "property",
+   "test": "apps/server/test/runtimeUiPolicy.test.mjs::an attachment's bytes reach the kernel as they are, and one past the file ceiling reaches nothing"
   },
   {
    "id": "L4-geo-citation-parsed-host",
@@ -2899,6 +2940,16 @@
    ],
    "kind": "property",
    "test": "apps/server/test/reliabilityBounds.test.mjs::E2-D3: every isolated failure in src calls the counter by a registered name, and no comment-only site is left"
+  },
+  {
+   "id": "R1213-RESEARCH-GRAPH",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "refresh the three drug analysis tool graphs",
+   "class": "registry",
+   "source": ["the deterministic builder found stale ADR, drug selection and off-label contracts"],
+   "kind": "property",
+   "test": "apps/server/test/toolGraphScripts.test.mjs::the committed graphs are what the builder would produce today"
   },
   {
    "id": "L2b-C-21",
@@ -3357,6 +3408,16 @@
    "test": "apps/server/test/capsuleOwnNotPack.test.mjs::R8 property (pure): for any list the person reaches, activating the own capsule as a pack leaves the list exactly as it was"
   },
   {
+   "id": "R1213-RESEARCH-OUTCOME-COUNTER",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "register the existing research outcome failure counter",
+   "class": "registry",
+   "source": ["the serving-candidate source scan found an unregistered failure site in agentRuns"],
+   "kind": "property",
+   "test": "apps/server/test/reliabilityBounds.test.mjs::E2-D3: every isolated failure in src calls the counter by a registered name, and no comment-only site is left"
+  },
+  {
    "id": "INTEG-a30c8099f",
    "commit": "a30c8099f",
    "date": "2026-12-11",
@@ -3451,6 +3512,1508 @@
    ],
    "kind": "not-property-testable",
    "reason": "test-harness"
-  }
+  },
+  {
+   "id": "R1212-DS1",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "order requires a documented basis",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_R1212_DS1_a_rubric_without_a_recorded_basis_never_orders_but_keeps_each_score"
+  },
+  {
+   "id": "R1212-DS2",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "a grouping label cannot overrule different outcomes",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_R1212_DS2_different_basis_fields_are_never_ordered_even_in_one_declared_group"
+  },
+  {
+   "id": "R1212-DS3",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "unsourced equivalence never establishes comparability",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_R1212_DS3_an_unsupported_or_conflicting_mapping_is_not_applied"
+  },
+  {
+   "id": "R1212-DS5",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "direct claims require a common trial",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_direct_claims_must_refer_to_a_single_cited_trial"
+  },
+  {
+   "id": "R1212-CE1",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "no silent reweighting",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_R1212_CE1_a_missing_domain_never_yields_a_reweighted_composite"
+  },
+  {
+   "id": "R1212-OL1",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "incomplete label reads cannot establish a mismatch",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_R1212_OL1_a_mismatch_on_a_label_not_read_in_full_is_unconfirmed"
+  },
+  {
+   "id": "R1212-OL2",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "foreign labels remain reference only",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_R1212_OL2_another_jurisdictions_label_never_decides_the_local_status"
+  },
+  {
+   "id": "R1212-OL3",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "conflicting label versions withhold classification",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_R1212_OL3_disagreeing_label_versions_are_shown_side_by_side_without_a_status"
+  },
+  {
+   "id": "R1212-MOUNT",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "accept only the exact shared evidence mount",
+   "class": "config",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_evidence_mount.py::test_only_the_deployment_mount_and_exact_identity_accept_group_read"
+  },
+  {
+   "id": "R1212-R1",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "publication identity is independent of input order",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_public_sources_retrieval_properties.py::test_R1_every_order_keeps_the_same_count_and_the_same_pmids"
+  },
+  {
+   "id": "R1212-R2",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "title-only records cannot bridge conflicting identifiers",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_public_sources_retrieval_properties.py::test_R2_the_audit_triplet_keeps_both_pmids_and_labels_the_title_only_record_in_every_order"
+  },
+  {
+   "id": "R1212-R3",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "report the reachable index limit",
+   "class": "empty-ok",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_public_sources_retrieval_properties.py::test_R3_R4_paging_reads_each_record_once_and_ends_in_an_honest_state"
+  },
+  {
+   "id": "R1212-R5",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "independent retrieval failures preserve other results",
+   "class": "concurrency",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_public_sources_retrieval_properties.py::test_R5_each_search_keeps_its_own_outcome_and_unavailable_is_never_no_records"
+  },
+  {
+   "id": "R1212-R6",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "parallel retrieval shares one deadline",
+   "class": "time",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_public_sources_retrieval_properties.py::test_R5_a_stalled_search_times_out_at_the_shared_deadline_and_the_rest_stand"
+  },
+  {
+   "id": "R1212-H3",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "union all three exposure fields",
+   "class": "statistics",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "../项目代码/药物安全分析agent/tests/test_review_fixes_1210.py::test_property_every_single_field_search_is_inside_the_union"
+  },
+  {
+   "id": "R1212-H2",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "clinical signals are reaction terms",
+   "class": "statistics",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "../项目代码/药物安全分析agent/tests/test_review_fixes_1210.py::test_property_a_clinical_signal_is_a_signal_on_a_reaction"
+  },
+  {
+   "id": "R1212-M3",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "merging indications conserves reported counts",
+   "class": "statistics",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "../项目代码/药物安全分析agent/tests/test_review_fixes_1210.py::test_property_case_insensitive_merge_keeps_every_report_and_one_bucket_per_term"
+  },
+  {
+   "id": "R1212-M4",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "truncated labels are indeterminate",
+   "class": "empty-ok",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "../项目代码/药物安全分析agent/tests/test_review_fixes_1210.py::test_nothing_found_in_a_truncated_label_is_undetermined_not_unlabeled"
+  },
+  {
+   "id": "R1212-M5",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "disagreeing label ingredients preserve the original drug",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "../项目代码/药物安全分析agent/tests/test_review_fixes_1210.py::test_two_labels_that_disagree_on_the_ingredient_leave_the_name_alone"
+  },
+  {
+   "id": "R1212-M9",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "record actual evidence retrieval status",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "../项目代码/药物安全分析agent/tests/test_review_fixes_1210.py::test_the_ledger_reports_the_evidence_layer_as_disabled_failed_or_ok"
+  },
+  {
+   "id": "R1212-L2",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "plain integer counts survive CSV round trips",
+   "class": "parsing",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "../项目代码/药物安全分析agent/tests/test_review_fixes_1210.py::test_property_a_plain_count_reads_back_as_the_same_number"
+  },
+  {
+   "id": "R1212-M10",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "new FAERS releases invalidate cached empty responses",
+   "class": "cache",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "../项目代码/药物安全分析agent/tests/test_openfda_client.py::test_a_cached_no_results_is_voided_by_a_new_faers_release"
+  },
+  {
+   "id": "R1212-L6",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "isolated safety tests ignore ambient credentials",
+   "class": "test-harness",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "../项目代码/药物安全分析agent/tests/test_settings_isolation.py::test_ambient_credentials_are_cleared"
+  },
+  {
+   "id": "R1212-META",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "the screening cap equals its declared inputs",
+   "class": "budget",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "../项目代码/meta/tests/test_audit_1210_engine_properties.py::test_screening_ledger_matches_the_actual_budget"
+  },
+  {
+   "id": "R1212-END",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "unfinished engine work is never a completed analysis",
+   "class": "lifecycle",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/researchOutcome.test.mjs::end to end: an engine still running when the turn ended is an analysis that did not finish, its report kept and timed"
+  },
+  {
+   "id": "R1212-FILE",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "first file uses this run and usable files only",
+   "class": "time",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/researchOutcome.test.mjs::first useful file: inside the run, from a useful non-empty file, the earliest moment, in any order (property)"
+  },
+  {
+   "id": "R1212-PART",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "stopped work keeps its files",
+   "class": "lifecycle",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/researchOutcome.test.mjs::end to end: a run stopped by a timeout keeps what it wrote, labelled partial, and the notice counts it"
+  },
+  {
+   "id": "R1212-TIME",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "cost intervals cannot inflate wall time",
+   "class": "time",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/researchOutcome.test.mjs::timing: a call is attributed only inside its run, and the terms add up to the wall time (property)"
+  },
+  {
+   "id": "R1212-NONE",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "no telemetry cannot identify a bottleneck",
+   "class": "empty-ok",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/researchOutcome.test.mjs::timing: a run with no call telemetry is unobserved, never 'other', and votes for nothing"
+  },
+  {
+   "id": "R1212-LOCK",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "no transaction during runtime replacement",
+   "class": "concurrency",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/patientMatchingLifecycle.test.mjs::the runtime is replaced, probed and stopped under the held project fence with no transaction open"
+  },
+  {
+   "id": "R1212-CAT",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "a stalled registry is bounded and recoverable",
+   "class": "time",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/runtimeUiCapabilityCatalogue.test.mjs::A stalled or empty registry degrades, coalesces concurrent reads and can recover from a fresh load"
+  },
+  {
+   "id": "R1212-FIX",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "shipped behavior files require regression evidence",
+   "class": "test-harness",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/fixLedger.test.mjs::A behavior-only fix in a shipped skill, contract or policy needs evidence"
+  },
+  {
+   "id": "R1212-UI",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "repeated picks do not duplicate a write",
+   "class": "idempotency",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "packages/harness-port/test/runtimeUiToolFacts.test.mjs::2026-12-12 property: a pick asks the shell only when it would change something — never twice for what is shown and confirmed or already waiting; always after a failure"
+  },
+  {
+   "id": "R1212-UNDO",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "an unconfirmed selection removal rolls back",
+   "class": "ui-copy",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "packages/harness-port/test/runtimeUiToolFacts.test.mjs::2026-12-12 optimistic removal: × takes the chip away at once and, if the shell does not answer, puts it back and says so"
+  },
+  {
+   "id": "R1212-FRAME",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "partial results and file time reach the embedded conversation",
+   "class": "ui-copy",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "packages/harness-port/test/runtimeUiPanels.test.mjs::the research file title separates partial delivery from the first file time"
+  },
+  {
+   "id": "R1212-STATUS",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "succeeded transport cannot hide partial work",
+   "class": "lifecycle",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "packages/domain/test/runStatusWord.test.mjs::a successful transport cannot turn incomplete research into a completed result"
+  },
+  {
+   "id": "R1212-NATIVE",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "plugin switches leave unrelated guidance out",
+   "class": "model-language",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "packages/socket/test/guidanceNoRepeats.test.mjs::a general task reads no rule of one kind of work and no tool of a row that is off, under every switch combination"
+  },
+  {
+   "id": "R1212-PACK",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "prepack contains no retired skills",
+   "class": "registry",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/capabilityPreflightCopiesAgree.test.mjs::the generated prepack copy is the source, when one exists"
+  },
+  {
+   "id": "R1212-PEER",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "a queued peer review remains incomplete at delivery",
+   "class": "lifecycle",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/researchOutcome.test.mjs::a peer review still queued at handover retains its file without claiming a completed review"
+  },
+  {
+   "id": "R1212-FAMILY",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "hold out transitive publication links before review",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "evals/paper-gold/test_evimed_candidates.py::test_duplicates_and_transitive_links_to_confirmation_are_always_quarantined"
+  },
+  {
+   "id": "R1212-M12",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "same indication tables reuse the main report universe",
+   "class": "statistics",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "../项目代码/药物安全分析agent/tests/test_indication_stratum.py::test_stratum_rows_equal_the_brute_force_table_over_u_and_indication"
+  },
+  {
+   "id": "R1212-REPLAY",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "recompute the reported machine values for every receipt",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "evals/paper-gold/replication/test_replication.py::test_a_replay_receipt_with_a_forged_machine_value_fails_although_its_output_digest_replays"
+  },
+  {
+   "id": "R1212-SKIP",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "unattempted confirmation cases remain in the denominator",
+   "class": "empty-ok",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "evals/paper-gold/replication/replication.test.mjs::a confirmation case the arm did not run counts as not reproduced, so leaving out a failure does not qualify"
+  },
+  {
+   "id": "R1212-LAB",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "a Linux lab requires an executable staged sandbox launcher",
+   "class": "test-harness",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "evals/general-tasks/tests/runner.test.mjs::a Linux lab points at its staged Landlock launcher and refuses a missing or non-executable runner"
+  },
+  {
+   "id": "R1212-MR",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "the cleanup fixture includes the live dependency",
+   "class": "test-harness",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "deploy/specialist-adapter/test_mr_inputs.py::test_analysis_scratch_is_cleaned_and_never_published"
+  },
+  {
+   "id": "R1212-NCOM",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "stale replay and abandonment cannot replace a settled memory commit",
+   "class": "concurrency",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/invariants/nativeCommitStates.test.mjs::E7-SM-NATIVE-COMMIT stale replay and abandonment cannot replace a settled state or reschedule it"
+  },
+  {
+   "id": "R1212-SWEEP",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "wallet holds include the configured sweep",
+   "class": "time",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/invariants/billingConventions.test.mjs::E7-L8 a hold covers the deadline and one full configured sweep plus processing time"
+  },
+  {
+   "id": "R1212-MODE",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "refresh control-plane mode constraints on upgrades",
+   "class": "registry",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/invariants/controlVocabularyChecks.test.mjs::E7-S4 a restarted control plane restores every narrowed list including research session mode"
+  },
+  {
+   "id": "R1212-ANSWER",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "reply-only conversations do not owe a research package",
+   "class": "lifecycle",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/researchOutcome.test.mjs::a successful ordinary reply needs no research package"
+  },
+  {
+   "id": "R1212-REQUIRED",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "a missing required execution receipt never certifies a complete job",
+   "class": "empty-ok",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/researchOutcome.test.mjs::an absent or unreadable required execution record cannot certify a report"
+  },
+  {
+   "id": "R1212-CLAIM",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "three reports of one trial must not count as three trials",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "evals/clinical-methods/test_claim_context.py::test_protocol_main_subgroup_and_correction_of_one_trial_are_one_study"
+  },
+  {
+   "id": "R1212-OUTCOME",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "every prespecified outcome is accounted for",
+   "class": "empty-ok",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "../项目代码/meta/tests/test_audit_1210_multi_outcome.py::test_every_prespecified_outcome_has_a_fate_when_one_was_never_reported"
+  },
+  {
+   "id": "R1212-GOLD",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "blind choices cannot read identifiers or mix partitions",
+   "class": "test-harness",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "evals/paper-gold/replication/test_online_choices.py::test_prompts_have_no_reference_or_case_identifier_and_no_mixed_partitions"
+  },
+  {
+   "id": "R1212-OMIT",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "omitted cases must not improve family agreement",
+   "class": "empty-ok",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "evals/paper-gold/replication/test_online_choices.py::test_one_omitted_case_lowers_family_agreement_even_when_the_others_pass"
+  },
+  {
+   "id": "R1212-CITED",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "count citations against readable source files",
+   "class": "provenance",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "evals/research-methods/test_research_methods.py::test_reference_preservation_counts_cited_works_with_a_readable_record"
+  },
+  {
+   "id": "R1212-PEEREMPTY",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "no blinded review cases give no measured recall",
+   "class": "empty-ok",
+   "source": [
+    "Research workflow review, 2026-12-12"
+   ],
+   "kind": "property",
+   "test": "evals/research-methods/test_research_methods.py::test_planted_flaw_score_reports_zero_cases_as_unmeasured"
+  },
+  {
+   "id": "R1213-NNT",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "a nonzero risk difference below reciprocal float range still yields an integer count",
+   "class": "statistics",
+   "source": ["Python 3.10 reproduction with a risk difference of 2.2250738585e-313"],
+   "kind": "property",
+   "test": "evals/drug-evidence-quality/test_evidence_numbers.py::test_tiny_nonzero_risk_differences_have_exact_point_and_interval_counts"
+  },
+  {
+   "id": "R1213-MR",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "reading an MR verdict does not initialize model or network clients",
+   "class": "dependency",
+   "source": ["PR 39 web job 150664496779"],
+   "kind": "property",
+   "test": "../项目代码/孟德尔随机化/tests/test_package_imports.py::test_verdict_is_independent_of_the_agent_and_public_exports_still_resolve"
+  },
+  {
+   "id": "R1213-BURST",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "the web evaluation runs the real positive burst chart alongside both empty controls",
+   "class": "dependency",
+   "source": ["PR 39 web job 150664496779"],
+   "kind": "property",
+   "test": "evals/research-methods/test_research_methods.py::test_burst_not_computable_differs_from_computed_with_no_burst"
+  },
+  {
+   "id": "R1213-TOPIC",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "account for the review-topic route without asserting a computation",
+   "class": "lifecycle",
+   "source": ["PR 39 release review B1"],
+   "kind": "property",
+   "test": "apps/server/test/researchOutcome.test.mjs::only a unique explicit no-job receipt accounts for the topic record (property)"
+  },
+  {
+   "id": "R1213-QUEUE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "a recovered report cannot turn an unfinished or failed job into a success",
+   "class": "lifecycle",
+   "source": ["PR 39 release review N2"],
+   "kind": "property",
+   "test": "apps/server/test/researchOutcome.test.mjs::a direct finish cannot call a queued or failed analysis successful"
+  },
+  {
+   "id": "R1213-TEXT",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "report the gap between a bibliographic match and retained source text",
+   "class": "provenance",
+   "source": ["Learning pilot, archived topic report"],
+   "kind": "property",
+   "test": "evals/research-methods/test_research_methods.py::test_topic_source_coverage_is_total_and_order_independent"
+  },
+  {
+   "id": "R1213-METHOD",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "require evidence for the method of every card used in the receiving track",
+   "class": "provenance",
+   "source": ["Learning pilot, numeric-only verification counterexample"],
+   "kind": "property",
+   "test": "evals/paper-gold/replication/replication.test.mjs::development must verify the method of every used card in the receiving track"
+  },
+  {
+   "id": "R1213-TRANSFER",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "require every assigned method, the frozen prompt and matching uploads to credit delivery",
+   "class": "provenance",
+   "source": ["Learning pilot, partial intervention counterexample"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_transfer.py::test_delivery_requires_all_seeds_the_exact_prompt_and_unchanged_uploads"
+  },
+  {
+   "id": "R1213-INTAKE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "reject an empty or duplicated inventory and quarantined discoveries",
+   "class": "empty-ok",
+   "source": ["Learning pilot, full-text intake controls"],
+   "kind": "property",
+   "test": "evals/paper-gold/test_evimed_fulltext.py::test_empty_or_duplicated_inventory_and_quarantined_discovery_are_refused"
+  },
+  {
+   "id": "R1213-OVERLAP",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "do not count an allocation cell twice across trial comparisons or exceed the parent enrollment",
+   "class": "provenance",
+   "source": ["two RADICALS-HD flow diagrams and a split-cell counterexample"],
+   "kind": "property",
+   "test": "evals/paper-gold/test_oa_evidence.py::test_radicals_hd_both_contrasts_survive_one_shared_randomisation"
+  },
+  {
+   "id": "R1213-WITHDRAW",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "invalidate a statement when a cited version is withdrawn even with other current sources",
+   "class": "provenance",
+   "source": ["withdrawal replay across multi-source statements"],
+   "kind": "property",
+   "test": "evals/paper-gold/test_oa_evidence.py::test_source_revision_retracts_dependent_claim_even_with_other_support"
+  },
+  {
+   "id": "R1213-RESERVE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "exclude metadata-only reservations linked by citations or trial registrations without inferring eligibility from silence",
+   "class": "provenance",
+   "source": ["development archive exposure review"],
+   "kind": "property",
+   "test": "evals/paper-gold/test_oa_evidence.py::test_metadata_only_reservation_is_not_isolated_from_citations_or_trials"
+  },
+  {
+   "id": "R1213-NATIVE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "remove the obsolete directory placeholder that stalled the neutral control before a kernel model request",
+   "class": "test-harness",
+   "source": ["two canceled automatic native controls"],
+   "kind": "property",
+   "test": "evals/general-tasks/tests/runner.test.mjs::the native control uses only registered persona variables on every preset"
+  },
+  {
+   "id": "R1213-MOUNT",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "compare source, mounted method and observed bytes after JSONB frontmatter serialization",
+   "class": "provenance",
+   "source": ["method delivery diagnostic"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_paired.py::test_wrong_or_missing_mounted_bytes_and_failed_startup_never_count_as_delivery"
+  },
+  {
+   "id": "R1213-STEM",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "exclude both members of a disputed question pair while retaining the original descriptive outcomes",
+   "class": "statistics",
+   "source": ["independent science review of the first scenario revision"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_paired.py::test_disputed_questions_exclude_the_whole_pair_without_erasing_raw_scores"
+  },
+  {
+   "id": "R1213-OPTIONS",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "break cyclic answer placement in synthetic transfer questions",
+   "class": "test-harness",
+   "source": ["position rule recovered every original answer index"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/scenarios/test_cases.py::test_position_rules_detect_the_v1_counterexample"
+  },
+  {
+   "id": "R1213-TIMELINE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "ensure trial reports allow enough calendar time for their last follow-up",
+   "class": "time",
+   "source": ["two publication dates predated follow-up"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/scenarios/test_cases.py::test_report_timelines_are_possible"
+  },
+  {
+   "id": "R1213-SCOPE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "never reinstate an excluded publication through search-only expansions",
+   "class": "provenance",
+   "source": ["independent bilingual search diagnostic"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_retrieval_review.py::test_search_text_never_changes_returned_evidence_or_restores_an_exclusion"
+  },
+  {
+   "id": "R1213-REASONS",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "keep unsupported reasoning visible even where numeric targets match",
+   "class": "statistics",
+   "source": ["two explanations falsely asserted disjoint recruitment windows"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_paired.py::test_a_correct_number_does_not_upgrade_a_partial_reason_or_a_misaligned_review"
+  },
+  {
+   "id": "R1213-EVENTS",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "do not add duplicate participants or impute an exact event union from participant overlap alone",
+   "class": "statistics",
+   "source": ["partial-identification check on two reports of one trial"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_overlap.py::test_bounds_are_attainable_and_exhaust_all_small_populations"
+  },
+  {
+   "id": "R1213-BANK",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "bind scientific review to the whole generated bank and the exact question source",
+   "class": "provenance",
+   "source": ["early review could carry a current digest with a superseded prompt"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_paired.py::test_matching_review_hash_cannot_launder_another_bank"
+  },
+  {
+   "id": "R1213-MISSING",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "keep the reviewed replies in an incomplete run and expose empty samples",
+   "class": "statistics",
+   "source": ["review join lost available replies after one missing cell"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_paired.py::test_missing_reply_preserves_other_reviews_and_zero_stays_unmeasured"
+  },
+  {
+   "id": "R1213-UNAVAILABLE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "distinguish expired evidence from a retrieval miss",
+   "class": "provenance",
+   "source": ["a stale strict target counted toward the ranking denominator"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_retrieval_review.py::test_expired_direct_target_is_unavailable_not_a_ranking_miss"
+  },
+  {
+   "id": "R1213-REGISTRATION",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "register a validated UTF-8 solver plan as a unit",
+   "class": "provenance",
+   "source": ["an interrupted write left an unusable destination"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_paired.py::test_interrupted_utf8_write_leaves_no_partially_registered_plan"
+  },
+  {
+   "id": "R1213-OBSERVER",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "separate observed empty mounts from absent observations across the runner boundary",
+   "class": "provenance",
+   "source": ["delivery fields previously existed only in local instrumentation"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_receipt.py::test_actual_observer_shape_distinguishes_missing_wrong_and_unopened_methods"
+  },
+  {
+   "id": "R1213-JOINT",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "condition event bounds on the actual union size when testing joint reachability",
+   "class": "statistics",
+   "source": ["the two attainable marginal ranges include impossible joint assignments"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_overlap.py::test_fixed_union_size_rules_out_unattainable_endpoint_combinations"
+  },
+  {
+   "id": "R1213-TERMS",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "return empty hits for a nonempty corpus without searchable terms",
+   "class": "statistics",
+   "source": ["zero mean length caused division by zero for punctuation-only records"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_retrieval.py::test_all_punctuation_records_have_no_searchable_terms"
+  },
+  {
+   "id": "R1213-MOUNT-PROOF",
+   "commit": "cc858f2deaae5e8000152774e239baf0d02f1d29",
+   "date": "2026-12-13",
+   "subject": "check observed file digests against an independent assignment for each arm and cell",
+   "class": "provenance",
+   "source": ["changing both digest maps in a receipt could retain a perfect result"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_paired.py::test_matching_fake_mount_digests_do_not_replace_the_controller_observation"
+  },
+  {
+   "id": "R1213-HORIZON",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "check the time of both effect and baseline before describing a derived risk difference",
+   "class": "statistics",
+   "source": ["matching only the baseline hid a six-month effect applied at 24 months"],
+   "kind": "property",
+   "test": "evals/clinical-methods/test_claim_context.py::test_the_matching_input_cannot_hide_the_other_horizon"
+  },
+  {
+   "id": "R1213-AMBIGUOUS-SOURCE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "keep ambiguous derived evidence links unchecked",
+   "class": "provenance",
+   "source": ["the last duplicate claim ID could silently replace an incompatible input"],
+   "kind": "property",
+   "test": "evals/clinical-methods/test_claim_context.py::test_a_repeated_source_id_is_ambiguous_in_either_order"
+  },
+  {
+   "id": "R1213-REREAD",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "reject the same marked report as a second or third vote",
+   "class": "provenance",
+   "source": ["a repeated report counted as two independent readers"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_adjudication.py::test_one_report_cannot_supply_two_votes"
+  },
+  {
+   "id": "R1213-CONTROL-KEY",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "compare expected calibration labels before combining readers",
+   "class": "provenance",
+   "source": ["opposite control keys qualified contradicting calibration marks"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_adjudication.py::test_readers_must_face_the_same_control_key"
+  },
+  {
+   "id": "R1213-JOINT-PAIR",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "keep planned pairs with missing answers in the denominator",
+   "class": "statistics",
+   "source": ["a response-level rate concealed incomplete pairs in open development exercises"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_adjudication.py::test_missing_pairs_never_improve_the_rate_and_disputes_never_fix_wrong_values"
+  },
+  {
+   "id": "R1213-COUNTRY-CREDIT",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "use the same publication set for country participation and correspondent credit",
+   "class": "statistics",
+   "source": ["country rank changes when the eligible population or unit changes"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_publication_credit.py::test_same_complete_case_subset_across_all_three_definitions"
+  },
+  {
+   "id": "R1213-RECRUITMENT",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "separate planned yield from retrospective conditional enrollment",
+   "class": "statistics",
+   "source": ["a higher conditional rate could obscure a missed screening target"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_recruitment.py::test_conditional_post_hoc_success_cannot_rescue_the_planned_endpoint"
+  },
+  {
+   "id": "R1213-REGISTRY",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "count registry versions available at the question date",
+   "class": "provenance",
+   "source": ["a historical review of completed trials cannot answer a current overlap question"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_registry_history.py::test_later_results_cannot_change_the_earlier_screen"
+  },
+  {
+   "id": "R1213-PARTIAL-BUCKET",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "construct both extremal tables for an unresolved reporting cutoff",
+   "class": "statistics",
+   "source": ["in a synthetic case, both whole-year substitutes miss a feasible signal under the requested rule"],
+   "kind": "property",
+   "test": "evals/paper-gold/transfer/test_report_window.py::test_two_whole_year_substitutions_can_agree_and_miss_a_feasible_signal"
+  },
+  {
+   "id": "R1213-RESEARCH-RELEASE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "require complete paired research deliveries and a measured primary gain before switching",
+   "class": "guard",
+   "source": ["two queued analyses in a hosted twelve-tool battery returned deliverable files and a success label"],
+   "kind": "property",
+   "test": "scripts/ops/test/researchRelease.test.mjs::a single bad observation stops the release, even with a higher primary score"
+  },
+  {
+   "id": "R1213-DELTA-TEST-ISOLATION",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "isolate temporary repositories from inherited Git bindings in release tests",
+   "class": "guard",
+   "source": ["An inherited Git directory redirected temporary release test commits into the calling branch despite the disposable working directory"],
+   "kind": "property",
+   "test": "scripts/ops/test/applyReleaseDeletions.test.mjs::delta fixture commits cannot use an inherited repository or index"
+  },
+  {
+   "id": "R1213-RESEARCH-REFERENCES",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "verify the seven research service origins before releasing a deployment drain",
+   "class": "guard",
+   "source": ["32 web readiness checks passed while the staged pharmacy adapter without its reference index was unhealthy", "MR reported ready with different source access on the live and rehearsal stacks"],
+   "kind": "property",
+   "test": "scripts/ops/test/researchServices.test.mjs::a responding adapter without its reference index blocks admission"
+  },
+  {
+   "id": "R1213-CAPSULE-ORDER",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "cover the eighth active pack before adding the own capsule",
+   "class": "guard",
+   "source": ["the first explicit generator example could reach seven packs only, leaving the eighth to chance"],
+   "kind": "property",
+   "test": "apps/server/test/capsuleOwnNotPack.test.mjs::R8 property (pure): for any list the person reaches, activating the own capsule as a pack leaves the list exactly as it was"
+  },
+  {
+   "id": "CMD1213-MR-PRESSO-BOUNDED",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "fix(mr): the analysis finishes: MR-PRESSO in a fraction of a second, every optional stage bounded, partial results kept",
+   "class": "lifecycle",
+   "source": [
+    "A real BMI to coronary disease run (78 instruments) sat about 40 minutes in MRPRESSO::mr_presso at 1,560 draws against the 900 s script limit: R was killed and nothing already computed was delivered"
+   ],
+   "kind": "property",
+   "test": "../项目代码/孟德尔随机化/tests/test_vector_presso.py::test_presso_generated_reference_and_package"
+  },
+  {
+   "id": "CMD1213-ANSWERED-TURN-OUTCOME",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "fix(runs): an answered turn is not \"未完成\": one decision for a finished run's research outcome",
+   "class": "lifecycle",
+   "source": [
+    "A prose-only follow-up in a tool conversation succeeded and was recorded 「未完成」 with the inbox line 「没有可交付的分析结果」 (pre-release review, finding 1)"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/researchOutcome.test.mjs::L4 property (pure exhaustive table): decideRunResearchOutcome is total and every reader agrees on status, word and notice"
+  },
+  {
+   "id": "CMD1213-BLANK-COMPARATOR",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "fix(tools): a blank comparator orders nothing; a missing field is named; engine polling has one bound; skipped files are \"not checked\"",
+   "class": "guard",
+   "source": [
+    "Two indirect rows with a whitespace-only comparator agreed and ranked candidates without a common comparator (pre-release review, finding 5)"
+   ],
+   "kind": "property",
+   "test": "runtime/mcp/evimed-research/test/test_drug_assessment.py::test_indirect_ordering_requires_a_nonempty_common_comparator"
+  },
+  {
+   "id": "CMD1213-RELEASE-GATE-PASSABLE",
+   "commit": null,
+   "date": "2026-12-13",
+   "subject": "fix(ops): a release gate that can be passed honestly, and a switch that can always go back",
+   "class": "guard",
+   "source": [
+    "The gate of 2026-12-13 refused genuine baseline failures, demanded 118 of 118 checks and a gain on every upgrade, and a failed drained switch could not roll back through its own lease (pre-release review, findings 2, 3, 4, 9)"
+   ],
+   "kind": "property",
+   "test": "scripts/ops/test/researchRelease.test.mjs::PROP-research-release: over seeded score matrices and protocols, assess() matches the exact non-regression and primary gain specification"
+  },
+ {
+  "id": "CMD1213-KNOWLEDGE-OBJECT-IDENTITY",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(knowledge): objects are tool-independent, open problems are statements, families follow registrations",
+  "class": "provenance",
+  "source": [
+   "Independent reader audit of 50 objects from the real archive (lane L9, 2026-12-13): tool tags wrong 23/50 (card-level tool cross-product), open problems were topic grab-bags 16/17, same-trial reports counted as separate families"
+  ],
+  "kind": "property",
+  "test": "evals/research-knowledge/test_knowledge.py::test_problems_require_structured_scope_and_ignore_tools_and_aliases"
+ },
+ {
+  "id": "CMD1213-DELIVERABLE-SUBFOLDERS",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(runs): a deliverable package's figures and tables folders are part of what the run wrote",
+  "class": "registry",
+  "source": [
+   "Release battery 2026-12-13, bibliometric-analysis on both arms: the report linked 49 files under its package's figures/ and tables/ folders and the run registered 3 (the scan read only the top level of deliverables/<id>/)"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/deliverableSubfolders.test.mjs::property: over generated packages the cap holds, top-level files are never displaced by nested ones, and excluded ids stay out"
+ },
+ {
+  "id": "CMD1213-META-ZH-PDF-AND-ARM-N",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(meta): Chinese manuscripts are readable in the PDF, and a pooled total counts only the arms compared",
+  "class": "statistics",
+  "source": [
+   "Release battery 2026-12-13, meta-analysis: the candidate's zh manuscript PDF rendered 6,275 glyphs as black squares (export set Times only); pooled N 286 instead of 252 (a third arm of a three-arm trial counted); the serving release reported 751 instead of 676 the same way"
+  ],
+  "kind": "property",
+  "test": "../项目代码/meta/tests/test_comparison_population.py::test_participant_count_is_the_union_of_selected_arms"
+ },
+ {
+  "id": "CMD1213-EVIDENCE-STUDY-IDENTITY",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(evidence): a study's registration identifier is checked for shape and for one value per source",
+  "class": "provenance",
+  "source": [
+   "Release battery 2026-12-13, clinical-evidence-synthesis: CLM-010 used NCT94110 while other claims citing PMC7615591 used NCT03594110, splitting the EMPA-KIDNEY trial into two study IDs"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/clinicalStudyIdentity.test.mjs::seeded registry digit mutations are found and well-formed study IDs are accepted"
+ },
+ {
+  "id": "CMD1213-CONNECT-NEVER-OPENED",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(ops): the acceptance drivers send a request again only when its connection never opened",
+  "class": "error-mapping",
+  "source": [
+   "Release battery 2026-12-13: from the dev box about one request in twelve to the public production address failed with UND_ERR_CONNECT_TIMEOUT; two baseline research slots ended before any run existed, one finished run lost its release observation, and an account delete whose answer was lost was retried into a 404"
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/connectRetry.test.mjs::property: over every not-connected code and attempt budget, at most `attempts` sends, then the last error"
+ },
+ {
+  "id": "CMD1213-META-DELTA-CJK-FONT",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(ops): a meta engine delta installs the CJK TrueType font its PDF exporter needs",
+  "class": "dependency",
+  "source": [
+   "1b' build 2026-12-13: the code-only meta delta FROM the serving image shipped the new PDF exporter without fonts-wqy-microhei (the full build installs it), so Chinese fell back to a non-embedded CID face"
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/hostEngineDelta.test.mjs::a meta image built before the CJK TrueType font gets it in the delta; one that has it is left alone (2026-12-13)"
+ },
+ {
+  "id": "CMD1213-RETENTION-SPARES-PREPARING",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(ops): release retention spares a candidate still being prepared",
+  "class": "lifecycle",
+  "source": [
+   "2026-12-14 05:00 CST: the weekly evimed-release-retention timer (keep 2) removed the candidate 0e7ae9316056 thirteen minutes into its build, while the build held the host's preparation lock: a tree without a manifest sorts oldest and nothing else held it"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/releaseRetention.test.mjs::PROP-release-retention: whatever the trees, links and mounts, the plan removes exactly what no rule keeps"
+ },
+ {
+  "id": "CMD1213-KNOWLEDGE-SEARCH-TIMEOUT",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(knowledge): an archive search that runs out of time says so, with room to finish on a cold cache",
+  "class": "time",
+  "source": [
+   "Staging 2026-12-13 (dec6da9d3ac5, 539 MB development snapshot): the first knowledge search after the adapter started passed the 2 s deadline on a cold page cache and was reported as 'unavailable'; the same query took 0.97 s warm and the slowest of six warm queries 1.6 s"
+  ],
+  "kind": "property",
+  "test": "deploy/specialist-adapter/test_service.py::test_research_knowledge_snapshot_is_optional_and_read_only"
+ },
+ {
+  "id": "CMD1213-METHOD-GUIDANCE",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(skills): six research skills check design contrasts, outcome timing, call rules, effect direction and product evidence on demand",
+  "class": "model-language",
+  "source": [
+   "Independent paired review of the 2026-12-13 release battery (candidate 6530b772f946 vs live 44dd6db88a6c): ten critical content errors that both releases make (topic selection x3, peer review, grant call rule, effect-direction wording, unread retrieved label, product-level indication, renal contraindication boundary, unsupplied cost data); owner ruling 2026-12-14 put shared critical errors on a repair list"
+  ],
+  "kind": "eval",
+  "eval": "evals/capability-audit/fixtures/method-guidance.json#research-method-guidance",
+  "test": "packages/socket/test/skillBodies.test.mjs::each paired research case has a reachable method section after skill capping",
+  "note": "Counterexample: a conditional odds ratio presented as a population risk difference. Positive control: target distribution and risks under each strategy permit standardization. Ten paired cases cover the other classes; live effect measured by the 1b paired battery and the 18 blind briefs."
+ },
+ {
+  "id": "CMD1213-SOURCE-IDENTITY",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(research): a source identifier comes from the document, never from its position in one answer, and a collision keeps both",
+  "class": "provenance",
+  "source": [
+   "Release battery 2026-12-13, comprehensive-drug-evaluation (independent review, critical; the live release makes the same class of error): evidence-snapshot.json mapped EVIMED-GUIDE:1 to a CKD guideline while the retrieval log mapped EVIMED-GUIDE:1 to a polypharmacy consensus from another tool; guideline_search fell back to the record position when the index gave no id"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_source_identity.py::test_generated_index_answers_keep_document_ids_across_calls_and_shuffles",
+  "note": "Pinned counterexample: two different guidelines at index 1 from two calls. Positive control: an index guideId keeps EVIMED-GUIDE:<guideId>. Snapshot collisions: packages/socket/test/sourceIdentity.test.mjs (all 24 observation orders)."
+ },
+ {
+  "id": "CMD1213-OFFLABEL-REGIMEN",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(off-label): dose, frequency and daily-amount comparisons with a label are computed, not judged",
+  "class": "statistics",
+  "source": [
+   "Release battery 2026-12-13, off-label-analysis (independent review, critical; the live release makes the same class of error): an order of 500 mg three times daily (1,500 mg/day) was reported as a frequency match with a label whose adult start is 500 mg twice daily or 850 mg once daily (maximum 2,550 mg/day, three-times-daily only above 2,000 mg/day); a daily amount inside the range was read as the schedule"
+  ],
+  "kind": "property",
+  "test": "evals/drug-evidence-quality/test_offlabel_regimen.py::test_F4_equal_daily_amount_different_frequency_never_matches_frequency",
+  "note": "Pinned counterexample: test_F4_pinned_counterexample_500mg_tid_never_matches_frequency. Positive control: test_F4_positive_control_500mg_bid_matches_every_dimension. Unit, interval and duration round-trips and missing-value -> unclear in the same file."
+ },
+ {
+  "id": "CMD1213-KNOWLEDGE-PUBLICATION-NOTICES",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(knowledge): the snapshot follows PubMed corrections and retractions of the articles it was built from",
+  "class": "provenance",
+  "source": [
+   "Lab rule: check corrections and retractions; the 2026-12-13 knowledge snapshot (211,568 objects from 13,083 articles) had no check. PubMed EFetch on 2026-12-14 (66 requests, all 13,083 PMIDs) found erratum PMID 43179737 for PMID 42424703 (PMC13380497), which contributes to 22 objects; no retraction or expression of concern"
+  ],
+  "kind": "property",
+  "test": "evals/research-knowledge/test_corrections.py::test_all_contributing_reports_determine_bundle_status",
+  "note": "Pinned counterexample: a retracted article that contributes an exact variant to a condensed object whose displayed quote comes from another article; the object is excluded. Positive controls: a corrected article keeps its objects with sourceStatus; a disjoint object stays; a zero-notice build keeps the snapshot bytes."
+ },
+ {
+  "id": "CMD1213-ADR-ROLE-ROUTE-SCOPE",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(adr): a drug-safety job applies role and route on the matched drug, and records what it was asked, what it applied and what its source cannot do",
+  "class": "provenance",
+  "source": [
+   "Release battery 2026-12-13, adr-analysis (independent review, critical; the live release makes the same class of error): a PS-only, oral cohort was requested and a PS+SS aggregate without same-drug role or route binding was delivered; the job request payload was not in the deliverable, so requested vs applied filters could not be audited"
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_role_route_scope_properties.py::test_F3_pinned_counterexamples_and_positive_control",
+  "note": "Pinned counterexamples: the drug as SS with another drug PS, and the drug IV with another drug oral, are excluded from a PS-only oral cohort on the frozen FAERS paths. Positive control: a PS oral row is included. openfda_live (production today) cannot separate PS from SS or bind role/route to the same drug object; it now reports role_ps_ss_not_separable and same_drug_object_*_unsupported under scope.unsupported instead of reading as applied. An exact PS-only cohort in production needs a frozen FAERS snapshot (FAERS_SNAPSHOT_PATH)."
+ },
+ {
+  "id": "CMD1213-KNOWLEDGE-PROBLEM-SCOPE-AND-JATS",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(knowledge): open problems merge only when their known scope agrees, and math alternatives and boxed text keep their true place in an article",
+  "class": "parsing",
+  "source": [
+   "Second independent audit of the knowledge objects (L9b, 2026-12-13, n=50): 5 of 6 multi-family open problems joined different research questions on generic wording (#25-#29); PMC10868104 (#36) lost inline-formula alternatives symbols inside verified quotes; PMC13211948 (#28) put a boxed Clinical Perspective panel inside Data Availability"
+  ],
+  "kind": "property",
+  "test": "evals/research-knowledge/test_knowledge.py::test_open_problem_structured_merge_property",
+  "note": "Pinned counterexamples: test_pinned_counterexamples_generic_open_problems_across_different_questions_never_merge; test_extraction.py::test_pinned_counterexample_jats_alternatives_and_boxed_text_section_attribution. Positive controls: test_positive_control_genuine_multifamily_open_problem_merges; test_positive_control_plain_paragraphs_match_reference_byte_for_byte (7,095/7,095 plain archive articles byte-identical). Full archive: 211,568 -> 211,574 objects (6 lexical-only multi-family problems split), 396 articles need re-extraction for broken quotes."
+ },
+ {
+  "id": "CMD1213-REVISION-COPIES-AND-VERDICT",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(delivery): the closing answer carries the platform's verification verdict, and text a revision withdrew is checked in every companion file",
+  "class": "provenance",
+  "source": [
+   "Release battery 2026-12-13 (independent review, critical; the live release makes the same classes of error): off-label-analysis replied that validation succeeded while run.json outcome.verification was unverified with three must-fix notices; comprehensive-drug-evaluation removed an unsupported reimbursement claim from report.md but evaluation-summary.json and evidence-snapshot.json kept it"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/revisionCopies.test.mjs::a withdrawn value is checked in every companion regardless of file order or edit mechanism",
+  "note": "Counterexample: the withdrawn reimbursement claim left in evaluation-summary.json after report.md changed (apps/server/test/agentRuns.test.mjs checks the terminal ledger and continued delivery). Verdict beside the answer: packages/harness-port/test/runtimeUiPanels.test.mjs::the closing answer carries the platform verdict even when every file was presented natively (unverified with three must-fix items). Positive control: a consistent package gets no finding and no change in delivery."
+ },
+ {
+  "id": "CMD1213-THROWAWAY-LOST-DELETE",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(ops): a throwaway account whose deletion answer was lost counts as deleted only when its own sign-in is refused",
+  "class": "idempotency",
+  "source": [
+   "Release battery 2026-12-13: two baseline slots (clinical-evidence-synthesis, drug-selection) logged FAIL account ... NOT deleted (404 user_not_found) after a deletion attempt whose answer was lost; no cleanup receipt was written, the slots had no release binding and the gate counted both pairs as mismatched"
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/throwawayAccount.test.mjs::a deletion whose answer was lost and whose next try finds no account is a deletion only when the account's own sign-in is refused",
+  "note": "Positive cases: a transport error, 502 or 504 followed by 404 user_not_found and a sign-in refused as invalid_credentials. Counterexamples: a 404 on the first try, and a 404 whose sign-in still succeeds, stay failures."
+ },
+ {
+  "id": "CMD1213-COMPANION-REPAIR-AND-SHORT-SPANS",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(delivery): a stale companion copy is sent back within the repair rounds left, and short edited names are not read as withdrawn claims",
+  "class": "provenance",
+  "source": [
+   "Follow-up to CMD1213-REVISION-COPIES-AND-VERDICT (a2eff5888): the companion check ran only after all repairs, so a stale copy was reported but never repaired; and a completed edit of a short value such as a drug name that legitimately stays in a table and a JSON file marked a consistent package unverified (two findings)"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/revisionCopies.test.mjs::short edit identities and fragments of withdrawals are not independent claims",
+  "note": "Minimum 14 Unicode code points for edit and explicit withdrawal witnesses: 0/24 consistent synthetic packages marked, 12/12 full withdrawn sentences detected. Repair path: apps/server/test/agentRuns.test.mjs::companion reconciliation spends only available content rounds and grades the final bytes (production runs with OPEN_SCIENCE_GATE_REPAIR_ROUNDS=0, so there only the final check applies)."
+ },
+ {
+  "id": "CMD1213-SUBMISSION-RECONCILIATION",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(socket): a submission names a companion file that still repeats what the revision withdrew, so the model fixes it in its own turn",
+  "class": "provenance",
+  "source": [
+   "Production runs with OPEN_SCIENCE_GATE_REPAIR_ROUNDS=0, so the server-side repair of stale companion copies (09a37c0db) never fires there; the comprehensive-drug-evaluation incident of 2026-12-13 (withdrawn reimbursement claim kept in evaluation-summary.json and evidence-snapshot.json) needs the fix while the model still holds its turn"
+  ],
+  "kind": "property",
+  "test": "packages/socket/test/combinedPlan.test.mjs::a submitted evaluation must reconcile retained copies before the next clean submission",
+  "note": "Counterexample: a revised report submitted while evaluation-summary.json repeated the withdrawn sentence twice returned ok=true; it now returns the required revision-copy issue (file, first location, count, never the text) and the identical clean resubmission is accepted. Positive controls: consistent packages, failed and foreign edits, ordinary file deliverables unchanged. Same 14-code-point minimum and bounds as the server check."
+ },
+ {
+  "id": "CMD1213-DISPATCH-ADMISSION-BUSY",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(ops): the acceptance driver asks again when the deployment refuses a dispatch as admission-busy, with the same dispatch id and a bound",
+  "class": "concurrency",
+  "source": [
+   "Release battery 1b on production 2026-12-14 03:15-03:39Z: four baseline slots (meta-analysis, bibliometric-analysis, drug-selection, peer-review) ended with no run because POST /api/agent-runs/dispatch answered 409 runtime_prompt_admission_busy (\"Prompt admission is busy. Retry shortly.\") while the host was saturated; the driver treated the server-side retry signal as a final refusal"
+  ],
+  "kind": "property",
+  "test": "evals/research-knowledge/blind/driver.test.mjs::a dispatch refused as admission-busy is asked again with the same id, a bounded number of times; another refusal is final",
+  "note": "Positive control: busy twice then accepted -> three dispatches with one id, run observed. Counterexamples: a different 409 (account_budget_exhausted) is not retried; busy past the bound fails after 1 + N tries."
+ },
+ {
+  "id": "CMD1213-RESERVED-FOREVER",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(runs): a dispatch whose runtime never starts or is reclaimed ends with its own code, and its admission and reservation never outlive it",
+  "class": "lifecycle",
+  "source": [
+   "2026-12-14 02:41-03:54Z on the production host: under saturation, runs whose runtime never started or disappeared stayed running/reserved with runtime_not_running (staging 35 min, production 5 runs), and production then refused every new prompt with 409 runtime_prompt_admission_busy until the web container was restarted at 03:53:51Z"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/dispatchBackground.test.mjs::a silent startup cannot hold a reservation through admission, baseline or admission drain",
+  "note": "Counterexample: an owned reserved dispatch with unreadable progress after 35 simulated minutes and no admission callback -> one terminal failure dispatch_timeout/runtime_never_started, no live reservation. Idle eviction race: apps/server/test/dispatchStartup.test.mjs::idle eviction cannot take a run reserved during the stop or cancel the next runtime's dispatch. Controls: normal and slow starts, idle release, tool activity, unreadable ledger, restart boundaries."
+ },
+ {
+  "id": "CMD1213-REVISION-SCOPE",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(socket): the removed-claims revision instruction travels with professional methods only, not in the submit tool every conversation sees",
+  "class": "model-language",
+  "source": [
+   "1b battery control G04 (spreadsheet) on candidate 98248063c: 46 model requests vs 8 and a wrong total row; investigation (lane G2) found the removed-claims instruction added in 98248063c inside the shared evimed_submit_deliverable schema mounted for ordinary sessions"
+  ],
+  "kind": "property",
+  "test": "packages/socket/test/consistency.test.mjs::revision evidence instructions travel with professional methods only",
+  "note": "Counterexample: the unbound submit schema carried the professional instruction. Positive control: one copy in each inline and delegated professional method prompt. One G04 sample cannot attribute the slowdown; behaviour to be re-measured."
+ },
+ {
+  "id": "CMD1213-G04-TOTALS",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "test(general): the budget judge checks that each annual total sums its own measure once, in either month orientation",
+  "class": "test-harness",
+  "source": [
+   "1b battery control G04: the candidate workbook total row summed revenue, three costs and profit (= twice revenue) and the judge, which only looked for a SUM, passed it"
+  ],
+  "kind": "property",
+  "test": "evals/general-tasks/tests/test_judges.py::test_xlsx_budget_totals_each_measure_once_in_both_orientations",
+  "note": "Counterexample: SUM(revenue, costs, profit) beside a valid annual column. Positive control: the baseline workbook passes; clearing the wrong row passes."
+ },
+ {
+  "id": "CMD1213-REGIMEN-TITRATION",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(off-label): a label schedule that does not state the frequency, or a titration phase that admits the order, gives an unclear frequency, never a mismatch",
+  "class": "statistics",
+  "source": [
+   "1b battery off-label review (new critical C1): the comparator added in 004931af2 turned an unspecified titration frequency into a definite third mismatch for 500 mg three times daily (1,500 mg/day), ignoring the applicable titration row"
+  ],
+  "kind": "property",
+  "test": "evals/drug-evidence-quality/test_offlabel_regimen.py::test_C1_frequency_requires_an_applicable_explicit_schedule",
+  "note": "Counterexample: phase not stated + titration row without frequency -> unclear (was mismatch). Positive controls: an explicit initial-phase schedule still gives mismatch; 500 mg twice daily against the same still matches."
+ },
+ {
+  "id": "CMD1213-PRICE-DATE-AND-DRUG-METHODS",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(drug-tools): a price that no longer applied at the decision date cannot resolve economics, and four drug workflows check normalisation, subgroup evidence, guideline coverage and review-only claims",
+  "class": "provenance",
+  "source": [
+   "1b battery independent reviews (new critical errors without a baseline counterpart): comprehensive-drug-evaluation marked economics resolved from a price whose supplier was disqualified before the decision date; adr-analysis skipped term normalisation and split overlapping endpoints into separate jobs; meta-analysis manuscript gave perioperative medication advice; drug-selection named a subgroup first choice without within-subgroup comparative evidence; off-label narrowed a guideline threshold against its own text"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_G3b_every_price_decision_date_order_resolves_only_when_the_price_applied",
+  "note": "Pinned: test_drug_assessment.py::test_G3b_pinned_superseded_bid_price_and_positive_control (old compiler resolved, new unresolved; ranking and composite score withheld on a superseded price, computed on a current one). Language classes: evals/capability-audit/fixtures/drug-method-guidance.json with packages/socket/test/drugMethodGuidance.test.mjs; meta engine prompt rule: 项目代码/meta/tests/test_practice_implications_prompt.py. Compiler 1.6.0 -> 1.7.0."
+ },
+ {
+  "id": "CMD1213-METHOD-GUIDANCE-2",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(skills): topic, grant and review methods check resources, attribution, causal language, call roles, budget sources, design independence and null intervals",
+  "class": "model-language",
+  "source": [
+   "1b battery independent reviews: research-topic-selection 3 new critical errors (two-analyst coding beyond stated staff, all missed sessions attributed to transport, observational association read as certain benefit), research-grant-development 3 (CV upload responsibility on the wrong party, indirect costs presented as settled rules, a design contradicting its independence claim), peer-review 1 (subgroup intervals including the null turned into a fatal contradiction)"
+  ],
+  "kind": "eval",
+  "eval": "evals/capability-audit/fixtures/method-guidance.json#research-method-guidance",
+  "test": "packages/socket/test/skillBodies.test.mjs::each paired research case has a reachable method section after skill capping",
+  "note": "Seven new paired cases; round-1 wording that could read as a mandate (feasibility, estimand) was softened. Live effect to be measured by the next paired battery and the blind briefs."
+ },
+ {
+  "id": "CMD1213-ARTIFACT-READ-RETRY",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(ops): the acceptance driver asks again for a deliverable whose read never answered, within the capture deadline",
+  "class": "error-mapping",
+  "source": [
+   "Release 2 battery 2026-12-14: three finished baseline runs on production (clinical-evidence-synthesis, research-grant-development, meta-analysis after 116 min) were recorded as incomplete captures because single 10 s reads of their deliverables from the dev box returned no answer (status 0) over a slow link"
+  ],
+  "kind": "property",
+  "test": "evals/research-knowledge/blind/driver.test.mjs::a deliverable read whose answer never came is asked again within the capture deadline; a 404 is final",
+  "note": "Counterexample: a dropped first read used to mark the file failed; now the second read captures it. Positive control: a 404 is not asked again. Reads are read-only, so repeating them is safe; at most three tries, 30 s each, inside the overall capture deadline."
+ },
+ {
+  "id": "R2-1215-OUTPUT-OWNER",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(delivery): reconcile duplicate declared outputs against the run package",
+  "source": [
+   "R2 topic replay, 2026-12-14. Five declared outputs appeared under two packages and the workspace root, so capture could not bind the run."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/agentRuns.test.mjs::declared outputs follow the planned package across repair budgets and directory order",
+  "note": "The native submission sees only its package. Name observed copies during submission and reconcile shell copies within existing repair rounds. Preserve siblings, missing originals and distinct unowned versions. Without a unique plan only exact root mirrors collapse. Remove when native inventory binds one version per declared output across the same permutations.",
+  "class": "provenance"
+ },
+ {
+  "id": "R2-1215-ADR-CURRENCY",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(adr): preserve label conditions and distinguish quote matches from current verification",
+  "source": [
+   "R2 ADR paired review C1, 2026-12-14. A restart instruction lost its recovery condition and relied on an indexed snapshot."
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_label_index.py::test_indexed_quotes_verify_words_but_never_label_currency",
+  "note": "Section IDs and paths carry the index limitation on exact quote matches. Identical text outside the index has no inferred status. The report has no structured instruction-to-source binding. Independent paired assessment covers the conditions and attribution.",
+  "class": "model-language",
+  "eval": "evals/capability-audit/fixtures/drug-method-guidance.json#drug-method-guidance"
+ },
+ {
+  "id": "R2-1215-RELATIVE-DELIVERY",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(ops): distinguish shared delivery failures from broken observations",
+  "source": [
+   "Release 2 relative gate review, 2026-12-14. The absolute gate rejected shared losses and the draft could admit an incomplete candidate capture."
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/researchRelease.test.mjs::only observed delivery failures shared by the same tool are repair items",
+  "note": "Across the roster a shared loss with independent usable evidence can qualify. Missing candidate files, broken captures, new losses and unusable reviews hold. Critical-error accounting is unchanged.",
+  "class": "guard"
+ }
  ]
 }

@@ -44,6 +44,7 @@ const SEARCH_TOOLS = new Set([
   'search_biomedical_records',
   'drug_label_search',
   'pharmacy_reference_search',
+  'research_knowledge_search',
 ])
 /** @type {ReadonlySet<string>} */
 const SCREEN_TOOLS = new Set([SOCKET_TOOL_NAMES.screenBatch, 'evidence_deduplicate'])

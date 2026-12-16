@@ -263,6 +263,12 @@ def test_extracted_shared_control_arms_recompile_and_execute_complex_route(tmp_p
     envelope = project.load_json("synthesis_result.json", subdir="analysis")
     assert envelope["engine_payload"]["n_studies"] == 2
     assert envelope["engine_payload"]["n_contrasts"] == 3
+    assert envelope["n_participants"] == 440
+    manuscript = build_method_manuscript(
+        project=project, protocol=protocol, extracted_studies=studies, rob_results=[],
+        prisma_data={}, search_query="", lang="zh",
+    )
+    assert "入池比较臂共纳入440名参与者，每个共享对照组只计一次" in manuscript
     assert envelope["engine_payload"]["design_counts"] == {
         "multi_arm_rct": 1,
         "parallel_rct": 1,

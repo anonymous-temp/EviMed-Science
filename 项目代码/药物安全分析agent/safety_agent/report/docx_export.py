@@ -17,7 +17,16 @@ from pathlib import Path
 
 from safety_agent.analysis.models import AnalysisResult, CountBucket
 from safety_agent.core.logging import get_logger
-from safety_agent.report.markdown import SIGNAL_RULE_TEXT, _int, cell_definition, signal_verdict, source_label
+from safety_agent.report.markdown import (
+    SIGNAL_RULE_TEXT,
+    INDICATION_STRATUM_LIMITATION,
+    _int,
+    category_label,
+    indication_stratum_view,
+    cell_definition,
+    signal_verdict,
+    source_label,
+)
 
 logger = get_logger(__name__)
 
@@ -160,14 +169,25 @@ def _docx_case_profile(document, result: AnalysisResult) -> None:
     _docx_buckets(document, "年龄段(已换算为年;十年代编码近似)", overview.age_buckets)
     _docx_buckets(document, "结局分布", overview.outcomes)
     _docx_buckets(document, "报告国别 top10", overview.countries)
-    _docx_buckets(document, "合并用药 top10", overview.concomitant_drugs)
-    _docx_buckets(document, "适应症 top10", overview.indications)
+    if result.data_source == "frozen_faers":
+        _docx_buckets(document, "合并用药 top10", overview.concomitant_drugs)
+        _docx_buckets(document, "适应症 top10", overview.indications)
+    else:
+        _docx_buckets(
+            document, "同报告中出现的其他药品 top10(报告级,不区分角色)", overview.concomitant_drugs
+        )
+        _docx_buckets(
+            document, "报告中出现的适应症 top10(含同报告其他药品的适应症)", overview.indications
+        )
 
 
 def _docx_signals(document, result: AnalysisResult) -> None:
     document.add_heading("3. 失比例信号分析", level=1)
     document.add_paragraph(cell_definition(result) + "信号判定:" + SIGNAL_RULE_TEXT + "。")
-    headers = ["ADR", "来源", "a", "E", "ROR [95%CI]", "PRR", "χ²", "IC (IC025)", "EBGM (EB05)", "信号"]
+    headers = [
+        "ADR", "类别", "来源", "a", "E", "ROR [95%CI]", "PRR", "χ²", "IC (IC025)", "EBGM (EB05)",
+        "信号", "临床信号",
+    ]
     table = document.add_table(rows=1, cols=len(headers))
     table.style = "Table Grid"
     for cell, text in zip(table.rows[0].cells, headers, strict=True):
@@ -177,6 +197,7 @@ def _docx_signals(document, result: AnalysisResult) -> None:
         shown = row.display
         values = [
             row.reaction,
+            category_label(row.pt_category),
             source_label(row.source),
             shown["a"],
             shown["expected_count"] or "—",
@@ -186,6 +207,7 @@ def _docx_signals(document, result: AnalysisResult) -> None:
             f"{shown['ic']} ({shown['ic025']})",
             f"{shown['ebgm']} ({shown['eb05']})",
             signal_verdict(row).replace("**", ""),
+            "是" if row.clinical_signal else "否",
         ]
         for cell, text in zip(cells, values, strict=True):
             cell.text = text
@@ -195,6 +217,19 @@ def _docx_signals(document, result: AnalysisResult) -> None:
         document.add_paragraph("E 使用未经连续性校正的报告数及其行、列边际；比值指标的零格校正不改变这些原始计数。")
     if result.interpretation and result.interpretation.signal_commentary:
         document.add_paragraph(result.interpretation.signal_commentary)
+    view = indication_stratum_view(result)
+    if view is not None:
+        document.add_heading(view["title"], level=2)
+        document.add_paragraph(view["intro"])
+        document.add_paragraph(view["summary"])
+        if view["rows"]:
+            stratum_table = document.add_table(rows=1, cols=len(view["headers"]))
+            stratum_table.style = "Table Grid"
+            for cell, text in zip(stratum_table.rows[0].cells, view["headers"], strict=True):
+                cell.text = text
+            for values in view["rows"]:
+                for cell, text in zip(stratum_table.add_row().cells, values, strict=True):
+                    cell.text = text
 
 
 def _docx_focus(document, result: AnalysisResult) -> None:
@@ -217,7 +252,12 @@ def _docx_label_check(document, result: AnalysisResult) -> None:
         note = check.note if check else "未执行"
         document.add_paragraph(f"说明书对照未完成或不可用:{note or '—'}")
         return
-    status_zh = {"labeled": "已标注", "partially_labeled": "部分标注", "unlabeled": "未标注"}
+    status_zh = {
+        "labeled": "已标注",
+        "partially_labeled": "部分标注",
+        "unlabeled": "未标注",
+        "undetermined": "未确定(说明书节选中未找到,不等于未标注)",
+    }
     table = document.add_table(rows=1, cols=3)
     table.style = "Table Grid"
     for cell, text in zip(table.rows[0].cells, ["ADR", "标注状态", "原文引用(章节)"], strict=True):
@@ -248,6 +288,8 @@ def _docx_limitations(document, result: AnalysisResult) -> None:
             "live 队列只按目标药名筛选,未限定该药在报告中的 PS/SS/C/I 角色。",
             style="List Number",
         )
+    if result.indication is not None:
+        document.add_paragraph(INDICATION_STRATUM_LIMITATION, style="List Number")
     if not result.gps_prior_fitted:
         document.add_paragraph(
             "GPS prior 未在完整快照矩阵上拟合,EBGM/EB05 仅供探索。",

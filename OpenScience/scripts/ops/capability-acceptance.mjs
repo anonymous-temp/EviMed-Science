@@ -58,6 +58,10 @@
 //   --prompt-file <path>
 //       dispatch this text instead of the rendered brief (the brief still names
 //       the results directory), e.g. a GEO step's brief.
+//   --brief-id <label> --prompt-file <path> --results-dir <new directory>
+//       run a standalone lab prompt and capture its answer and tool receipts.
+//   --release-trial <40hex>  Require a ready hosted release before and after the
+//   standard single-turn brief and save an account-cleanup receipt beside it.
 //   --inputs <dir>
 //       upload every file under <dir> into the project's workspace at the same
 //       relative path before dispatching — a brief that starts from a dataset
@@ -65,10 +69,11 @@
 //       run has to find there.
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchTransport, openThrowawayAccount } from "./throwaway-account.mjs";
+import { sendUnlessNeverConnected } from "./connectRetry.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -92,8 +97,42 @@ function parseArgs(argv) {
 const args = parseArgs(process.argv.slice(2));
 const base = String(args.base ?? process.env.OPEN_SCIENCE_ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:8798").replace(/\/+$/, "");
 const capabilityId = String(args.capability ?? "");
-const briefId = String(args.brief ?? "");
+const freeBriefId = args["brief-id"];
+const briefId = String(freeBriefId ?? args.brief ?? "");
 const promptFile = typeof args["prompt-file"] === "string" ? args["prompt-file"] : "";
+const resultsDir = args["results-dir"];
+const ADMISSION_BUSY = new Set(["runtime_prompt_admission_busy", "plugin_apply_in_progress", "memory_context_publication_busy"]);
+const admissionRetries = Number(args["admission-retries"] ?? 10);
+const admissionRetryMs = Number(args["admission-retry-ms"] ?? 30_000);
+const trial = args["release-trial"];
+const evidence = { directory: "", uploads: /** @type {string[]} */ ([]) };
+const digest = (/** @type {string | Buffer} */ bytes) => createHash("sha256").update(bytes).digest("hex");
+
+// Item 10 of host-release-switch.sh: an unhealthy backup does not hold a release,
+// so it does not refuse a release trial either; every other failing check refuses by name.
+const nonBlockingReadyChecks = new Set(["backup"]);
+async function observeRelease() {
+  const response = await fetch(base + "/api/ready", { redirect: "error", signal: AbortSignal.timeout(30000) });
+  /** @type {any} */
+  const payload = await response.json().catch(() => null);
+  const checks = payload?.data?.checks;
+  if (!checks || typeof checks !== "object" || Array.isArray(checks) || (response.status !== 200 && response.status !== 503)) {
+    throw new Error(`release trial readiness failed: ${payload?.code || payload?.error?.code || "HTTP " + response.status}`);
+  }
+  const redChecks = Object.entries(checks)
+    .filter(([, entry]) => !entry || /** @type {any} */ (entry).ok !== true)
+    .map(([name]) => name)
+    .sort();
+  const blocking = redChecks.filter((name) => !nonBlockingReadyChecks.has(name));
+  if (blocking.length) throw new Error(`release trial readiness failed: ${blocking.join(", ")}`);
+  const release = checks.release;
+  if (release?.ok !== true || release.tracked !== true
+    || !release.releaseId || release.revision !== String(trial).slice(0, 12)) {
+    throw new Error("release trial identity failed");
+  }
+  if (!response.ok && redChecks.length === 0) throw new Error(`release trial readiness failed: HTTP ${response.status}`);
+  return { releaseId: String(release.releaseId), redChecks };
+}
 const geoCreate = typeof args["geo-create"] === "string" ? args["geo-create"].trim() : "";
 const geoExport = typeof args["geo-export"] === "string" ? args["geo-export"] : "";
 const geoStep = typeof args["geo-step"] === "string" ? args["geo-step"] : "";
@@ -120,10 +159,12 @@ let auth = {};
 
 /** @param {string} route @param {any} [init] */
 async function api(route, init = {}) {
-  const response = await fetch(`${base}${route}`, {
+  // A request whose connection never opened is sent again (connectRetry.mjs); one that reached the server is not.
+  const response = await sendUnlessNeverConnected(() => fetch(`${base}${route}`, {
+    ...(freeBriefId !== undefined ? { redirect: "error", signal: AbortSignal.timeout(30_000) } : {}),
     ...init,
     headers: { "content-type": "application/json", ...auth, ...(init.headers ?? {}) },
-  });
+  }), { onRetry: (_error, attempt) => say(`connection to the deployment did not open (attempt ${attempt}); sending again`) });
   const text = await response.text();
   let body = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = { raw: text.slice(0, 400) }; }
@@ -210,7 +251,15 @@ function renderBrief(brief) {
 
 async function main() {
   if (!capabilityId) throw new Error("--capability is required");
-  if (!briefId) throw new Error("--brief is required");
+  if (freeBriefId !== undefined) {
+    if (typeof freeBriefId !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(freeBriefId)
+      || args.brief !== undefined || !promptFile || typeof resultsDir !== "string" || !resultsDir) {
+      throw new Error("--brief-id requires a simple label, --prompt-file and --results-dir, without --brief");
+    }
+  } else {
+    if (!briefId) throw new Error("--brief is required");
+    if (resultsDir !== undefined) throw new Error("--results-dir requires --brief-id");
+  }
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || !Number.isSafeInteger(pollMs) || pollMs < 1
     || !Number.isSafeInteger(artifactTimeoutMs) || artifactTimeoutMs < 0 || !Number.isSafeInteger(binaryBytesLimit) || binaryBytesLimit < 0) {
     throw new Error("Timeout budgets must be nonnegative, --poll-ms must be a positive integer and --binary-bytes-limit a nonnegative integer");
@@ -220,14 +269,16 @@ async function main() {
   const row = ledger.capabilities.find((/** @type {any} */ entry) => entry.id === capabilityId);
   if (!row) throw new Error(`${capabilityId} has no acceptance-ledger row`);
   const harness = String(row.evalHarness);
-  const briefsFile = path.join(repoRoot, harness, "briefs.json");
-  const briefs = JSON.parse(await readFile(briefsFile, "utf8"));
-  if (briefs.capability !== capabilityId) {
-    throw new Error(`${harness}/briefs.json declares capability ${briefs.capability}, not ${capabilityId}`);
-  }
-  const brief = briefs.briefs.find((/** @type {any} */ entry) => entry.id === briefId);
-  if (!brief) {
-    throw new Error(`${harness}/briefs.json has no brief ${briefId}; it has: ${briefs.briefs.map((/** @type {any} */ b) => b.id).join(", ")}`);
+  let brief;
+  if (freeBriefId === undefined) {
+    const briefs = JSON.parse(await readFile(path.join(repoRoot, harness, "briefs.json"), "utf8"));
+    if (briefs.capability !== capabilityId) {
+      throw new Error(`${harness}/briefs.json declares capability ${briefs.capability}, not ${capabilityId}`);
+    }
+    brief = briefs.briefs.find((/** @type {any} */ entry) => entry.id === briefId);
+    if (!brief) {
+      throw new Error(`${harness}/briefs.json has no brief ${briefId}; it has: ${briefs.briefs.map((/** @type {any} */ b) => b.id).join(", ")}`);
+    }
   }
   // A prompt file replaces the rendered brief as the text dispatched; the brief
   // still names the results directory and is recorded beside it.
@@ -245,12 +296,16 @@ async function main() {
 
   // Follow-ups are researcher prompts, never grading instructions. A custom
   // prompt or module-triggered run does not inherit a different brief's turns.
-  const followUps = promptFile || geoTrigger ? [] : brief.followUps ?? [];
+  const followUps = promptFile || geoTrigger ? [] : brief?.followUps ?? [];
   if (!Array.isArray(followUps) || followUps.length > 10
     || followUps.some(value => typeof value !== "string" || !value.trim() || value.length > 32000)) {
     throw new Error("followUps must be at most ten nonempty prompts of at most 32000 characters each");
   }
 
+  if (trial !== undefined && (typeof trial !== "string" || !/^[a-f0-9]{40}$/.test(trial)
+    || promptFile || geoCreate || followUps.length)) throw new Error("release trials require a standard single-turn brief and full revision");
+  const before = trial ? await observeRelease() : null;
+  if (typeof resultsDir === "string") await mkdir(path.resolve(resultsDir), { mode: 0o700 });
   // The account is made after everything that can be refused without one, and deleted whatever happens after.
   const account = await openThrowawayAccount({ base, send: fetchTransport(base), prefix: "acc", stop: cancelWhatWasDispatched });
   /** @type {number} */ let code = 2;
@@ -267,7 +322,48 @@ async function main() {
     return 4;
   }
   if (failure) throw failure;
+  if (trial && before && evidence.directory) {
+    const after = await observeRelease();
+    if (after.releaseId !== before.releaseId) throw new Error("release changed during trial");
+    const redChecks = [...new Set([...before.redChecks, ...after.redChecks])].sort();
+    const run = await readFile(path.join(evidence.directory, "run.json"));
+    await writeFile(path.join(evidence.directory, "trial.json"), JSON.stringify({
+      revision: trial, releaseId: before.releaseId, runSha256: digest(run), inputsSha256: digest(JSON.stringify(evidence.uploads.sort())),
+      accountDeleted: true, redChecks,
+    }) + "\n", { flag: "wx", mode: 0o600 });
+  }
   return code;
+}
+
+/** Read the product's owned, preserved evidence for this exact run before account deletion.
+ * @param {string} sessionId @param {string} runId @param {string} outDir */
+async function captureAnswer(sessionId, runId, outDir) {
+  const route = `/api/research-sessions/${encodeURIComponent(sessionId)}/history?runId=${encodeURIComponent(runId)}`;
+  const read = (/** @type {string} */ suffix, ms = 15_000) => pollApi(route + suffix, { signal: AbortSignal.timeout(ms) });
+  const deadline = Date.now() + 60_000;
+  let preserved = await read("&include=tools");
+  // A terminal row can be visible before the completion hook publishes its transcript.
+  while (preserved.status === 200 && preserved.body?.data?.reason === "not_captured" && Date.now() + 2_000 < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 2_000));
+    preserved = await read("&include=tools", Math.max(1, Math.min(15_000, deadline - Date.now())));
+  }
+  const data = preserved.body?.data;
+  if (preserved.status === 200 && data?.available === true && data.runId === runId
+    && data.sessionId === sessionId && Array.isArray(data.messages)) {
+    const messages = data.messages.filter(message => message.role === "assistant" && message.sessionId === sessionId)
+      .flatMap(message => message.parts.filter(part => part.type === "text" && typeof part.text === "string").map(part => part.text));
+    const tools = data.messages.flatMap(message => message.parts.filter(part => part.type === "tool" && typeof part.tool === "string")
+      .map(part => ({ tool: part.tool, status: part.status ?? null })));
+    await writeFile(path.join(outDir, "answer.json"), JSON.stringify({ messages, tools, partial: data.partial !== false, source: "preserved" }, null, 2) + "\n");
+    return;
+  }
+  const fallback = await read("");
+  const history = fallback.body?.data;
+  const available = fallback.status === 200 && history?.sessionId === sessionId && Array.isArray(history.messages);
+  const messages = available ? history.messages.filter(message => message.role === "assistant" && typeof message.text === "string")
+    .map(message => message.text) : null;
+  await writeFile(path.join(outDir, "answer.json"), JSON.stringify({ messages, tools: null, partial: !available || history.partial !== false,
+    source: available ? "history" : "unavailable" }, null, 2) + "\n");
 }
 
 /**
@@ -339,8 +435,10 @@ async function observe(account, { harness, text, followUps }) {
     if (!files.length) throw new Error(`--inputs ${inputRoot} holds no files`);
     for (const file of files) {
       const relative = path.relative(inputRoot, file).split(path.sep).join("/");
+      const bytes = await readFile(file);
+      evidence.uploads.push(JSON.stringify([relative, digest(bytes)]));
       const uploaded = await api("/api/files/upload", { method: "POST", body: JSON.stringify({
-        path: relative, data: (await readFile(file)).toString("base64"), encoding: "base64" }) });
+        path: relative, data: bytes.toString("base64"), encoding: "base64" }) });
       if (uploaded.status !== 200) throw new Error(`upload of ${relative} failed: ${uploaded.status} ${JSON.stringify(uploaded.body).slice(0, 200)}`);
     }
     say(`inputs: ${files.length} file(s) from ${inputRoot} uploaded into the workspace`);
@@ -405,10 +503,19 @@ async function observe(account, { harness, text, followUps }) {
       const dispatchBase = String(args["dispatch-id"] ?? `acc-${Date.now().toString(36)}`).replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 56);
       const dispatchId = turnIndex ? `${dispatchBase}-turn${turnIndex + 1}` : dispatchBase;
       dispatchedAt = stamp();
-      const answer = await api("/api/agent-runs/dispatch", {
+      const send = () => api("/api/agent-runs/dispatch", {
         method: "POST",
         body: JSON.stringify({ sessionId, dispatchId, text: turnText, automated: true }),
       });
+      let answer = await send();
+      // A saturated deployment refuses admission with a code it marks "retry shortly" before any run exists
+      // (2026-12-14: four battery slots lost to runtime_prompt_admission_busy). Ask again with the same
+      // dispatch id (the server deduplicates it), a bounded number of times; any other refusal is final.
+      for (let retry = 1; answer.status === 409 && ADMISSION_BUSY.has(String(answer.body?.code ?? "")) && retry <= admissionRetries; retry += 1) {
+        say(`dispatch refused (${answer.body.code}); asking again in ${admissionRetryMs} ms (${retry}/${admissionRetries})`);
+        await new Promise((resolve) => setTimeout(resolve, admissionRetryMs));
+        answer = await send();
+      }
       if (answer.status !== 202) {
         throw new Error(`dispatch failed: ${answer.status} ${JSON.stringify(answer.body).slice(0, 400)}`);
       }
@@ -455,9 +562,11 @@ async function observe(account, { harness, text, followUps }) {
     // failed run is what the acceptance ledger cites (2026-09-28, three reruns
     // of ma-001 and mr-001 each overwrote the committed record).
     const baseDir = path.join(repoRoot, harness, "results", `${new Date().toISOString().slice(0, 10)}-${briefId}${turnIndex ? `-followup-${turnIndex}` : ""}`);
-    let outDir = baseDir;
-    for (let attempt = 2; existsSync(path.join(outDir, "run.json")); attempt += 1) outDir = `${baseDir}-run${attempt}`;
-    await mkdir(outDir, { recursive: true });
+    let outDir = typeof resultsDir === "string" ? path.resolve(resultsDir) : baseDir;
+    if (resultsDir === undefined) {
+      for (let attempt = 2; existsSync(path.join(outDir, "run.json")); attempt += 1) outDir = `${baseDir}-run${attempt}`;
+      await mkdir(outDir, { recursive: true });
+    }
     const result = {
       capability: capabilityId,
       brief: briefId,
@@ -492,7 +601,13 @@ async function observe(account, { harness, text, followUps }) {
         model: run.model ?? null,
       },
     };
-    await writeFile(path.join(outDir, "run.json"), `${JSON.stringify(result, null, 2)}\n`, "utf8");
+    const runFile = path.join(outDir, "run.json");
+    const saveRecord = async () => {
+      const target = resultsDir === undefined ? runFile : runFile + ".tmp";
+      await writeFile(target, `${JSON.stringify(result, null, 2)}\n`, "utf8");
+      if (target !== runFile) await rename(target, runFile);
+    };
+    await saveRecord();
 
     // The package itself, so the ledger's evidence is the delivery and not a
     // sentence about it. A gate-accepted artifact and an unverified one are both
@@ -511,8 +626,18 @@ async function observe(account, { harness, text, followUps }) {
         capture.failed.push({ path: relative, reason: "unsafe_artifact_path" });
         continue;
       }
-      const read = await pollApi("/api/commands/read_artifact", { method: "POST", body: JSON.stringify({ path: relative }),
-        signal: AbortSignal.timeout(Math.max(1, Math.min(10_000, remaining))) });
+      // Reading a file is read-only, so a read whose answer never came (status 0) or that the server could not
+      // finish (5xx) is asked again within the capture deadline (2026-12-14: release-2 baseline packages read as
+      // incomplete captures over a slow link). Any other answer is the file's answer.
+      let read = { status: 0, body: null };
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        const left = captureDeadline - Date.now();
+        if (left <= 0) break;
+        read = await pollApi("/api/commands/read_artifact", { method: "POST", body: JSON.stringify({ path: relative }),
+          signal: AbortSignal.timeout(Math.max(1, Math.min(30_000, left))) });
+        if (read.status !== 0 && read.status < 500) break;
+        if (attempt < 3) say(`reading ${relative} did not complete (${read.status}); asking again`);
+      }
       const payload = read.body?.data;
       // What the server sent, as bytes: UTF-8 text as its text, anything else (a Word file, a PDF, a figure) as base64.
       /** @type {Buffer | null} */
@@ -548,8 +673,10 @@ async function observe(account, { harness, text, followUps }) {
       capture.saved.push(relative);
     }
     capture.complete = capture.failed.length === 0;
+    evidence.directory = outDir;
     result.artifactCapture = capture;
-    await writeFile(path.join(outDir, "run.json"), `${JSON.stringify(result, null, 2)}\n`, "utf8");
+    if (resultsDir !== undefined) await captureAnswer(sessionId, runId, outDir);
+    await saveRecord();
 
     say(`status=${run.status} errorCode=${run.errorCode ?? "none"} verification=${run.verification ?? "none"}`);
     say(`artifacts=${(run.artifacts ?? []).length} unverified=${(run.unverifiedArtifacts ?? []).length} saved=${capture.saved.length}`);

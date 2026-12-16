@@ -152,6 +152,7 @@ import { createCalculationReceiptReader } from "./evidenceCalculationReceipts.mj
 import { createPredictionRegistry, predictionRegistryMetricFamilies } from "./predictionRegistry.mjs";
 import { evidenceCardMetricFamilies } from "./evidenceCardMetrics.mjs";
 import { assertNotPlatformAccount, isPlatformAccount } from "./platformAccount.mjs";
+import { withDeadline, retryWithBackoff } from "./deadline.mjs";
 import { loadAgentRegistry } from "./agentRegistry.mjs";
 import { AgentRunStore, readRunStateProjection, readDeliveryReceipt,runHistory } from "./agentRuns.mjs";
 import { PreStopTranscripts, collectRunTranscripts, persistRunTranscript, pruneRunTranscripts, readRunTranscript, runsToReadBeforeStop } from "./runTranscripts.mjs";
@@ -1198,7 +1199,12 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   // the person's account for their own data). Not `internalFor`: an analysis's runs are the person's, charged and counted like any other.
   const hiddenFor = (/** @type {unknown} */ userId, /** @type {unknown} */ projectId) => internalFor(userId, projectId) || isDataAnalysisProject(String(projectId));
   const managedBrowser = overrides.managedBrowserService ?? createManagedBrowserService(config);
-  const agentRegistry = loadAgentRegistry({ packageDirs: config.agentPackageDirs, capabilityDirs: config.capabilityDirs, capabilitySkillsDir: config.capabilitySkillsDir });
+  // All consumers must see the same validated generation. Retry transient reads
+  // before admission, never replace an invalid policy with a display fallback.
+  const agentRegistry = retryWithBackoff(
+    () => withDeadline(() => loadAgentRegistry({ packageDirs: config.agentPackageDirs, capabilityDirs: config.capabilityDirs, capabilitySkillsDir: config.capabilitySkillsDir }), 15_000, "registry_deadline"),
+    { retryable: (error) => error instanceof Error && "code" in error && ["EIO", "EMFILE", "ENFILE", "ESTALE", "registry_deadline"].includes(String(error.code)) },
+  );
   const store = createStore(config, { databasePool: overrides.databasePool });
   const productDatabase = "database" in store ? store.database : null;
   // One sign-in, one token, one permission policy and one audit trail for the
@@ -4134,7 +4140,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     // timeout the capture is abandoned and the run records `history_unavailable`
     // exactly as it did before — the failure mode is the old behaviour, never a
     // stuck stop.
-    onRuntimeStopping: async (project, { by = null, event = null } = {}) => {
+    onRuntimeStopping: async (project, { by = null, event = null, idleOnly = false } = {}) => {
       // Snapshot active schedule wake due times while the container is still answering, so idle stops
       // or project switches before the 60s background poll do not leave the wake ledger stale.
       if (scheduleWakes && !appClosing && event !== "schedule_rest") {
@@ -4157,7 +4163,9 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         // Every run still going, and the bounded run this runtime was reserved
         // for while its transcript is unwritten: its own finish hook releases
         // the runtime before it writes the conversation down (L-G6).
-        running = runsToReadBeforeStop(await agentRuns.list(project), {
+        // A run admitted during an idle check will veto the stop. Its current transcript is not final.
+        const runs = await agentRuns.list(project);
+        running = runsToReadBeforeStop(idleOnly ? runs.filter(run => run.status !== "running") : runs, {
           boundedRunId: runtimeManager.boundedRuntimeScope(project)?.runId ?? null,
           captured: (runId) => preStopTranscripts.has(runId),
         });
@@ -4198,6 +4206,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     },
     onRuntimeStop: (project, status, errorCode, options) => {
       runtimeEventPump.detach(project);
+      // No run belonged to an idle runtime at detachment. A reservation made during provider close is for its successor.
+      if (options?.detachedWhileIdle) return;
       // Returned, not fired-and-forgotten here: `notifyRuntimeStop` already
       // wraps this call in its own `.catch()`, and returning the promise is
       // what keeps a rejection — a project whose ledger cannot be read,
@@ -4209,7 +4219,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     onSessionAbort: (project, sessionId) => agentRuns?.cancelSession(project, sessionId, { by: "user" }),
     // A runtime whose project still has a run in the ledger never yields its
     // slot to another project: the stop would close that run as cancelled.
-    hasRunningRuns: async (project) => Boolean(agentRuns) && (await agentRuns.list(project)).some((run) => run.status === "running"),
+    hasRunningRuns: async (project) => agentRuns ? agentRuns.hasRunningRuns(project) : true,
     onRuntimeStart: (project, runtime) => {
       independentProductWork(() => {
         runtimeEventPump.attach(project, runtime);
@@ -8759,7 +8769,11 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         /** @type {import("./vcrStoreBase.mjs").VcrArtifacts | null} */
         let vcrArtifacts = null;
         try {
-        await Promise.all(projects.map((project) => runtimeManager.stop(project, { by: "user" })));
+        await Promise.all(projects.map(async project => {
+          // A start with no runtime never triggers onRuntimeStop. Drain its reservation while the ledger still exists.
+          await agentRuns.cancelPendingStarts(project);
+          await runtimeManager.stop(project, { by: "user" });
+        }));
         await managedBrowser.closeOwner(user.id);
         // The accounts an integration key of this one made for the people
         // behind it go first: a subject's memory has no owner once its

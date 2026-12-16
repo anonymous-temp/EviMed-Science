@@ -53,6 +53,14 @@ relation instead of rendering an upper bound as an exact p-value. Radial MR
 reports the heterogeneity Q-test probability and the number of outlier rows,
 not the causal-effect probability or the number of data-frame columns.
 
+Each pair checkpoints its primary estimates and summary before sensitivity
+analysis. The default 900 s R limit includes up to 120 s for MR-PRESSO and
+60 s per other optional stage. Shorter limits scale these budgets down.
+Stage timeouts appear in `skipped_analyses`. R checks elapsed time at interrupt
+points, so a blocking native call can still reach the outer deadline.
+On that deadline, `mr_r_timeout` accompanies a partial result if this attempt
+produced a valid summary or primary estimates. Retry in a fresh directory to
+keep those files. The executor also excludes unchanged outputs from earlier runs.
 
 Hosted MR queue authority lives under the project's protected
 `.openscience/mr-jobs` metadata, outside the customer's workspace/runtime mounts.
@@ -141,8 +149,8 @@ the entry; it refuses to overwrite an existing `results/`. No Python service,
 model, OpenGWAS JWT or network request is required. R and the recorded packages
 must already be installed and discoverable by R (use `R_LIBS_USER` if needed).
 Core dependencies are TwoSampleMR, ieugwasr, jsonlite and their dependencies;
-MRPRESSO, RadialMR and MendelianRandomization enable the corresponding optional
-sensitivity analyses. Use the recorded versions and platform to compare
+The single-exposure MR-PRESSO implementation runs in base R using the replay seed.
+RadialMR and MendelianRandomization enable the corresponding optional analyses. Use the recorded versions and platform to compare
 seed-sensitive results. Version differences are reported with a warning and a
 new environment receipt; unavailable sensitivity methods remain explicit skips.
 

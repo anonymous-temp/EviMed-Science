@@ -55,3 +55,15 @@ test('UX-5 property: the word follows the record — a run with the no-analysis 
   assert.equal(runStatusWord({ status: 'succeeded', errorCode: null, verification: 'unchecked', claimSummary: null }).label, '待核对', 'pinned: unchecked, no claims');
   assert.equal(runStatusWord({ status: 'succeeded', errorCode: null, verification: null }, 3).label, '待核对', 'a caller that counts findings of its own can say so');
 });
+
+test('a successful transport cannot turn incomplete research into a completed result', () => {
+  for (const verification of [null, 'unchecked', 'unverified']) {
+    const run = { status: 'succeeded', verification };
+    assert.equal(runStatusWord({ ...run, research: { completion: 'partial' } }).label, '部分完成');
+    assert.equal(runStatusWord({ ...run, research: { completion: 'none' } }).label, '未完成');
+    assert.equal(runStatusWord({ ...run, status: 'canceled', research: { completion: 'partial' } }).label, '已停止');
+  }
+  for (const detail of ['incomplete_running', 'incomplete_queued', 'timeout', 'cancelled', 'execution_failed']) {
+    assert.notEqual(analysisNotRunMessage(detail), analysisNotRunMessage('unknown'));
+  }
+});

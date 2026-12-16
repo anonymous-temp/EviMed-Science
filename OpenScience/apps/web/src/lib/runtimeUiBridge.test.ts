@@ -209,13 +209,19 @@ describe("keeping the frame's run view current", () => {
   it("asks the ledger again when the run ends, for its final files", async () => {
     let onEvent: (event: RunStreamEvent) => void = () => {};
     mocks.subscribe.mockImplementation((_id: string, handler: (event: RunStreamEvent) => void) => { onEvent = handler; return () => {}; });
-    mocks.listRuns.mockResolvedValueOnce([run()]).mockResolvedValue([run({ status: "succeeded", artifacts: ["deliverables/evidence/brief.md"], finishedAt: "2026-09-18T02:00:00.000Z" })]);
+    mocks.listRuns.mockResolvedValueOnce([run()]).mockResolvedValue([run({
+      status: "succeeded", artifacts: ["deliverables/evidence/brief.md"], finishedAt: "2026-09-18T02:00:00.000Z",
+      verification: "unverified",
+      qualityNotices: [{ code: "run_revision_copy", title: "需核对仍保留的修订前表述", detail: "摘要 · 第 2 行", severity: "must-fix", text: "internal" }],
+    })]);
     const postRunState = vi.fn();
     renderHook(() => useFrameRunBinding({ sessionId: "session-a", enabled: true, postRunState, postEvidence: vi.fn() }));
     await vi.waitFor(() => expect(mocks.subscribe).toHaveBeenCalledTimes(1));
     act(() => onEvent(event("run/state", { state: "succeeded", phase: "accepted" })));
     await vi.waitFor(() => expect(mocks.listRuns).toHaveBeenCalledTimes(2));
-    await vi.waitFor(() => expect(postRunState).toHaveBeenLastCalledWith(expect.objectContaining({ state: "succeeded", artifacts: ["deliverables/evidence/brief.md"] })));
+    await vi.waitFor(() => expect(postRunState).toHaveBeenLastCalledWith(expect.objectContaining({
+      state: "succeeded", artifacts: ["deliverables/evidence/brief.md"], verification: "unverified", mustFix: ["需核对仍保留的修订前表述 · 摘要 · 第 2 行"],
+    })));
     expect(mocks.subscribe).toHaveBeenCalledTimes(1);
   });
 
@@ -287,3 +293,37 @@ describe("the @ menu's knowledge-base answer", () => {
   });
 });
 
+
+it("reports partial completion and only a first file time inside the run", () => {
+  const data = run({ status: "succeeded", startedAt: "2026-09-18T01:00:00Z", finishedAt: "2026-09-18T01:01:00Z",
+    research: { completion: "partial", delivery: "partial", usefulFiles: 1, execution: "partial", verification: "unchecked" } });
+  for (const seconds of [-1, 0, 10, 60, 61]) {
+    const firstUsefulFileAt = new Date(Date.parse(data.startedAt!) + seconds * 1000).toISOString();
+    const state = runStateFromRecord({ ...data, firstUsefulFileAt });
+    expect(state.partialResearch).toBe(true);
+    expect(state.firstFileSeconds).toBe(seconds >= 0 && seconds <= 60 ? seconds : undefined);
+  }
+});
+
+it("keeps the terminal verification record and only the reader-facing must-fix items", () => {
+  const mustFix = [1, 2, 3].map(index => ({
+    code: "specialist_citation_invalid", severity: "must-fix" as const, title: "引用无法解析",
+    detail: `第 ${index} 行`, text: "internal repair instruction",
+  }));
+  for (const verification of ["clean", "unchecked", "unverified", "not_reached"] as const) {
+    for (const findings of [[], mustFix]) {
+      const record = run({
+        status: "succeeded", artifacts: ["report.md"],
+        research: { completion: "complete", execution: "computed", delivery: "delivered", usefulFiles: 1, verification },
+        qualityNotices: [...findings, { ...mustFix[0], severity: "advice" }, "legacy"],
+      });
+      const frame = runStateFromRecord(record);
+      expect(frame.verification).toBe(verification === "clean" && findings.length ? "unverified" : verification);
+      expect(frame.mustFix).toEqual(findings.map(item => `${item.title} · ${item.detail}`));
+      expect(JSON.stringify(frame)).not.toContain("internal repair instruction");
+      expect(frame.artifacts).toEqual(record.artifacts);
+      expect(runStateFromRecord({ ...record, verification: "unverified" }).verification).toBe("unverified");
+    }
+  }
+  expect(runStateFromRecord(run({ status: "succeeded" })).verification).toBeNull();
+});

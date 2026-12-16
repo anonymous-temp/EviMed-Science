@@ -147,6 +147,7 @@ SPECS: dict[str, dict[str, Any]] = {
             "studyDateTo",
             "backgroundDateFrom",
             "backgroundDateTo",
+            "indication",
         ),
     },
 }
@@ -705,6 +706,29 @@ def _validated_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
                 if (not isinstance(rubrics, list) or not 1 <= len(rubrics) <= 8
                         or any(not isinstance(item, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", item) for item in rubrics)):
                     raise ValueError("rubrics must be 1 to 8 checklist ids (lowercase letters, digits, - and _)")
+        if _kind() == "drug-safety-analysis":
+            if "indication" in arguments and (
+                not isinstance(arguments["indication"], str)
+                or not arguments["indication"].strip()
+                or len(arguments["indication"]) > 200
+            ):
+                raise ValueError("indication must be a nonempty string of at most 200 characters")
+            if "suspectRoles" in arguments:
+                roles = arguments["suspectRoles"]
+                if (
+                    not isinstance(roles, list)
+                    or not 1 <= len(roles) <= 4
+                    or any(not isinstance(item, str) or item not in {"PS", "SS", "C", "I"} for item in roles)
+                ):
+                    raise ValueError("suspectRoles must be 1 to 4 FAERS role codes (PS, SS, C, I)")
+            if "administrationRoutes" in arguments:
+                routes = arguments["administrationRoutes"]
+                if (
+                    not isinstance(routes, list)
+                    or len(routes) > 20
+                    or any(not isinstance(item, str) or not item.strip() or len(item) > 200 for item in routes)
+                ):
+                    raise ValueError("administrationRoutes must be at most 20 nonempty strings")
         for required in spec["required"]:
             if not str(arguments.get(required) or "").strip():
                 raise ValueError(f"{required} is required")
@@ -1271,7 +1295,13 @@ def _status(arguments: dict[str, Any], workspace: Path) -> dict[str, Any]:
     finished = _moment(state.get("finishedAt"))
     elapsed = _seconds_since(state.get("createdAt"), finished) if finished else None
     unused = _sources_not_used({"sourcesNotUsed": state.get("sourcesNotUsed")})
-    notes = [*([cleanup["message"]] if cleanup else []), *([_sources_not_used_warning(unused)] if unused else [])]
+    scope = _scope_audit(state.get("scope"))
+    scope_warning = _scope_unsupported_warning(scope)
+    notes = [
+        *([cleanup["message"]] if cleanup else []),
+        *([_sources_not_used_warning(unused)] if unused else []),
+        *([scope_warning] if scope_warning else []),
+    ]
     return {
         "status": "success",
         "summary": f"{_spec()['label']} job {job_id} completed.",
@@ -1279,6 +1309,7 @@ def _status(arguments: dict[str, Any], workspace: Path) -> dict[str, Any]:
                  **({"elapsedSeconds": elapsed} if elapsed is not None else {}),
                  **({"cleanupError": cleanup} if cleanup else {}),
                  **({"sourcesNotUsed": unused} if unused else {}),
+                 **({"scope": scope} if scope else {}),
                  **({"auditReceipt": state["auditReceipt"]} if state.get("auditReceipt") else {})},
         "sources": [_source(job_id)],
         "artifacts": state.get("artifacts") or [],
@@ -1750,6 +1781,40 @@ def _sources_not_used_warning(rows: Any) -> str | None:
             "say so when reporting the result, and tell the researcher they can add the source under 设置 → 数据源.")
 
 
+def _scope_audit(value: Any) -> dict[str, Any] | None:
+    """Validated requested/applied/unsupported scope record from an engine result."""
+    if not isinstance(value, dict):
+        return None
+    requested = value.get("requested")
+    applied = value.get("applied")
+    unsupported = value.get("unsupported")
+    if not (isinstance(requested, dict) and isinstance(applied, dict) and isinstance(unsupported, list)):
+        return None
+    clean_unsupported = [
+        item for item in unsupported[:16]
+        if isinstance(item, dict) and isinstance(item.get("code"), str) and isinstance(item.get("reason"), str)
+    ]
+    record: dict[str, Any] = {
+        "requested": requested,
+        "applied": applied,
+        "unsupported": clean_unsupported,
+        "exact": bool(value.get("exact")) if isinstance(value.get("exact"), bool) else len(clean_unsupported) == 0,
+    }
+    if isinstance(value.get("sources"), dict):
+        record["sources"] = value["sources"]
+    return record
+
+
+def _scope_unsupported_warning(scope: dict[str, Any] | None) -> str | None:
+    if not scope or not scope.get("unsupported"):
+        return None
+    codes = ", ".join(str(item["code"]) for item in scope["unsupported"])
+    return (
+        f"Requested scope filters could not be fully enforced by the active data source ({codes}). "
+        "Report the exact requested vs applied scope and do not claim unsupported filters were enforced."
+    )
+
+
 def _timeout_message() -> str:
     """What a job the wall clock stopped says, for a reader: the limit, what is kept, what to do."""
     return (
@@ -1880,7 +1945,7 @@ def _run_job(state_path: Path, data_root: Path) -> int:
                 "artifacts": [
                     {"kind": Path(row["path"]).suffix.lstrip(".") or "file", "path": row["path"]}
                     for row in (receipt_rows or {}).get("artifacts", [])
-                    if Path(row["path"]).name not in {"request.json", "result.json"}
+                    if Path(row["path"]).name not in {"request.json", "job-request.json", "result.json"}
                 ][:100],
                 "retryable": return_code in {75, 137, 143},
                 "error": str(
@@ -1923,6 +1988,9 @@ def _run_job(state_path: Path, data_root: Path) -> int:
     unused = _sources_not_used(result)
     if unused:
         degradation["sourcesNotUsed"] = unused
+    scope = _scope_audit(result.get("scope"))
+    if scope is not None:
+        degradation["scope"] = scope
     modules = result.get("modules")
     if isinstance(modules, dict):
         degradation["modules"] = modules

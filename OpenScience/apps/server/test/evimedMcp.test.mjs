@@ -470,7 +470,10 @@ test("the generated patch mounts the research MCP and hands it a token, never a 
     const { project, plan } = await fixture(tmp);
     const result = await syncRuntimeDshProfile(
       dshConfig({
-        evimedAdapterUrls: { literatureSearch: "https://evidence.internal/literature" },
+        evimedAdapterUrls: {
+          literatureSearch: "https://evidence.internal/literature",
+          researchKnowledgeSearch: "https://evidence.internal/knowledge",
+        },
         deepseekApiKey: "must-never-be-written",
       }),
       project,
@@ -511,6 +514,7 @@ test("the generated patch mounts the research MCP and hands it a token, never a 
       EVIMED_MODEL_GATEWAY_TOKEN_FILE: `/runtime/dsh-home/${modelGatewayTokenFileName}`,
       EVIMED_MODEL_GATEWAY_URL: "http://127.0.0.1:8787/internal/model/v1",
       EVIMED_LITERATURE_SEARCH_URL: "https://evidence.internal/literature",
+      EVIMED_RESEARCH_KNOWLEDGE_SEARCH_URL: "https://evidence.internal/knowledge",
       EVIMED_WORKLOAD_TOKEN_FILE: path.join(plan.dshHomeDir, "evimed-workload.token"),
       OPEN_SCIENCE_PROJECT_ID: "project-1",
       OPEN_SCIENCE_TENANT_ID: "user-1",
@@ -1073,6 +1077,7 @@ test("hosted deployment exposes only MCP source and non-secret adapter URL setti
     "EVIMED_CLINICAL_TRIAL_SEARCH_URL",
     "EVIMED_PATENT_SEARCH_URL",
     "EVIMED_DRUG_LABEL_SEARCH_URL",
+    "EVIMED_RESEARCH_KNOWLEDGE_SEARCH_URL",
   ]) {
     assert.match(compose, new RegExp(name + ": \\$\\{" + name + ":-\\}"));
     assert.match(example, new RegExp(`^${name}=$`, "m"));

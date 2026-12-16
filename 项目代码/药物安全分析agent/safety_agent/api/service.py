@@ -17,6 +17,11 @@ from safety_agent.analysis.live_counts import build_live_universe
 from safety_agent.analysis.models import AnalysisResult
 from safety_agent.analysis.pipeline import AnalysisPipeline, explain_empty_scope
 from safety_agent.analysis.runner import write_artifacts
+from safety_agent.analysis.scope import (
+    build_scope_audit,
+    frozen_faers_capabilities,
+    openfda_live_capabilities,
+)
 from safety_agent.core.config import PROJECT_ROOT, Settings
 from safety_agent.core.exceptions import (
     NoDataError,
@@ -34,8 +39,7 @@ from safety_agent.normalize.adr import normalize_adr_async
 from safety_agent.normalize.drugs import normalize_drug
 from safety_agent.openfda.client import OpenFDAClient
 from safety_agent.openfda.queries import (
-    DRUG_FIELD_MEDICINALPRODUCT,
-    DRUG_FIELD_OPENFDA_GENERIC,
+    DRUG_FIELD_UNION,
     LiveDrugScope,
     characterization_roles,
     date_range_clause,
@@ -78,6 +82,8 @@ class SignalComputationResult:
     study_date_from: str | None = None
     study_date_to: str | None = None
     administration_routes: list[str] | None = None
+    route_binding: str = "none"
+    scope_audit: dict | None = None
     background_date_from: str | None = None
     background_date_to: str | None = None
     statistics_version: str = "gps-v2"
@@ -233,7 +239,7 @@ class ServiceContext:
     # -- full analysis jobs -------------------------------------------------
 
     def make_pipeline(
-        self, on_stage=None, *, timeout_seconds: float = 300.0
+        self, on_stage=None, *, timeout_seconds: float = 300.0, indication: str | None = None
     ) -> AnalysisPipeline:
         return AnalysisPipeline(
             openfda=self.openfda,
@@ -253,6 +259,7 @@ class ServiceContext:
             background_date_from=self.background_date_from,
             background_date_to=self.background_date_to,
             gps_prior=self.gps_prior,
+            indication=indication,
         )
 
     async def run_job(self, job: Job) -> None:
@@ -264,7 +271,7 @@ class ServiceContext:
 
         async with self._sem:
             try:
-                pipeline = self.make_pipeline(on_stage=on_stage)
+                pipeline = self.make_pipeline(on_stage=on_stage, indication=job.indication)
                 result = await pipeline.run(
                     job.drug, job.reactions, language=job.language
                 )
@@ -290,10 +297,10 @@ class ServiceContext:
                 logger.warning("job %s failed: %s", job.id, exc)
 
     async def run_sync(
-        self, drug: str, reactions: list[str], language: str
+        self, drug: str, reactions: list[str], language: str, indication: str | None = None
     ) -> tuple[AnalysisResult, dict[str, Path | None]]:
         """Synchronous (?wait=true) analysis: result + artifacts."""
-        job = self.jobs.create(drug, reactions, language, None)
+        job = self.jobs.create(drug, reactions, language, indication)
         await self.run_job(job)
         if job.status != "succeeded" or job.result is None:
             if job.exception is not None:
@@ -340,7 +347,7 @@ class ServiceContext:
         drug: str,
         reactions: list[str],
         *,
-        drug_field: str = DRUG_FIELD_OPENFDA_GENERIC,
+        drug_field: str = DRUG_FIELD_UNION,
         ps_only: bool = True,
     ) -> SignalComputationResult:
         """Normalize + 2x2 + metrics only (no overview, no LLM).
@@ -395,6 +402,33 @@ class ServiceContext:
             rows = await asyncio.gather(*(exact_row(reaction) for reaction in normalized))
             if not rows or all(row["a"] + row["b"] == 0 for row in rows):
                 raise NoDataError(f"冻结 FAERS 快照中未检索到 {drug_norm.normalized} 的目标报告")
+            study_from_iso = scope.date_from.isoformat() if scope.date_from is not None else None
+            study_to_iso = scope.date_to.isoformat() if scope.date_to is not None else None
+            bg_from_iso = (
+                scope.background_date_from.isoformat()
+                if scope.background_date_from is not None
+                else None
+            )
+            bg_to_iso = (
+                scope.background_date_to.isoformat()
+                if scope.background_date_to is not None
+                else None
+            )
+            scope_audit = build_scope_audit(
+                frozen_faers_capabilities(
+                    supports_route_filter=getattr(self.faers_snapshot, "schema_version", "2") != "1"
+                ),
+                drug_query=drug,
+                drug_normalized=drug_norm.normalized,
+                requested_aliases=self.drug_aliases,
+                requested_roles=scope.role_codes,
+                requested_routes=scope.routes,
+                study_date_from=study_from_iso,
+                study_date_to=study_to_iso,
+                background_date_from=bg_from_iso,
+                background_date_to=bg_to_iso,
+                drug_field_used="frozen_normalized",
+            )
             return SignalComputationResult(
                 drug_normalized=drug_norm.normalized,
                 rows=rows,
@@ -404,6 +438,8 @@ class ServiceContext:
                 suspect_binding="same_drug_object",
                 suspect_roles=sorted(scope.role_codes),
                 administration_routes=list(scope.routes),
+                route_binding=scope_audit["applied"]["routeBinding"],
+                scope_audit=scope_audit,
                 snapshot_id=self.faers_snapshot.provenance.snapshot_id,
                 gps_prior_fitted=self.gps_prior.fitted,
                 gps_prior_id=self.gps_prior.fit_id,
@@ -411,22 +447,10 @@ class ServiceContext:
                 snapshot_sha256=self.faers_snapshot.provenance.sha256,
                 snapshot_extracted_at=self.faers_snapshot.provenance.extracted_at,
                 snapshot_deduplication=self.faers_snapshot.provenance.deduplication,
-                study_date_from=(
-                    scope.date_from.isoformat() if scope.date_from is not None else None
-                ),
-                study_date_to=(
-                    scope.date_to.isoformat() if scope.date_to is not None else None
-                ),
-                background_date_from=(
-                    scope.background_date_from.isoformat()
-                    if scope.background_date_from is not None
-                    else None
-                ),
-                background_date_to=(
-                    scope.background_date_to.isoformat()
-                    if scope.background_date_to is not None
-                    else None
-                ),
+                study_date_from=study_from_iso,
+                study_date_to=study_to_iso,
+                background_date_from=bg_from_iso,
+                background_date_to=bg_to_iso,
             )
 
         if openfda_search_name(drug_norm.normalized) is None:
@@ -450,18 +474,8 @@ class ServiceContext:
             drug_total = await self.openfda.count_total(drug_search)
         except NoResults:
             drug_total = 0
-        if drug_total == 0 and drug_field == DRUG_FIELD_OPENFDA_GENERIC:
-            # same documented fallback as the full pipeline
-            logger.warning(
-                "no reports via openfda_generic for %r; falling back to medicinalproduct",
-                drug_norm.normalized,
-            )
-            drug_field = DRUG_FIELD_MEDICINALPRODUCT
-            drug_search = live_scope.search(drug_field)
-            try:
-                drug_total = await self.openfda.count_total(drug_search)
-            except NoResults:
-                drug_total = 0
+        # The same exposure set as the full pipeline (the union of the
+        # drug-name fields by default): no field-by-field fallback.
         if drug_total == 0:
             raise NoDataError(
                 await explain_empty_scope(
@@ -512,6 +526,23 @@ class ServiceContext:
                 f"{base}/drug/event.json?limit=1&search="
                 + quote(f"({drug_search}) AND ({reaction_clause(reaction, exact=True)})")
             )
+        study_from_iso = study_from.isoformat() if study_from is not None else None
+        study_to_iso = study_to.isoformat() if study_to is not None else None
+        bg_from_iso = bg_from.isoformat() if bg_from is not None else None
+        bg_to_iso = bg_to.isoformat() if bg_to is not None else None
+        scope_audit = build_scope_audit(
+            openfda_live_capabilities(supports_role_filter=ps_only),
+            drug_query=drug,
+            drug_normalized=drug_norm.normalized,
+            requested_aliases=self.drug_aliases,
+            requested_roles=self.suspect_roles,
+            requested_routes=self.drug_routes,
+            study_date_from=study_from_iso,
+            study_date_to=study_to_iso,
+            background_date_from=bg_from_iso,
+            background_date_to=bg_to_iso,
+            drug_field_used=drug_field,
+        )
         return SignalComputationResult(
             drug_normalized=drug_norm.normalized,
             rows=rows,
@@ -529,11 +560,13 @@ class ServiceContext:
                 else ["PS", "SS", "C", "I"]
             ),
             administration_routes=list(self.drug_routes),
+            route_binding=scope_audit["applied"]["routeBinding"],
+            scope_audit=scope_audit,
             snapshot_id=None,
-            study_date_from=study_from.isoformat() if study_from is not None else None,
-            study_date_to=study_to.isoformat() if study_to is not None else None,
-            background_date_from=bg_from.isoformat() if bg_from is not None else None,
-            background_date_to=bg_to.isoformat() if bg_to is not None else None,
+            study_date_from=study_from_iso,
+            study_date_to=study_to_iso,
+            background_date_from=bg_from_iso,
+            background_date_to=bg_to_iso,
             gps_prior_fitted=False,
             gps_prior_id=None,
             unmatched_reactions=unmatched,

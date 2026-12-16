@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { runStatusWord } from "@evimed/domain";
 import { loadConfig } from "../src/config.mjs";
 import { AgentRunStore, startedDeliveryInMessages } from "../src/agentRuns.mjs";
 import { engineRecordNotRun, engineRunNotRun } from "../src/engineRunRecord.mjs";
@@ -29,8 +30,11 @@ function prng(seed) {
 /** @template T @param {() => number} random @param {readonly T[]} items @returns {T} */
 const pick = (random, items) => items[Math.floor(random() * items.length)];
 
-const DONE = ["succeeded", "completed", "success", "running", "queued", "done", "partial", "degraded"];
-const NOT_RUN = ["failed", "failed_at_source_resolution", "not_started", "not_started_missing_input", "no_input", "no_input_missing_manuscript", "error", "error_timeout"];
+const DONE = ["succeeded", "completed", "success", "done", "partial", "degraded"];
+// An engine that was still running or queued when the run ended, timed out or was cancelled analysed nothing a reader can use
+// (2026-12-12 review: these used to read as "no evidence", and the run as a success).
+const NOT_RUN = ["failed", "failed_at_source_resolution", "not_started", "not_started_missing_input", "no_input", "no_input_missing_manuscript", "error", "error_timeout",
+  "running", "queued", "timeout", "timed_out", "cancelled", "canceled", "missing_input"];
 const FIELDS = ["terminalStatus", "terminalState", "jobStatus", "status"];
 
 // -- D4-5 / D5-1: the label is read from the record's machine fields ---------------------------------------------------
@@ -149,6 +153,12 @@ test("W4-19: a follow-up that began no delivery is an answer; the turn that comm
     const run = await store.reconcileSession(project, binding.sessionId);
     assert.equal(run.status, "succeeded", "a two-sentence answer is not a failed delivery");
     assert.notEqual(run.errorCode, "specialist_required_output_missing");
+    assert.equal(run.research, undefined, "an answered follow-up is not stamped as empty research");
+    assert.deepEqual(runStatusWord(run), { key: "done", label: "已完成" });
+    const notice = runFinishedNotice({ ...run, title: "审稿" });
+    assert.equal(notice.status, "已完成");
+    assert.equal(notice.severity, "info");
+    assert.doesNotMatch(notice.body, /没有可交付/);
   });
   await withBoundRun({ outputs: PEER_REVIEW_OUTPUTS }, async ({ project, binding, store, dispatch, append }) => {
     await dispatch("turn_commission");
@@ -156,6 +166,8 @@ test("W4-19: a follow-up that began no delivery is an answer; the turn that comm
     const run = await store.reconcileSession(project, binding.sessionId);
     assert.equal(run.status, "failed", "the commissioning turn of a conversation is held to its contract");
     assert.equal(run.errorCode, "specialist_required_output_missing");
+    assert.equal(run.research?.completion, "none");
+    assert.equal(runStatusWord(run).label, "未完成");
   });
 });
 

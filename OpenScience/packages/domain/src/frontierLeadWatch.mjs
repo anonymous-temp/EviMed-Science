@@ -15,6 +15,7 @@
  */
 
 import congressTable from './frontier-congresses.json' with { type: 'json' }
+import { studyRegistryShapes } from './studyRegistryShapes.mjs'
 
 /**
  * Why a lead was made. `outside-event` (c2 2026-10-25) is a public hot event in any field — a public figure, a war, an
@@ -171,7 +172,7 @@ export function frontierIdentifierLeads({ doi = null, pmid = null, registryIds =
   }
   if (typeof doi === 'string' && /^10\.\d{4,9}\//.test(doi.trim())) add('doi', doi.trim())
   if (typeof pmid === 'string' && /^\d{6,9}$/.test(pmid.trim())) add('pmid', pmid.trim())
-  for (const id of registryIds ?? []) if (/^NCT\d{8}$/i.test(String(id))) add('nct', String(id))
+  for (const id of registryIds ?? []) if (studyRegistryShapes.nct.full.test(String(id))) add('nct', String(id))
   const body = String(text ?? '')
   for (const match of body.matchAll(DOI_IN_TEXT)) add('doi', match[0])
   for (const match of body.matchAll(PMID_IN_TEXT)) add('pmid', match[1])

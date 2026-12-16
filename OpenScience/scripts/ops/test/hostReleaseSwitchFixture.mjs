@@ -102,6 +102,13 @@ if (command === "restart") {
   if (!state.restartDoesNotHelp) c.stale = false;
   save(); process.exit(0);
 }
+if (command === "exec" && args.includes("--check-research-services")) {
+  if (Array.isArray(state.researchServices)) {
+    out(JSON.stringify(state.researchServices) + "\n");
+    process.exit(state.researchServices.every((s) => s.status === "ready") ? 0 : 1);
+  }
+  process.exit(state.researchServicesUnavailable ? 1 : 0);
+}
 if (command === "exec") {
   const [, name, ...rest] = args;
   if (rest[0] === "stat") {
@@ -247,7 +254,7 @@ export async function host({ restartDoesNotHelp = false, imageDigestMatches = tr
   return { root, rel };
 }
 
-export function runSwitch(root, flags = []) {
+export function runSwitch(root, flags = [], target = NEW) {
   // The release's `.env` is the only source of the probe URLs: `node
   // --env-file` never overrides a variable the caller already has.
   const env = { ...process.env };
@@ -256,7 +263,7 @@ export function runSwitch(root, flags = []) {
   delete env.OPEN_SCIENCE_GEO_SOCIAL_URL;
   delete env.OPEN_SCIENCE_MANAGED_BROWSER_ENABLED;
   return new Promise((resolve) => {
-    execFile("bash", [path.join(repoRoot, "scripts/ops/host-release-switch.sh"), NEW, ...flags], {
+    execFile("bash", [path.join(repoRoot, "scripts/ops/host-release-switch.sh"), target, ...flags], {
       env: {
         ...env,
         PATH: `${path.join(root, "bin")}${path.delimiter}${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH}`,

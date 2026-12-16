@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "adr-analysis",
-  "version": "sha256:2345b4a6f1df85535bd2d749585a108949564d3128db4b07d817c5084d351d41",
+  "version": "sha256:a15d4969cd416481ec77547290c2f2db77ceb2cb5947ba446f071842bcb65cfa",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 31,
@@ -931,6 +931,12 @@
           "backgroundDateTo": {
             "type": "string",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "indication": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Optional English MedDRA indication term. When given, the live openFDA analysis adds a same-indication sensitivity stratum: each row's 2x2 is recomputed with the drug set, background and N all restricted to reports listing this indication. Omit it for no stratum and no extra queries."
           },
           "jobId": {
             "type": "string",

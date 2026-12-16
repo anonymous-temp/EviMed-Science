@@ -55,6 +55,14 @@ def test_runner_success_contract(tmp_path, monkeypatch):
         "safety-report.md",
         "safety-report.docx",
         "signals.csv",
+        "job-request.json",
+    }
+    assert result["request"] == "job-request.json"
+    assert (out / "job-request.json").is_file()
+    assert json.loads((out / "job-request.json").read_text(encoding="utf-8")) == {
+        "drug": "metformin",
+        "reactions": ["lactic acidosis"],
+        "outputLanguage": "zh",
     }
     assert (out / "safety-report.md").is_file()
     assert (out / "signals.csv").is_file()
@@ -124,6 +132,13 @@ def test_runner_passes_reproducible_faers_scope_controls(tmp_path, monkeypatch):
     assert observed["background_date_from"] == "2004-01-01"
     result = json.loads((out / "result.json").read_text(encoding="utf-8"))
     assert result["scope"]["studyDateFrom"] == "2019-11-14"
+    assert "requested" in result["scope"]
+    assert "applied" in result["scope"]
+    assert "unsupported" in result["scope"]
+    assert json.loads((out / "job-request.json").read_text(encoding="utf-8"))["suspectRoles"] == [
+        "PS",
+        "SS",
+    ]
 
 
 def test_runner_reports_what_the_job_spent_on_either_outcome(tmp_path, monkeypatch):

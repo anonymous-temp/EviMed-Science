@@ -34,6 +34,8 @@ def build_method_manuscript(
         project=project,
     )
     facts["output_language"] = "zh" if str(lang).lower().startswith("zh") else "en"
+    if envelope.n_participants is None and (total := facts["primary_population"].get("selected_total_participants")):
+        envelope = envelope.model_copy(update={"n_participants": total})
     method_audit = project.load_json("method_input_audit.json", subdir="analysis") or {}
     certainty = project.load_json("method_certainty.json", subdir="analysis") or {}
     common = {
@@ -772,6 +774,13 @@ def _contrast_table(payload: dict, *, zh: bool) -> str:
     return title + header + "\n" + "\n".join(lines) + "\n\n"
 
 
+_UNPOOLED_REASON_ZH = {
+    "no_study_reported": "纳入研究均未报告此预设结局的可提取结果",
+    "too_few_studies": "仅 1 项纳入研究报告，合并至少需要 2 项独立研究",
+    "no_eligible_analysis_set": "{n} 项纳入研究报告了此结局，但其结果未构成可合并的分析集",
+}
+
+
 def _additional_outcomes_table(envelope, *, zh: bool) -> str:
     """The review's other outcomes beside the primary: pooled estimate, or why none was computed (D5-5)."""
     rows = list(getattr(envelope, "additional_syntheses", None) or [])
@@ -790,7 +799,10 @@ def _additional_outcomes_table(envelope, *, zh: bool) -> str:
             note = ""
         else:
             effect = "—"
-            note = ("未合并：" if zh else "Not pooled: ") + item.reason
+            localized = _UNPOOLED_REASON_ZH.get(getattr(item, "reason_code", ""), "") if zh else ""
+            if localized and item.reason_code == "no_eligible_analysis_set":
+                localized = localized.format(n=item.n_studies)
+            note = ("未合并：" if zh else "Not pooled: ") + (localized or item.reason)
         lines.append(
             f"| {item.outcome_label} | {item.timepoint or '—'} | {item.n_studies} | {effect} | {note} |"
         )
@@ -805,13 +817,17 @@ def _render_complex_rct_en(*, protocol, studies, rob_results, prisma, search_que
     upper = _effect(estimate.ci_upper)
     prediction = _effect_prediction_text(estimate, zh=False)
     identified, deduplicated, full_text, included = _prisma_counts(prisma, len(studies))
-    rows = _study_table(studies, zh=False)
+    rows = _study_table(studies, zh=False, enrollment_column=True)
     rob_text = _rob_summary(rob_results, zh=False)
     certainty_text = _certainty_summary(certainty, zh=False)
     payload = envelope.engine_payload
     designs = payload.get("design_counts") or {}
     design_text = ", ".join(f"{key}: {value}" for key, value in sorted(designs.items()))
     method_text = primary_method_text(envelope.engine_payload, zh=False)
+    population_text = (
+        f"The contributing arms included {envelope.n_participants:,} participants, counting each shared control group once."
+        if envelope.n_participants else "The total sample size of the contributing arms was not fully reported."
+    )
     return f"""# {protocol.pico.intervention} versus {protocol.pico.comparator} in complex randomized designs: a systematic review and meta-analysis
 
 ## Abstract
@@ -820,7 +836,7 @@ def _render_complex_rct_en(*, protocol, studies, rob_results, prisma, search_que
 
 **Methods:** We searched {', '.join(protocol.databases) or 'the prespecified sources'}. Cluster-randomized trials contributed cluster-adjusted precision, crossover trials contributed paired effects, and dependent multi-arm contrasts were consolidated by generalized least squares using their within-study covariance. {method_text}
 
-**Results:** {envelope.n_studies} independent studies contributed {payload.get('n_contrasts', envelope.n_studies)} contrasts. The pooled {_measure_label(estimate.measure, zh=False)} was {effect} (95% CI {lower} to {upper}){prediction}. Design composition was {design_text or 'not reported'}.
+**Results:** {envelope.n_studies} independent studies contributed {payload.get('n_contrasts', envelope.n_studies)} contrasts. {population_text} The pooled {_measure_label(estimate.measure, zh=False)} was {effect} (95% CI {lower} to {upper}){prediction}. Design composition was {design_text or 'not reported'}.
 
 **Conclusions:** Design-aware synthesis yielded a pooled effect of {effect}. The result retains the precision corrections and covariance structure required by the included randomized designs.
 
@@ -879,11 +895,15 @@ def _render_complex_rct_zh(*, protocol, studies, rob_results, prisma, search_que
     upper = _effect(estimate.ci_upper)
     prediction = _effect_prediction_text(estimate, zh=True)
     identified, deduplicated, full_text, included = _prisma_counts(prisma, len(studies))
-    rows = _study_table(studies, zh=True)
+    rows = _study_table(studies, zh=True, enrollment_column=True)
     rob_text = _rob_summary(rob_results, zh=True)
     certainty_text = _certainty_summary(certainty, zh=True)
     payload = envelope.engine_payload
     method_text = primary_method_text(envelope.engine_payload, zh=True)
+    population_text = (
+        f"入池比较臂共纳入{envelope.n_participants:,}名参与者，每个共享对照组只计一次。"
+        if envelope.n_participants else "入池比较臂的总样本量未完整报告。"
+    )
     return f"""# 复杂随机设计中{protocol.pico.intervention}与{protocol.pico.comparator}的比较：系统评价与Meta分析
 
 ## 摘要
@@ -892,7 +912,7 @@ def _render_complex_rct_zh(*, protocol, studies, rob_results, prisma, search_que
 
 **方法：** 检索{('、'.join(protocol.databases) or '预设来源')}。整群随机试验使用整群校正后的精度，交叉试验使用配对效应，多臂试验依据研究内协方差用广义最小二乘合并相关对比；随后合并独立研究。{method_text}
 
-**结果：** {envelope.n_studies}项独立研究提供{payload.get('n_contrasts', envelope.n_studies)}个对比。合并{_measure_label(estimate.measure, zh=True)}为{effect}（95% CI {lower}至{upper}）{prediction}。
+**结果：** {envelope.n_studies}项独立研究提供{payload.get('n_contrasts', envelope.n_studies)}个对比。{population_text}合并{_measure_label(estimate.measure, zh=True)}为{effect}（95% CI {lower}至{upper}）{prediction}。
 
 **结论：** 设计感知分析得到合并效应{effect}，并保留了纳入随机设计所需的精度校正和协方差结构。
 
@@ -3043,11 +3063,13 @@ def _prisma_counts(prisma: dict, fallback: int) -> tuple[int, int, int, int]:
     )
 
 
-def _study_table(studies: list, *, zh: bool) -> str:
+def _study_table(studies: list, *, zh: bool, enrollment_column: bool = False) -> str:
+    sample_size_zh = "试验总样本量" if enrollment_column else "样本量"
+    sample_size_en = "Whole-trial sample size" if enrollment_column else "Sample size"
     headers = (
-        "| 研究 | 年份 | 设计 | 国家/地区 | 样本量 | 事件数/总数 |\n|---|---:|---|---|---:|---:|"
+        f"| 研究 | 年份 | 设计 | 国家/地区 | {sample_size_zh} | 事件数/总数 |\n|---|---:|---|---|---:|---:|"
         if zh
-        else "| Study | Year | Design | Country/region | Sample size | Events/total |\n|---|---:|---|---|---:|---:|"
+        else f"| Study | Year | Design | Country/region | {sample_size_en} | Events/total |\n|---|---:|---|---|---:|---:|"
     )
     rows = []
     for study in studies:

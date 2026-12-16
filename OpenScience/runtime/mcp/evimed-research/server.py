@@ -33,6 +33,7 @@ import open_access_fulltext
 import web_read
 import quote_locator
 import source_types
+from source_identity import evidence_item_id, source_id_collisions
 import search_ledger
 import drug_label_index
 from immutable_capture import ImmutableCaptureError, managed_workspace, preserve
@@ -226,7 +227,8 @@ SOURCE_INVENTORY = {
 LABEL_COMPARISONS = {
     "type": "array",
     "minItems": 1,
-    "maxItems": 7,
+    "maxItems": 42,
+    "description": "One row per label axis and label read. Several versions, products or jurisdictions of one axis may each have a row: only rows of the target jurisdiction decide the classification, and disagreeing versions are reported as a conflict.",
     "items": object_schema(
         {
             "dimension": {"type": "string", "enum": list(drug_assessment.LABEL_DIMENSIONS)},
@@ -234,6 +236,11 @@ LABEL_COMPARISONS = {
             "jurisdiction": SHORT_STRING,
             "product": SHORT_STRING,
             "labelVersion": SHORT_STRING,
+            "labelCoverage": {
+                "type": "string",
+                "enum": ["complete", "partial", "not_retrieved"],
+                "description": "Whether the relevant label sections were read in full. Omitting labelCoverage or supplying partial leaves a mismatch unconfirmed for label classification. Supply complete after reading those sections in full so a sourced mismatch can count. Use not_retrieved with an unclear or unassessed axis.",
+            },
             "evidenceIds": EVIDENCE_IDS,
             "rationale": LONG_STRING,
         },
@@ -264,10 +271,28 @@ COMPARISON_BASIS = object_schema(
             "enum": ["direct", "indirect", "not_applicable"],
             "description": "direct = candidates compared with each other in one study; indirect = each against its own comparator in separate studies; not_applicable = a label or product fact.",
         },
-        "comparableGroup": {**SHORT_STRING, "description": "Optional: rows you judge to rest on the same comparator and endpoint share one group id."},
+        "population": {**SHORT_STRING, "description": "The population the result was measured in. Omitting it from a comparative row prevents a cross-candidate ranking on that basis, while conditional scores can still be reported. Optional for label or product facts."},
+        "timeWindow": {**SHORT_STRING, "description": "The follow-up or time point of the endpoint. Omitting it from a comparative row prevents a cross-candidate ranking on that basis, while conditional scores can still be reported. Optional for label or product facts."},
+        "studyId": {**SHORT_STRING, "description": "The same trial identifier from a shared cited study on all direct comparison rows. Omitting it leaves the direct comparison unconfirmed for ranking, while conditional scores can still be reported."},
+        "comparableGroup": {**SHORT_STRING, "description": "Optional grouping label. It never makes rows comparable by itself: rows are ordered only when comparator, endpoint, population and time window agree, word for word or through a sourced conceptMappings entry."},
     },
     ("comparator", "endpoint", "directness"),
 )
+CONCEPT_MAPPINGS = {
+    "type": "array",
+    "maxItems": 50,
+    "description": "Sourced statements that different wordings of a comparison-basis field name one concept (for example 'VKA' and 'warfarin', or two names of one endpoint definition). Without one, only identical wordings are treated as the same.",
+    "items": object_schema(
+        {
+            "field": {"type": "string", "enum": ["comparator", "endpoint", "population", "timeWindow"]},
+            "concept": SHORT_STRING,
+            "terms": {"type": "array", "minItems": 1, "maxItems": 10, "items": SHORT_STRING},
+            "evidenceIds": {**EVIDENCE_IDS, "minItems": 1},
+            "rationale": LONG_STRING,
+        },
+        ("field", "concept", "terms", "evidenceIds", "rationale"),
+    ),
+}
 
 
 def rubric_domains(enum):
@@ -384,6 +409,7 @@ PRICE_ROWS = {
             "unit": SHORT_STRING,
             "strength": SHORT_STRING,
             "date": DATE,
+            "supersededOn": {**DATE, "description": "The first date this price no longer applied (supplier disqualified, tender or listing replaced); omit when no later decision is known."},
             "sourceType": SHORT_STRING,
             "currency": SHORT_STRING,
         },
@@ -394,6 +420,7 @@ ECONOMIC_CONTEXT = object_schema(
     {
         "currency": SHORT_STRING,
         "priceDate": DATE,
+        "priceSupersededOn": {**DATE, "description": "The first date the price no longer applied (supplier disqualified, tender or listing replaced); omit when no later decision is known. When decisionDate is given, economics stays unresolved for a price dated after that date or superseded on or before it."},
         "dosageBasis": STRING,
         "treatmentDuration": SHORT_STRING,
         "jurisdiction": SHORT_STRING,
@@ -781,6 +808,26 @@ TOOL_DEFINITIONS = [
         ),
     },
     {
+        "name": "research_knowledge_search",
+        "description": (
+            "Find methods, pitfalls and open problems in a frozen PMC archive by keyword (prefer English). "
+            "Support counts distinct study families, with report counts separate and a source link for each quote. "
+            "This reflects only the archive up to its freeze date, not a current literature search. "
+            "Search without tool by default. A tool slug is only a weak suggestion from any contributing article. "
+            "Filter by kind or latest report year (since). Background gaps may have been answered by the study."
+        ),
+        "inputSchema": object_schema(
+            {
+                "query": STRING,
+                "tool": SHORT_STRING,
+                "kind": {"type": "string", "enum": ["method", "pitfall", "problem"]},
+                "since": {"type": "integer", "minimum": 1000, "maximum": 9999},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+            },
+            ("query",),
+        ),
+    },
+    {
         "name": "pharmacy_reference_search",
         "description": "Search the optional private curated pharmacy reference index. Results are decision-support context, not current clinical authority, and require verification against current official sources.",
         "inputSchema": object_schema(
@@ -895,7 +942,7 @@ TOOL_DEFINITIONS = [
     },
     {
         "name": "drug_selection_evaluation",
-        "description": "Retrieve candidate evidence or deterministically compile a traceable formulary assessment. Ranking is withheld unless every scale, weight, source, and economic context is comparable.",
+        "description": "Retrieve candidate evidence or deterministically compile a traceable formulary assessment. Ranking is withheld unless every scale, weight, source, economic context and comparison basis (comparator, endpoint, population, time window) is comparable; each candidate's rubric score is still returned.",
         "inputSchema": object_schema(
             {
                 "action": ACTION,
@@ -928,6 +975,7 @@ TOOL_DEFINITIONS = [
                 "decisionDate": DATE,
                 "economicContext": ECONOMIC_CONTEXT,
                 "priceRows": PRICE_ROWS,
+                "conceptMappings": CONCEPT_MAPPINGS,
                 "sourceInventory": SOURCE_INVENTORY,
                 "domainAssessments": SELECTION_ASSESSMENTS,
             },
@@ -1071,6 +1119,12 @@ TOOL_DEFINITIONS = [
                 "studyDateTo": DATE,
                 "backgroundDateFrom": DATE,
                 "backgroundDateTo": DATE,
+                "indication": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Optional English MedDRA indication term. When given, the live openFDA analysis adds a same-indication sensitivity stratum: each row's 2x2 is recomputed with the drug set, background and N all restricted to reports listing this indication. Omit it for no stratum and no extra queries.",
+                },
                 "jobId": {"type": "string", "pattern": r"^safety-[a-z0-9-]{8,80}$", "description": MANAGED_JOB_ID_DESCRIPTION},
                 "waitSeconds": STATUS_WAIT_SECONDS,
                 "outputLanguage": {"type": "string", "enum": ["zh", "en"]},
@@ -1129,6 +1183,7 @@ ADAPTER_ENV = {
     "guideline_search": "EVIMED_GUIDELINE_SEARCH_URL",
     "clinical_trial_search": "EVIMED_CLINICAL_TRIAL_SEARCH_URL",
     "patent_search": "EVIMED_PATENT_SEARCH_URL",
+    "research_knowledge_search": "EVIMED_RESEARCH_KNOWLEDGE_SEARCH_URL",
     "pharmacy_reference_search": "EVIMED_PHARMACY_REFERENCE_SEARCH_URL",
     # Not a tool: the terminology file served by the evidence adapter to the runtimes that cannot read it (term_normalize).
     "terminology_lookup": "EVIMED_TERMINOLOGY_SEARCH_URL",
@@ -1206,9 +1261,10 @@ def disabled_tools():
 # research question is answered without them (2026-09-28).
 # clinical_score: a local calculator with no dependency, so nothing here withholds it; an operator may still switch it off
 # with EVIMED_DISABLED_TOOLS, and every question is answered without it, as it was before it existed (2026-11-02).
+# The frozen archive can be switched off independently of current literature searches.
 OPTIONAL_TOOLS = frozenset({"patent_search", "evidence_answer", "web_read", "frontier_search", "geo_read", "geo_write", "social_posts_search", "geo_visibility_probe",
                             "vcr_read", "vcr_write", "vcr_simulate", "trial_registry_record", "curve_digitize", "evidence_pool", "research_calculate",
-                            "clinical_score"})
+                            "clinical_score", "research_knowledge_search"})
 
 
 def list_tools():
@@ -1463,8 +1519,8 @@ def _deduplicate(items):
     unique = []
     duplicates = []
     indexes = {"doi": {}, "pmid": {}, "url": {}, "title": {}}
-    for position, item in enumerate(items):
-        item_id = item.get("id") or "item-%d" % (position + 1)
+    for item in items:
+        item_id = evidence_item_id(item)
         keys = []
         if item.get("doi") and _usable_identifier(item["doi"]):
             keys.append(("doi", _normalize_doi(item["doi"])))
@@ -2201,11 +2257,15 @@ def _with_source_types(name, result):
         return result
     data = result.get("data") if isinstance(result.get("data"), dict) else {}
     items = [item for item in data.get("items", []) if isinstance(item, dict)] if isinstance(data.get("items"), list) else []
+    collisions = source_id_collisions(result["sources"])
+    if collisions:
+        result["data"] = {**data, "sourceIdCollisions": collisions}
     by_id = {str(item.get("id")): item for item in items if item.get("id") is not None}
     for source in result["sources"]:
         if not isinstance(source, dict):
             continue
-        item = by_id.get(str(source.get("id")), {})
+        identifier = str(source.get("id"))
+        item = by_id.get(identifier, {}) if identifier not in collisions else {}
         if source_types.is_source_type(source.get("sourceType")):
             kind = source["sourceType"]
         else:
@@ -2263,7 +2323,7 @@ def _dispatch(name, arguments, execution_context=None):
         "drug_selection_evaluation",
     }
     compile_only_fields = {
-        "sourceInventory", "labelComparisons", "evidenceSupportAssessments", "domainAssessments",
+        "sourceInventory", "labelComparisons", "evidenceSupportAssessments", "domainAssessments", "conceptMappings",
     }
     if name in assessment_tools:
         action = arguments.get("action", "retrieve")
@@ -2902,7 +2962,7 @@ def _drug_label_read(arguments):
                 record["omitted"] = "Longer than what is left of this reply's text budget; read the preserved file."
         sections.append(record)
     present = {entry["section"] for entry in label["sections"]}
-    shown = {**label, "sections": sections, "labelFile": paths[drug_label_index.LABEL_METADATA_NAME]}
+    shown = {**label, "currentLabelVerified": False, "sections": sections, "labelFile": paths[drug_label_index.LABEL_METADATA_NAME]}
     missing = [section for section in requested if section not in present]
     if missing:
         shown["missingSections"] = missing
@@ -2935,7 +2995,17 @@ def _locate_quote(arguments):
             ["Pass the exact .evimed-sources/... path a preserving tool returned, then retry."],
         )
     data = _data_with_provenance(data, "locate_quote", arguments, _scope())
+    # Resolve both label IDs and direct section paths through the capture actually read.
+    indexed = any(path.startswith(drug_label_index.CAPTURE_DIR + "/") for path in data["artifactPaths"])
+    if indexed:
+        data["currentLabelVerified"] = False
     if data["found"]:
+        if indexed:
+            return success(
+                "Quotation found in an indexed snapshot. The current label is unverified. "
+                "Read the full section and retain every condition. Mark any instruction as unverified or omit it.",
+                data=data,
+            )
         kinds = sorted({match["match"] for match in data["matches"]})
         return success(
             "The quotation is in the preserved source (%s match, %d occurrence(s)); the delivery gate will accept it."

@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "comprehensive-drug-evaluation",
-  "version": "sha256:22b48b3b85d80aa4a427cf12058e2a21fc1d19f68f08fc19a57e4023db6a6628",
+  "version": "sha256:1a3942fe808fc81766e3e78f9de6d5ce7a34b65137408aaa66da59f3939b21c4",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 40,
@@ -845,6 +845,11 @@
               "priceDate": {
                 "type": "string",
                 "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "priceSupersededOn": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "description": "The first date the price no longer applied (supplier disqualified, tender or listing replaced); omit when no later decision is known. When decisionDate is given, economics stays unresolved for a price dated after that date or superseded on or before it."
               },
               "dosageBasis": {
                 "type": "string",

@@ -2381,7 +2381,9 @@ describe("which research tool a conversation runs", () => {
     emit(frame, { type: "evimed.runtime-ui.bind-capability", seq: 5, capabilityId: "not-a-tool", sessionId: "session-a" });
     await act(async () => { finishFirst(); });
     await waitFor(() => expect(post.mock.calls.map(call => call[0]).filter(data => data.type === "evimed.runtime-ui.capability").at(-1)).toMatchObject({ capabilityId: "adr-analysis" }));
-    expect(mocks.toastError).toHaveBeenCalledWith("科研工具暂时无法选择，请重试。");
+    // A tool the list was read and does not offer is not offered a retry: trying again cannot make it appear.
+    expect(mocks.toastError).toHaveBeenCalledWith("这项科研工具现在不可用，已保留原来的选择。可以直接提问。");
+    expect(mocks.toastError.mock.calls.at(-1)).toHaveLength(1);
     expect(mocks.putSession).toHaveBeenCalledTimes(1);
     view.unmount();
   });
@@ -2449,11 +2451,36 @@ describe("which research tool a conversation runs", () => {
     emit(frame, { type: "evimed.runtime-ui.ack", seq: 3, requestId: command.requestId, ok: true, sessionId: "session-a" });
     emit(frame, { type: "evimed.runtime-ui.bind-capability", seq: 4, capabilityId: "research-topic-selection", sessionId: "session-a" });
     await act(async () => { rejectAgents(new Error("unavailable")); });
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("科研工具暂时无法选择，请重试。"));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("科研工具暂时无法选择，已保留原来的选择，请重试。", expect.objectContaining({ action: expect.objectContaining({ label: "重试" }) })));
     expect(post.mock.calls.map(call => call[0]).filter(data => data.type === "evimed.runtime-ui.capability").at(-1)).toMatchObject({ capabilityId: null });
     expect(mocks.putSession).not.toHaveBeenCalled();
     emit(frame, { type: "evimed.runtime-ui.bind-capability", seq: 5, capabilityId: "research-topic-selection", sessionId: "session-a" });
     await waitFor(() => expect(mocks.putSession).toHaveBeenCalledWith("session-a", { mode: "specialist", agentId: "research-topic-selection", agentVersion: "1.0.0" }));
+    view.unmount();
+  });
+
+  it("2026-12-12: the failure toast's 重试 runs the same pick again on the conversation it was made in", async () => {
+    let rejectAgents!: (error: Error) => void;
+    mocks.listAgents.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectAgents = reject; }));
+    mocks.listAgents.mockResolvedValue([{ id: "research-topic-selection", version: "1.0.0" }]);
+    mocks.listSessions.mockResolvedValue([]);
+    const view = mount(null, "/app/chat/session-a");
+    await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull());
+    const frame = view.container.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    emit(frame, { type: "evimed.runtime-ui.booted" });
+    emit(frame, { type: "evimed.runtime-ui.ready", seq: 2 });
+    const command = post.mock.calls.map(call => call[0]).find(data => data.type === "evimed.runtime-ui.navigate");
+    emit(frame, { type: "evimed.runtime-ui.ack", seq: 3, requestId: command.requestId, ok: true, sessionId: "session-a" });
+    emit(frame, { type: "evimed.runtime-ui.bind-capability", seq: 4, capabilityId: "research-topic-selection", sessionId: "session-a" });
+    await act(async () => { rejectAgents(new Error("unavailable")); });
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("科研工具暂时无法选择，已保留原来的选择，请重试。", expect.anything()));
+    const retry = mocks.toastError.mock.calls.at(-1)![1].action.onClick as () => void;
+    expect(mocks.putSession).not.toHaveBeenCalled();
+    await act(async () => { retry(); });
+    await waitFor(() => expect(mocks.putSession).toHaveBeenCalledWith("session-a", { mode: "specialist", agentId: "research-topic-selection", agentVersion: "1.0.0" }));
+    await waitFor(() => expect(post.mock.calls.map(call => call[0]).filter(data => data.type === "evimed.runtime-ui.capability").at(-1))
+      .toMatchObject({ capabilityId: "research-topic-selection", sessionId: "session-a" }));
     view.unmount();
   });
 

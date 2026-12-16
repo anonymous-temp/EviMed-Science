@@ -9,13 +9,14 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import math
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, computed_field
 
 from safety_agent.evidence.label_check import LabelCheckReport
 from safety_agent.evidence.models import EvidenceLayerResult
 from safety_agent import number_display as shown
+from safety_agent.analysis.top_pt_filter import REACTION
 
 
 class CountBucket(BaseModel):
@@ -71,6 +72,33 @@ class EventOverlap(BaseModel):
     reports: int
 
 
+class IndicationStratumEstimate(BaseModel):
+    """One PT inside the same-indication stratum (``U ∩ I``), or why it has none.
+
+    Computed only when the caller named an indication. ``ok`` carries the
+    stratum 2x2 and its metrics under the same signal rule as the main row;
+    ``not_estimable`` means no report in the stratum carries the PT;
+    ``inconsistent`` means the live counts could not form a stratum table
+    contained in the main one; ``failed`` means its counts could not be read.
+    The main row stands in every case.
+    """
+
+    status: Literal["ok", "not_estimable", "inconsistent", "failed"]
+    reason: str = ""
+    a: float | None = None
+    b: float | None = None
+    c: float | None = None
+    d: float | None = None
+    n: float | None = None
+    haldane_anscombe_applied: bool | None = None
+    ror: float | None = None
+    ror_ci95_lower: float | None = None
+    ror_ci95_upper: float | None = None
+    prr: float | None = None
+    ic025: float | None = None
+    is_signal: bool | None = None
+
+
 class SignalRow(BaseModel):
     """One drug-ADR pair: 2x2 cells plus the full metrics panel.
 
@@ -99,9 +127,23 @@ class SignalRow(BaseModel):
     ic025: float
     ebgm: float
     eb05: float
+    #: The statistical rule only (safety_agent.signals.rules). Whether the PT is
+    #: a reaction at all is ``pt_category``; ``clinical_signal`` reads both.
     is_signal: bool
     expected_count: float | None = None
     gps_prior_id: str | None = None
+    #: ``reaction`` or a non-reaction category of data/pt_categories.json.
+    pt_category: str = REACTION
+    #: The same PT inside the same-indication stratum; None when no indication
+    #: was requested or the stratum as a whole could not be computed.
+    indication_stratum: IndicationStratumEstimate | None = None
+
+    @computed_field
+    @property
+    def clinical_signal(self) -> bool:
+        """``is_signal`` and the PT is a reaction, not a product issue, error,
+        use circumstance, efficacy failure, outcome or the disease's own course."""
+        return bool(self.is_signal and self.pt_category == REACTION)
 
     @computed_field
     @property
@@ -200,15 +242,23 @@ class AnalysisResult(BaseModel):
     #: Terms the automatic panel skipped as not adverse reactions (closed list).
     top_pt_excluded: list[str] = Field(default_factory=list)
     # Query conventions actually applied (transparency for the report):
-    drug_field: str = "openfda_generic"
+    drug_field: str = "union"
     ps_only: bool = True
-    drug_field_used: str | None = None  # differs from drug_field on fallback
+    drug_field_used: str | None = None  # the name field(s) the live exposure set used
+    #: Live exposure-set coverage: reports each drug-name field caught alone and
+    #: their union (the exposure set itself). None on a frozen snapshot.
+    drug_coverage: dict | None = None
     data_source: Literal["openfda_live", "frozen_faers"] = "openfda_live"
     suspect_binding: Literal[
         "report_contains_suspect_approximation", "same_drug_object", "target_name_only"
     ] = "report_contains_suspect_approximation"
     suspect_roles: list[str] = Field(default_factory=lambda: ["PS", "SS"])
     administration_routes: list[str] = Field(default_factory=list)
+    route_binding: Literal[
+        "none", "same_drug_object", "report_contains_route_approximation"
+    ] = "none"
+    #: Machine-readable requested vs applied vs unsupported scope record per source.
+    scope_audit: dict[str, Any] = Field(default_factory=dict)
     study_date_from: str | None = None
     study_date_to: str | None = None
     background_date_from: str | None = None
@@ -228,6 +278,13 @@ class AnalysisResult(BaseModel):
     statistics_version: str = "gps-v2"
     gps_prior_fitted: bool = False
     gps_prior_id: str | None = None
+    #: The indication the caller asked to stratify by (None: not requested,
+    #: and no stratum query was sent).
+    indication: str | None = None
+    #: The stratum as a whole: status (computed | empty | no_comparators |
+    #: inconsistent | failed | not_searchable | not_computed_frozen_tier),
+    #: reason, basis, its margins and searches. None when not requested.
+    indication_stratum: dict | None = None
     generated_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
     )

@@ -51,12 +51,15 @@ export interface FrameRunState {
   stalled?: boolean;
   /** The run ended without handing over an analysis (`runDidNotDeliver`): the frame titles its files 「已写出的文件」 (UX-21). */
   didNotDeliver?: boolean;
+  partialResearch?: boolean;
+  firstFileSeconds?: number;
   errorCode?: string | null;
   runId: string | null;
   sessionId?: string;
   state?: string;
   phase?: string | null;
   verification?: string | null;
+  mustFix?: string[];
   title?: string | null;
   progress?: Record<string, unknown> | null;
   claimSummary?: Record<string, unknown> | null;
@@ -125,21 +128,36 @@ function deliverablesFromPlan(run: WebAgentRun): FrameDeliverable[] {
   return (run.planItems ?? []).map((item) => ({ id: item.id, title: item.title, status: item.status, attempts: item.attempts }));
 }
 
+function fileTiming(run: WebAgentRun): { firstFileSeconds?: number } {
+  if (!run.firstUsefulFileAt || !run.startedAt || !run.finishedAt) return {};
+  const start = Date.parse(run.startedAt);
+  const file = Date.parse(run.firstUsefulFileAt);
+  return file >= start && file <= Date.parse(run.finishedAt) ? { firstFileSeconds: Math.ceil((file - start) / 1000) } : {};
+}
+
 /** The frame's state as the ledger record gives it, before any event. */
 export function runStateFromRecord(run: WebAgentRun): FrameRunState {
   const record = run as WebAgentRun & { title?: string | null; progress?: Record<string, unknown> | null;
     claimSummary?: Record<string, unknown> | null; deliverables?: FrameDeliverable[]; updatedAt?: string };
+  // A successful turn alone says nothing about verification. Only the research record can supply a clean mark.
+  const mark = run.verification ?? run.research?.verification ?? null;
+  const mustFix = (run.qualityNotices ?? []).flatMap(item =>
+    typeof item === "object" && item?.severity === "must-fix"
+      ? [[item.title, item.detail].filter(Boolean).join(" · ")] : []);
   const progress = record.progress && typeof record.progress === "object"
     ? record.progress
     : { deliverables: record.deliverables ?? deliverablesFromPlan(run), startedAt: run.startedAt ?? null, updatedAt: run.finishedAt ?? run.startedAt ?? null };
   return {
     runId: run.id,
     stepActions: run.stepActions ?? {}, availableActions: run.availableActions ?? [], stalled: run.stalled === true,
+    ...(run.research?.completion === "partial" ? { partialResearch: true } : {}),
+    ...fileTiming(run),
     didNotDeliver: runDidNotDeliver(run), errorCode: run.errorCode ?? null,
     sessionId: run.sessionId,
     state: run.status,
     phase: run.phase ?? null,
-    verification: run.verification ?? null,
+    verification: mark === "clean" && mustFix.length ? "unverified" : mark,
+    mustFix,
     title: record.title ?? run.question ?? null,
     progress,
     claimSummary: record.claimSummary ?? null,

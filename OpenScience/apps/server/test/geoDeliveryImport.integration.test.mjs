@@ -316,3 +316,60 @@ test('automatic import completeness is scoped to business inputs, not an unread 
   assert.equal(result.completeness.upstreamComplete,null);assert.equal(result.completeness.complete,true);
   assert.equal((await store.latestStrategy(created.id,{scopeKey:'test'})).summary,'Preserved strategy');
 });
+
+// Fix ledger E6-313aaacf8 (P11, idempotency): a bound (trusted-context) content run whose article is already registered by
+// that same run with the same preserved bytes is a successful idempotent reconciliation (`existing`), not
+// geo_plan_output_unavailable. Changed preserved bytes, a declared digest that does not match them, or another run naming the
+// same path are not reconciliations: they stay refused and leave the stored row untouched.
+test("a bound content replay of its own unchanged article reconciles as existing, while changed bytes, a wrong declared digest or another run are refused", options, async () => {
+  const created = await store.createProject({ userId: USER, projectId: `recon-${run}`, engines: ["deepseek"], coverageDays: 90 });
+  const groupId = `recon-group-${run}`;
+  await database.query(`INSERT INTO evimed_geo.question_groups (id, user_id, geo_project_id, set_version, pool, name) VALUES ($1, $2, $3, 1, 'P2', 'g')`, [groupId, USER, created.id]);
+  const project = { id: `recon-${run}`, userId: USER, workspaceDir: "/not-read" };
+  const manifest = "deliverables/recon/articles.json", articlePath = "deliverables/recon/articles/a.md", body = "# 原样保存的文章\n";
+  const sha = (/** @type {string} */ text) => createHash("sha256").update(text).digest("hex");
+  const entry = { path: "articles/a.md", layer: "popular", title: "Preserved", groupId, safety: "clear", channel: "wechat_mp", audience: "patient" };
+  const produced = (/** @type {string} */ id) => ({ id, status: "succeeded", sessionId: "recon-session", effectiveAgentId: "geo-content", artifacts: [manifest, articlePath] });
+  /** One fresh importer per attempt, reading only the preserved bytes of the run it is asked about. @param {Map<string, string>} preserved */
+  const importerFor = (preserved) => createGeoDeliveryImport({ store, planningContext: async (_geo, actual) => ({ mode: "content", runId: actual.id }),
+    readRunFile: async (_project, _run, file) => { if (!preserved.has(file)) throw Object.assign(new Error("No preserved bytes"), { code: "geo_plan_output_unavailable" }); return preserved.get(file); },
+    readFile: async () => { throw new Error("No workspace reads"); }, listDeliverableFolders: async () => [] });
+  const files = (/** @type {Record<string, any>} */ item, text = body) => new Map([[manifest, JSON.stringify({ articles: [item] })], [articlePath, text]]);
+
+  // Positive control: the first import registers the article from the preserved bytes.
+  const first = await importerFor(files(entry))(project, produced("recon-run"));
+  assert.equal(first?.failed, undefined);
+  assert.deepEqual([first?.files?.registered, first?.files?.existing, first?.files?.skipped], [1, 0, 0]);
+  const [stored] = await store.listArticles(created.id);
+  assert.deepEqual([stored.path, stored.runId, stored.deliverableId, stored.contentSha256], [articlePath, "recon-run", "recon", sha(body)]);
+  const snapshot = async () => (await store.listArticles(created.id)).map((article) => [article.id, article.path, article.runId, article.contentSha256, article.channel, article.audience]);
+  const before = await snapshot();
+
+  // The defect: an unchanged replay writes nothing new (no strategy, no registration, no enrichment). It must still succeed, counted existing.
+  for (const replay of [files(entry), files({ ...entry, contentSha256: sha(body) })]) {
+    const again = await importerFor(replay)(project, produced("recon-run"), { recovery: true });
+    assert.equal(again?.failed, undefined, "an already registered identical article is a successful idempotent reconciliation");
+    assert.deepEqual([again?.files?.existing, again?.files?.registered, again?.files?.enriched, again?.files?.skipped], [1, 0, 0, 0]);
+    assert.equal(again?.completeness?.complete, true);
+    assert.deepEqual(await snapshot(), before);
+  }
+  // Positive control on the same path: a reader change on the same bytes is existing and enriched, still one row.
+  const enriched = await importerFor(files({ ...entry, audience: "clinician" }))(project, produced("recon-run"), { recovery: true });
+  assert.equal(enriched?.failed, undefined); assert.deepEqual([enriched?.files?.existing, enriched?.files?.enriched, enriched?.files?.registered], [1, 1, 0]);
+  assert.equal((await store.listArticles(created.id)).length, 1);
+  const afterEnrich = await snapshot();
+
+  // Counterexamples: none of these may be counted existing or overwrite the stored row.
+  const refusals = [
+    ["changed preserved bytes", files(entry, "# 改过的字节\n"), "recon-run"],
+    ["declared digest differs from the preserved bytes", files({ ...entry, contentSha256: "0".repeat(64) }), "recon-run"],
+    ["another run naming the same path", files(entry), "recon-other-run"],
+  ];
+  for (const [label, preserved, runId] of refusals) {
+    const refused = await importerFor(/** @type {Map<string, string>} */ (preserved))(project, produced(/** @type {string} */ (runId)), { recovery: true });
+    assert.ok(refused?.failed?.includes("geo_plan_output_unavailable"), `${label}: refused`);
+    assert.deepEqual([refused?.files?.existing, refused?.files?.registered, refused?.files?.skipped], [0, 0, 1], `${label}: not reconciled`);
+    assert.equal(refused?.completeness?.complete, false, `${label}: partial`);
+    assert.deepEqual(await snapshot(), afterEnrich, `${label}: stored row untouched`);
+  }
+});

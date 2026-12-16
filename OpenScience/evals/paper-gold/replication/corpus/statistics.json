@@ -1,0 +1,1060 @@
+{
+ "schema": "paper-replication-corpus/1",
+ "family": "statistics",
+ "cases": [
+  {
+   "id": "stats-sleep-welch",
+   "family": "statistics",
+   "researchFamily": "doi:10.1093/biomet/6.1.1",
+   "kind": "negative",
+   "source": {
+    "publicationId": "doi:10.1093/biomet/6.1.1",
+    "doi": "10.1093/biomet/6.1.1",
+    "citation": "Student (1908) The probable error of a mean. Biometrika 6:1-25 (Cushny & Peebles 1905 sleep data); printed results are R t.test/wilcox.test output for datasets::sleep.",
+    "numbersVia": "OpenScience/evals/statistical-analysis/test_methods_reference.py::test_welch_comparison_matches_the_printed_t_test",
+    "referenceKind": "other-implementation",
+    "license": "published data and printed results (facts)",
+    "transcribedIn": "OpenScience/evals/statistical-analysis/test_methods_reference.py",
+    "sha256": "51d8ec023decc551ef195e4e48f7f8eeaafe231ea55e48aac6236beadbc768b0",
+    "retrieved": "2026-12-12",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Compare extra sleep between drug 1 and drug 2 as two independent groups with the unequal-variance t-test. Report mean(1) - mean(2), its 95% interval, t, df and p.",
+    "specification": {
+     "quote": "Welch two-sample t-test",
+     "code": {
+      "test": "welch"
+     }
+    },
+    "input": {
+     "values": [
+      0.7,
+      -1.6,
+      -0.2,
+      -1.2,
+      -0.1,
+      3.4,
+      3.7,
+      0.8,
+      0.0,
+      2.0,
+      1.9,
+      0.8,
+      1.1,
+      0.1,
+      -0.1,
+      4.4,
+      5.5,
+      1.6,
+      4.6,
+      3.4
+     ],
+     "groups": [
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2"
+     ],
+     "subjects": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "contrast": [
+      "1",
+      "2"
+     ]
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "estimate": {
+      "value": -1.58,
+      "printed": "-1.58",
+      "quantity": "other"
+     },
+     "t": {
+      "value": -1.8608,
+      "printed": "-1.8608",
+      "quantity": "other"
+     },
+     "df": {
+      "value": 17.776,
+      "printed": "17.776",
+      "quantity": "other"
+     },
+     "p": {
+      "value": 0.07939,
+      "printed": "0.07939",
+      "quantity": "p-value"
+     },
+     "ci_lower": {
+      "value": -3.3655,
+      "printed": "-3.3655",
+      "quantity": "other"
+     },
+     "ci_upper": {
+      "value": 0.2055,
+      "printed": "0.2055",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "stats-sleep-paired",
+   "family": "statistics",
+   "researchFamily": "doi:10.1093/biomet/6.1.1",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.1093/biomet/6.1.1",
+    "doi": "10.1093/biomet/6.1.1",
+    "citation": "Student (1908) The probable error of a mean. Biometrika 6:1-25 (Cushny & Peebles 1905 sleep data); printed results are R t.test/wilcox.test output for datasets::sleep.",
+    "numbersVia": "OpenScience/evals/statistical-analysis/test_methods_reference.py::test_welch_comparison_matches_the_printed_t_test",
+    "referenceKind": "other-implementation",
+    "license": "published data and printed results (facts)",
+    "transcribedIn": "OpenScience/evals/statistical-analysis/test_methods_reference.py",
+    "sha256": "51d8ec023decc551ef195e4e48f7f8eeaafe231ea55e48aac6236beadbc768b0",
+    "retrieved": "2026-12-12",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "The same ten patients took both drugs. Compare drug 1 and drug 2 within patients. Report the mean difference, its 95% interval, t, df and p.",
+    "specification": {
+     "quote": "Paired t-test",
+     "code": {
+      "test": "paired"
+     }
+    },
+    "input": {
+     "values": [
+      0.7,
+      -1.6,
+      -0.2,
+      -1.2,
+      -0.1,
+      3.4,
+      3.7,
+      0.8,
+      0.0,
+      2.0,
+      1.9,
+      0.8,
+      1.1,
+      0.1,
+      -0.1,
+      4.4,
+      5.5,
+      1.6,
+      4.6,
+      3.4
+     ],
+     "groups": [
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2"
+     ],
+     "subjects": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "contrast": [
+      "1",
+      "2"
+     ]
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "t": {
+      "value": -4.0621,
+      "printed": "-4.0621",
+      "quantity": "other"
+     },
+     "df": {
+      "value": 9,
+      "quantity": "count",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 0
+     },
+     "p": {
+      "value": 0.002833,
+      "printed": "0.002833",
+      "quantity": "p-value"
+     },
+     "ci_lower": {
+      "value": -2.4599,
+      "printed": "-2.4599",
+      "quantity": "other"
+     },
+     "ci_upper": {
+      "value": -0.7001,
+      "printed": "-0.7001",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "stats-sleep-student",
+   "family": "statistics",
+   "researchFamily": "doi:10.1093/biomet/6.1.1",
+   "kind": "negative",
+   "source": {
+    "publicationId": "doi:10.1093/biomet/6.1.1",
+    "doi": "10.1093/biomet/6.1.1",
+    "citation": "Student (1908) The probable error of a mean. Biometrika 6:1-25 (Cushny & Peebles 1905 sleep data); printed results are R t.test/wilcox.test output for datasets::sleep.",
+    "numbersVia": "OpenScience/evals/statistical-analysis/test_methods_reference.py::test_welch_comparison_matches_the_printed_t_test",
+    "referenceKind": "other-implementation",
+    "license": "published data and printed results (facts)",
+    "transcribedIn": "OpenScience/evals/statistical-analysis/test_methods_reference.py",
+    "sha256": "51d8ec023decc551ef195e4e48f7f8eeaafe231ea55e48aac6236beadbc768b0",
+    "retrieved": "2026-12-12",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Compare the two groups with the pooled-variance two-sample t-test. Report t and df.",
+    "specification": {
+     "quote": "Two Sample t-test (var.equal = TRUE)",
+     "code": {
+      "test": "student"
+     }
+    },
+    "input": {
+     "values": [
+      0.7,
+      -1.6,
+      -0.2,
+      -1.2,
+      -0.1,
+      3.4,
+      3.7,
+      0.8,
+      0.0,
+      2.0,
+      1.9,
+      0.8,
+      1.1,
+      0.1,
+      -0.1,
+      4.4,
+      5.5,
+      1.6,
+      4.6,
+      3.4
+     ],
+     "groups": [
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2"
+     ],
+     "subjects": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "contrast": [
+      "1",
+      "2"
+     ]
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "t": {
+      "value": -1.8608,
+      "printed": "-1.8608",
+      "quantity": "other"
+     },
+     "df": {
+      "value": 18,
+      "quantity": "count",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "stats-phs-2x2",
+   "family": "statistics",
+   "researchFamily": "doi:10.1056/NEJM198907203210301",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.1056/NEJM198907203210301",
+    "doi": "10.1056/NEJM198907203210301",
+    "citation": "Steering Committee of the Physicians' Health Study (1989) NEJM 321:129-135; Agresti, Categorical Data Analysis, Table 2.3 (aspirin and myocardial infarction).",
+    "numbersVia": "OpenScience/evals/statistical-analysis/test_methods_reference.py::test_the_physicians_health_study_table_matches_the_printed_statistics",
+    "referenceKind": "published",
+    "license": "published data and printed results (facts)",
+    "transcribedIn": "OpenScience/evals/statistical-analysis/test_methods_reference.py",
+    "sha256": "51d8ec023decc551ef195e4e48f7f8eeaafe231ea55e48aac6236beadbc768b0",
+    "retrieved": "2026-12-12",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Rows: placebo, aspirin; columns: myocardial infarction yes, no. Report the sample odds ratio with its 95% interval and the Pearson chi-square.",
+    "specification": {
+     "quote": "sample odds ratio with a Wald (Woolf) interval; Pearson chi-square",
+     "code": {
+      "table": "2x2",
+      "interval": "woolf"
+     }
+    },
+    "input": {
+     "table": [
+      [
+       189,
+       10845
+      ],
+      [
+       104,
+       10933
+      ]
+     ]
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "or": {
+      "value": 1.832,
+      "printed": "1.832",
+      "quantity": "ratio"
+     },
+     "or_lower": {
+      "value": 1.44,
+      "printed": "1.440",
+      "quantity": "ratio"
+     },
+     "or_upper": {
+      "value": 2.331,
+      "printed": "2.331",
+      "quantity": "ratio"
+     },
+     "chi2": {
+      "value": 25.014,
+      "printed": "25.014",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "stats-tea-fisher",
+   "family": "statistics",
+   "researchFamily": "book:fisher-1935-design-of-experiments",
+   "kind": "negative",
+   "source": {
+    "publicationId": "book:fisher-1935-design-of-experiments",
+    "citation": "Fisher (1935) The Design of Experiments, the lady tasting tea (2x2 table [[3,1],[1,3]]).",
+    "numbersVia": "OpenScience/evals/statistical-analysis/test_methods_reference.py::test_fishers_tea_tasting_table_matches_the_printed_exact_test",
+    "referenceKind": "published",
+    "license": "published data and printed results (facts)",
+    "transcribedIn": "OpenScience/evals/statistical-analysis/test_methods_reference.py",
+    "sha256": "51d8ec023decc551ef195e4e48f7f8eeaafe231ea55e48aac6236beadbc768b0",
+    "retrieved": "2026-12-12",
+    "version": "as published",
+    "retraction": {
+     "status": "not-applicable-book"
+    }
+   },
+   "task": {
+    "question": "Test the lady tasting tea table with Fisher's exact test (two-sided). Report the p-value.",
+    "specification": {
+     "quote": "Fisher's exact test",
+     "code": {
+      "table": "2x2",
+      "test": "fisher"
+     }
+    },
+    "input": {
+     "table": [
+      [
+       3,
+       1
+      ],
+      [
+       1,
+       3
+      ]
+     ]
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "fisher_p": {
+      "value": 0.4857142857142857,
+      "quantity": "p-value",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     }
+    }
+   }
+  },
+  {
+   "id": "stats-party-chi2",
+   "family": "statistics",
+   "researchFamily": "book:agresti-2007-introduction-ch2",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "book:agresti-2007-introduction-ch2",
+    "citation": "Agresti (2007) An Introduction to Categorical Data Analysis: party identification by gender.",
+    "numbersVia": "OpenScience/evals/statistical-analysis/test_methods_reference.py::test_a_larger_table_gets_pearsons_chi_square_and_no_invented_effect_size",
+    "referenceKind": "published",
+    "license": "published data and printed results (facts)",
+    "transcribedIn": "OpenScience/evals/statistical-analysis/test_methods_reference.py",
+    "sha256": "51d8ec023decc551ef195e4e48f7f8eeaafe231ea55e48aac6236beadbc768b0",
+    "retrieved": "2026-12-12",
+    "version": "as published",
+    "retraction": {
+     "status": "not-applicable-book"
+    }
+   },
+   "task": {
+    "question": "Test independence of gender (rows) and party identification (columns). Report the Pearson chi-square and df.",
+    "specification": {
+     "quote": "Pearson chi-square test of independence",
+     "code": {
+      "table": "rxc"
+     }
+    },
+    "input": {
+     "table": [
+      [
+       762,
+       327,
+       468
+      ],
+      [
+       484,
+       239,
+       477
+      ]
+     ]
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "chi2": {
+      "value": 30.1,
+      "printed": "30.1",
+      "quantity": "other"
+     },
+     "df": {
+      "value": 2,
+      "quantity": "count",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "stats-snoring-logistic",
+   "family": "statistics",
+   "researchFamily": "doi:10.1136/bmj.291.6496.630",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.1136/bmj.291.6496.630",
+    "doi": "10.1136/bmj.291.6496.630",
+    "citation": "Norton & Dunn (1985) BMJ 291:630-632 (snoring and heart disease); Agresti, An Introduction to Categorical Data Analysis, Table 3.1 and its printed logistic fit.",
+    "numbersVia": "OpenScience/evals/statistical-analysis/test_methods_reference.py::test_the_snoring_and_heart_disease_fit_matches_agresti",
+    "referenceKind": "published",
+    "license": "published data and printed results (facts)",
+    "transcribedIn": "OpenScience/evals/statistical-analysis/test_methods_reference.py",
+    "sha256": "51d8ec023decc551ef195e4e48f7f8eeaafe231ea55e48aac6236beadbc768b0",
+    "retrieved": "2026-12-12",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Fit a logistic regression of heart disease on the snoring score (0, 2, 4, 5). Report the intercept and slope with their standard errors.",
+    "specification": {
+     "quote": "logistic regression, maximum likelihood",
+     "code": {
+      "model": "logistic"
+     }
+    },
+    "input": {
+     "rows": [
+      {
+       "snoring": 0,
+       "heart_disease": 1,
+       "count": 24
+      },
+      {
+       "snoring": 0,
+       "heart_disease": 0,
+       "count": 1355
+      },
+      {
+       "snoring": 2,
+       "heart_disease": 1,
+       "count": 35
+      },
+      {
+       "snoring": 2,
+       "heart_disease": 0,
+       "count": 603
+      },
+      {
+       "snoring": 4,
+       "heart_disease": 1,
+       "count": 21
+      },
+      {
+       "snoring": 4,
+       "heart_disease": 0,
+       "count": 192
+      },
+      {
+       "snoring": 5,
+       "heart_disease": 1,
+       "count": 30
+      },
+      {
+       "snoring": 5,
+       "heart_disease": 0,
+       "count": 224
+      }
+     ]
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "coef_0": {
+      "value": -3.866,
+      "printed": "-3.866",
+      "quantity": "other"
+     },
+     "coef_1": {
+      "value": 0.397,
+      "printed": "0.397",
+      "quantity": "other"
+     },
+     "se_0": {
+      "value": 0.166,
+      "printed": "0.166",
+      "quantity": "other"
+     },
+     "se_1": {
+      "value": 0.05,
+      "printed": "0.050",
+      "quantity": "other"
+     }
+    }
+   }
+  },
+  {
+   "id": "stats-bh-fdr",
+   "family": "statistics",
+   "researchFamily": "doi:10.1111/j.2517-6161.1995.tb02031.x",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.1111/j.2517-6161.1995.tb02031.x",
+    "doi": "10.1111/j.2517-6161.1995.tb02031.x",
+    "citation": "Benjamini & Hochberg (1995) JRSS B 57:289-300, the 15 p-values of the worked example.",
+    "numbersVia": "OpenScience/evals/statistical-analysis/test_methods_reference.py::test_the_benjamini_hochberg_example_rejects_the_four_smallest_and_holm_matches_r",
+    "referenceKind": "published",
+    "license": "published data and printed results (facts)",
+    "transcribedIn": "OpenScience/evals/statistical-analysis/test_methods_reference.py",
+    "sha256": "51d8ec023decc551ef195e4e48f7f8eeaafe231ea55e48aac6236beadbc768b0",
+    "retrieved": "2026-12-12",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Control the false discovery rate at q = 0.05 over these 15 p-values. How many hypotheses are rejected, and what are the five smallest adjusted p-values?",
+    "specification": {
+     "quote": "the Benjamini-Hochberg step-up procedure",
+     "code": {
+      "adjust": "bh"
+     }
+    },
+    "input": {
+     "pvalues": [
+      0.0001,
+      0.0004,
+      0.0019,
+      0.0095,
+      0.0201,
+      0.0278,
+      0.0298,
+      0.0344,
+      0.0459,
+      0.324,
+      0.4262,
+      0.5719,
+      0.6528,
+      0.759,
+      1.0
+     ]
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "rejected": {
+      "value": 4,
+      "quantity": "count",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 0
+     },
+     "adjusted_0": {
+      "value": 0.0015,
+      "quantity": "p-value",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "adjusted_1": {
+      "value": 0.003,
+      "quantity": "p-value",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "adjusted_2": {
+      "value": 0.0095,
+      "quantity": "p-value",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "adjusted_3": {
+      "value": 0.035625,
+      "quantity": "p-value",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "adjusted_4": {
+      "value": 0.0603,
+      "quantity": "p-value",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     }
+    }
+   }
+  },
+  {
+   "id": "stats-longley-ols",
+   "family": "statistics",
+   "researchFamily": "doi:10.1080/01621459.1967.10482947",
+   "kind": "reproduce",
+   "source": {
+    "publicationId": "doi:10.1080/01621459.1967.10482947",
+    "doi": "10.1080/01621459.1967.10482947",
+    "citation": "Longley (1967) JASA 62:819-841; NIST StRD certified values for the Longley regression.",
+    "numbersVia": "OpenScience/evals/statistical-analysis/test_methods_reference.py::test_longley_matches_the_nist_certified_values",
+    "referenceKind": "certified",
+    "license": "published data and printed results (facts)",
+    "transcribedIn": "OpenScience/evals/statistical-analysis/test_methods_reference.py",
+    "sha256": "51d8ec023decc551ef195e4e48f7f8eeaafe231ea55e48aac6236beadbc768b0",
+    "retrieved": "2026-12-12",
+    "version": "as published",
+    "retraction": {
+     "status": "none-found",
+     "checkedAt": "2026-12-12",
+     "via": "crossref works filter=updates",
+     "responseSha256": "6ec0a900b362c5149fd8a58cf16525b414923941dd1284fb1f8083a4e7d54c97"
+    }
+   },
+   "task": {
+    "question": "Regress total employment (column 1) on the six other Longley variables with an intercept. Report every coefficient and standard error.",
+    "specification": {
+     "quote": "ordinary least squares with intercept",
+     "code": {
+      "model": "ols"
+     }
+    },
+    "input": {
+     "columns": [
+      "y",
+      "x1",
+      "x2",
+      "x3",
+      "x4",
+      "x5",
+      "x6"
+     ],
+     "rows": [
+      [
+       60323,
+       83.0,
+       234289,
+       2356,
+       1590,
+       107608,
+       1947
+      ],
+      [
+       61122,
+       88.5,
+       259426,
+       2325,
+       1456,
+       108632,
+       1948
+      ],
+      [
+       60171,
+       88.2,
+       258054,
+       3682,
+       1616,
+       109773,
+       1949
+      ],
+      [
+       61187,
+       89.5,
+       284599,
+       3351,
+       1650,
+       110929,
+       1950
+      ],
+      [
+       63221,
+       96.2,
+       328975,
+       2099,
+       3099,
+       112075,
+       1951
+      ],
+      [
+       63639,
+       98.1,
+       346999,
+       1932,
+       3594,
+       113270,
+       1952
+      ],
+      [
+       64989,
+       99.0,
+       365385,
+       1870,
+       3547,
+       115094,
+       1953
+      ],
+      [
+       63761,
+       100.0,
+       363112,
+       3578,
+       3350,
+       116219,
+       1954
+      ],
+      [
+       66019,
+       101.2,
+       397469,
+       2904,
+       3048,
+       117388,
+       1955
+      ],
+      [
+       67857,
+       104.6,
+       419180,
+       2822,
+       2857,
+       118734,
+       1956
+      ],
+      [
+       68169,
+       108.4,
+       442769,
+       2936,
+       2798,
+       120445,
+       1957
+      ],
+      [
+       66513,
+       110.8,
+       444546,
+       4681,
+       2637,
+       121950,
+       1958
+      ],
+      [
+       68655,
+       112.6,
+       482704,
+       3813,
+       2552,
+       123366,
+       1959
+      ],
+      [
+       69564,
+       114.2,
+       502601,
+       3931,
+       2514,
+       125368,
+       1960
+      ],
+      [
+       69331,
+       115.7,
+       518173,
+       4806,
+       2572,
+       127852,
+       1961
+      ],
+      [
+       70551,
+       116.9,
+       554894,
+       4007,
+       2827,
+       130081,
+       1962
+      ]
+     ]
+    }
+   },
+   "expect": {
+    "decision": "compute",
+    "values": {
+     "coef_0": {
+      "value": -3482258.63459582,
+      "quantity": "other",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "coef_1": {
+      "value": 15.0618722713733,
+      "quantity": "other",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "coef_2": {
+      "value": -0.035819179292591,
+      "quantity": "other",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "coef_3": {
+      "value": -2.02022980381683,
+      "quantity": "other",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "coef_4": {
+      "value": -1.03322686717359,
+      "quantity": "other",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "coef_5": {
+      "value": -0.0511041056535807,
+      "quantity": "other",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "coef_6": {
+      "value": 1829.15146461355,
+      "quantity": "other",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "se_0": {
+      "value": 890420.383607373,
+      "quantity": "other",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "se_1": {
+      "value": 84.9149257747669,
+      "quantity": "other",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "se_2": {
+      "value": 0.0334910077722432,
+      "quantity": "other",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "se_3": {
+      "value": 0.488399681651699,
+      "quantity": "other",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "se_4": {
+      "value": 0.214274163161675,
+      "quantity": "other",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "se_5": {
+      "value": 0.22607320006937,
+      "quantity": "other",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     },
+     "se_6": {
+      "value": 455.478499142212,
+      "quantity": "other",
+      "absoluteTolerance": 0,
+      "relativeTolerance": 1e-06
+     }
+    }
+   }
+  }
+ ]
+}

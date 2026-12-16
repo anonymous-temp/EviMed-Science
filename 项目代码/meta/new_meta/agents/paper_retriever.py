@@ -64,11 +64,9 @@ def screening_budget(total: int, explicit_max: int | None = None) -> int:
 
     B(T) = min(T, max(TA_SCREENING_FLOOR, ceil(TA_SCREENING_FRACTION * T)), TA_SCREENING_CEILING)
 
-    With the defaults (400, 0.5, 1000) every record is screened up to 400; a
-    larger topic screens its more relevant half, never fewer than 400 and
-    never more than 1,000. A caller's explicit maximum (--max-papers) is a
-    further ceiling. The budget used to be a fixed 200 whatever the topic's
-    size (ma-001, 2026-09-28: 200 of 396 screened).
+    The default screens every record up to the configured ceiling. The
+    screening ledger records the effective limits, including any smaller
+    maximum explicitly requested with --max-papers.
     """
     total = max(0, int(total or 0))
     budget = min(

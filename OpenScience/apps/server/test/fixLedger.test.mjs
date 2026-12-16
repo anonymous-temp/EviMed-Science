@@ -35,6 +35,10 @@ test("FIX-LEDGER-1 every row is well formed: a closed kind, a closed reason, a k
     if (row.kind === "eval") assert.match(String(row.eval), /^evals\/[^#]+#.+/, `${row.id}: an eval names evals/<harness>/<cases>#<id>`);
     if (row.kind === "not-property-testable") {
       assert.ok(ledger.reasons.includes(row.reason), `${row.id}: reason ${row.reason} is not on the closed list`);
+      if (row.reason === "retired") {
+        assert.ok(row.commit && row.date < ledger.sinceDate, "retired is reserved for historical removals");
+        assert.match(row.note, /^code deleted: .+/, "name the removed implementation");
+      }
       if (row.reason === "language") assert.ok(row.eval, `${row.id}: a language reason carries its eval case`);
     }
     if (row.kind === "pending") {
@@ -54,7 +58,13 @@ test("FIX-LEDGER-2 every property row names a test file that exists and a test t
     const title = row.test.slice(at + 2);
     const full = path.join(OPEN_SCIENCE, file);
     if (!existsSync(full)) { missing.push(`${row.id}: no file ${file}`); continue; }
-    if (!declaresTest(readFileSync(full, "utf8"), title)) missing.push(`${row.id}: ${file} declares no test "${title}"`);
+    const contents = readFileSync(full, "utf8");
+    const found = file.endsWith(".py")
+      ? /^test_[a-zA-Z0-9_]+$/.test(title) && contents.split("\n").some(line => line.trimStart().startsWith(`def ${title}(`) || line.trimStart().startsWith(`async def ${title}(`))
+      : file.endsWith(".R")
+        ? /^[A-Za-z0-9_-]+$/.test(title) && contents.split("\n").some(line => line.trimStart().startsWith(`vcr_case("${title}",`))
+        : declaresTest(contents, title);
+    if (!found) missing.push(`${row.id}: ${file} declares no test "${title}"`);
   }
   assert.deepEqual(missing, []);
   // Evals too, when a row names one: the cases file exists and holds the id.
@@ -101,4 +111,17 @@ test("FIX-LEDGER-4 the real history since the ledger's start: every fix commit h
   const { checked, uncovered } = checkFixLedger();
   assert.ok(checked >= 0);
   assert.deepEqual(uncovered.map((commit) => `${commit.hash.slice(0, 12)} ${commit.subject}`), []);
+});
+
+test("A behavior-only fix in a shipped skill, contract or policy needs evidence", () => {
+  for (const file of ["capability-skills/meta-analysis/SKILL.md", "capabilities/meta-analysis/capability.yaml",
+    "packages/domain/src/clinical-safety-rules.json", "runtime/mcp/evimed-research/source_catalog.json",
+    "runtime/skills/evimed/open-domain-answer/agent.yaml", "apps/server/src/example.json"]) {
+    for (const prefix of ["", "OpenScience/"]) {
+      const fix = { hash: "1246789", subject: "fix: correct the decision", body: "", files: [prefix + file] };
+      assert.deepEqual(uncoveredFixCommits([fix], { entries: [] }), [fix]);
+    }
+  }
+  for (const file of ["docs/example.md", "evals/meta-analysis/briefs.json", "runtime/mcp/test/a.json",
+    "capability-skills/meta-analysis/fixtures/test.json"]) assert.equal(isSourceFile(file), false);
 });

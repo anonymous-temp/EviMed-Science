@@ -11,12 +11,12 @@ If the session has no plan yet, write one with `evimed_plan` (capability `clinic
 
 ## Show results as they come
 
-This work takes many minutes; the person sees its shape and its first findings early, not only at the end.
+This work takes many minutes. The person sees early what is under way and gets each sound result as soon as it exists; the full deliverable still arrives at the end. A form, length or file type the person asked for overrides these defaults.
 
-1. Open with a short step list (`todo_write`, five to eight steps in the person's language) and tick each step off as it finishes.
-2. As soon as there is something worth reading — what is already known about the question, the first sources read — say it in a few plain sentences, and say that it is a first look and the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
-3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply.
-4. The full result replaces the first look; where they differ, say what changed.
+1. When the work has several stages the person would want to follow, track them with `todo_write`: as many steps as the work actually has, each ticked off as it finishes.
+2. Once there is something sourced to say — what is already known about the question, the first sources read — give a first look in a few plain sentences and say that the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. With nothing sourced yet, say what is under way instead of writing one. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
+3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply. A file already handed over is rewritten only when its inputs or the request changed.
+4. The full result replaces the first look; where they differ, say what changed, without repeating what did not.
 
 ## The request decides the form
 
@@ -54,8 +54,12 @@ State the search reproducibly in the Methods or Search strategy: sources, search
 Write claims with `evimed_claim_upsert{deliverableId, claims: [...]}` (up to 60 per call); it answers `verified`/`unverified` per claim by the gate's rules. Fix and rewrite under the same `claimId` (`CLM-001`…). One claim per material finding.
 
 - **direct** (default): `claimId`, `claim`, `referenceNumber`, `sourceUrl` (https), `sourceTitle`, `artifactPath`, `identifier`, `accessLevel` (exactly `full_text`, `official_page`, `abstract` or `structured_record`), `supportQuote`, `applicability`, `uncertainty`.
-- **synthesized** (a cross-source conclusion): `claimType: "synthesized"`, `confidence` (`high`/`moderate`/`low`), `referenceNumbers` (≥2, including `referenceNumber`), `supportingSources` — at least two different documents, each with `sourceUrl`, `sourceTitle`, `artifactPath`, `accessLevel` and its own `supportQuote`. "Three trials" needs three documents.
+- **synthesized** (a cross-source conclusion): `claimType: "synthesized"`, `confidence` (`high`/`moderate`/`low`), `referenceNumbers` (≥2, including `referenceNumber`), `supportingSources` — at least two different documents, each with `sourceUrl`, `sourceTitle`, `artifactPath`, `accessLevel` and its own `supportQuote`. "Three trials" needs three independent studies, not three documents: a protocol, the main report, a secondary or subgroup paper, an extension and a correction of one trial are one study.
 - **derived** (your own estimate, bound or inference): `claimType: "derived"`, `derivedFrom` (claim ids whose chain reaches measured evidence), `method` (the working itself: relation, inputs, result), `assumptions`, `sensitivity`, `applicability`, `uncertainty`. Its printed numbers appear in those fields.
+
+For comparisons, check [numerical order and benefit or harm](../evidence-numbers/references/comparisons.md).
+
+**Study identity and effect context.** Record on every direct claim and every `supportingSources` entry that reports a study: `studyId` — the trial registration ID, or the study's own name when it has none, identical for every report of that study — and `reportRole` (protocol, primary, secondary, subgroup, follow-up, correction, review). A synthesized claim also states `studyCount`, the number of independent studies it rests on. A claim or source that carries an effect records its `estimate`: `population`, `intervention`, `comparator`, `outcome` (with `outcomeConcept`, a MeSH or SNOMED identifier, when two wordings name one outcome), `timepoint`, `measure` and `scale` (`relative` or `absolute`), copied from the source as reported. The claim's own `estimate` says what the claim asserts; where it differs from its evidence in any field — a relative risk stated as an absolute one, a surrogate result stated as a clinical outcome, a post-trial count placed in a trial-period comparison, a subgroup stated for the whole population — the claim is wrong unless it is a derived claim whose `method` makes the step with its inputs (an absolute risk needs a baseline risk). The fields are facts for the reviewer and the offline check, not prose; leave out a field the source does not report.
 
 Rules a reader cannot check:
 - `supportQuote` is verbatim from the preserved artifact's body, never its title. Quote contiguously; mark a gap with `…`; never elide across a negation or qualifier; keep a threshold and its direction word in one unelided run. The quote carries the claim's numbers and predicate (effect direction, likelihood-ratio type). "The authors argue…" only when the quote states that position.

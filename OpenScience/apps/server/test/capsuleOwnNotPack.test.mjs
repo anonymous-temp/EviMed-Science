@@ -44,8 +44,11 @@ test("R8 property (pure): for any list the person reaches, activating the own ca
     }
   }), {
     numRuns: 200,
-    // The case the old answer broke, always among the runs: eight packs in force beside the own capsule, then the own capsule as a pack.
-    examples: [[[{ op: "own" }, ...Array.from({ length: 8 }, (_, index) => ({ op: "activate", pack: index + 1 })), { op: "own-as-pack" }]]],
+    // Activating the own capsule first leaves room for seven packs. Only packs-first reaches eight beside it.
+    examples: [
+      [[{ op: "own" }, ...Array.from({ length: 8 }, (_, index) => ({ op: "activate", pack: index + 1 })), { op: "own-as-pack" }]],
+      [[...Array.from({ length: 8 }, (_, index) => ({ op: "activate", pack: index + 1 })), { op: "own" }, { op: "own-as-pack" }]],
+    ],
   });
   assert.ok(asked > 0, "the generator asked to activate the own capsule as a pack");
   assert.ok(besideEight > 0, "and did so beside eight packs, where the old answer broke the bound");

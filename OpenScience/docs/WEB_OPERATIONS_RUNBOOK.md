@@ -261,14 +261,16 @@ receipt before changing `EVIMED_KNOWLEDGE_PLUGIN_IMAGE`; a Web archive alone
 cannot deliver a plugin source change. Its qualification uses only disposable
 credentials and does not certify production crawl or browser/relay access.
 
-For a drained switch, acquire a durable maintenance lease under the deployment
+For every upgrade, acquire a durable maintenance lease under the deployment
 lock, verify that its activity is known and idle, and pass the same request ID
 to `host-release-switch.sh <sha> --no-prune --maintenance-request-id=<id>`.
-The switch releases that lease only after the new Web release answers health,
+The switch releases that lease only after Web and all seven research services are ready,
 before minting the live model receipt and walking the pages. A failed health or
 lease release stops the switch without minting; inspect the staged release and
-keep the lease renewed while recovering. The legacy `--plan` moves `current`
-and must not be used as a read-only preparation step.
+keep the lease renewed while recovering. A plan temporarily moves `current`
+and restores the incumbent link on exit, including a Compose failure. Hold the
+deployment lock throughout. After a host crash or forced termination, verify
+the link against the serving manifest before retrying. A plan is not read-only.
 
 ## Deployment Check
 
@@ -461,8 +463,13 @@ backups, or external webhook delivery.
 
 ## Release switch on the serving host
 
+Before an upgrade, follow [research release qualification](RESEARCH_RELEASE_AND_TRANSFER.md).
+The switch checks the frozen plan and paired report even for a plan. Only the retained
+previous tree may be restored with `--rollback`. Use the qualified controller for recovery
+and retain the previous images through post-switch acceptance.
+
 `scripts/ops/host-release-switch.sh <NEW_SHORT>` puts a built release in front
-(`--plan` moves `current` and prints what it would recreate and restart). Past
+(`--plan` temporarily moves `current` and prints what it would recreate and restart). Past
 recreating the services whose configuration changed and minting the release
 receipt, it now also:
 

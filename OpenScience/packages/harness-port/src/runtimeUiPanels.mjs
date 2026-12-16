@@ -245,7 +245,7 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
   const h = kit.h;
   const React = kit.react;
   const slot = 'conversation.chat.node';
-  const { text, meta, title, textButton } = frameStyles();
+  const { text, meta, title, textButton, tag } = frameStyles();
   /** @type {{ openResource: (address: string) => unknown } | null} */
   let sidebarRight = null;
   kit.withServices(['sidebarRight'], (/** @type {any} */ scope) => {
@@ -443,18 +443,32 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
   const TurnFiles = ({ turn, useResource }) => {
     const live = useLive();
     const session = kit.useFrameState((/** @type {any} */ state) => state.session);
-    const model = kit.guarded('file cards', () => {
-      if (session?.subagent === true) return null;
-      const cards = fileCardsModel(live);
-      return cards && turnCarriesRun(turn, live) ? cards : null;
-    });
-    if (!model) return null;
+    if (!live || session?.subagent === true || !turnCarriesRun(turn, live)) return null;
+    const model = kit.guarded('file cards', () => fileCardsModel(live));
+    // Native present cards can account for every file. The verdict still belongs beside this answer.
+    if (!model && (!live.presentedFiles?.length || live.state !== 'succeeded')) return null;
+    const mark = live.verification;
+    const label = mark === 'unverified' ? '核验未通过' : mark === 'unchecked' ? '核验未完成'
+      : mark === 'clean' ? '已核验' : mark === 'not_reached' ? '未进入核验' : '';
+    const fixes = Array.isArray(live.mustFix) ? live.mustFix : [];
+    const verdict = label || fixes.length
+      ? h('div', { 'data-evimed-verification': '', style: { ...text, marginTop: '8px', overflowWrap: 'anywhere' } },
+        label ? h('span', { style: tag }, label) : null,
+        fixes.length ? h('ul', { style: { margin: '4px 0', paddingInlineStart: '20px' } },
+          fixes.map((/** @type {string} */ item, /** @type {number} */ index) => h('li', { key: index }, item))) : null)
+      : null;
+    if (!model) return verdict;
     const cards = h(FileCards, { model, sessionId: typeof session?.sessionId === 'string' ? session.sessionId : null, useResource });
     // UX-21: a run recorded as no analysis (`didNotDeliver`, the run record's own word) still hands its files over, titled for
     // what they are — files it wrote — and not as a delivery.
-    return live?.didNotDeliver === true
-      ? h('div', { 'data-evimed-files-title': '' }, h('div', { style: { ...meta, marginTop: '16px' } }, '已写出的文件'), cards)
+    const fileHeading = live?.didNotDeliver === true ? '已写出的文件' : live?.partialResearch === true ? '部分完成，以下文件可用' : '';
+    const seconds = live?.firstFileSeconds;
+    const time = Number.isSafeInteger(seconds) && seconds >= 0
+      ? `首个文件用时 ${seconds < 60 ? seconds + ' 秒' : Math.ceil(seconds / 60) + ' 分钟'}` : '';
+    const files = fileHeading || time
+      ? h('div', { 'data-evimed-files-title': '' }, h('div', { style: { ...meta, marginTop: '16px' } }, [fileHeading, time].filter(Boolean).join(' · ')), cards)
       : cards;
+    return verdict ? h(React.Fragment, null, verdict, files) : files;
   };
 
   /**

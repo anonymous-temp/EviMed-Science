@@ -182,6 +182,95 @@ def test_topic_request_preserves_context_and_rejects_invalid_types(tmp_path, mon
             module._validated_arguments({**request, **invalid})
 
 
+def test_drug_safety_request_accepts_an_optional_bounded_indication(tmp_path, monkeypatch) -> None:
+    module, _, _, _ = _load_service(tmp_path, monkeypatch)
+    monkeypatch.setenv("EVIMED_SPECIALIST_KIND", "drug-safety-analysis")
+    request = {"action": "start", "drug": "darolutamide", "indication": "prostate cancer"}
+    assert module._validated_arguments(request) == request
+    assert module._validated_arguments({"action": "start", "drug": "darolutamide"}) == {
+        "action": "start", "drug": "darolutamide",
+    }
+    import pytest
+    for invalid in ("", "   ", "x" * 201, ["prostate cancer"], 3):
+        with pytest.raises(ValueError):
+            module._validated_arguments({**request, "indication": invalid})
+    # Another specialist does not take the field.
+    monkeypatch.setenv("EVIMED_SPECIALIST_KIND", "peer-review")
+    with pytest.raises(ValueError):
+        module._validated_arguments({"action": "start", "manuscript": "paper.md", "indication": "x"})
+
+
+def test_drug_safety_request_validates_roles_routes_and_surfaces_scope_audit(tmp_path, monkeypatch) -> None:
+    import pytest
+    from test_job_receipts import _complete
+
+    module, client, secret, workspace = _load_service(tmp_path, monkeypatch, kind="drug-safety-analysis")
+    agent = tmp_path / "agent"
+    marker = agent / "safety_agent" / "analysis" / "pipeline.py"
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("# safety marker\n", encoding="utf-8")
+
+    # Role and route validation on start arguments.
+    valid = {
+        "action": "start",
+        "drug": "osimertinib",
+        "drugAliases": ["Osimertinib", "AZD9291", "泰瑞沙", "TAGRISSO"],
+        "suspectRoles": ["PS"],
+        "administrationRoutes": ["ORAL"],
+        "studyDateFrom": "2023-01-01",
+        "studyDateTo": "2025-12-31",
+        "backgroundDateFrom": "2016-01-01",
+        "backgroundDateTo": "2025-12-31",
+    }
+    assert module._validated_arguments(valid) == valid
+    for invalid in (
+        {"suspectRoles": []},
+        {"suspectRoles": ["INVALID"]},
+        {"suspectRoles": "PS"},
+        {"administrationRoutes": "ORAL"},
+        {"administrationRoutes": [""]},
+    ):
+        with pytest.raises(ValueError):
+            module._validated_arguments({**valid, **invalid})
+
+    # Stub runner that writes job-request.json alongside safety-report.md and returns
+    # structured scope.requested / scope.applied / scope.unsupported (no O_EXCL collision with request.json).
+    (agent / "evimed_runner.py").write_text(
+        "import argparse, json\n"
+        "from pathlib import Path\n"
+        "p = argparse.ArgumentParser(); p.add_argument('--request'); p.add_argument('--output-dir'); a = p.parse_args()\n"
+        "req = json.loads(Path(a.request).read_text(encoding='utf-8'))\n"
+        "out = Path(a.output_dir)\n"
+        "(out / 'job-request.json').write_text(json.dumps(req, ensure_ascii=False), encoding='utf-8')\n"
+        "(out / 'safety-report.md').write_text('# Report\\n', encoding='utf-8')\n"
+        "(out / 'result.json').write_text(json.dumps({\n"
+        "  'status': 'succeeded', 'request': 'job-request.json',\n"
+        "  'scope': {\n"
+        "    'requested': {'suspectRoles': ['PS'], 'administrationRoutes': ['oral']},\n"
+        "    'applied': {'suspectRoles': ['PS', 'SS'], 'routeBinding': 'report_contains_route_approximation'},\n"
+        "    'unsupported': [{'filter': 'suspectRoles', 'code': 'role_ps_ss_not_separable', 'reason': 'PS/SS merged'}],\n"
+        "    'exact': False,\n"
+        "  }\n"
+        "}), encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    start_args = {k: v for k, v in valid.items() if k != "action"}
+    code, job_id, status = _complete(
+        module, client, secret, start_args, monkeypatch, "/api/v1/evimed/drug-safety-analysis"
+    )
+    assert code == 0 and status["status"] == "success", status
+    artifact_paths = {row["path"] for row in status["artifacts"]}
+    prefix = f"drug-safety-runs/{job_id}/output/"
+    assert f"{prefix}job-request.json" in artifact_paths
+    assert f"{prefix}request.json" in artifact_paths
+    assert json.loads((workspace / f"{prefix}job-request.json").read_text(encoding="utf-8")) == start_args
+    assert status["data"]["scope"]["exact"] is False
+    assert status["data"]["scope"]["requested"]["suspectRoles"] == ["PS"]
+    assert status["data"]["scope"]["applied"]["suspectRoles"] == ["PS", "SS"]
+    assert status["data"]["scope"]["unsupported"][0]["code"] == "role_ps_ss_not_separable"
+    assert any("role_ps_ss_not_separable" in w for w in status.get("warnings", []))
+
+
 def test_http_topic_job_persists_the_validated_request(tmp_path, monkeypatch) -> None:
     module, client, secret, workspace = _load_service(tmp_path, monkeypatch, kind="research-topic-selection")
     marker = tmp_path / "agent" / "services" / "task_service.py"
@@ -600,3 +689,121 @@ def test_capabilities_reject_an_uncertified_model(tmp_path, monkeypatch, model):
         json={"action": "capabilities"},
         headers={"Authorization": f"Bearer {_token(secret)}"})
     assert response.json()["error"]["code"] == "specialist_model_config_unavailable"
+
+
+def test_research_knowledge_snapshot_is_optional_and_read_only(tmp_path, monkeypatch):
+    _, _, secret, _ = _load_service(tmp_path, monkeypatch)
+    root = Path(__file__).resolve().parents[2]
+    lab = root / "evals/research-knowledge"
+    monkeypatch.syspath_prepend(str(lab))
+    from bundle import build_bundle
+    from condense import condense
+    from corrections import write_notices
+    from knowledge import records
+
+    monkeypatch.setenv("EVIMED_MCP_ROOT", str(root / "runtime/mcp/evimed-research"))
+    path = tmp_path / "research-knowledge.sqlite"
+    monkeypatch.setenv("EVIMED_RESEARCH_KNOWLEDGE_DB", str(path))
+    sys.modules.pop("evimed_specialist_adapter.evidence_service", None)
+    module = importlib.import_module("evimed_specialist_adapter.evidence_service")
+    monkeypatch.setattr(module, "_pharmacy_database_ready", lambda: True)
+    client = TestClient(module.app)
+    endpoint = "/api/v1/evimed/research-knowledge-search"
+    headers = {"Authorization": f"Bearer {_token(secret)}"}
+
+    def search(query, **filters):
+        response = client.post(endpoint, json=dict(query=query, **filters), headers=headers)
+        assert response.status_code == 200
+        return response.json()
+
+    assert client.post(endpoint, json={"query": "validation"}).status_code == 401
+    for content in (None, b"not a database", b""):
+        if content is not None:
+            path.write_bytes(content)
+        health = client.get("/health").json()
+        assert health["ready"] and health["researchKnowledge"]["status"] == "unavailable"
+        assert "research_knowledge_search" in health["tools"]
+        assert search("validation")["data"] == {"status": "unavailable", "items": []}
+        if content is None:
+            assert not path.exists()
+
+    cards = tmp_path / "cards.jsonl"
+    cards.write_text((lab / "fixtures/cards.jsonl").read_text().replace("blood pressure", "慢性高血压管理"))
+    condense(cards, tmp_path)
+    meta = build_bundle(cards, tmp_path / "objects.jsonl", path, frozen_on="2026-12-13")
+    original = path.read_bytes()
+    health = client.get("/health").json()
+    assert health["ready"] and health["researchKnowledge"] == {"status": "available", **meta}
+    filters = dict(kind="pitfall", tool="meta-analysis", since=2024)
+    result = search("validation", **filters)
+    assert result["status"] == "success"
+    item, = result["data"]["items"]
+    assert item["family_count"] == 30 and item["report_count"] == 40
+    assert item["suggested_tools"]["meta-analysis"] == 16
+    for slug in item["suggested_tools"]:
+        assert search("validation", **{**filters, "tool": slug})["data"]["items"] == [item]
+    assert search("validation", **{**filters, "tool": "analysis"})["data"]["status"] == "empty"
+    assert item["years"] == [2021, 2024]
+    assert len(item["evidence"]) == 8
+    for quote in item["evidence"]:
+        assert quote["quote"] and "section" in quote
+        assert "background" in quote and "suggested_tools" in quote
+        assert quote["url"] == f"https://pmc.ncbi.nlm.nih.gov/articles/{quote['pmcid']}/"
+        assert any(source["id"] == quote["pmcid"] and source["url"] == quote["url"]
+                   for source in result["sources"])
+    for change in (dict(kind="method"), dict(tool="unknown"), dict(since=2025)):
+        assert search("validation", **{**filters, **change})["data"]["status"] == "empty"
+    # A rare quote-only term outranks common words, even with limit applied.
+    top, = search("the equations", limit=1)["data"]["items"]
+    assert top["name"] == "MULTIPLE IMPUTATION"
+    assert "equations" in top["evidence"][0]["quote"] and top["evidence"][0]["section"] == "Methods"
+    assert search("高血压", kind="problem")["data"]["items"]
+    with sqlite3.connect(":memory:") as plain:
+        plain.execute("CREATE VIRTUAL TABLE raw USING fts5(topic)")
+        plain.execute("INSERT INTO raw VALUES ('慢性高血压管理')")
+        assert plain.execute("SELECT count(*) FROM raw WHERE raw MATCH '高血压'").fetchone() == (0,)
+    for query in ("肾脏", '" * () : -', "absentidentifier"):
+        assert search(query)["data"]["status"] == "empty"
+    # The FTS operators below are search text, including quotes and punctuation.
+    assert search('"validation" OR * : (')["data"]["items"]
+    for limit in range(1, 21):
+        hits = search("the validation outcome analysis of in and", limit=limit)["data"]["items"]
+        assert len(hits) == limit
+    # A search that runs out of time says so; it is neither an empty result nor a missing archive (2026-12-13 staging:
+    # the first query on a cold 539 MB snapshot passed the 2 s deadline and read as "unavailable").
+    monkeypatch.setattr(module, "KNOWLEDGE_SEARCH_SECONDS", 0.0)
+    monkeypatch.setattr(module, "KNOWLEDGE_PROGRESS_STEPS", 1)
+    slow = search("the validation outcome analysis of in and")
+    assert slow["status"] == "warning" and slow["data"] == {"status": "timeout", "items": []}
+    monkeypatch.setattr(module, "KNOWLEDGE_SEARCH_SECONDS", 8.0)
+    assert search("the validation outcome analysis of in and")["data"]["items"], "control: in time, the same search answers"
+    for invalid in ({"limit": 0}, {"limit": 21}, {"limit": True}, {"since": "2024"},
+                    {"kind": "finding"}, {"tool": []}, {"query": "a" * 513}):
+        assert client.post(endpoint, json={"query": "bias", **invalid}, headers=headers).status_code == 422
+    assert path.read_bytes() == original
+    # v1 volumes used a single scalar slug. Probe the compatibility branch
+    # separately so a partial slug cannot become a match during migration.
+    with sqlite3.connect(path) as legacy:
+        legacy.execute("UPDATE meta SET source_schema='research-knowledge/v1'")
+        legacy.execute("UPDATE knowledge SET tool='meta-analysis'")
+    assert search("validation", **filters)["data"]["items"] == [item]
+    assert search("validation", tool="analysis")["data"]["status"] == "empty"
+    assert "sourceStatus" not in item
+    assert "no publication-notice check metadata" in result["data"]["sourceStatusMeaning"]
+
+    articles = {str(index): row["pmcid"] for index, row in enumerate(records(cards), start=1)}
+    pmid, pmcid = next((pmid, pmcid) for pmid, pmcid in articles.items()
+                      if pmcid not in {quote["pmcid"] for quote in item["evidence"]})
+    checked = {source: [] for source in articles}
+    notice = dict(kind="corrected", noticePmid="101", noticeDate="2026-12")
+    checked[pmid] = [notice]
+    fetched = "2026-12-14T01:00:00+00:00"
+    write_notices(tmp_path, articles, [dict(fetchedAt=fetched, checked=checked)])
+    meta = build_bundle(cards, tmp_path / "objects.jsonl", path, notices_path=tmp_path / "notices.jsonl")
+    data = search("validation", **filters)["data"]
+    flagged, = data["items"]
+    assert flagged == {**item, "sourceStatus": dict(status="corrected", notices=[
+        dict(pmid=pmid, pmcid=pmcid, **notice, fetchedAt=fetched)
+    ])}
+    assert data["archive"] == meta
+    assert "no linked PubMed notice was found" in data["sourceStatusMeaning"]

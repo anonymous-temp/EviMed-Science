@@ -717,7 +717,7 @@ export class NativeMemoryOverlay {
   /** One replay was tried. @param {string} userId @param {string} archiveUri @param {{ nextAttemptAt: Date, error?: string }} attempt @returns {Promise<number>} attempts so far */
   async noteReplayAttempt(userId, archiveUri, { nextAttemptAt, error = "" }) {
     const result = await this.#query(`UPDATE evimed_memory.native_commits SET attempts=attempts+1, next_attempt_at=$3, error=CASE WHEN $4 = '' THEN error ELSE $4 END,
-      updated_at=clock_timestamp() WHERE user_id=$1 AND archive_uri=$2 RETURNING attempts`,
+      updated_at=clock_timestamp() WHERE user_id=$1 AND archive_uri=$2 AND state IN ('pending', 'failed') RETURNING attempts`,
     [owner(userId), String(archiveUri), nextAttemptAt.toISOString(), String(error ?? "").slice(0, 400)]);
     return Number(result.rows[0]?.attempts) || 0;
   }
@@ -725,13 +725,13 @@ export class NativeMemoryOverlay {
   /** @param {string} userId @param {string} archiveUri @param {string} replayedAs the archive that carries the same messages now */
   async markReplayed(userId, archiveUri, replayedAs) {
     await this.#query(`UPDATE evimed_memory.native_commits SET state='replayed', replayed_as=$3, next_attempt_at=NULL, pending_text=NULL, updated_at=clock_timestamp()
-      WHERE user_id=$1 AND archive_uri=$2`, [owner(userId), String(archiveUri), String(replayedAs)]);
+      WHERE user_id=$1 AND archive_uri=$2 AND state IN ('pending', 'failed')`, [owner(userId), String(archiveUri), String(replayedAs)]);
   }
 
   /** @param {string} userId @param {string} archiveUri @param {string} reason */
   async abandonCommit(userId, archiveUri, reason) {
     await this.#query(`UPDATE evimed_memory.native_commits SET state='abandoned', error=$3, next_attempt_at=NULL, pending_text=NULL, updated_at=clock_timestamp()
-      WHERE user_id=$1 AND archive_uri=$2`, [owner(userId), String(archiveUri), String(reason ?? "").slice(0, 400)]);
+      WHERE user_id=$1 AND archive_uri=$2 AND state IN ('pending', 'failed')`, [owner(userId), String(archiveUri), String(reason ?? "").slice(0, 400)]);
   }
 
   /** How the ledger stands, for readiness: commits by state, and the oldest one still owed something. */

@@ -6,6 +6,7 @@ import time
 import urllib.parse
 import urllib.request
 import public_sources
+from source_identity import evidence_item_id
 
 
 def ask_pair(left, right, timeout=3):
@@ -63,8 +64,8 @@ def annotate(items, *, ask=ask_pair, clock=time.monotonic):
             if not isinstance(result, dict) or result.get("relation") not in {"same_trial", "different"}:
                 unavailable += 1
             elif result["relation"] == "same_trial":
-                links.append({"leftId": left.get("id") or "item-%d" % (index + 1),
-                              "rightId": right.get("id") or "item-%d" % (right_index + 1),
+                links.append({"leftId": evidence_item_id(left),
+                              "rightId": evidence_item_id(right),
                               "leftIndex": index, "rightIndex": right_index,
                               "relation": "suspected_same_trial", "merged": False})
         if limited:

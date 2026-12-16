@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "off-label-analysis",
-  "version": "sha256:5af75e90643b986d983e258dd4ade7f439039b5c275097bdb58d8aa0aadaca5a",
+  "version": "sha256:49b5ea8f18e95b4a02e1968878d8b7d233aca217bc3598e18ae7e51d27fa8066",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 39,
@@ -1623,7 +1623,8 @@
           "labelComparisons": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 7,
+            "maxItems": 42,
+            "description": "One row per label axis and label read. Several versions, products or jurisdictions of one axis may each have a row: only rows of the target jurisdiction decide the classification, and disagreeing versions are reported as a conflict.",
             "items": {
               "type": "object",
               "properties": {
@@ -1662,6 +1663,15 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 128
+                },
+                "labelCoverage": {
+                  "type": "string",
+                  "enum": [
+                    "complete",
+                    "partial",
+                    "not_retrieved"
+                  ],
+                  "description": "Whether the relevant label sections were read in full. Omitting labelCoverage or supplying partial leaves a mismatch unconfirmed for label classification. Supply complete after reading those sections in full so a sourced mismatch can count. Use not_retrieved with an unclear or unassessed axis."
                 },
                 "evidenceIds": {
                   "type": "array",

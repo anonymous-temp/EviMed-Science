@@ -125,7 +125,7 @@ mr_res <- mr(dat, method_list=c("mr_ivw","mr_egger_regression"))
         (tmp_path / (stale_name + suffix)).write_bytes(b"old diagnostic")
     unrelated = tmp_path / "unrelated.pdf"
     unrelated.write_bytes(b"preserve unrelated output")
-    analysis.write_text(script + f'output_dir <- {json.dumps(tmp_path.as_posix())}\n' + _PLOT_BLOCK.format())
+    analysis.write_text(script + f'output_dir <- {json.dumps(tmp_path.as_posix())}\n' + _PRELUDE.format() + _PLOT_BLOCK.format())
     # Portable replay executes through source(), where returned plot lists are
     # not auto-printed, unlike a top-level Rscript expression.
     run_r(f'source({json.dumps(analysis.as_posix())}, local=TRUE)', tmp_path)
