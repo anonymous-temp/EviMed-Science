@@ -268,7 +268,7 @@ else
         const expiresAt = Date.parse(body.data.lease?.expiresAt);
         if (process.argv[1] && (body.data.state !== "idle" || body.data.lease?.requestId !== process.argv[1]
           || !Number.isFinite(expiresAt) || expiresAt <= Date.now()
-          || !drained(a) || !drained(body.data.blockers))) throw new Error("maintenance is not owned and drained");
+          || !drained(a) || !drained(body.data.blockers))) throw new Error("maintenance is not owned and drained: " + JSON.stringify({ state: body.data.state, lease: body.data.lease, activity: a, blockers: body.data.blockers }));
         // `interactive`: the runs and runtimes of projects a researcher owns (maintenanceService.interactiveActivity). When
         // the live release says so, the platform own background work and its leased jobs are reported and do not refuse
         // a switch; a release that does not say (older, or its inspection failed) is asked about everything, as before.
@@ -288,7 +288,7 @@ else
   case "$ACTIVITY" in
     unknown*)
       if [ -n "$MAINTENANCE_REQUEST_ID" ]; then
-        echo "  REFUSED: maintenance activity is unknown; current has not moved"
+        echo "  REFUSED: maintenance activity is unknown (${ACTIVITY#unknown }); current has not moved"
         exit 3
       fi
       echo "  WARNING: could not read the live release's activity (${ACTIVITY#unknown }); switching without the check" ;;

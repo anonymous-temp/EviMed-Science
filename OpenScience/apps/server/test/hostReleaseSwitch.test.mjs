@@ -270,7 +270,7 @@ async function host({ restartDoesNotHelp = false, imageDigestMatches = true, wal
   return { root, rel };
 }
 
-function runSwitch(root, flags = [], target = NEW) {
+function runSwitch(root, flags = [], target = NEW, extraEnv = {}) {
   // The release's `.env` is the only source of the probe URLs: `node
   // --env-file` never overrides a variable the caller already has.
   const env = { ...process.env };
@@ -278,6 +278,7 @@ function runSwitch(root, flags = [], target = NEW) {
   delete env.OPEN_SCIENCE_GEO_PROBE_URL;
   delete env.OPEN_SCIENCE_GEO_SOCIAL_URL;
   delete env.OPEN_SCIENCE_MANAGED_BROWSER_ENABLED;
+  delete env.EVIMED_SWITCH_WALK_IMAGE;
   return new Promise((resolve) => {
     execFile("bash", [path.join(repoRoot, "scripts/ops/host-release-switch.sh"), target, ...flags], {
       env: {
@@ -287,6 +288,7 @@ function runSwitch(root, flags = [], target = NEW) {
         EVIMED_COMPOSE_PROJECT: PROJECT,
         FAKE_DOCKER_STATE: path.join(root, "docker-state.json"),
         FAKE_DOCKER_LOG: path.join(root, "docker.log"),
+        ...extraEnv,
       },
       timeout: 60_000,
     }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }));
@@ -433,6 +435,23 @@ test("the live pages are walked after the switch, and a failed walk says the rel
   }
 });
 
+test("the operator can name the image the walk runs in; without it the walk uses the release's runtime image (2026-12-16)", { skip }, async () => {
+  // Release 748a: the walk could not register inside the DSH 0.3 runtime image, so it was run by hand from the previous
+  // image. EVIMED_SWITCH_WALK_IMAGE names that image for the switch; the release itself is unchanged.
+  const { root } = await host({ walkExit: 0 });
+  try {
+    const result = await runSwitch(root, ["--no-prune"], NEW, { EVIMED_SWITCH_WALK_IMAGE: "open-science-runtime:walk-pinned" });
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    const calls = await readFile(path.join(root, "docker.log"), "utf8");
+    const walk = calls.split("\n").find((line) => line.startsWith("run ") && line.includes("--entrypoint sh"));
+    assert.ok(walk, "the walk ran in a container");
+    assert.match(walk, /open-science-runtime:walk-pinned/);
+    assert.doesNotMatch(walk, /open-science-runtime:x-1cf308956b6e/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("the walk is mounted with every file it imports, and an old ui-walk.env cannot decide whom it signs in as", { skip }, async () => {
   // The walk is the one file the container is given; each relative import it makes (the throwaway-account helper) is mounted beside it,
   // or the first release after an import is added would end 「UI WALK COULD NOT RUN」 for a missing module.
@@ -568,11 +587,14 @@ test("the switch names the release it replaces `previous`, a plan leaves `previo
     const { live, plan, report } = researchFixture(JSON.parse(await readFile(path.join(root, "releases", NEW,
       "OpenScience/deploy/web/release-manifest.json"), "utf8")));
     await writeFile(path.join(liveWeb, "release-manifest.json"), JSON.stringify(live));
-    for (const flags of [["--plan"], ["--allow-active"], ["--rollback"]]) {
-      const refused = await runSwitch(root, flags);
-      assert.notEqual(refused.code, 0);
-      assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
-    }
+    // Owner 2026-12-16: no paired proof is a label, not a refusal; a plan still only looks, a rollback still needs `previous`.
+    const unproven = await runSwitch(root, ["--plan"]);
+    assert.equal(unproven.code, 0, unproven.stdout + unproven.stderr);
+    assert.match(unproven.stdout, /research qualification: no paired proof for \S+ \(label only; the switch continues\)/);
+    assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
+    const rollback = await runSwitch(root, ["--rollback"]);
+    assert.notEqual(rollback.code, 0);
+    assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
     await mkdir(proof);
     await writeFile(path.join(proof, "plan.json"), JSON.stringify(plan));
     const badReport = structuredClone(report);
@@ -685,6 +707,8 @@ test("a maintenance switch refuses unknown activity and preserves the lease when
       const calls = await readFile(path.join(root, "docker.log"), "utf8");
       assert.ok(!calls.includes(`restart ${PROJECT}-open-science-release-receipt-1`));
       if (scenario.activity) assert.doesNotMatch(result.stdout, /=== current -> /);
+      // 2026-12-16: two production refusals printed no cause; the refusal names what the live release answered.
+      if (scenario.activity) assert.match(result.stdout, /REFUSED: maintenance activity is unknown \(HTTP 503\); current has not moved/);
     } finally { await rm(root, { recursive: true, force: true }); }
   }
 });
@@ -996,7 +1020,7 @@ test("an upgrade qualified under maintenance (with sub-118 non-regressing scores
     await writeFile(path.join(proof, "report.json"), JSON.stringify(regressed));
     const held = await runSwitch(root, ["--no-prune", "--allow-active"]);
     assert.notEqual(held.code, 0);
-    assert.match(held.stdout, /research qualification missing or failed; current has not moved/);
+    assert.match(held.stdout, /research qualification failed; current has not moved/);
     assert.equal(path.basename(await realpath(path.join(root, "current"))), before);
 
     // Positive control: non-regressing maintenance report passes --plan (even with active runs) and --allow-active upgrade.

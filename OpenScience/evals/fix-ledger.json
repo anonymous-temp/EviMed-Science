@@ -5170,6 +5170,32 @@
   "test": "scripts/ops/test/researchQualificationLabel.test.mjs::counterexample kept: a proof that exists and fails still stops the switch",
   "note": "No proof: the switch continues and prints a label. A proof that fails: refused unless shared/ops-source-<rev>/qualification/OWNER-OVERRIDE names the decision.",
   "class": "guard"
+ },
+ {
+  "id": "OPS-1216-WALK-IMAGE",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(ops): the release walk image can be named by the operator",
+  "source": [
+   "Release 748a 2026-12-16: the post-switch UI walk could not register an account inside the DSH 0.3 runtime image (Node 24.24); it was run by hand from the 673c runtime image. Follow-up release f4242c77b1b1 walked with EVIMED_SWITCH_WALK_IMAGE and registered its account."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/hostReleaseSwitch.test.mjs::the operator can name the image the walk runs in; without it the walk uses the release's runtime image (2026-12-16)",
+  "note": "Default unchanged: the walk runs in the release's own runtime image (OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE from the live web). Removal: when the walk registers inside the 0.3 runtime image (repair-list-1216 #19), drop the override from the release kit.",
+  "class": "config"
+ },
+ {
+  "id": "OPS-1216-REFUSAL-CAUSE",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(ops): a refused switch names what the live release answered about work in flight",
+  "source": [
+   "Follow-up release f4242c77b1b1 2026-12-16 15:25Z and 15:27Z: the switch refused twice with 'maintenance activity is unknown' although the window's own status read showed the lease owned and drained; the cause was swallowed. The third window passed ('nothing in flight')."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/hostReleaseSwitch.test.mjs::a maintenance switch refuses unknown activity and preserves the lease when health or release fails",
+  "note": "The refusal is unchanged (unknown activity under a lease still stops the switch); it now prints the answer: HTTP status, or the state, lease, activity and blockers that were not owned and drained.",
+  "class": "error-mapping"
  }
  ]
 }
