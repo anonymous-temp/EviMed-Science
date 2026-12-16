@@ -5221,6 +5221,19 @@
   "test": "apps/server/test/engineRunLiveness.test.mjs::another conversation's live run does not keep a job whose own conversation is over",
   "note": "The gateway refuses an engine credential (403 model_gateway_engine_run_ended) once every run of the job's conversation has been terminal for 10 minutes, or the account, project or conversation is gone; a continuation (another live run of the same conversation) keeps it, an unknown or runless credential is never refused, and a store that cannot answer stops nothing. Engines fail fast on the refusal (bounded 3-5 retries), which ends the job and frees the slot; no engine image changes. Remaining from #11b: an explicit cancel for jobs still queued for a slot.",
   "class": "lifecycle"
+ },
+ {
+  "id": "OPS-1216-BACKUP-CADENCE",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(backup): a sidecar restart waits for the backup cadence, and backups run at the lowest CPU priority",
+  "source": [
+   "Release evimed-77861e6b4788-1 2026-12-16: every release switch recreates the backup sidecar and each start took a full data archive at once (one finished 17:24Z, the 18:20Z switch began the next), over an hour at normal priority on the 4-core host beside a scheduled pg_dump; runtime starts timed out at 120 s (a 104-122 s stall inside the start) and the live check failed four times until the backups were reniced."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/backupSchedulerCadence.test.mjs::a start within the interval after the last success waits for the cadence and takes no archive",
+  "note": "The scheduler's first cycle waits until lastSuccessAt + interval (run-once is unchanged); a deployment with no success or an older one backs up at once (positive control). Backup children get os.setPriority 19. Open: the host units' pg_dump runs inside the postgres container at normal priority (docker exec), at 02:47/03:31 Beijing time.",
+  "class": "lifecycle"
  }
  ]
 }
