@@ -701,7 +701,9 @@ if [ ! -f "$WALK_ENV" ]; then
   finish 0
 fi
 echo "=== walk the live pages ==="
-walk_image=$(timeout "$EXEC_TIMEOUT" docker exec "$WEB_CONTAINER" printenv OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE)
+# The walk image only supplies Chromium, Playwright and Node; under the 0.3 runtime image (Node 24.24) Playwright's request
+# context answered "socket hang up" on registration (2026-12-16), so an operator may name a known-good image.
+walk_image="${EVIMED_SWITCH_WALK_IMAGE:-$(timeout "$EXEC_TIMEOUT" docker exec "$WEB_CONTAINER" printenv OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE)}"
 walk_out="${ROOT}/shared/ui-walk/${NEW}"
 mkdir -p "$walk_out"
 set +e
