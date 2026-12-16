@@ -5234,6 +5234,19 @@
   "test": "apps/server/test/backupSchedulerCadence.test.mjs::a start within the interval after the last success waits for the cadence and takes no archive",
   "note": "The scheduler's first cycle waits until lastSuccessAt + interval (run-once is unchanged); a deployment with no success or an older one backs up at once (positive control). Backup children get os.setPriority 19. Open: the host units' pg_dump runs inside the postgres container at normal priority (docker exec), at 02:47/03:31 Beijing time.",
   "class": "lifecycle"
+ },
+ {
+  "id": "CI-1216-NODE-BASE-MIRROR",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(ci): the extension SDK build uses the pinned node base under whichever registry name the daemon holds",
+  "source": [
+   "PR #41/#42 web CI 2026-12-16, 'Prepare immutable extension acceptance inputs' failed in 4 of 6 runs: the runner's Docker Hub login was refused ('incorrect username or password', then 'too many failed login attempts'); the cowork build recovered on the docker.m.daocloud.io mirror (overlay/build.sh), the SDK build's FROM then pulled the same digest from Docker Hub and failed, skipping product-state, billing, extension-boundary, compatibility, compliance, audit and frontend steps."
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/prepareExtensionAcceptance.test.mjs::the SDK build uses the pinned node base under whichever name the daemon holds it (Docker Hub refused the runner, 2026-12-16)",
+  "note": "Same bytes either way (pinned by digest); Docker Hub's name first; neither held keeps the old behaviour.",
+  "class": "dependency"
  }
  ]
 }

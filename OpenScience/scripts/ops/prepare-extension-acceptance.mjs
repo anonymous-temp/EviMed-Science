@@ -19,6 +19,16 @@ export const ACCEPTANCE_NODE_BASES = Object.freeze({
 });
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const fail = message => { throw new Error('extension_acceptance_prepare: ' + message); };
+/** The pinned node base as this daemon holds it: Docker Hub's name, or the mirror's name for the same digest when the
+ * cowork build had to fall back to the mirror (overlay/build.sh). 2026-12-16: the CI runner's Docker Hub login was refused
+ * ("incorrect username or password", then "too many failed login attempts"); the cowork build recovered on the mirror and
+ * the SDK build's FROM then failed on the very digest the daemon already held under the mirror's name. Same bytes either
+ * way: the reference is pinned by digest. Neither held: Docker Hub's name, as before. */
+export function localNodeBase(platform, held) {
+  const pinned = ACCEPTANCE_NODE_BASES[acceptancePlatform(platform)];
+  for (const ref of [pinned, 'docker.m.daocloud.io/library/' + pinned]) if (held(ref)) return ref;
+  return pinned;
+}
 /** Closed operator build platform; images/argv/env are never preparation inputs. */
 export function acceptancePlatform(value) { if (!Object.hasOwn(ACCEPTANCE_NODE_BASES, value)) fail('unsupported platform');return value; }
 function closed(value, keys) { if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).sort().join() !== [...keys].sort().join()) fail('input fields'); }
@@ -186,7 +196,7 @@ export async function prepareExtensionAcceptance({ platform = 'linux/amd64', out
   const sdkTag='evimed-extension-sdk-acceptance:'+runId+'-'+randomUUID();
   if(runtimeFixtureBase){const base=JSON.parse(await command('docker',['image','inspect',runtimeFixtureBase.imageId]))[0];verifyAcceptanceImage(base,platform);if(base.Config.Labels?.['org.opencontainers.image.revision']!==runtimeFixtureBase.sourceRevision)fail('runtime fixture base source');}
   const proxyArgs=env.DOCKER_CONTEXT==='colima-evimed-extension-acceptance'?['--build-arg','HTTP_PROXY=http://192.168.5.2:7890','--build-arg','HTTPS_PROXY=http://192.168.5.2:7890','--build-arg','NO_PROXY=localhost,127.0.0.1']:[];
-  await command('docker',['build',...proxyArgs,'--memory','1g','--memory-swap','1g','--cpu-period','100000','--cpu-quota','100000','--platform',platform,'--build-arg',runtimeFixtureBase?'RUNTIME_IMAGE='+runtimeFixtureBase.imageId:'NODE_IMAGE='+ACCEPTANCE_NODE_BASES[platform],'-t',sdkTag,context],900000,{env:{...env,DOCKER_BUILDKIT:'0'},capture:false,interrupted:recovery});
+  await command('docker',['build',...proxyArgs,'--memory','1g','--memory-swap','1g','--cpu-period','100000','--cpu-quota','100000','--platform',platform,'--build-arg',runtimeFixtureBase?'RUNTIME_IMAGE='+runtimeFixtureBase.imageId:'NODE_IMAGE='+localNodeBase(platform,ref=>{try{execFileSync('docker',['image','inspect','--format','{{.Id}}',ref],{env,stdio:['ignore','ignore','ignore'],timeout:30000});return true;}catch{return false;}}),'-t',sdkTag,context],900000,{env:{...env,DOCKER_BUILDKIT:'0'},capture:false,interrupted:recovery});
   const sdk=JSON.parse(await command('docker',['image','inspect',sdkTag]))[0], nativeSdkImageId=verifyAcceptanceImage(sdk,platform);
   // Snapshot execution is bounded/joined by its fixed container identity.
   let id;let parsed;let snapshotError;let createRequested=false;const snapshotName='evimed-acceptance-snapshot-'+runId;
