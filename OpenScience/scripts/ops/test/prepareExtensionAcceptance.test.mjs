@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { acceptancePlatform, validatePreparedAcceptanceInputs, verifyAcquiredSource, preparationEnvironment, verifyAcceptanceImage, ACCEPTANCE_NODE_BASES, runPreparationCommand, localNodeBase } from '../prepare-extension-acceptance.mjs';
+import { acceptancePlatform, validatePreparedAcceptanceInputs, verifyAcquiredSource, preparationEnvironment, verifyAcceptanceImage, ACCEPTANCE_NODE_BASES, ACCEPTANCE_SDK_NODE_BASES, runPreparationCommand, localNodeBase, presentNodeBase } from '../prepare-extension-acceptance.mjs';
 const dshVersion=JSON.parse(await fs.readFile(new URL('../../../deps-version.json',import.meta.url),'utf8')).dsh.version;
 const hex='a'.repeat(64),digest='sha256:'+hex;
 const input=()=>({schemaVersion:1,platform:'linux/amd64',sourceCommit:'b'.repeat(40),dshVersion,images:{coworkImageId:digest,nativeSdkImageId:digest,nativeKernelImageId:digest},artifact:{closureExpectedSHA:hex,integrity:digest,runnerSHA:hex,policySHA:hex,inventorySHA:hex,adapterDigest:digest,artifactDigest:digest},fixtures:{catalogueSnapshotPath:'fixtures/catalogue-snapshot.json',catalogueSnapshotSHA:hex},qualification:'unverified'});
@@ -63,4 +63,19 @@ test('the SDK build uses the pinned node base under whichever name the daemon ho
  assert.equal(localNodeBase('linux/amd64',()=>false),pinned,'neither held: as before');
  assert(mirror.endsWith(pinned.slice(pinned.indexOf('@'))),'the same digest');
  assert.throws(()=>localNodeBase('linux/386',()=>true));
+});
+test('the SDK fixture runs the Node line the pinned kernel requires, by digest on both platforms (DSH 0.3: ^24.22.3)',async()=>{
+ const deps=JSON.parse(await fs.readFile(new URL('../../../deps-version.json',import.meta.url),'utf8'));
+ for(const platform of ['linux/amd64','linux/arm64']){
+  const ref=ACCEPTANCE_SDK_NODE_BASES[platform],[major,minor]=ref.match(/^node:(\d+)\.(\d+)\.\d+-bookworm-slim@sha256:[a-f0-9]{64}$/).slice(1).map(Number);
+  assert(major>24||(major===24&&minor>=22),ref);
+ }
+ assert.equal(deps.dsh.version,'0.3.0-rc.2','move this base with the kernel pin');
+});
+test('a base the daemon holds under neither name is pulled from Docker Hub, then from the mirror',async()=>{
+ const pinned=ACCEPTANCE_SDK_NODE_BASES['linux/amd64'],mirror='docker.m.daocloud.io/library/'+pinned,held=new Set(),pulls=[];
+ const refused=async ref=>{pulls.push(ref);if(ref===pinned)throw new Error('unauthorized');held.add(ref);};
+ assert.equal(await presentNodeBase('linux/amd64',ref=>held.has(ref),refused,ACCEPTANCE_SDK_NODE_BASES),mirror);
+ assert.deepEqual(pulls,[pinned,mirror]);
+ assert.equal(await presentNodeBase('linux/amd64',ref=>held.has(ref),async()=>{throw new Error('pulled again');},ACCEPTANCE_SDK_NODE_BASES),mirror,'held: no pull');
 });

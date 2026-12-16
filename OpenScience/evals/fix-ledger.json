@@ -5247,6 +5247,19 @@
   "test": "scripts/ops/test/prepareExtensionAcceptance.test.mjs::the SDK build uses the pinned node base under whichever name the daemon holds it (Docker Hub refused the runner, 2026-12-16)",
   "note": "Same bytes either way (pinned by digest); Docker Hub's name first; neither held keeps the old behaviour.",
   "class": "dependency"
+ },
+ {
+  "id": "CI-1216-SDK-FIXTURE-NODE24",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(ci): the extension SDK fixture runs on Node 24.24, as the DSH 0.3 kernel it installs requires",
+  "source": [
+   "PR #42 web CI 2026-12-16 (run 49917135030), once the node base resolved: the extension SDK fixture installed @deepseek-ai/dsh@0.3.0-rc.2 on node:22.23.2 (npm EBADENGINE: required ^24.22.3 || >=26.13.1) and stopped with fixture_kernel_closure_differs against kernel-closure-times-0.3.0-rc.2.json. The DSH 0.3 port moved the runtime image and CI to Node 24.24.0 but not this fixture base; no 0.3 CI run had reached the step before."
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/prepareExtensionAcceptance.test.mjs::the SDK fixture runs the Node line the pinned kernel requires, by digest on both platforms (DSH 0.3: ^24.22.3)",
+  "note": "ACCEPTANCE_SDK_NODE_BASES = node:24.24.0-bookworm-slim by per-platform digest (amd64 987aaf3d, arm64 e373d4d3), pulled from Docker Hub then the mirror when the daemon holds neither; the Cowork vendor build keeps its Node 22 base.",
+  "class": "dependency"
  }
  ]
 }
