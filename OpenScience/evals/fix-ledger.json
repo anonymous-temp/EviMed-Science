@@ -5208,6 +5208,19 @@
   ],
   "kind": "not-property-testable",
   "reason": "dependency"
+ },
+ {
+  "id": "ENGINE-1216-RUN-ENDED",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(gateway): an engine job whose conversation is over stops at its next model call",
+  "source": [
+   "Repair list 2026-12-16 #11 (seen live 12-15/16): a specialist job kept running after its run or account ended, held the engine's single slot for up to the three-hour wall clock, later runs waited 'queued' through their whole budget, and an orphaned meta-analysis job spent 836 model requests (CNY 15.35) nobody read."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/engineRunLiveness.test.mjs::another conversation's live run does not keep a job whose own conversation is over",
+  "note": "The gateway refuses an engine credential (403 model_gateway_engine_run_ended) once every run of the job's conversation has been terminal for 10 minutes, or the account, project or conversation is gone; a continuation (another live run of the same conversation) keeps it, an unknown or runless credential is never refused, and a store that cannot answer stops nothing. Engines fail fast on the refusal (bounded 3-5 retries), which ends the job and frees the slot; no engine image changes. Remaining from #11b: an explicit cancel for jobs still queued for a slot.",
+  "class": "lifecycle"
  }
  ]
 }

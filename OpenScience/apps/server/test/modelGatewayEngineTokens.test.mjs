@@ -159,7 +159,8 @@ function ledger(events) {
 }
 
 async function gatewayCall(t, { cfg = config(), token, path = "/internal/model/v1/chat/completions", body, upstreamBodies = [],
-  attributeRun = async () => { throw new Error("an engine call must not re-guess its run"); }, events = [], usageLedger = null } = {}) {
+  attributeRun = async () => { throw new Error("an engine call must not re-guess its run"); }, events = [], usageLedger = null,
+  engineRunLive = null } = {}) {
   const upstream = await listen(t, async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -171,7 +172,7 @@ async function gatewayCall(t, { cfg = config(), token, path = "/internal/model/v
       usage: { prompt_tokens: 40, completion_tokens: 12, prompt_cache_hit_tokens: 10, prompt_cache_miss_tokens: 30 } }));
   });
   const base = await listen(t, createModelGatewayHandler({ ...cfg, deepseekBaseUrl: upstream }, runtimeManager(), {
-    usageLedger: usageLedger ?? ledger(events), attributeRun, runPurpose: async () => "kernel",
+    usageLedger: usageLedger ?? ledger(events), attributeRun, runPurpose: async () => "kernel", engineRunLive,
   }));
   return fetch(`${base}${path}`, {
     method: "POST",
@@ -244,6 +245,27 @@ test("the gateway refuses engine credentials with the lever off, on the Messages
     attributeRun: async () => "run_interactive" });
   assert.equal(runtime.status, 200);
   assert.deepEqual([events[0].input.runId, events[0].input.purpose], ["run_interactive", "kernel"]);
+});
+
+test("an engine job whose conversation is over is refused before anything is sent or held; a live one and a runless one pass (2026-12-16)", async (t) => {
+  // Repair list 2026-12-16 #11: a job outlived its run for hours, held the engine's slot and kept spending model calls.
+  const asked = [];
+  const engineRunLive = async (caller) => { asked.push([caller.userId, caller.projectId, caller.runId]); return caller.runId !== "run_over"; };
+  const events = [];
+  const upstreamBodies = [];
+  const refused = await gatewayCall(t, { token: engineToken({ runId: "run_over" }), events, upstreamBodies, engineRunLive });
+  assert.equal(refused.status, 403);
+  assert.equal((await refused.json()).error?.code ?? null, "model_gateway_engine_run_ended");
+  assert.deepEqual(events, [], "nothing is reserved for a refused job");
+  assert.equal(upstreamBodies.length, 0, "the provider is not called");
+  assert.equal((await gatewayCall(t, { token: engineToken(), events, upstreamBodies, engineRunLive })).status, 200);
+  const runless = issueEngineModelToken({ secret: gatewaySecret, userId: "user-1", projectId: "project-1",
+    kind: "bibliometric-analysis", jobId, ttlSeconds: 3600 }).token;
+  assert.equal((await gatewayCall(t, { token: runless, events, upstreamBodies, engineRunLive })).status, 200);
+  assert.deepEqual(asked, [["user-1", "project-1", "run_over"], ["user-1", "project-1", "run_started_it"]], "a credential without a run is not asked about");
+  // A runtime's own call is never asked: the liveness is about engine jobs.
+  assert.equal((await gatewayCall(t, { token: "runtime-token", events, attributeRun: async () => "run_interactive",
+    engineRunLive: async () => { throw new Error("a runtime call must not be asked"); } })).status, 200);
 });
 
 test("different engine jobs retain their signed reasoning choice despite interleaved bodies", async t => {

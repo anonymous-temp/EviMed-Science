@@ -187,6 +187,7 @@ import { persistExecutedToolEdges, persistToolTraces } from "./toolExecutionEdge
 import { PLATFORM_PUBLISHER_USER_ID, CONNECTOR_CREDENTIAL_IDS, MIN_PASSWORD_LENGTH, accountMonthStart, conversationTurnRouteReason, deliverableDir, deliverableIdOfPath, geoCardProducer, geoDisclosurePerson, geoMetricDefinition, geoPublishableText, geoVisibleQuestionOfReason, isChargeableResearchRun, isConversationTurnRun, isResearcherOwnedWork, isVerificationRun, meetsPasswordMinimum, mountedMethodDigest, runRoleOf, RUN_TIME_BUDGET_MINUTES, runTimeBudgetMinutes, usagePurposeOfRun, VCR_STEP_CAPABILITIES } from "@evimed/domain";
 import { requestedSourceScope, ResearchSessionStore } from "./researchSessions.mjs";
 import { boundConversationNote, prepareResearchContext } from "./researchContext.mjs";
+import { createEngineRunLiveness } from "./engineRunLiveness.mjs";
 import { preservedConversationHistory } from "./conversationHistory.mjs";
 import { resolveConversationSourceScope, sourceConversationContext } from "./sourceConversationContext.mjs";
 import { SOURCE_SCOPE_UNAVAILABLE_CONTEXT } from "@evimed/domain";
@@ -5966,6 +5967,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     runPurpose,
     serviceCaller: openVikingModelCaller,
     onModelCall: typeof overrides.modelGatewayOnCall === 'function' ? overrides.modelGatewayOnCall : null,
+    engineRunLive: createEngineRunLiveness({ store, agentRuns }),
   });
   // A specialist engine's spend, reported by its adapter when a job ends (X1
   // purpose `engine`): the runtime calls engines directly, so this is the one
