@@ -17,7 +17,7 @@ export const ACCEPTANCE_NODE_BASES = Object.freeze({
   'linux/amd64': 'node:22.23.2-bookworm-slim@sha256:43aeff40f4afc22e83f7589a2f37e111cff5ca84529571f1c8415bcc5fcc21b2',
   'linux/arm64': 'node:22.23.2-bookworm-slim@sha256:f71fb9ca71b1b47d4d1a009af78147ed6cdc74f9c7cfc36cbde78ff985169051',
 });
-/** The SDK fixture's base: the kernel it installs is DSH 0.3.0-rc.2, which requires Node ^24.22.3 (deps-version.json), and on
+/** The SDK fixture's base: the kernel it installs (deps-version.json `dsh`) requires Node ^24.22.3 from the 0.3 line on, and on
  * Node 22 its closure resolves differently (`fixture_kernel_closure_differs`, 2026-12-16). The runtime image and CI run 24.24.0.
  * The Cowork vendor build keeps its own Node 22 base (overlay/build.sh). */
 export const ACCEPTANCE_SDK_NODE_BASES = Object.freeze({
