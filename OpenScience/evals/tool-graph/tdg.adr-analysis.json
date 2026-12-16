@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "adr-analysis",
-  "version": "sha256:a15d4969cd416481ec77547290c2f2db77ceb2cb5947ba446f071842bcb65cfa",
+  "version": "sha256:0b8bb87c5c2b6b3a8b6d4867659c84092b693e606178b9089e1fe9e7cf76844f",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 31,
@@ -947,7 +947,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 45,
-            "description": "Only for action=status polling. Omit on start and capabilities; start returns the jobId without waiting. The call returns as soon as the job ends or its reported stage changes, or after this many seconds; the result's data.waited says which, and data.elapsedSeconds and data.progress show where the job is."
+            "description": "Only for action=status polling. Omit on start and capabilities; start returns the jobId without waiting. The call returns as soon as the job ends or its reported stage changes, or after this many seconds; the result's data.waited says which, and data.elapsedSeconds and data.progress show where the job is. While the job is still working the server holds each status call 30-120 s itself (longer with each poll), so call status again directly; do not sleep between polls."
           },
           "outputLanguage": {
             "type": "string",

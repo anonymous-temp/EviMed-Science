@@ -164,7 +164,7 @@ STATUS_WAIT_SECONDS = {
     "type": "integer",
     "minimum": 0,
     "maximum": STATUS_WAIT_MAX_SECONDS,
-    "description": "Only for action=status polling. Omit on start and capabilities; start returns the jobId without waiting. The call returns as soon as the job ends or its reported stage changes, or after this many seconds; the result's data.waited says which, and data.elapsedSeconds and data.progress show where the job is.",
+    "description": "Only for action=status polling. Omit on start and capabilities; start returns the jobId without waiting. The call returns as soon as the job ends or its reported stage changes, or after this many seconds; the result's data.waited says which, and data.elapsedSeconds and data.progress show where the job is. While the job is still working the server holds each status call 30-120 s itself (longer with each poll), so call status again directly; do not sleep between polls.",
 }
 
 ACTION = {"type": "string", "enum": ["requirements", "retrieve", "compile"]}
@@ -2171,36 +2171,126 @@ def _progress_signature(result):
     return (data.get("jobStatus"), progress.get("stage"), progress.get("percent"))
 
 
-def _managed_status_with_wait(status_call, arguments):
+#: How long the server holds one status call of a managed job that is still queued or running, by how many such answers
+#: this process has already given for that job: 30 s, then 60, 90 and 120 s for every later poll. A model that omitted
+#: `waitSeconds` (or asked for 0) polled a queued meta-analysis 836 times in one run (2026-12-15: about 15M input tokens,
+#: CNY 15 of model spend for a job that had not started); the hold is the server's, so the count of model turns a long job
+#: costs is bounded by its duration over 120 s whatever the model asks. 120 s plus one adapter call stays inside the
+#: kernel's 180 s MCP tool-call timeout (`MCP_TOOL_CALL_TIMEOUT_MS`, apps/server/src/dshProfilePatch.mjs).
+STATUS_HOLD_SECONDS = (30, 60, 90, 120)
+#: The longest wait handed to an adapter in one request while the server holds a call, so a cancelled call is let go
+#: within this many seconds; the adapter's own long poll answers early when the job changes.
+STATUS_ADAPTER_CHUNK_SECONDS = 15
+#: The managed job tools whose `status` the hold applies to.
+MANAGED_JOB_TOOLS = frozenset({"meta_analysis", *specialist_jobs.SPECS})
+_STATUS_POLLS = {}
+_STATUS_POLLS_LIMIT = 512
+_STATUS_POLLS_LOCK = threading.Lock()
+#: The running tool call's cancellation event, set by `notifications/cancelled` for its request id (see `handle_request`).
+_CALL = threading.local()
+_CANCELS = {}
+_CANCELS_LIMIT = 256
+_CANCELS_LOCK = threading.Lock()
+
+
+def _cancel_event(request_id):
+    """The cancellation event of one request id, made on first use by either the call or its cancellation (they race)."""
+    key = json.dumps(request_id)
+    with _CANCELS_LOCK:
+        event = _CANCELS.get(key)
+        if event is None:
+            event = _CANCELS[key] = threading.Event()
+            while len(_CANCELS) > _CANCELS_LIMIT:
+                _CANCELS.pop(next(iter(_CANCELS)))
+        return event
+
+
+def _forget_cancel(request_id):
+    with _CANCELS_LOCK:
+        _CANCELS.pop(json.dumps(request_id), None)
+
+
+def _status_hold_seconds(key):
+    """The hold for the next status call of the job `key`: grows with every answer that found it still working."""
+    with _STATUS_POLLS_LOCK:
+        count = _STATUS_POLLS.get(key, 0)
+    return STATUS_HOLD_SECONDS[min(count, len(STATUS_HOLD_SECONDS) - 1)]
+
+
+def _note_status_answer(key, ended):
+    """Count an answer for the job `key`; an ended job is forgotten. The table is bounded (oldest entry dropped)."""
+    with _STATUS_POLLS_LOCK:
+        if ended:
+            _STATUS_POLLS.pop(key, None)
+            return
+        count = _STATUS_POLLS.pop(key, 0) + 1
+        _STATUS_POLLS[key] = count
+        while len(_STATUS_POLLS) > _STATUS_POLLS_LIMIT:
+            _STATUS_POLLS.pop(next(iter(_STATUS_POLLS)))
+
+
+def _held_status(name, status_call, arguments, forward_wait=False):
+    """A managed job's status call, held by the server for `_status_hold_seconds` while the job is still working."""
+    key = (name, str(arguments.get("jobId") or ""))
+    result = _managed_status_with_wait(
+        status_call, arguments, hold_seconds=_status_hold_seconds(key), forward_wait=forward_wait,
+    )
+    _note_status_answer(key, _progress_signature(result)[0] not in {"queued", "running"})
+    return result
+
+
+def _managed_status_with_wait(status_call, arguments, hold_seconds=0, forward_wait=False, cancel=None):
     """Wait for a managed job to change, up to `waitSeconds`, instead of a fixed sleep.
 
     Returns at once when the job has ended (or was already past `running` when asked), and as soon as its status, the
     engine's reported stage or its percent differ from the first read; otherwise at the bound. The result says which
     of the three ended the wait, so the model does not poll blindly (liveness: every wait has a bound and a reason).
+
+    `hold_seconds` is the server's own floor: the bound is the longer of it and `waitSeconds`, and a change ends the
+    wait only once the hold has passed (an ended job still returns at once). With `forward_wait` the status call is an
+    adapter that long-polls itself, so each read asks it to wait up to `STATUS_ADAPTER_CHUNK_SECONDS` rather than being
+    repeated every second. A cancelled tool call (`notifications/cancelled`) ends the wait at the next read.
     """
-    wait_seconds = int(arguments.get("waitSeconds", 0))
+    if cancel is None:
+        cancel = getattr(_CALL, "cancel", None)
+    requested = int(arguments.get("waitSeconds", 0))
+    hold = max(0, int(hold_seconds))
+    wait_seconds = max(requested, hold)
     call_arguments = {key: value for key, value in arguments.items() if key != "waitSeconds"}
     clock = time.monotonic
     started = clock()
     deadline = started + wait_seconds
     first = None
     while True:
-        result = status_call(call_arguments)
+        asked = clock() if forward_wait else None
+        if forward_wait:
+            chunk = int(min(STATUS_ADAPTER_CHUNK_SECONDS, max(0.0, deadline - asked)))
+            result = status_call({**call_arguments, **({"waitSeconds": chunk} if chunk > 0 else {})})
+        else:
+            result = status_call(call_arguments)
         signature = _progress_signature(result)
         ended = signature[0] not in {"queued", "running"}
         if first is None:
             first = signature
         changed = signature != first
         now = clock()
-        if ended or changed or now >= deadline:
-            reason = "job_ended" if ended else "state_changed" if changed else "time_limit"
+        cancelled = cancel is not None and cancel.is_set()
+        if ended or cancelled or (changed and now - started >= hold) or now >= deadline:
+            reason = ("job_ended" if ended else "cancelled" if cancelled
+                      else "state_changed" if changed and now < deadline else "time_limit")
             data = result.get("data")
             if wait_seconds > 0 and isinstance(data, dict):
                 result = {**result, "data": {**data, "waited": {
-                    "requestedSeconds": wait_seconds, "waitedSeconds": round(now - started, 1), "endedBy": reason,
+                    "requestedSeconds": requested, "waitedSeconds": round(now - started, 1), "endedBy": reason,
+                    **({"heldSeconds": hold} if hold else {}),
                 }}}
             return result
-        time.sleep(min(1.0, max(0.0, deadline - now)))
+        # An adapter that waited answers when it is ready; one that answered at once is not asked again within the second.
+        pause = 0.0 if asked is not None and now - asked >= 1.0 else min(1.0, max(0.0, deadline - now))
+        if cancel is None:
+            time.sleep(pause)
+        elif cancel.wait(pause):
+            continue
 
 
 # The tools whose bodies take the session's execution context. The kernel-side
@@ -2787,7 +2877,7 @@ def _dispatch(name, arguments, execution_context=None):
         )
     if name == "meta_analysis" and not os.environ.get("EVIMED_META_ANALYSIS_URL", "").strip():
         if arguments.get("action") == "status":
-            return _managed_status_with_wait(meta_agent.status_job, arguments)
+            return _held_status(name, meta_agent.status_job, arguments)
         return meta_agent.call(arguments, execution_context=execution_context) if execution_context else meta_agent.call(arguments)
     if name == "literature_search" and not any(arguments.get(key) for key in ("query", "relation", "pmids")):
         return failure(
@@ -2881,10 +2971,12 @@ def _dispatch(name, arguments, execution_context=None):
         return _public_adapter_call(name, arguments)
     if name in specialist_jobs.SPECS and not os.environ.get(ADAPTER_ENV[name], "").strip():
         if arguments.get("action") == "status":
-            return _managed_status_with_wait(
-                lambda value: specialist_jobs.status_job(name, value), arguments
-            )
+            return _held_status(name, lambda value: specialist_jobs.status_job(name, value), arguments)
         return specialist_jobs.call(name, arguments, execution_context=execution_context) if execution_context else specialist_jobs.call(name, arguments)
+    if name in MANAGED_JOB_TOOLS and arguments.get("action") == "status":
+        return _held_status(name, lambda value: (
+            _adapter_call(name, value, execution_context=execution_context) if execution_context is not None
+            else _adapter_call(name, value)), arguments, forward_wait=True)
     return (_adapter_call(name, arguments, execution_context=execution_context) if execution_context is not None
             else _adapter_call(name, arguments))
 
@@ -3036,6 +3128,12 @@ def handle_request(request):
     request_id = request.get("id")
     if method == "notifications/initialized":
         return None
+    if method == "notifications/cancelled":
+        # The client gave up on a call (its turn was stopped or timed out): a status wait in progress lets go at its next read.
+        params = request.get("params")
+        if isinstance(params, dict) and isinstance(params.get("requestId"), (str, int)) and not isinstance(params.get("requestId"), bool):
+            _cancel_event(params["requestId"]).set()
+        return None
     if "id" not in request:
         return None
     if method == "initialize":
@@ -3054,7 +3152,12 @@ def handle_request(request):
         params = request.get("params")
         if not isinstance(params, dict) or not isinstance(params.get("name"), str):
             return _rpc_error(request_id, -32602, "Invalid tools/call parameters")
-        result = call_tool(params["name"], params.get("arguments", {}))
+        _CALL.cancel = _cancel_event(request_id)
+        try:
+            result = call_tool(params["name"], params.get("arguments", {}))
+        finally:
+            _CALL.cancel = None
+            _forget_cancel(request_id)
         return {
             "jsonrpc": "2.0",
             "id": request_id,
