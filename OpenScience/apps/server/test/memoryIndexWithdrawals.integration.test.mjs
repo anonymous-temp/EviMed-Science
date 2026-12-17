@@ -207,3 +207,57 @@ test("the index worker drains what is owed, on its own cadence and when asked, a
   await worker.reconcile();
   await worker.close();
 });
+
+test("an enqueued, re-enqueued, or retried withdrawal is immediately claimable without timestamptz(3) rounding pushing next_attempt_at past clock_timestamp()", options, async () => {
+  const baseLedger = new MemoryIndexWithdrawals({ database, openViking: indexDouble() });
+  await baseLedger.migrate();
+  await clear();
+  await database.transaction(async (client) => {
+    const txDb = {
+      query: (/** @type {string} */ text, /** @type {unknown[]} */ values = []) => client.query(text, values),
+      transaction: async (/** @type {(c: any) => Promise<any>} */ fn) => fn(client),
+    };
+    const index = indexDouble();
+    const txLedger = new MemoryIndexWithdrawals({ database: txDb, openViking: index });
+    await txLedger.migrate();
+    let enqueueMisses = 0;
+    let conflictMisses = 0;
+    let retryStalledMisses = 0;
+    const trials = 100;
+    for (let i = 0; i < trials; i += 1) {
+      // 1. Fresh enqueue (column DEFAULT clock_timestamp()) -> immediate drain.
+      const uri = projectMemoryUri(owner, `due-${i}-${randomUUID().slice(0, 8)}`);
+      await txLedger.enqueue(client, owner, [uri]);
+      const fresh = await txLedger.drain();
+      if (fresh.removed !== 1) enqueueMisses += 1;
+      await client.query("DELETE FROM evimed_memory.index_withdrawals WHERE user_id=$1 AND uri=$2", [owner, uri]);
+
+      // 2. Positive control: a future-scheduled withdrawal is NOT claimed early.
+      const futureUri = projectMemoryUri(owner, `future-${i}-${randomUUID().slice(0, 8)}`);
+      await client.query(`INSERT INTO evimed_memory.index_withdrawals(id,user_id,uri,next_attempt_at)
+        VALUES ($1,$2,$3,clock_timestamp() + interval '60 seconds')`, [randomUUID(), owner, futureUri]);
+      const premature = await txLedger.drain();
+      assert.equal(premature.removed, 0, "a future-scheduled withdrawal must not be claimed early");
+
+      // 3. Re-enqueue on conflict (ON CONFLICT DO UPDATE SET next_attempt_at=clock_timestamp()) -> immediate drain.
+      await txLedger.enqueue(client, owner, [futureUri]);
+      const conflict = await txLedger.drain();
+      if (conflict.removed !== 1) conflictMisses += 1;
+      await client.query("DELETE FROM evimed_memory.index_withdrawals WHERE user_id=$1 AND uri=$2", [owner, futureUri]);
+
+      // 4. retryStalled (SET next_attempt_at=clock_timestamp()) -> immediate drain.
+      const stalledUri = projectMemoryUri(owner, `stalled-${i}-${randomUUID().slice(0, 8)}`);
+      await client.query(`INSERT INTO evimed_memory.index_withdrawals(id,user_id,uri,attempts,next_attempt_at,stalled_at)
+        VALUES ($1,$2,$3,3,clock_timestamp() + interval '60 seconds',clock_timestamp())`, [randomUUID(), owner, stalledUri]);
+      assert.equal(await txLedger.retryStalled(), 1);
+      const retried = await txLedger.drain();
+      if (retried.removed !== 1) retryStalledMisses += 1;
+      await client.query("DELETE FROM evimed_memory.index_withdrawals WHERE user_id=$1 AND uri=$2", [owner, stalledUri]);
+    }
+    assert.deepEqual(
+      { enqueueMisses, conflictMisses, retryStalledMisses },
+      { enqueueMisses: 0, conflictMisses: 0, retryStalledMisses: 0 },
+      `withdrawal immediate claims missed out of ${trials} trials`,
+    );
+  });
+});

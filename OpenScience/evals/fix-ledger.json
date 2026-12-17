@@ -5314,6 +5314,32 @@
   "class": "time"
  },
  {
+  "id": "OPS-1217-WALK-NODE24-TLS",
+  "commit": null,
+  "date": "2026-12-17",
+  "subject": "fix(walk): adapt Playwright's HttpsHappyEyeballsAgent to synchronous tls.connect for Node 24.24 hasPendingRead",
+  "source": [
+   "Production release switch 2026-12-16/17 (open-science-runtime:dsh-0.3.0-rc.2-uv-0.11.26-77861e6b4788, Node v24.24.0, Playwright 1.58.0): ui-walk.mjs failed on POST /api/auth/register with apiRequestContext.post: socket hang up before any request reached nginx, while the previous runtime image (Node v24.22.2, same Playwright 1.58.0) and curl/fetch succeeded. Reproduced in both images against science.evimed.com and a local worker-thread TLS server: Node 24.24.0 added Agent.hasPendingRead(socket) in node:_http_client onSocketNT (CVE-2026-105481), while Playwright's HttpsHappyEyeballsAgent hands TLSSocket to Node's agent asynchronously on TCP connect (socket.connecting === false, _secureEstablished === false), so TLS ServerHello bytes arriving before onSocketNT trigger ECONNRESET."
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/uiWalkPlaywrightHttpsAgent.test.mjs::adaptPlaywrightHttpsAgent replaces Playwright's async connect-event TLS handoff with synchronous tls.connect (2026-12-17: Node 24.24 hasPendingRead socket hang up)",
+  "note": "adaptPlaywrightHttpsAgent replaces Playwright's HttpsHappyEyeballsAgent.createConnection with synchronous tls.connect (avoiding https.Agent TLS session-cache resumption, whose empty peerCertificate.subject crashes Playwright fetch.js securityDetails). Keeps Node 24's autoSelectFamily Happy Eyeballs and hasPendingRead guard on reused keep-alive sockets intact; EVIMED_SWITCH_WALK_IMAGE remains available as an operator lever.",
+  "class": "dependency"
+ },
+ {
+  "id": "DUE-1217-TIMESTAMPTZ3-ROUNDING",
+  "commit": null,
+  "date": "2026-12-17",
+  "subject": "fix(server): compare timestamptz(3) due-time claims against ::timestamptz(3) so due-now rows are never skipped",
+  "source": [
+   "Class audit following PR #45 (IM-1217-TASK-DUE-ROUNDING). PostgreSQL half-up rounds microsecond clock_timestamp()/statement_timestamp() into timestamptz(3) columns by up to 500 us into the future (~50% of writes). Four claim/selection paths compared timestamptz(3) due columns against unrounded clocks and skipped rows made due in the same millisecond: evimed_product.jobs.run_after in ProductJobs (3/100 default, 15/100 bringForward, 11/100 rearm misses) and ExtensionOperationService (17/100 misses), evimed_memory.index_withdrawals.next_attempt_at in MemoryIndexWithdrawals (5/100 enqueue, 22/100 conflict, 22/100 retryStalled misses), and evimed_memory.native_commits.next_attempt_at in NativeMemoryOverlay (8/100 failCommit misses)."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/productStore.integration.test.mjs::a product job made due now (default, rearm, bringForward) is immediately claimable without timestamptz(3) rounding pushing it past the claim clock",
+  "note": "All timestamptz(3) due-time claim queries (ProductJobs.claim/#anythingToClaim/bringForward, ExtensionOperationService.claim, MemoryIndexWithdrawals.drain, NativeMemoryOverlay.openCommits, and ChannelStore.claimTasks) now cast the comparison clock to ::timestamptz(3); monotonic rounding guarantees no earlier write compares greater without requiring DDL migrations or per-writer truncation. Covered by deterministic PG property tests across productStore, extensionOperation, memoryIndexWithdrawals, nativeMemory, and channelStore (each with a future-scheduled positive control).",
+  "class": "time"
+ },
+ {
   "id": "WEB-1217-ZONE-PREVIEW-MEMBERSHIP-RACE",
   "commit": null,
   "date": "2026-12-17",
