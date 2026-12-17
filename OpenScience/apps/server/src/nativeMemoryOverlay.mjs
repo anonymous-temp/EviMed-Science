@@ -584,8 +584,9 @@ export class NativeMemoryOverlay {
    * @param {{ limit?: number, userId?: string | null, now?: Date | null }} [options] `now`: the moment a replay is due by (the database's clock when absent)
    */
   async openCommits({ limit = 50, userId = null, now = null } = {}) {
+    // `next_attempt_at` is timestamptz(3); compare at that precision (`::timestamptz(3)`, monotonic rounding) so a failed commit made due now in the same millisecond is never skipped.
     const result = await this.#query(`SELECT * FROM evimed_memory.native_commits
-      WHERE ((state = 'pending') OR (state = 'failed' AND (next_attempt_at IS NULL OR next_attempt_at <= COALESCE($3::timestamptz, clock_timestamp()))))
+      WHERE ((state = 'pending') OR (state = 'failed' AND (next_attempt_at IS NULL OR next_attempt_at <= COALESCE($3::timestamptz, clock_timestamp())::timestamptz(3))))
         AND ($2::text IS NULL OR user_id = $2)
       ORDER BY created_at LIMIT $1`, [Math.max(1, Math.min(500, Math.trunc(Number(limit)) || 50)), userId == null ? null : owner(userId), now ? now.toISOString() : null]);
     return result.rows.map(publicCommit);

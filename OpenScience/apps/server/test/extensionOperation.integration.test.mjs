@@ -479,3 +479,44 @@ test('maintenance drain refuses new claims while previously dispatched joined wo
     await assert.rejects(f.service.submit({...f.auth,invocation:{callId:'new-during-drain'}},{...f.request,idempotencyKey:'new-during-drain'}),{code:'product_state_unavailable'});
   } finally { await f.close(); }
 });
+
+test('a queued extension-execute job made due now is immediately claimable without timestamptz(3) rounding pushing it past clock_timestamp()', options, async () => {
+  const f=await fixture();
+  try {
+    await f.service.claim('warmup');
+    await f.db.transaction(async (client) => {
+      const txDb = {
+        query: (text, values = []) => client.query(text, values),
+        transaction: async (fn) => fn(client),
+        withTransactionClient: (_client, fn) => fn(),
+      };
+      const txService = new ExtensionOperationService({
+        database: txDb,
+        dataDir: f.service.dataDir,
+        signingSecret: 'test-only-long-purpose-bound-secret-string',
+        generations: f.service.generations,
+        resolveInvocation: f.service.resolveInvocation,
+        resources: f.service.resources,
+        controller: f.controller,
+      });
+      await txService.claim('warmup');
+      let misses=0;
+      const trials=100;
+      for(let i=0;i<trials;i+=1){
+        const id=`ext_due_${i}_${randomUUID().slice(0,8)}`;
+        await client.query(`INSERT INTO evimed_product.jobs(id,user_id,project_id,kind,payload,idempotency_key)
+          VALUES ($1,'alice','p','extension-execute','{"cancelRequested":false}'::jsonb,$2)`,[id,`key_${id}`]);
+        const claimed=await txService.claim('worker-due');
+        if(claimed?.id!==id)misses+=1;
+        await client.query('DELETE FROM evimed_product.jobs WHERE id=$1',[id]);
+      }
+      // Positive control: a genuinely future-scheduled extension-execute job is NOT claimed early.
+      const futureId=`ext_future_${randomUUID().slice(0,8)}`;
+      await client.query(`INSERT INTO evimed_product.jobs(id,user_id,project_id,kind,payload,idempotency_key,run_after)
+        VALUES ($1,'alice','p','extension-execute','{"cancelRequested":false}'::jsonb,$2,clock_timestamp()+interval '60 seconds')`,[futureId,`key_${futureId}`]);
+      assert.equal(await txService.claim('worker-due'),null,'a future-scheduled extension-execute job must not be claimed early');
+      await client.query('DELETE FROM evimed_product.jobs WHERE id=$1',[futureId]);
+      assert.equal(misses,0,`extension-execute claim missed ${misses}/${trials} immediate claims`);
+    });
+  } finally { await f.close(); }
+});

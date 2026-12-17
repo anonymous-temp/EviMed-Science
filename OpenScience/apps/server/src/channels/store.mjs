@@ -22,12 +22,13 @@
  * Secrets are never here: an app secret or a push token lives in the
  * per-user credential store and a binding holds only its reference.
  *
- * Claims compare against the database's own clock, never the process's, and
- * "due now" timestamps (`tasks.next_check_at` on insert and `wakeTask`)
- * truncate `clock_timestamp()` to whole milliseconds before storing into
- * `timestamptz(3)`: otherwise PostgreSQL rounds half-up by up to 500 µs into
- * the future, and a claim in that same millisecond comparing against unrounded
- * `clock_timestamp()` misses a row that is already due.
+ * Claims compare against the database's own clock rounded to the column's
+ * precision (`clock_timestamp()::timestamptz(3)`), never the process's:
+ * PostgreSQL half-up rounds microsecond timestamps into `timestamptz(3)` by up
+ * to 500 µs, and rounding is monotonic so a due-now value stored earlier can
+ * never compare greater than the rounded claim clock. `tasks.next_check_at`
+ * also retains its write-side millisecond truncation from PR #45 as compatible
+ * defense-in-depth (keeping its column-default invariant).
  *
  * @module channels/store
  */
@@ -556,7 +557,7 @@ export class ChannelStore {
   async claimTasks({ owner, leaseMs, limit = 10 }) {
     const { rows } = await this.query(`WITH due AS (
         SELECT id FROM evimed_channels.tasks
-        WHERE status IN ('running','delivering') AND next_check_at <= clock_timestamp()
+        WHERE status IN ('running','delivering') AND next_check_at <= clock_timestamp()::timestamptz(3)
           AND (lease_expires_at IS NULL OR lease_expires_at < clock_timestamp())
         ORDER BY next_check_at, id FOR UPDATE SKIP LOCKED LIMIT $1
       ) UPDATE evimed_channels.tasks t SET lease_owner=$2,
