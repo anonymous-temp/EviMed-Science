@@ -205,6 +205,22 @@ export function closureDrift(installed, pins) {
  * @param {{ scripts?: boolean, dir?: string }} [options] `scripts` runs the install scripts (native addons) — a kernel that is going to be run; `dir` is where the closure goes
  * @returns {Promise<string>} its `node_modules`
  */
+/**
+ * Whether a package's own `os` / `cpu` fields exclude this platform, as npm reads them (a name allows, `!name` excludes).
+ * npm skips such an optional member on install while a lock-only resolution records it: the 0.3 closure's
+ * `dsh-cua-macos` declares `os: ["darwin"]`, so a Linux install holds one member fewer than the recorded closure.
+ * @param {{ os?: string | string[], cpu?: string | string[] }} [meta] @param {string} [platform] @param {string} [arch]
+ */
+export function platformExcludes(meta = {}, platform = process.platform, arch = process.arch) {
+  const excludes = (list, value) => {
+    const items = [].concat(list ?? []).filter((item) => typeof item === "string" && item);
+    const blocked = items.filter((item) => item.startsWith("!")).map((item) => item.slice(1));
+    const allowed = items.filter((item) => !item.startsWith("!"));
+    return blocked.includes(value) || (allowed.length > 0 && !allowed.includes(value));
+  };
+  return excludes(meta.os, platform) || excludes(meta.cpu, arch);
+}
+
 export async function installKernel(pins, options = {}) {
   const dir = options.dir ?? mkdtempSync(path.join(os.tmpdir(), "evimed-kernel-"));
   writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "evimed-kernel-probe", private: true }, null, 2));

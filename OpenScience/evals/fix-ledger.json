@@ -5260,6 +5260,19 @@
   "test": "scripts/ops/test/prepareExtensionAcceptance.test.mjs::the SDK fixture runs the Node line the pinned kernel requires, by digest on both platforms (DSH 0.3: ^24.22.3)",
   "note": "ACCEPTANCE_SDK_NODE_BASES = node:24.24.0-bookworm-slim by per-platform digest (amd64 987aaf3d, arm64 e373d4d3), pulled from Docker Hub then the mirror when the daemon holds neither; the Cowork vendor build keeps its Node 22 base.",
   "class": "dependency"
+ },
+ {
+  "id": "CI-1216-CLOSURE-PLATFORM",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(ci): the SDK fixture's closure check accepts a member npm skips because the package itself excludes this platform",
+  "source": [
+   "PR #42 web CI 2026-12-16 (run 49928178969), on Node 24: the SDK fixture still stopped with fixture_kernel_closure_differs. Reproduced on the dev box with kernel-install.mjs install: 378 dsh packages installed against 379 recorded; the one missing is @deepseek-ai/dsh-cua-macos (os: [\"darwin\"]), which npm skips on Linux while the lock-only closure records it. Every installed name and version matched the record."
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/kernelInstallCutoff.test.mjs::a closure member whose own os/cpu fields exclude the platform is the one npm may skip (2026-12-16: dsh-cua-macos)",
+  "note": "A recorded member absent from the install is accepted only when its own os/cpu fields (npm view, one field per call) exclude this platform; every other difference in count, name or version still refuses.",
+  "class": "dependency"
  }
  ]
 }
