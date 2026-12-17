@@ -128,3 +128,24 @@ test('a missing heading receipt cannot authorize historical whole-file recovery'
   assert.equal(f.revisions.length, 0);
   assert.ok(f.rows.every(row => !row.undoneAt));
 });
+
+test('releaseUnfoundedInstructionHolds skips the exclusive write fence when no holds are eligible, and takes it when one is', async () => {
+  const f = fixture();
+  let fenceCalls = 0;
+  f.overlay.database = {
+    withoutTransactionClient: async () => { fenceCalls += 1; throw new Error('unexpected fence'); },
+  };
+  // Empty holds: never touches the write fence.
+  f.overlay.unfoundedInstructionRevisions = async () => [];
+  await f.store.releaseUnfoundedInstructionHolds('u');
+  assert.equal(fenceCalls, 0);
+  // Ineligible hold (unreceipted heading): never touches the write fence.
+  const ineligible = f.rows.map(row => ({ ...row, before: `# Profile\n- ${text}` }));
+  f.overlay.unfoundedInstructionRevisions = async () => ineligible;
+  await f.store.releaseUnfoundedInstructionHolds('u');
+  assert.equal(fenceCalls, 0);
+  // Positive control: an eligible hold DOES enter the write fence.
+  f.overlay.unfoundedInstructionRevisions = async () => f.rows;
+  await assert.rejects(f.store.releaseUnfoundedInstructionHolds('u'), /unexpected fence/);
+  assert.equal(fenceCalls, 1);
+});

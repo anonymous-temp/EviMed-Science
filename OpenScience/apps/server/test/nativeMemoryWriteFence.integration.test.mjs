@@ -169,3 +169,123 @@ test('a shared writer inside a caller\'s transaction keeps a cleanup out until t
     { status: 409, code: 'memory_source_cleanup_busy' });
   done.open(); await cleanup;
 });
+
+test('no-op background maintenance (instruction hold release and idle consolidation) takes no native writer lease, while real work still fences exclusively', options, async t => {
+  const { database } = await fixture(t);
+  const { NativeMemoryStore } = await import('../src/nativeMemoryStore.mjs');
+  const { NativeMemoryConsolidation } = await import('../src/nativeMemoryConsolidation.mjs');
+  const { lineFingerprint } = await import('../src/nativeMemoryOverlay.mjs');
+  // Seed the native_writer_leases table once so we can count rows directly during each phase.
+  await withNativeMemoryWrite(database, 'fence-a', async () => 'migrated');
+  const leaseCount = async () => (await database.query("SELECT count(*)::int AS n FROM evimed_memory.native_writer_leases WHERE user_id='fence-a'")).rows[0].n;
+
+  // --- 1. NativeMemoryStore.releaseUnfoundedInstructionHolds ---
+  const root = 'viking://user/fence-a/memories', uri = `${root}/profile.md`, text = 'I swim on Wednesday evenings.';
+  const makeHoldStore = (revisionsFn, readFn = async () => null) => {
+    const files = new Map();
+    const sessions = {
+      configured: true, userRoot: () => 'viking://user/fence-a', memoryRoot: () => root, engineUser: () => 'fence-a',
+      read: async (_user, target) => readFn(target, files), replace: async (_user, target, body) => files.set(target, body),
+      remove: async (_user, target) => files.delete(target), rebuildMemoryDirectory: async () => {}, setTags: async () => {},
+    };
+    const overlay = {
+      configured: true, database,
+      unfoundedInstructionRevisions: revisionsFn,
+      revision: async () => null,
+      markUndone: async () => {}, addRevision: async row => row, upsertFile: async () => {}, syncOrigins: async () => {},
+      removals: async () => [], removalOrigins: async () => [],
+      queueSummaryInvalidation: async () => [], completeSummaryInvalidation: async () => {},
+    };
+    const store = new NativeMemoryStore({ sessions, overlay });
+    store.instructionWriteCheck = async (_user, _file, body) => body;
+    return { store, files };
+  };
+
+  // Counterexamples: neither empty holds nor ineligible holds (unreceipted heading) may take a lease.
+  for (const [label, rows] of [
+    ['empty holds', []],
+    ['ineligible hold without heading receipt', [{ id: '1', uri, memoryType: 'profile', before: `# Profile\n- ${text}`, after: null, unfoundedFingerprints: new Set([lineFingerprint(text)]) }]],
+  ]) {
+    const checking = gate(), proceed = gate();
+    const { store } = makeHoldStore(async () => { checking.open(); await proceed.promise; return rows; });
+    const pass = store.releaseUnfoundedInstructionHolds('fence-a');
+    await checking.promise;
+    assert.equal(await leaseCount(), 0, `${label}: must not acquire a lease while checking`);
+    assert.equal(await withNativeMemoryWrite(database, 'fence-a', async () => 'shared-ok'), 'shared-ok', `${label}: concurrent shared write must succeed`);
+    assert.equal(await withNativeMemoryWrite(database, 'fence-a', async () => 'excl-ok', { exclusive: true }), 'excl-ok', `${label}: concurrent exclusive write must succeed`);
+    proceed.open();
+    await pass;
+    assert.equal(await leaseCount(), 0, `${label}: no lease left behind`);
+  }
+
+  // Positive control: an eligible unfounded hold DOES hold an exclusive lease while restoring, blocking concurrent writers.
+  const restoring = gate(), releaseRestore = gate();
+  let calls = 0;
+  const eligibleRow = { id: '2', uri, memoryType: 'profile', before: `- ${text}`, after: null, unfoundedFingerprints: new Set([lineFingerprint(text)]) };
+  const { store: activeStore, files } = makeHoldStore(
+    async () => (calls++ < 2 ? [eligibleRow] : []),
+    async (target, map) => { restoring.open(); await releaseRestore.promise; return map.get(target) ?? null; },
+  );
+  const restoringPass = activeStore.releaseUnfoundedInstructionHolds('fence-a');
+  await restoring.promise;
+  assert.equal(await leaseCount(), 1, 'eligible hold restoration holds an exclusive writer lease');
+  await assert.rejects(withNativeMemoryWrite(database, 'fence-a', async () => 'blocked'), { status: 409, code: 'memory_source_cleanup_busy' },
+    'concurrent shared writer is turned away while eligible hold restoration runs');
+  releaseRestore.open();
+  await restoringPass;
+  assert.match(files.get(uri) ?? '', /Wednesday/);
+  assert.equal(await leaseCount(), 0, 'exclusive lease is released after restoration');
+
+  // --- 2. NativeMemoryConsolidation.tick with exclusive mode enabled ---
+  const now = new Date('2026-12-17T10:00:00.000Z');
+  const makeConsolidation = ({ enabled = true, state, settings = { learningPaused: false }, latestCommitAt = null, onState = null, onTree = null }) => new NativeMemoryConsolidation(/** @type {any} */ ({
+    config: { nativeMemoryConsolidationEnabled: enabled, memoryEngineEnabled: true, memoryProfileNameDedupeEnabled: true },
+    now: () => now,
+    memorySettings: { settings: async () => settings },
+    sessions: { configured: true, memoryRoot: () => root, tree: async () => (onTree ? onTree() : []) },
+    resources: { configured: true },
+    overlay: {
+      configured: true, database,
+      consolidationState: async () => (onState ? onState(state) : state),
+      hasUnprovenNativeWrites: async () => false,
+      pendingSummaryInvalidations: async () => [],
+      commitsOf: async () => (latestCommitAt ? [{ createdAt: latestCommitAt }] : []),
+      claimConsolidation: async () => true,
+      noteConsolidationChecked: async () => {},
+    },
+    ingest: async () => ({ added: 0, updated: 0, deleted: 0 }),
+  }));
+
+  // Counterexamples: off, not_due (within 7d interval), and held_back (recent commit quiet window) take no lease.
+  assert.equal(await makeConsolidation({ enabled: false, state: {} }).tick('fence-a'), 'off');
+  assert.equal(await leaseCount(), 0);
+  for (const [label, params, expected] of [
+    ['not_due', { state: { consolidatedAt: '2026-12-16T00:00:00.000Z', checkedAt: null, leaseUntil: null, task: null, fingerprint: null } }, 'not_due'],
+    ['held_back', { state: { consolidatedAt: null, checkedAt: null, leaseUntil: null, task: null, fingerprint: null }, latestCommitAt: '2026-12-17T09:59:00.000Z' }, 'held_back'],
+  ]) {
+    const checking = gate(), proceed = gate();
+    const consolidation = makeConsolidation({ ...params, onState: async (state) => { checking.open(); await proceed.promise; return state; } });
+    const ticked = consolidation.tick('fence-a');
+    await checking.promise;
+    assert.equal(await leaseCount(), 0, `${label}: idle consolidation must not acquire an exclusive lease`);
+    assert.equal(await withNativeMemoryWrite(database, 'fence-a', async () => 'shared-ok'), 'shared-ok', `${label}: concurrent write must succeed`);
+    proceed.open();
+    assert.equal(await ticked, expected);
+    assert.equal(await leaseCount(), 0);
+  }
+
+  // Positive control: a due, eligible consolidation tick DOES acquire the exclusive fence while running.
+  const scanning = gate(), finishScan = gate();
+  const dueConsolidation = makeConsolidation({
+    state: { consolidatedAt: null, checkedAt: null, leaseUntil: null, task: null, fingerprint: null },
+    onTree: async () => { scanning.open(); await finishScan.promise; return []; },
+  });
+  const dueTick = dueConsolidation.tick('fence-a');
+  await scanning.promise;
+  assert.equal(await leaseCount(), 1, 'due consolidation holds the exclusive writer lease while checking/submitting');
+  await assert.rejects(withNativeMemoryWrite(database, 'fence-a', async () => 'blocked'), { status: 409, code: 'memory_source_cleanup_busy' },
+    'concurrent shared writer is turned away while due exclusive consolidation runs');
+  finishScan.open();
+  assert.equal(await dueTick, 'too_few');
+  assert.equal(await leaseCount(), 0, 'exclusive lease is released after due consolidation finishes');
+});
