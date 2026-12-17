@@ -238,12 +238,13 @@ export class ExtensionOperationService {
     await migrateProductStore(this.database);
     // Nothing queued to run means nothing to admit: the two advisory locks and the call to the host's controller are not taken for a poll
     // that cannot claim (the heavy-work lock held 7 of 200 samples on production while workers polled an empty queue, 2026-12-11).
-    const queued = await this.database.query("SELECT 1 FROM evimed_product.jobs WHERE kind='extension-execute' AND status='queued' AND run_after<=clock_timestamp() AND payload->>'cancelRequested'='false' LIMIT 1");
+    // Compare `run_after` (timestamptz(3)) against `clock_timestamp()::timestamptz(3)` (monotonic rounding) so a row written in the same millisecond is never skipped.
+    const queued = await this.database.query("SELECT 1 FROM evimed_product.jobs WHERE kind='extension-execute' AND status='queued' AND run_after<=clock_timestamp()::timestamptz(3) AND payload->>'cancelRequested'='false' LIMIT 1");
     if (!queued.rows.length) return null;
     return this.database.transaction(client => this.database.withTransactionClient(client, async () => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-extension-operations'))");
       if (!(await maintenanceAllowsClaims(client)) || !await heavyWorkAdmission(client, 'render') || !(await this.controller.admissionAvailable())) return null;
-      const row = (await client.query("SELECT id FROM evimed_product.jobs WHERE kind='extension-execute' AND status='queued' AND run_after<=clock_timestamp() AND payload->>'cancelRequested'='false' ORDER BY run_after,id FOR UPDATE SKIP LOCKED LIMIT 1")).rows[0];
+      const row = (await client.query("SELECT id FROM evimed_product.jobs WHERE kind='extension-execute' AND status='queued' AND run_after<=clock_timestamp()::timestamptz(3) AND payload->>'cancelRequested'='false' ORDER BY run_after,id FOR UPDATE SKIP LOCKED LIMIT 1")).rows[0];
       if (!row) return null;
       const token = randomUUID();
       const updated = await client.query("UPDATE evimed_product.jobs SET status='running',worker_id=$2,lease_token=$3,lease_expires_at=clock_timestamp()+($4::int*interval '1 millisecond'),attempts=attempts+1 WHERE id=$1 AND status='queued' RETURNING user_id", [row.id, workerId, token, this.leaseMs]);

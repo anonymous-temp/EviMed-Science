@@ -504,3 +504,45 @@ test("the files of another named project are what a project's conversation does 
     "the catch-all is inside no project: it reads no named project's files");
   await assert.rejects(overlay.otherProjectUris(userId, "p-outreach", 1), /memory_index_listing_too_large|exceeds/);
 });
+
+test("a failed native commit is immediately returned by openCommits without timestamptz(3) rounding pushing next_attempt_at past clock_timestamp()", options, async (t) => {
+  const { userId, overlay } = await fixture(t);
+  await overlay.openCommits({ userId, limit: 1 });
+  await database.transaction(async (client) => {
+    const txDb = {
+      query: (/** @type {string} */ text, /** @type {unknown[]} */ values = []) => client.query(text, values),
+      transaction: async (/** @type {(c: any) => Promise<any>} */ fn) => fn(client),
+    };
+    const txOverlay = new NativeMemoryOverlay({ database: txDb });
+    await txOverlay.openCommits({ userId, limit: 1 });
+    let recordFailedMisses = 0;
+    let failCommitMisses = 0;
+    const trials = 100;
+    for (let i = 0; i < trials; i += 1) {
+      const archiveUri = `viking://session/evimed/${userId}/due-${i}-${randomUUID().slice(0, 8)}/archive_001`;
+      // 1. recordCommit with state='failed' writes next_attempt_at=clock_timestamp() -> immediate openCommits().
+      await txOverlay.recordCommit({
+        userId, archiveUri, engineSession: `sess_${i}`, origin: "gateway", state: "failed", error: "transient",
+      });
+      const openAfterRecord = await txOverlay.openCommits({ userId, limit: 10 });
+      if (!openAfterRecord.some((row) => row.archiveUri === archiveUri)) recordFailedMisses += 1;
+
+      // 2. Positive control: a failed commit scheduled in the future is NOT returned early.
+      await txOverlay.failCommit(userId, archiveUri, { error: "backoff", nextAttemptAt: new Date(Date.now() + 60_000) });
+      const premature = await txOverlay.openCommits({ userId, limit: 10 });
+      assert.equal(premature.some((row) => row.archiveUri === archiveUri), false, "a future-scheduled failed commit must not be returned early");
+
+      // 3. failCommit without nextAttemptAt writes next_attempt_at=clock_timestamp() -> immediate openCommits().
+      await txOverlay.failCommit(userId, archiveUri, { error: "due-now" });
+      const openAfterFail = await txOverlay.openCommits({ userId, limit: 10 });
+      if (!openAfterFail.some((row) => row.archiveUri === archiveUri)) failCommitMisses += 1;
+
+      await client.query("DELETE FROM evimed_memory.native_commits WHERE user_id=$1 AND archive_uri=$2", [userId, archiveUri]);
+    }
+    assert.deepEqual(
+      { recordFailedMisses, failCommitMisses },
+      { recordFailedMisses: 0, failCommitMisses: 0 },
+      `failed native commit immediate openCommits missed out of ${trials} trials`,
+    );
+  });
+});

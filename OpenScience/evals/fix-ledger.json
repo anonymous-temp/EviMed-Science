@@ -5327,6 +5327,19 @@
   "class": "dependency"
  },
  {
+  "id": "DUE-1217-TIMESTAMPTZ3-ROUNDING",
+  "commit": null,
+  "date": "2026-12-17",
+  "subject": "fix(server): compare timestamptz(3) due-time claims against ::timestamptz(3) so due-now rows are never skipped",
+  "source": [
+   "Class audit following PR #45 (IM-1217-TASK-DUE-ROUNDING). PostgreSQL half-up rounds microsecond clock_timestamp()/statement_timestamp() into timestamptz(3) columns by up to 500 us into the future (~50% of writes). Four claim/selection paths compared timestamptz(3) due columns against unrounded clocks and skipped rows made due in the same millisecond: evimed_product.jobs.run_after in ProductJobs (3/100 default, 15/100 bringForward, 11/100 rearm misses) and ExtensionOperationService (17/100 misses), evimed_memory.index_withdrawals.next_attempt_at in MemoryIndexWithdrawals (5/100 enqueue, 22/100 conflict, 22/100 retryStalled misses), and evimed_memory.native_commits.next_attempt_at in NativeMemoryOverlay (8/100 failCommit misses)."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/productStore.integration.test.mjs::a product job made due now (default, rearm, bringForward) is immediately claimable without timestamptz(3) rounding pushing it past the claim clock",
+  "note": "All timestamptz(3) due-time claim queries (ProductJobs.claim/#anythingToClaim/bringForward, ExtensionOperationService.claim, MemoryIndexWithdrawals.drain, NativeMemoryOverlay.openCommits, and ChannelStore.claimTasks) now cast the comparison clock to ::timestamptz(3); monotonic rounding guarantees no earlier write compares greater without requiring DDL migrations or per-writer truncation. Covered by deterministic PG property tests across productStore, extensionOperation, memoryIndexWithdrawals, nativeMemory, and channelStore (each with a future-scheduled positive control).",
+  "class": "time"
+ },
+ {
   "id": "MEM-1217-NOOP-WRITE-FENCE",
   "commit": null,
   "date": "2026-12-17",
