@@ -226,7 +226,7 @@ test("adaptPlaywrightHttpsAgent replaces Playwright's async connect-event TLS ha
     for (let i = 0; i < 10 && !sawHangUp; i += 1) {
       agent.destroy();
       try {
-        await probeRequest(target, { agent, headers: { "x-close": "1", "x-post-connect-delay-ms": "5" } });
+        await probeRequest(target, { agent, headers: { "x-close": "1", "x-post-connect-delay-ms": "50" } });
       } catch (error) {
         if (error?.code === "ECONNRESET") sawHangUp = true;
       }
