@@ -5286,6 +5286,19 @@
   "test": "apps/server/test/runtimeStartupSteps.test.mjs::every preparation between capsule_methods and memory_gateway_plan reports its step name and elapsed time in order",
   "note": "Wraps personal_skills, extension_generation, composite_rebase and personal_skills_verify in observe() without changing try/catch fallbacks or fail-closed verification; counterexamples verify error codes and fallback outcomes, and the positive control verifies ordinary starts without personal skills or extensions.",
   "class": "lifecycle"
+ },
+ {
+  "id": "OPS-1217-PG-DUMP-NICE",
+  "commit": null,
+  "date": "2026-12-17",
+  "subject": "fix(backup): run containerized pg_dump at the lowest CPU priority",
+  "source": [
+   "Release evimed-77861e6b4788-1 2026-12-16: nightly pg_dump and its --compress=9 compression ran inside the postgres container at normal CPU priority on the 4-core host beside serving traffic; runtime starts timed out at 120 s (104-122 s stall) until backups were reniced."
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/test_postgres_backup.py::test_pg_dump_runs_at_lowest_cpu_priority_and_pg_restore_is_not_niced",
+  "note": "Prefixes both pg_dump call sites (timer backup and capture_member, covering both plain docker exec and the VCR managed-capture base) with nice -n 19 inside the container without changing any pg_dump argument; pg_restore stays at normal priority.",
+  "class": "lifecycle"
  }
  ]
 }
