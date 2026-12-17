@@ -5391,7 +5391,7 @@ export class RuntimeManager {
     // First-boot personal reconciliation would write a new document revision
     // after that freeze and invalidate the worker's post-replacement guard.
     if (!contextGeneration && !this.personalSkillOverrides.has(key) && !this.extensionGenerationOverrides.has(key) && this.personalSkillGenerations) {
-      try { personalSkillGeneration = await this.personalSkillGenerations.prepareForRuntime(project); }
+      try { personalSkillGeneration = await observe("personal_skills", () => this.personalSkillGenerations.prepareForRuntime(project)); }
       catch {
         // Preparation failed before current identity compatibility could be
         // established. Ordinary research starts without optional personal bytes
@@ -5402,7 +5402,13 @@ export class RuntimeManager {
     }
     let extensionGeneration = this.extensionGenerationOverrides.get(key) ?? null;
     if (!contextGeneration && !this.extensionGenerationOverrides.has(key) && this.extensionGenerationResolver) {
-      try { extensionGeneration = await this.extensionGenerationResolver(project); if (extensionGeneration) await this.prepareGeneration(project, extensionGeneration); }
+      try {
+        extensionGeneration = await observe("extension_generation", async () => {
+          const resolved = await this.extensionGenerationResolver(project);
+          if (resolved) await this.prepareGeneration(project, resolved);
+          return resolved;
+        });
+      }
       catch { extensionGeneration = null; }
     }
     // The installed plugin composite re-stamped with the personal generation this start mounts. Optional, like the rest of
@@ -5413,7 +5419,7 @@ export class RuntimeManager {
     // skills the project no longer selects is re-stamped without them rather than unmounted.
     const rebaseComposite = async () => {
       if (contextGeneration || this.extensionGenerationOverrides.has(key) || !this.rebasePersonalComposite) return null;
-      try { return (await this.rebasePersonalComposite(project, personalSkillGeneration, { whenUnchanged: true })) ?? null; }
+      try { return (await observe("composite_rebase", () => this.rebasePersonalComposite(project, personalSkillGeneration, { whenUnchanged: true }))) ?? null; }
       catch (error) { this.noteStartFinding(project, "extension_composite_rebase_failed", error); return null; }
     };
     if (!extensionGeneration && personalSkillGeneration) extensionGeneration = await rebaseComposite();
@@ -5434,8 +5440,10 @@ export class RuntimeManager {
       const legacy = extensionGeneration.projection.plugins.find(plugin => plugin.compatibility === 'legacy-citation-v1');
       if (legacy) pluginConfig = { revision: legacy.configRevision, enabled: legacy.enabled, settings: legacy.settings };
       const personalRef = extensionGeneration.projection.personal.reference;
-      if (personalRef) { const selected = await verifyPersonalSkillGeneration(this.config, project, personalRef, extensionGeneration.identity.baseRuntimeImageDigest);
-        personalSkillGeneration = selected; }
+      if (personalRef) {
+        const selected = await observe("personal_skills_verify", () => this.verifyPersonalSkillGeneration(project, personalRef, extensionGeneration.identity.baseRuntimeImageDigest));
+        personalSkillGeneration = selected;
+      }
       else personalSkillGeneration = null;
     }
     // What the learned half contributed, kept on the runtime so the run ledger
@@ -7700,6 +7708,11 @@ export class RuntimeManager {
       }
       throw new HttpError(409, 'extension_contract_invalid', 'Extensions changed; a new turn must wait for idle apply.');
     } catch (error) { error.definitivelyRejected = true; throw error; }
+  }
+
+  /** Verify a frozen personal skill generation on disk. @param {any} project @param {any} reference @param {string|null} [expectedImage] */
+  verifyPersonalSkillGeneration(project, reference, expectedImage = null) {
+    return verifyPersonalSkillGeneration(this.config, project, reference, expectedImage);
   }
 
   /** Prepare only exact immutable manifest/projection bytes on the current installed image. @param {any} project @param {any} candidate */
