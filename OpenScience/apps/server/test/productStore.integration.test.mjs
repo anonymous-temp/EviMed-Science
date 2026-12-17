@@ -364,3 +364,66 @@ test("a deferral refunds its attempt, so a job that never started its work is ne
   await jobs.fail(owner, row.id, second.leaseToken, { code: "learning_job_failed", message: "x" }, { retry: true, delayMs: 0 });
   assert.equal((await jobs.get(owner, row.id)).status, "failed");
 });
+
+test("a product job made due now (default, rearm, bringForward) is immediately claimable without timestamptz(3) rounding pushing it past the claim clock", options, async () => {
+  const isolated = await createGeoTestDatabase(databaseUrl, "due_rounding");
+  const own = new ControlPlaneDatabase({ databaseUrl: isolated.url, databasePoolMax: 1, databaseConnectionTimeoutMs: 2000 });
+  try {
+    await migrateProductStore(own);
+    await own.query("INSERT INTO evimed_control.users(id,name,auth_type) VALUES ($1,'Due rounding','development')", [owner]);
+    await own.transaction(async (client) => {
+      const txDb = {
+        query: (/** @type {string} */ text, /** @type {unknown[]} */ values = []) => client.query(text, values),
+        transaction: async (/** @type {(c: any) => Promise<any>} */ fn) => fn(client),
+      };
+      const ledger = new ProductJobs(txDb);
+      // Warm up migrateProductStore memoization on txDb before the timing loop.
+      await ledger.get(owner, "warmup");
+      let defaultMisses = 0;
+      let bringForwardMisses = 0;
+      let rearmMisses = 0;
+      const trials = 100;
+      for (let i = 0; i < trials; i += 1) {
+        // 1. Column DEFAULT (clock_timestamp() stored into timestamptz(3)), as used by outbox triggers and direct inserts.
+        const defaultId = `def_${i}_${randomUUID().slice(0, 8)}`;
+        await client.query(`INSERT INTO evimed_product.jobs(id,user_id,kind,payload,idempotency_key)
+          VALUES ($1,$2,'notify','{}'::jsonb,$3)`, [defaultId, owner, `key_${defaultId}`]);
+        const claimedDefault = await ledger.claim(["notify"], "worker-due", { ownerId: owner, admission: async () => true });
+        if (claimedDefault?.id !== defaultId) defaultMisses += 1;
+        await client.query("DELETE FROM evimed_product.jobs WHERE id=$1", [defaultId]);
+
+        // 2. Positive control: a genuinely future-scheduled job is NOT claimed early.
+        const futureKey = `future_${i}_${randomUUID().slice(0, 8)}`;
+        const future = await ledger.enqueue(owner, "notify", { trial: i }, {
+          idempotencyKey: futureKey,
+          runAfter: new Date(Date.now() + 60_000),
+        });
+        const premature = await ledger.claim(["notify"], "worker-due", { ownerId: owner, admission: async () => true });
+        assert.equal(premature, null, "a future-scheduled product job must not be claimed early");
+
+        // 3. bringForward (LEAST(run_after, clock_timestamp())) -> immediate claim (exercises #anythingToClaim + claim).
+        assert.equal(await ledger.bringForward(owner, futureKey), true);
+        const claimedBrought = await ledger.claim(["notify"], "worker-due", { ownerId: owner, admission: async () => true });
+        if (claimedBrought?.id !== future.id) bringForwardMisses += 1;
+
+        // 4. rearm (SET run_after=clock_timestamp()) -> immediate claim.
+        await client.query(`UPDATE evimed_product.jobs SET status='failed',attempts=max_attempts,
+          error='{"code":"transient"}'::jsonb,finished_at=clock_timestamp(),lease_token=NULL,lease_expires_at=NULL
+          WHERE id=$1`, [future.id]);
+        assert.equal(await ledger.rearm("notify", { limit: 10, createdWithinMs: 60_000 }), 1);
+        const claimedRearmed = await ledger.claim(["notify"], "worker-due", { ownerId: owner, admission: async () => true });
+        if (claimedRearmed?.id !== future.id) rearmMisses += 1;
+
+        await client.query("DELETE FROM evimed_product.jobs WHERE id=$1", [future.id]);
+      }
+      assert.deepEqual(
+        { defaultMisses, bringForwardMisses, rearmMisses },
+        { defaultMisses: 0, bringForwardMisses: 0, rearmMisses: 0 },
+        `product job immediate claims missed out of ${trials} trials`,
+      );
+    });
+  } finally {
+    await own.close();
+    await isolated.drop();
+  }
+});
