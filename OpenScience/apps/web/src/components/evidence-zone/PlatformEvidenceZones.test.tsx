@@ -5,9 +5,16 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { frontierItem } from "@/components/frontier/__fixtures__/frontierItems";
 import { topicDefinition, topicDirectory, topicPreview } from "@/components/frontier/__fixtures__/zoneDirectory";
 import { cardRecord, zone } from "@/components/frontier/zone/__fixtures__/zones";
-import type { ZoneItemsPage } from "@/lib/evidenceTopicClient";
+import type { ZoneItemsPage, ZonePreview } from "@/lib/evidenceTopicClient";
 import { PlatformEvidenceZones } from "./PlatformEvidenceZones";
 import { invalidateEvidenceZoneData } from "./useEvidenceZoneData";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
+}
 
 type TopicApi = typeof import("@/lib/evidenceTopicClient");
 const api = vi.hoisted(() => ({
@@ -125,6 +132,68 @@ it("previews exactly the edited criteria, retaining memberships even when recall
   expect(api.updateZone).not.toHaveBeenCalled();
   expect(api.zoneItemFeedback).not.toHaveBeenCalled();
   expect(api.followZoneSummary).not.toHaveBeenCalled();
+});
+
+it("retains existing zone membership regardless of whether preview or zone items resolve first", async () => {
+  // Order 1 (failing race counterexample): preview resolves while zone items are still pending.
+  const pendingItems = deferred<ZoneItemsPage>();
+  api.fetchZoneItems.mockReturnValueOnce(pendingItems.promise);
+  api.previewZone.mockResolvedValueOnce(topicPreview({ recent: [candidate, admission], borderline: [] }));
+  const firstMount = mount(address("rules", metabolic.id));
+  await screen.findByRole("textbox", { name: "内容范围" });
+  await userEvent.click(screen.getByRole("button", { name: "校验匹配条件" }));
+  expect(await screen.findByRole("tab", { name: "内容匹配", selected: true })).toBeVisible();
+  // While existing memberships are in flight, never misclassify an admitted item as 条件召回.
+  expect(screen.queryByRole("row", { name: new RegExp(admission.title) })).toBeNull();
+  expect(screen.queryByText("条件召回")).toBeNull();
+  expect(screen.getByText(/正在核对专区当前已收录资讯/)).toBeVisible();
+  await act(async () => { pendingItems.resolve(page([admission])); await pendingItems.promise; });
+  const currentAfterItems = await screen.findByRole("row", { name: new RegExp(admission.title) });
+  expect(within(currentAfterItems).getByText("专区已收录")).toBeVisible();
+  expect(within(currentAfterItems).queryByText("条件召回")).toBeNull();
+  // Positive control: a non-member item returned by preview still renders as 条件召回.
+  const recalledAfterItems = screen.getByRole("row", { name: new RegExp(candidate.title) });
+  expect(within(recalledAfterItems).getByText("条件召回")).toBeVisible();
+  firstMount.unmount();
+
+  // Order 2: zone items resolve first (cached), then preview resolves while revalidation is still pending.
+  invalidateEvidenceZoneData("native-zones");
+  const revalidateItems = deferred<ZoneItemsPage>();
+  const pendingPreview = deferred<ZonePreview>();
+  api.fetchZoneItems.mockResolvedValueOnce(page([admission])).mockReturnValueOnce(revalidateItems.promise);
+  api.previewZone.mockReturnValueOnce(pendingPreview.promise);
+  mount(address("results", metabolic.id));
+  const initialRow = await screen.findByRole("row", { name: new RegExp(admission.title) });
+  expect(within(initialRow).getByText("专区已收录")).toBeVisible();
+  await userEvent.click(screen.getByRole("tab", { name: "匹配规则" }));
+  await screen.findByRole("textbox", { name: "内容范围" });
+  await userEvent.click(screen.getByRole("button", { name: "校验匹配条件" }));
+  await act(async () => {
+    pendingPreview.resolve(topicPreview({ recent: [candidate, admission], borderline: [] }));
+    await pendingPreview.promise;
+  });
+  const currentBeforeRevalidate = await screen.findByRole("row", { name: new RegExp(admission.title) });
+  expect(within(currentBeforeRevalidate).getByText("专区已收录")).toBeVisible();
+  expect(within(currentBeforeRevalidate).queryByText("条件召回")).toBeNull();
+  const recalledBeforeRevalidate = screen.getByRole("row", { name: new RegExp(candidate.title) });
+  expect(within(recalledBeforeRevalidate).getByText("条件召回")).toBeVisible();
+  await act(async () => { revalidateItems.resolve(page([admission])); await revalidateItems.promise; });
+  const currentAfterRevalidate = screen.getByRole("row", { name: new RegExp(admission.title) });
+  expect(within(currentAfterRevalidate).getByText("专区已收录")).toBeVisible();
+});
+
+it("preserves preview recall rows with explicit recovery when existing zone items fail to load", async () => {
+  api.previewZone.mockResolvedValueOnce(topicPreview({ recent: [candidate, admission], borderline: [] }));
+  api.fetchZoneItems.mockRejectedValueOnce(new Error("Items unavailable")).mockResolvedValueOnce(page([admission]));
+  mount(address("rules", metabolic.id));
+  await screen.findByRole("textbox", { name: "内容范围" });
+  await userEvent.click(screen.getByRole("button", { name: "校验匹配条件" }));
+  expect(await screen.findByText(/当前已收录资讯暂未加载/)).toBeVisible();
+  expect(screen.getByRole("row", { name: new RegExp(candidate.title) })).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
+  const current = await screen.findByRole("row", { name: new RegExp(admission.title) });
+  expect(within(current).getByText("专区已收录")).toBeVisible();
+  expect(within(screen.getByRole("row", { name: new RegExp(candidate.title) })).getByText("条件召回")).toBeVisible();
 });
 
 it("keeps live news visible on card failure and shows only the provider's records after retry", async () => {
