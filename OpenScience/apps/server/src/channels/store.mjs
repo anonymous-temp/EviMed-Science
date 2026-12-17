@@ -22,10 +22,12 @@
  * Secrets are never here: an app secret or a push token lives in the
  * per-user credential store and a binding holds only its reference.
  *
- * Claims compare against the database's own clock, never the process's:
- * `timestamptz(3)` rounds an insert half-up to the millisecond, and a claim
- * reading the process clock in that same millisecond missed a row that was
- * already due — the same skew, across two hosts, would delay every task.
+ * Claims compare against the database's own clock, never the process's, and
+ * "due now" timestamps (`tasks.next_check_at` on insert and `wakeTask`)
+ * truncate `clock_timestamp()` to whole milliseconds before storing into
+ * `timestamptz(3)`: otherwise PostgreSQL rounds half-up by up to 500 µs into
+ * the future, and a claim in that same millisecond comparing against unrounded
+ * `clock_timestamp()` misses a row that is already due.
  *
  * @module channels/store
  */
@@ -115,7 +117,7 @@ CREATE TABLE IF NOT EXISTS evimed_channels.tasks (
   card jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(card)='object'),
   result jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(result)='object'),
   attempts integer NOT NULL DEFAULT 0,
-  next_check_at timestamptz(3) NOT NULL DEFAULT clock_timestamp(),
+  next_check_at timestamptz(3) NOT NULL DEFAULT date_trunc('milliseconds', clock_timestamp()),
   lease_owner text,
   lease_expires_at timestamptz(3),
   created_at timestamptz(3) NOT NULL DEFAULT clock_timestamp(),
@@ -126,6 +128,17 @@ CREATE TABLE IF NOT EXISTS evimed_channels.tasks (
 );
 CREATE INDEX IF NOT EXISTS channel_tasks_due_idx ON evimed_channels.tasks(next_check_at) WHERE status IN ('running','delivering');
 CREATE INDEX IF NOT EXISTS channel_tasks_chat_idx ON evimed_channels.tasks(binding_id, chat_id, created_at DESC);
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_attrdef d
+    JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum
+    WHERE d.adrelid = 'evimed_channels.tasks'::regclass AND a.attname = 'next_check_at'
+      AND pg_get_expr(d.adbin, d.adrelid) = 'clock_timestamp()'
+  ) THEN
+    ALTER TABLE evimed_channels.tasks ALTER COLUMN next_check_at SET DEFAULT date_trunc('milliseconds', clock_timestamp());
+  END IF;
+END $$;
 CREATE TABLE IF NOT EXISTS evimed_channels.deliveries (
   id text PRIMARY KEY,
   user_id text NOT NULL REFERENCES evimed_control.users(id) ON DELETE CASCADE,
@@ -531,8 +544,8 @@ export class ChannelStore {
    */
   async createTask(input) {
     const { rows } = await this.query(`INSERT INTO evimed_channels.tasks
-      (id,binding_id,user_id,project_id,chat_id,reply_to,session_id,run_id,card)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)
+      (id,binding_id,user_id,project_id,chat_id,reply_to,session_id,run_id,card,next_check_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,date_trunc('milliseconds', clock_timestamp()))
       ON CONFLICT (user_id,project_id,run_id) DO UPDATE SET updated_at=evimed_channels.tasks.updated_at
       RETURNING *`, [newId("cht"), input.bindingId, input.userId, input.projectId, input.chatId, input.replyTo ?? null,
       input.sessionId, input.runId, JSON.stringify(input.card ?? {})]);
@@ -603,7 +616,7 @@ export class ChannelStore {
   /** Bring a task's next check forward, when something says it changed.
    *  @param {string} userId @param {string} projectId @param {string} runId */
   async wakeTask(userId, projectId, runId) {
-    await this.query(`UPDATE evimed_channels.tasks SET next_check_at=LEAST(next_check_at, clock_timestamp())
+    await this.query(`UPDATE evimed_channels.tasks SET next_check_at=LEAST(next_check_at, date_trunc('milliseconds', clock_timestamp()))
       WHERE user_id=$1 AND project_id=$2 AND run_id=$3 AND status IN ('running','delivering')`, [userId, projectId, runId]);
   }
 
