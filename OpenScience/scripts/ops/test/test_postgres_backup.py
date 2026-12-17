@@ -18,6 +18,23 @@ MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 
 
+def invoked_tool(args):
+    """Locate the tool executed by `command(args)`, skipping `docker exec` options,
+    the VCR managed-capture admission wrapper, and a leading `nice -n 19`."""
+    if len(args) >= 2 and args[0] == "docker" and args[1] == "exec":
+        index = 2
+        while index < len(args) and args[index].startswith("-"):
+            flag = args[index]
+            index += 2 if flag in {"--user", "-u", "--env", "-e"} else 1
+        index += 1  # container name
+        if args[index:index + 2] == ["sh", "-c"] and index + 5 < len(args) and args[index + 3] == "evimed-managed-capture":
+            index += 6
+        if args[index:index + 3] == ["nice", "-n", "19"]:
+            index += 3
+        return args[index]
+    return args[0]
+
+
 class PostgresBackupTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("OPEN_SCIENCE_TEST_POSTGRES_URL"), "owned PostgreSQL fixture not configured")
     def test_clone_marker_preserves_restore_name_across_real_connections(self):
@@ -157,7 +174,9 @@ class PostgresBackupTests(unittest.TestCase):
 
         def command(args, *, source=None, target=None, timeout=900, capture=False):
             commands.append(args)
-            tool = args[args.index("exec") + 3] if "exec" in args else args[0]
+            tool = invoked_tool(args)
+            if tool == "sh" and "evimed-managed-capture-init" in args:
+                return ""
             if args[-1:] == ["--version"]:
                 return f"{tool} (PostgreSQL) 16.14"
             if tool == "pg_dump":
@@ -276,7 +295,7 @@ class PostgresBackupTests(unittest.TestCase):
 
             def command(args, *, source=None, target=None, timeout=900, capture=False):
                 commands.append(args)
-                tool = args[args.index("exec") + 3] if "exec" in args else args[0]
+                tool = invoked_tool(args)
                 if args[-1:] == ["--version"]:
                     return f"{tool} (PostgreSQL) 16.14"
                 if tool == "psql":
@@ -306,7 +325,7 @@ class PostgresBackupTests(unittest.TestCase):
 
             self.assertEqual(result["status"], "verified")
             self.assertEqual(json.loads(restore_receipt.read_text())["targetDatabase"], target)
-            tools = [call[call.index("exec") + 3] for call in commands if "exec" in call]
+            tools = [invoked_tool(call) for call in commands if "exec" in call]
             self.assertIn("createdb", tools)
             self.assertIn("pg_restore", tools)
             self.assertNotIn("dropdb", tools)
@@ -378,7 +397,7 @@ class PostgresBackupTests(unittest.TestCase):
             tools = []
 
             def command(args, *, source=None, target=None, timeout=900, capture=False):
-                tool = args[args.index("exec") + 3] if "exec" in args else args[0]
+                tool = invoked_tool(args)
                 tools.append(tool)
                 if args[-1:] == ["--version"]:
                     return f"{tool} (PostgreSQL) 16.14"
@@ -436,7 +455,7 @@ class PostgresBackupTests(unittest.TestCase):
                 ownership_marker = {"value": ""}
 
                 def command(args, *, source=None, target=None, timeout=900, capture=False):
-                    tool = args[args.index("exec") + 3] if "exec" in args else args[0]
+                    tool = invoked_tool(args)
                     tools.append(tool)
                     if args[-1:] == ["--version"]:
                         return f"{tool} (PostgreSQL) 16.14"
@@ -627,7 +646,7 @@ class PostgresBackupTests(unittest.TestCase):
     USERS = {"schema": "evimed_control", "table": "users", "rows": "2"}
     VECTORS = {"schema": "evimed_frontier", "table": "item_vectors", "rows": "12"}
 
-    def run_timer_backup(self, root, source_rows, restored_rows):
+    def run_timer_backup(self, root, source_rows, restored_rows, *, commands=None):
         """Run the timer's `backup()` with every external tool faked, and return
         what it produced, the pg_dump arguments it used and the state file."""
         directory = Path(root).resolve()
@@ -659,7 +678,9 @@ class PostgresBackupTests(unittest.TestCase):
                 pass
 
         def command(args, *, source=None, target=None, timeout=900, capture=False):
-            tool = args[args.index("exec") + 3] if "exec" in args else args[0]
+            if commands is not None:
+                commands.append(args)
+            tool = invoked_tool(args)
             if args[-1:] == ["--version"]:
                 return f"{tool} (PostgreSQL) 16.14"
             if tool == "pg_dump":
@@ -786,7 +807,7 @@ class PostgresBackupTests(unittest.TestCase):
                     pass
 
             def command(args, *, source=None, target=None, timeout=900, capture=False):
-                tool = args[args.index("exec") + 3] if "exec" in args else args[0]
+                tool = invoked_tool(args)
                 if args[-1:] == ["--version"]:
                     return f"{tool} (PostgreSQL) 16.14"
                 if tool == "psql":
@@ -886,6 +907,59 @@ class PostgresBackupTests(unittest.TestCase):
             with self.assertRaises(MODULE.BackupError):
                 MODULE.retain(directory, 1, 1)
             self.assertEqual(source.read_text(), "preserve")
+
+    def test_pg_dump_runs_at_lowest_cpu_priority_and_pg_restore_is_not_niced(self):
+        # Every pg_dump call site (timer backup and capture_member) and both base
+        # commands (plain docker exec and the VCR managed-capture wrapper) must run
+        # pg_dump under `nice -n 19` without changing any pg_dump argument; pg_restore
+        # stays at normal priority.
+        with tempfile.TemporaryDirectory() as root:
+            timer_commands = []
+            result, dumps, state = self.run_timer_backup(root, [self.USERS], [self.USERS], commands=timer_commands)
+            self.assertNotIsInstance(result, MODULE.BackupError)
+            self.assertEqual(state["status"], "healthy")
+            self.assertEqual(len(dumps), 1)
+            dump = dumps[0]
+            dump_at = dump.index("pg_dump")
+            self.assertEqual(dump[dump_at - 3:dump_at], ["nice", "-n", "19"])
+            self.assertEqual(dump[:dump_at - 3], ["docker", "exec", "-i", "synthetic-postgres"])
+            self.assertEqual(dump[dump_at:], [
+                "pg_dump", "--format=custom", "--compress=9", "--no-owner", "--no-acl", "--lock-wait-timeout=30000",
+                "--snapshot=0001-0001-1", "-U", "evimed", "-d", "evimed",
+            ])
+            restores = [call for call in timer_commands if invoked_tool(call) == "pg_restore"]
+            self.assertGreaterEqual(len(restores), 2)
+            for call in restores:
+                self.assertNotIn("nice", call)
+
+        for label, extra_env, expect_vcr in [
+            ("plain docker exec base", {}, False),
+            ("VCR managed-capture base", {"EVIMED_POSTGRES_CONTAINER": "1" * 64, "EVIMED_POSTGRES_CAPTURE_OPERATION_ID": "a" * 32}, True),
+        ]:
+            with self.subTest(label), tempfile.TemporaryDirectory() as root:
+                output = Path(root).resolve() / "member"
+                output.mkdir()
+                commands = []
+                session, command, _identity = self.fake_snapshot_session(commands)
+                environment = {**self.recovery_environment(root), **extra_env}
+                with patch.dict(os.environ, environment, clear=False), \
+                        patch.object(MODULE, "PsqlSession", session), patch.object(MODULE, "command", side_effect=command):
+                    MODULE.capture_member(output)
+                dumps = [call for call in commands if invoked_tool(call) == "pg_dump" and "--version" not in call]
+                self.assertEqual(len(dumps), 1)
+                dump = dumps[0]
+                dump_at = dump.index("pg_dump")
+                self.assertEqual(dump[dump_at - 3:dump_at], ["nice", "-n", "19"])
+                self.assertIn("--compress=9", dump[dump_at:])
+                self.assertEqual("evimed-managed-capture" in dump, expect_vcr)
+                if expect_vcr:
+                    self.assertEqual(dump[dump_at - 4], MODULE.CAPTURE_SUPERVISOR)
+                else:
+                    self.assertEqual(dump[:dump_at - 3], ["docker", "exec", "-i", "synthetic-postgres"])
+                restores = [call for call in commands if invoked_tool(call) == "pg_restore"]
+                self.assertGreaterEqual(len(restores), 1)
+                for call in restores:
+                    self.assertNotIn("nice", call)
 
 
 if __name__ == "__main__":
