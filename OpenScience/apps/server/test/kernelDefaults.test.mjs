@@ -101,7 +101,7 @@ test("every setting the runtime depends on still holds in the composition the im
   // the deliverable-file paragraph), two out (the subagent list-agents leaf, the 1017 model label).
   // 221 on 2026-11-07 (merge of the in silico branch): the six rows of 2026-11-06, four research domains, their optional suite and the
   // authenticated host adapter.
-  assert.equal(report.counts.baselineRows, 221, "the recorded composition includes the native client, citation bundle, plugin probe, community clients, engine context, scoped skill catalogue, LoopX and the OpenViking memory plugin with its bridge");
+  assert.equal(report.counts.baselineRows, 263, "the recorded composition includes the native client, citation bundle, plugin probe, community clients, engine context, scoped skill catalogue, LoopX and the OpenViking memory plugin with its bridge");
   assert.equal(parseCordisDocument(await readFile(source("baseline"), "utf8")).rows.filter((row) => ["dsh-annotation", "ui-mermaid"].includes(row.id)).length, 2);
   const baseline = parseCordisDocument(await readFile(source("baseline"), "utf8"));
   assert.equal(baseline.byId.get("evimed-engine-context").name, "@evimed/dsh-socket/plugins/engine-context");
@@ -167,14 +167,23 @@ test("the invariant list is read out of the composition, not retyped beside it",
     [
       // 0.1.7: the preset the kernel gives a session that names none, now that
       // a preset is a row and the registry picks among the declared ones.
-      "account-controller.disabled=true",
+      "action-cards.disabled=true",
       "agent-preset-registry.config.default=evimed-universal",
       // 0.1.7's DeepSeek account sign-in and its model route: a provider
       // credential in the runtime, which holds none by design.
+      "agent-team.disabled=true",
+      "cli-account.disabled=true",
+      "client-ui-action-cards.disabled=true",
+      "client-ui-creation-recommendations.disabled=true",
+      "client-ui-plugin-recommendations.disabled=true",
+      "creation-recommendations.disabled=true",
+      "cua-runtime.disabled=true",
       "deepseek-account.disabled=true",
       // 0.2.0's product-usage pair: upstream disables it with a profile-name expression, held off by value here.
+      "deepseek-chat-import.disabled=true",
       "desktop-product-telemetry.disabled=true",
       // Preinstalled research bundles require verified project admission before activation.
+      "device-hub.disabled=true",
       "evimed-synthetic-control.disabled=true",
       "evimed-virtual-cohort.disabled=true",
       "evimed-virtual-patient.disabled=true",
@@ -189,6 +198,8 @@ test("the invariant list is read out of the composition, not retyped beside it",
       "loopx-init-command.disabled=true",
       // 0.1.7's MCP-resource tools: offered to every agent with an MCP server,
       // and no server this composition configures serves a resource.
+      "mcp-account.disabled=true",
+      "mcp-manager.disabled=true",
       "mcp-resources.disabled=true",
       "open-in-app.disabled=true",
       // The official OpenViking memory plugin's row (the bundle is ordered before ours, so this patch reaches the row it
@@ -210,6 +221,8 @@ test("the invariant list is read out of the composition, not retyped beside it",
       // The four upstream presets the web bundle declares beside ours: a
       // session on any of them carries none of this composition, so
       // `evimed-universal` is the only preset a session can get.
+      "plugin-recommendations.disabled=true",
+      "preset-chat.disabled=true",
       "preset-cordis.disabled=true",
       "preset-minimal.disabled=true",
       "preset-ptc.disabled=true",
@@ -217,6 +230,7 @@ test("the invariant list is read out of the composition, not retyped beside it",
       "product-analytics.disabled=true",
       // The sandbox row's runner (deploy/runtime-dsh/evimed-landlock-run.sh): the kernel's Landlock launcher plus /dev/shm, so that
       // Python's process pools work in a command, and the launcher's own fatal lines as the failure signatures that make it fail closed.
+      "remote-connection.disabled=true",
       "sandbox.config.runnerCommand[0]=/usr/local/lib/evimed/evimed-landlock-run",
       "sandbox.config.runnerFailureSignatures[0]=evimed-landlock-run: ",
       "sandbox.config.runnerFailureSignatures[1]=landlock-run: usage error",
@@ -230,9 +244,11 @@ test("the invariant list is read out of the composition, not retyped beside it",
       // 0.1.7 flipped its default on: the whole session log with every request.
       "session-log-deepseek.disabled=true",
       "session-telemetry-otel.disabled=true",
+      "skill-office.disabled=true",
       // 0.2.1 holds every child to a per-tree cap of its own (8); the run's concurrency budget is handed to it.
       "subagent.config.maxActiveSubagents=!!js Math.max(1, Math.trunc(Number(process.env.EVIMED_MAX_CONCURRENT_CHILDREN)) || 30)",
       "terminal-controller.disabled=true",
+      "tool-agent-team.disabled=true",
       // Pinned when 0.1.2-alpha.4 flipped `fetch` on by default for custom
       // profiles: an inherited value that changed once can change again, and
       // the two older defences (the tool is absent, the provider is disabled)
@@ -242,7 +258,11 @@ test("the invariant list is read out of the composition, not retyped beside it",
       "tool-web.config.fetch=false",
       "tool-web.config.searchTimeoutMs=60000",
       // 0.2.1's `working_directory` tool on the host plane: a session's directory moved anywhere, unconfined.
-      "tool-working-directory.disabled=true",
+      "ui-account-notifications.disabled=true",
+      "ui-agent-team.disabled=true",
+      "ui-connector-account.disabled=true",
+      "ui-cua.disabled=true",
+      "ui-device-info.disabled=true",
       "ui-open-in-app.disabled=true",
       "ui-plugin-manager.disabled=true",
       "ui-settings-account.disabled=true",
@@ -476,6 +496,15 @@ test("an input this cannot read is an error, never a skip", async () => {
   await assert.rejects(() => checkKernelDefaults({ dump: path.join(tmpdir(), "no-such-candidate.json") }), /cannot read the --dump configuration/);
 });
 
+test("wrapped scalar values match one-line dumps without absorbing adjacent keys", () => {
+  const single = "- id: a\n  config:\n    key: !!js process.env.A || 'fallback'\n    values:\n      - first second\n    next: true\n";
+  const wrapped = single.replace(" || ", " ||\n      ").replace("first second", "first\n        second");
+  const keys = parseCordisDocument(wrapped).rows[0].keys;
+  assert.deepEqual(keys, parseCordisDocument(single).rows[0].keys);
+  assert.equal(keys.get("config.next"), "true");
+  assert.throws(() => parseCordisDocument(single.replace(" || ", "\n      stray: ")), /the row scan is wrong/);
+});
+
 test("the checker stops rather than guessing when the composition stops parsing", async () => {
   // A parser that shrugs at a line it does not understand produces a short row
   // list, and a short row list produces zero findings. Both halves are checked:
@@ -616,9 +645,9 @@ test("the recorded composition carries the persona the preset says, word for wor
   // `bbafb0efe`, and the baseline kept `工作目录 {{cwd}}` until the integrated calibration found it). This reads both files
   // and needs no kernel: the persona is the one row whose text is ours, so it is the one a preset edit changes by hand.
   const personaOf = (text) => {
-    const found = /prefix: >-\n(?=[ ]+你是 EviMed)/.exec(text);
+    const found = /prefix: (?:>-\n(?=[ ]+你是 EviMed)|(你是 EviMed[^\n]*)\n)/.exec(text);
     assert.ok(found, "the persona prefix was not found, so this compared nothing");
-    const lines = [];
+    const lines = found[1] ? [found[1]] : [];
     const body = text.slice(found.index + found[0].length).split("\n");
     const indent = body[0].length - body[0].trimStart().length;
     for (const line of body) {

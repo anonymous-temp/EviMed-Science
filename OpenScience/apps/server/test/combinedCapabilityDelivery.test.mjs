@@ -207,7 +207,7 @@ function combinedProjection({ bibliometricAccepted = true, sessionId }) {
 async function setupCombined(t, { bibliometricAccepted = true, completed = true } = {}) {
   const workflow = combinedWorkflowEvents({ bibliometricAccepted, completed });
   const root = await mkdtemp(path.join(tmpdir(), "combined-capability-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "p1", userId: "u1", rootDir: root, metaDir: path.join(root, ".openscience"), workspaceDir: path.join(root, "workspace") };
   await mkdir(project.metaDir, { recursive: true });
   await mkdir(project.workspaceDir, { recursive: true });
@@ -627,7 +627,7 @@ test("the live gate repairs the failing capability's item and leaves the other c
   // the moment a repair prompt starts quoting the plan or a repair writes into
   // the workspace, which is the direction this loop is growing.
   const root = await mkdtemp(path.join(tmpdir(), "combined-live-repair-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "project-1", userId: "user-1", rootDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, ".openscience") };
   await mkdir(project.workspaceDir, { recursive: true });
   await mkdir(project.metaDir, { recursive: true });

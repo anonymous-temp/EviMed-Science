@@ -58,6 +58,6 @@ test('one actual Chinese ZIP/native/private generation/readonly Docker/validator
     await assert.rejects(artifacts.preparedRoot(user,bad))
   }finally{
     await controller.close();await docker('docker',['rm','--force',reader],{timeout:15000}).catch(error=>{if(!/no such/iu.test(String(error.stderr)))throw error});await assert.rejects(docker('docker',['inspect',reader]),/no such/iu)
-    await db.close();await isolated.drop();await fs.rm(root,{recursive:true,force:true})
+    await db.close();await isolated.drop();await fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   }
 })

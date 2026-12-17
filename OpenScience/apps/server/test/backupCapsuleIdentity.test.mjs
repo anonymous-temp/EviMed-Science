@@ -28,7 +28,7 @@ const FILES = {
 /** A data directory as the server leaves one: the three protected directories at 0700 with 0600 files, beside an ordinary user tree. */
 async function dataDirectory(t) {
   const root = await mkdtemp(path.join(await realpath(tmpdir()), "backup-capsule-"));
-  t.after(async () => { await execute("chmod", ["-R", "u+rwx", root]).catch(() => {}); await rm(root, { recursive: true, force: true }); });
+  t.after(async () => { await execute("chmod", ["-R", "u+rwx", root]).catch(() => {}); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const data = path.join(root, "data");
   await mkdir(path.join(data, "users/u/projects/p/workspace"), { recursive: true });
   await writeFile(path.join(data, "users/u/projects/p/workspace/kept.txt"), "kept\n");

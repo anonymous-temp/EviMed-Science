@@ -19,7 +19,7 @@ const schedulerSource = path.join(repoRoot, "scripts/ops/release-receipt-schedul
  */
 async function stagedScheduler(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "evimed-receipt-scheduler-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  t.after(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await fs.copyFile(schedulerSource, path.join(dir, "release-receipt-scheduler.mjs"));
   await fs.writeFile(
     path.join(dir, "deepseek-kernel-release-gate.mjs"),

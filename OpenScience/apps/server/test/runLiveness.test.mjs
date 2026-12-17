@@ -192,7 +192,7 @@ test("run ledger: over every sequence of up to three events after a start, a ter
       await visit([]);
     }
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
   // No vacuous truth: sequences were folded, and they ended.
   assert.ok(folded > 100, `only ${folded} sequences folded`);

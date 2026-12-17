@@ -54,7 +54,7 @@ test("short bind socket paths retain the existing project mount and socket locat
 
 test("an unavailable search-topic image label does not block a lazy Docker launch", async (t) => {
   const dataDir = await mkdtemp(path.join(tmpdir(), "dsh-label-"));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  t.after(() => rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const config = loadConfig({ dataDir, runtimeSandboxMode: "docker", runtimeProvider: "docker",
     runtimeRequireImageLocal: false, searchTopicsEnabled: true, production: false });
   const project = bindProject(dataDir, "alice", "paper");
@@ -110,7 +110,7 @@ test("long bind control directories remain private and reject symlinked sockets"
     assert.equal(await fs.readFile(target, "utf8"), "preserved");
   } finally {
     if (server.listening) await new Promise(resolve => server.close(resolve));
-    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -210,7 +210,7 @@ test("the DSH profile sync hands the gateway token back, not only to the credent
   assert.equal(result.configured, true);
   assert.ok(result.token, "the caller cannot register a token it was not given");
   assert.ok(result.payload?.jti, "the jti is what the gateway matches on");
-  await fs.rm(root, { recursive: true, force: true });
+  await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 test("the runtime's dying words keep the end, and survive the trip through the controller", async () => {

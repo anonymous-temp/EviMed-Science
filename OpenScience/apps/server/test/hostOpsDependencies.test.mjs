@@ -16,7 +16,7 @@ const repository = path.dirname(sourceRoot);
 const helper = path.join(sourceRoot, 'scripts/ops/prepare-host-ops-dependencies.mjs');
 async function archiveFixture(t) {
   const root = await mkdtemp(path.join(await realpath(tmpdir()), 'evimed-host-ops-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const paths = ['OpenScience/packages/domain', 'OpenScience/apps/server/src/internalProjects.mjs',
     'OpenScience/apps/server/src/security.mjs', 'OpenScience/scripts/ops/backup-archive.mjs'];
   const archive = await run('git', ['archive', 'HEAD', ...paths], { cwd: repository, encoding: 'buffer', maxBuffer: 16 * 1024**2 });

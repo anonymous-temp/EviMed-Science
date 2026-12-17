@@ -29,7 +29,7 @@ test('real pool1 transfer preserves authored histories and bytes across owners, 
         try { await close(); } catch (error) { failures.push(error); }
       }
       if (failures.length) throw new AggregateError(failures, 'Personal transfer fixture cleanup was not fully joined.');
-      if (dataDir) await fs.rm(dataDir, { recursive: true, force: true });
+      if (dataDir) await fs.rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     };
     try {
       database = new ControlPlaneDatabase({ databaseUrl: isolated.url, databasePoolMax: 1, databaseConnectionTimeoutMs: 1000 });

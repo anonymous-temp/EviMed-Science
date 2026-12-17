@@ -117,7 +117,7 @@ test("the register judge stops at the first sign the account cannot pay, instead
       onNotices: async () => {} });
     assert.deepEqual(calls, ["Line 1"]);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

@@ -101,7 +101,7 @@ async function fixture() {
       return { accepted: true };
     }),
     finished: async () => (await store.readLedger(project)).events.filter((event) => event.event === "finished"),
-    close: async () => { await store.closeProject(project); await rm(root, { recursive: true, force: true }); },
+    close: async () => { await store.closeProject(project); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); },
   };
 }
 

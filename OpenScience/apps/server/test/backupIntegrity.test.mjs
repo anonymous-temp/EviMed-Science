@@ -17,7 +17,7 @@ const environment = { ...process.env, OPEN_SCIENCE_BACKUP_PASSPHRASE: "", OPEN_S
 
 async function fixture(t, count = 1, encrypted = false) {
   const root = await mkdtemp(path.join(await realpath(tmpdir()), "backup-integrity-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const data = path.join(root, "data");
   await mkdir(path.join(data, "users"), { recursive: true });
   if (count) await writeFile(path.join(data, "pharmacy.sqlite"), "synthetic pharmacy fixture\n");

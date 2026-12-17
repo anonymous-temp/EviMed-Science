@@ -28,5 +28,5 @@ test('reconstruction listing and binding share verifier-origin keyless proof wit
   }
   receipt={signed:false,hashVerified:true,outputHash:hash};curveHash='changed';await assert.rejects(jobs.prepareReconstruction('study',VCR_RECONSTRUCTION_REFERENCE.kind,{},'result'),{code:'vcr_curve_provenance_unavailable'});
   curveHash='image';await fs.writeFile(path.join(root,location),'changed');await assert.rejects(jobs.prepareReconstruction('study',VCR_RECONSTRUCTION_REFERENCE.kind,{},'result'),{code:'vcr_derived_table_missing'});
- }finally{await fs.rm(root,{recursive:true,force:true});}
+ }finally{await fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });

@@ -33,7 +33,7 @@ async function fixture() {
     return runs.start(project, { sessionId: binding.sessionId });
   }
   const run = async (/** @type {string} */ id) => (await runs.list(project)).find((item) => item.id === id);
-  return { project, manager, runs, notified, working, run, close: async () => { await runs.closeProject(project); await rm(tmp, { recursive: true, force: true }); } };
+  return { project, manager, runs, notified, working, run, close: async () => { await runs.closeProject(project); await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } };
 }
 
 test("the researcher's own stop is a user stop; a stop nobody names, a release and an idle reap are the platform's", async () => {

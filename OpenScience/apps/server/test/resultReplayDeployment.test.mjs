@@ -28,7 +28,7 @@ test("actual Compose merge keeps aggregate replay on its own internal network an
   skip: compose.status !== 0 ? "Docker Compose unavailable; this is configuration rendering, not serving qualification" : false,
 }, async (t) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "evimed-replay-compose-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const contents = await Promise.all(files.map(file => readFile(file, "utf8")));
   const values = {};
   for (const content of contents) for (const match of content.matchAll(/\$\{([A-Z_0-9]+):\?[^}]*\}/g)) {

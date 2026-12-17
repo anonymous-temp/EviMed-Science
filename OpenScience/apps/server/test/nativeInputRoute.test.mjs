@@ -16,7 +16,7 @@ async function fixture(fn, options = {}) {
   const context = new NativeInputRoute({ route: async (_project, _sessionId, text) => { calls.push(text); return { effectiveAgentId: "geo-content", effectiveRouteReason: "session-binding", question: text }; },
     now: () => clock, ...options });
   try { await fn({ context, project, calls, advance: (ms) => { clock += ms; }, root }); }
-  finally { await fs.rm(root, { recursive: true, force: true }); }
+  finally { await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 
 test("queued input routes are immutable and request-scoped: one request is classified once, and only the route of the input that was frozen is answered", async () => fixture(async ({ context, project, calls }) => {
@@ -85,7 +85,7 @@ test("opaque request ids cannot escape metadata storage, metadata symlinks are r
   await fs.writeFile(path.join(project.metaDir, "native-handbooks", "old.json"), "{}");
   await context.prepare(project, request("C"));
   assert.equal(await fs.stat(path.join(project.metaDir, "native-handbooks")).catch(() => null), null);
-  await fs.rm(path.join(project.metaDir, "native-routes"), { recursive: true, force: true });
+  await fs.rm(path.join(project.metaDir, "native-routes"), { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   await fs.symlink(project.workspaceDir, path.join(project.metaDir, "native-routes"));
   await assert.rejects(context.prepare(project, request("B")));
   assert.deepEqual(await fs.readdir(project.workspaceDir), []);

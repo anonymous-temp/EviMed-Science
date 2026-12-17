@@ -10,7 +10,7 @@ async function setup(fn) {
   const project = { id: "research", userId: "alice", baseDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, ".openscience") };
   await fs.mkdir(project.workspaceDir); await fs.mkdir(project.metaDir);
   const config = { learningEnabled: true, maxFileBytes: 1048576, maxProjectBytes: 16777216, maxWorkspaceScanEntries: 100, mountedMethodPromptBytes: 8000 };
-  try { await fn({ project, config }); } finally { await fs.rm(root, { recursive: true, force: true }); }
+  try { await fn({ project, config }); } finally { await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 
 test("a dispatch is handed the research context with the sources its conversation selected, read from the saved session, and no capability supplement", () => setup(async ({ project, config }) => {

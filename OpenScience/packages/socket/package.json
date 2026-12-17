@@ -79,7 +79,7 @@
     "@evimed/research-plugin-runtime"
   ],
   "peerDependencies": {
-    "@deepseek-ai/cordis": "4.1.0"
+    "@deepseek-ai/cordis": "4.2.0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {

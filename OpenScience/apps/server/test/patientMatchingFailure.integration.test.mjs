@@ -29,7 +29,7 @@ before(async()=>{
   vcr.patientContext=createVcrPatientContext({store:vcr.store,dataStore:vcr.dataStore,dataPlane:vcr.dataPlane,documents:vcr.documents,subjectKnown:vcr.subjectKnown,transcript:async()=>({sessionId:origin.rootSessionId,messages:[...messages].map(([position,text])=>({seq:position,role:'user',source:'user',parts:[{type:'text',text}]}))}),isHumanMessage:async()=>true});
   adapter=createPatientMatchingHostAdapter({vcr,documents:new ProductDocuments(db),config});study=await vcr.store.taskContext(origin);
 });
-after(async()=>{await db?.close();await isolated?.drop();if(dir)await fs.rm(dir,{recursive:true,force:true});});
+after(async()=>{await db?.close();await isolated?.drop();if(dir)await fs.rm(dir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });});
 const invoke=(port,operation,input,acting=origin)=>adapter.dispatch({port,operation,input,origin:acting});
 async function fixture(count=2,clauses=1){
   const subjects=[];

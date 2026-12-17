@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "composition": {
     "source": "deploy/runtime-dsh/dump-config.baseline.json",
-    "sha256": "e3d3596dc3d4d1f876505ec296f0fd080d9c035eaa3b9ed24540cd1d6dad3ed2",
+    "sha256": "59f7e195a48c0d5bebea61e7df2d7044693b9de65491cbb5283c356fae9c58a4",
     "bundles": [
       "@deepseek-ai/dsh-base",
       "@changfenhuang/dsh-annotation",
@@ -69,7 +69,7 @@
       },
       {
         "id": "session",
-        "name": "@deepseek-ai/dsh-session",
+        "name": "@deepseek-ai/dsh-session-store",
         "bundle": "@deepseek-ai/dsh-base",
         "patchedBy": [],
         "state": "enabled"
@@ -94,7 +94,9 @@
         "id": "typert-loader",
         "name": "@deepseek-ai/dsh-typert-loader",
         "bundle": "@deepseek-ai/dsh-base",
-        "patchedBy": [],
+        "patchedBy": [
+          "@deepseek-ai/dsh-web-app"
+        ],
         "state": "enabled"
       },
       {
@@ -192,12 +194,19 @@
       },
       {
         "id": "deepseek-account",
-        "name": "@deepseek-ai/dsh-deepseek-account-platform",
+        "name": "@deepseek-ai/dsh-deepseek-account",
         "bundle": "@deepseek-ai/dsh-base",
         "patchedBy": [
           "@evimed/dsh-socket"
         ],
         "state": "disabled"
+      },
+      {
+        "id": "deepseek-auth",
+        "name": "@deepseek-ai/dsh-deepseek-auth",
+        "bundle": "@deepseek-ai/dsh-base",
+        "patchedBy": [],
+        "state": "enabled"
       },
       {
         "id": "credentials",
@@ -216,6 +225,13 @@
       {
         "id": "session-persistence-jsonl",
         "name": "@deepseek-ai/dsh-session-persistence-jsonl",
+        "bundle": "@deepseek-ai/dsh-base",
+        "patchedBy": [],
+        "state": "enabled"
+      },
+      {
+        "id": "session-data-persisted",
+        "name": "@deepseek-ai/dsh-session-data-persisted",
         "bundle": "@deepseek-ai/dsh-base",
         "patchedBy": [],
         "state": "enabled"
@@ -242,19 +258,27 @@
         "state": "enabled"
       },
       {
-        "id": "tool-working-directory",
-        "name": "@deepseek-ai/dsh-tool-working-directory",
+        "id": "working-directory-context",
+        "name": "@deepseek-ai/dsh-working-directory-context",
         "bundle": "@deepseek-ai/dsh-base",
-        "patchedBy": [
-          "@evimed/dsh-socket"
-        ],
-        "state": "disabled"
+        "patchedBy": [],
+        "state": "enabled"
       },
       {
         "id": "session-projection",
         "name": "@deepseek-ai/dsh-session-projection",
         "bundle": "@deepseek-ai/dsh-base",
         "patchedBy": [],
+        "state": "enabled"
+      },
+      {
+        "id": "agent-preset-registry",
+        "name": "@deepseek-ai/dsh-agent-preset-registry",
+        "bundle": "@deepseek-ai/dsh-base",
+        "patchedBy": [
+          "@deepseek-ai/dsh-web-app",
+          "@evimed/dsh-socket"
+        ],
         "state": "enabled"
       },
       {
@@ -309,6 +333,15 @@
         "bundle": "@deepseek-ai/dsh-base",
         "patchedBy": [],
         "state": "enabled"
+      },
+      {
+        "id": "cli-account",
+        "name": "@deepseek-ai/dsh-cli-account",
+        "bundle": "@deepseek-ai/dsh-base",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
       },
       {
         "id": "sandbox",
@@ -448,6 +481,13 @@
         "state": "disabled"
       },
       {
+        "id": "upstream-skills",
+        "name": "@deepseek-ai/dsh-upstream-skills",
+        "bundle": "@deepseek-ai/dsh-base",
+        "patchedBy": [],
+        "state": "enabled"
+      },
+      {
         "id": "commands",
         "name": "@deepseek-ai/dsh-commands",
         "bundle": "@deepseek-ai/dsh-base",
@@ -526,6 +566,24 @@
           "@evimed/dsh-socket"
         ],
         "state": "enabled"
+      },
+      {
+        "id": "agent-team",
+        "name": "@deepseek-ai/dsh-agent-team",
+        "bundle": "@deepseek-ai/dsh-base",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
+      },
+      {
+        "id": "tool-agent-team",
+        "name": "@deepseek-ai/dsh-tool-agent-team",
+        "bundle": "@deepseek-ai/dsh-base",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
       },
       {
         "id": "subagent-spawn-in-process",
@@ -725,15 +783,15 @@
         "state": "enabled"
       },
       {
-        "id": "tool-executor-native",
-        "name": "@deepseek-ai/dsh-tool-executor-native",
+        "id": "tool-registry-native",
+        "name": "@deepseek-ai/dsh-tool-registry-native",
         "bundle": "@deepseek-ai/dsh-base",
         "patchedBy": [],
         "state": "enabled"
       },
       {
-        "id": "tool-executor-ptc",
-        "name": "@deepseek-ai/dsh-tool-executor-ptc",
+        "id": "tool-registry-ptc",
+        "name": "@deepseek-ai/dsh-tool-registry-ptc",
         "bundle": "@deepseek-ai/dsh-base",
         "patchedBy": [],
         "state": "disabled"
@@ -856,6 +914,13 @@
         "state": "disabled"
       },
       {
+        "id": "shared-texture",
+        "name": "@deepseek-ai/dsh-shared-texture",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "enabled"
+      },
+      {
         "id": "workspace",
         "name": "@deepseek-ai/dsh-workspace",
         "bundle": "@deepseek-ai/dsh-web-app",
@@ -912,6 +977,13 @@
         "state": "enabled"
       },
       {
+        "id": "tool-session-control",
+        "name": "@deepseek-ai/dsh-tool-session-control",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "disabled"
+      },
+      {
         "id": "job-controller",
         "name": "@deepseek-ai/dsh-api-job-controller",
         "bundle": "@deepseek-ai/dsh-web-app",
@@ -953,8 +1025,8 @@
         "state": "disabled"
       },
       {
-        "id": "account-controller",
-        "name": "@deepseek-ai/dsh-api-account-controller",
+        "id": "ui-account-notifications",
+        "name": "@deepseek-ai/dsh-client-ui-account-notifications",
         "bundle": "@deepseek-ai/dsh-web-app",
         "patchedBy": [
           "@evimed/dsh-socket"
@@ -969,6 +1041,24 @@
         "state": "enabled"
       },
       {
+        "id": "mcp-manager",
+        "name": "@deepseek-ai/dsh-mcp-manager",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
+      },
+      {
+        "id": "mcp-account",
+        "name": "@deepseek-ai/dsh-mcp-account",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
+      },
+      {
         "id": "workspace-controller",
         "name": "@deepseek-ai/dsh-api-workspace-controller",
         "bundle": "@deepseek-ai/dsh-web-app",
@@ -978,13 +1068,6 @@
       {
         "id": "cordis-host-runner",
         "name": "@deepseek-ai/dsh-cordis-host-runner",
-        "bundle": "@deepseek-ai/dsh-web-app",
-        "patchedBy": [],
-        "state": "enabled"
-      },
-      {
-        "id": "cordis-inspect-providers",
-        "name": "@deepseek-ai/dsh-tool-cordis/host",
         "bundle": "@deepseek-ai/dsh-web-app",
         "patchedBy": [],
         "state": "enabled"
@@ -1040,8 +1123,29 @@
         "state": "enabled"
       },
       {
+        "id": "script-realm",
+        "name": "@deepseek-ai/dsh-client-script-realm",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "enabled"
+      },
+      {
+        "id": "script-realm-iframe",
+        "name": "@deepseek-ai/dsh-client-script-realm-iframe",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "enabled"
+      },
+      {
         "id": "connection",
         "name": "@deepseek-ai/dsh-client-connection",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "enabled"
+      },
+      {
+        "id": "authentication-token",
+        "name": "@deepseek-ai/dsh-host-authentication-token",
         "bundle": "@deepseek-ai/dsh-web-app",
         "patchedBy": [],
         "state": "enabled"
@@ -1103,6 +1207,41 @@
         "state": "enabled"
       },
       {
+        "id": "ui-responsive",
+        "name": "@deepseek-ai/dsh-client-ui-responsive",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "enabled"
+      },
+      {
+        "id": "ui-react",
+        "name": "@deepseek-ai/dsh-client-ui-react",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "enabled"
+      },
+      {
+        "id": "ui-slots",
+        "name": "@deepseek-ai/dsh-client-ui-slots",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "enabled"
+      },
+      {
+        "id": "ui-primitives",
+        "name": "@deepseek-ai/dsh-client-ui-primitives",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "enabled"
+      },
+      {
+        "id": "ui-dockkit",
+        "name": "@deepseek-ai/dsh-client-ui-dockkit",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "enabled"
+      },
+      {
         "id": "ui-renderer",
         "name": "@deepseek-ai/dsh-client-ui-renderer",
         "bundle": "@deepseek-ai/dsh-web-app",
@@ -1112,6 +1251,13 @@
       {
         "id": "ui-session",
         "name": "@deepseek-ai/dsh-client-ui-session",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "enabled"
+      },
+      {
+        "id": "ui-session-status",
+        "name": "@deepseek-ai/dsh-client-ui-session-status",
         "bundle": "@deepseek-ai/dsh-web-app",
         "patchedBy": [],
         "state": "enabled"
@@ -1138,11 +1284,27 @@
         "state": "enabled"
       },
       {
-        "id": "office-to-pdf",
-        "name": "@deepseek-ai/dsh-office-to-pdf",
+        "id": "office-kit",
+        "name": "@deepseek-ai/dsh-office-kit",
         "bundle": "@deepseek-ai/dsh-web-app",
         "patchedBy": [],
         "state": "enabled"
+      },
+      {
+        "id": "workspace-dependencies",
+        "name": "@deepseek-ai/dsh-tool-workspace-dependencies",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "conditional"
+      },
+      {
+        "id": "skill-office",
+        "name": "@deepseek-ai/dsh-skill-office",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
       },
       {
         "id": "ui-sidebar-documentpreview",
@@ -1191,6 +1353,33 @@
         "state": "enabled"
       },
       {
+        "id": "device-hub",
+        "name": "@deepseek-ai/dsh-device-hub",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
+      },
+      {
+        "id": "ui-device-info",
+        "name": "@deepseek-ai/dsh-client-ui-device-info",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
+      },
+      {
+        "id": "remote-connection",
+        "name": "@deepseek-ai/dsh-client-remote-connection",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
+      },
+      {
         "id": "ui-settings-models",
         "name": "@deepseek-ai/dsh-client-ui-settings-models",
         "bundle": "@deepseek-ai/dsh-web-app",
@@ -1207,11 +1396,13 @@
         "state": "disabled"
       },
       {
-        "id": "ui-settings-plugin-inventory",
-        "name": "@deepseek-ai/dsh-client-ui-settings-plugin-inventory",
+        "id": "ui-connector-account",
+        "name": "@deepseek-ai/dsh-client-ui-connector-account",
         "bundle": "@deepseek-ai/dsh-web-app",
-        "patchedBy": [],
-        "state": "enabled"
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
       },
       {
         "id": "ui-conversation",
@@ -1298,8 +1489,76 @@
         "state": "enabled"
       },
       {
+        "id": "action-cards",
+        "name": "@deepseek-ai/dsh-action-cards",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
+      },
+      {
+        "id": "client-ui-action-cards",
+        "name": "@deepseek-ai/dsh-client-ui-action-cards",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
+      },
+      {
+        "id": "creation-recommendations",
+        "name": "@deepseek-ai/dsh-creation-recommendations",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
+      },
+      {
+        "id": "client-ui-creation-recommendations",
+        "name": "@deepseek-ai/dsh-client-ui-creation-recommendations",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
+      },
+      {
+        "id": "plugin-recommendations",
+        "name": "@deepseek-ai/dsh-plugin-recommendations",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
+      },
+      {
+        "id": "client-ui-plugin-recommendations",
+        "name": "@deepseek-ai/dsh-client-ui-plugin-recommendations",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
+      },
+      {
         "id": "ui-workspace",
         "name": "@deepseek-ai/dsh-client-ui-workspace",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "enabled"
+      },
+      {
+        "id": "ui-directory-picker-browse",
+        "name": "@deepseek-ai/dsh-client-ui-directory-picker-browse",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "enabled"
+      },
+      {
+        "id": "ui-directory-picker-native",
+        "name": "@deepseek-ai/dsh-client-ui-directory-picker-native",
         "bundle": "@deepseek-ai/dsh-web-app",
         "patchedBy": [],
         "state": "enabled"
@@ -1333,6 +1592,15 @@
         "state": "enabled"
       },
       {
+        "id": "ui-agent-team",
+        "name": "@deepseek-ai/dsh-client-ui-agent-team",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
+      },
+      {
         "id": "ui-subagent",
         "name": "@deepseek-ai/dsh-client-ui-subagent",
         "bundle": "@deepseek-ai/dsh-web-app",
@@ -1363,6 +1631,13 @@
       {
         "id": "ui-schedule",
         "name": "@deepseek-ai/dsh-client-ui-schedule",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [],
+        "state": "enabled"
+      },
+      {
+        "id": "ui-session-panel",
+        "name": "@deepseek-ai/dsh-client-ui-session-panel",
         "bundle": "@deepseek-ai/dsh-web-app",
         "patchedBy": [],
         "state": "enabled"
@@ -1417,11 +1692,13 @@
         "state": "enabled"
       },
       {
-        "id": "ui-settings-plugins",
-        "name": "@deepseek-ai/dsh-client-ui-settings-plugins",
+        "id": "deepseek-chat-import",
+        "name": "@deepseek-ai/dsh-deepseek-chat-import",
         "bundle": "@deepseek-ai/dsh-web-app",
-        "patchedBy": [],
-        "state": "enabled"
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
       },
       {
         "id": "ui-settings-shell",
@@ -1473,16 +1750,34 @@
         "state": "enabled"
       },
       {
-        "id": "agent-preset-registry",
-        "name": "@deepseek-ai/dsh-agent-preset-registry",
+        "id": "ui-cua",
+        "name": "@deepseek-ai/dsh-cua",
         "bundle": "@deepseek-ai/dsh-web-app",
         "patchedBy": [
           "@evimed/dsh-socket"
         ],
-        "state": "enabled"
+        "state": "disabled"
+      },
+      {
+        "id": "cua-runtime",
+        "name": "@deepseek-ai/dsh-cua/runtime-group",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
       },
       {
         "id": "preset-standard",
+        "name": "@deepseek-ai/dsh-agent-preset",
+        "bundle": "@deepseek-ai/dsh-web-app",
+        "patchedBy": [
+          "@evimed/dsh-socket"
+        ],
+        "state": "disabled"
+      },
+      {
+        "id": "preset-chat",
         "name": "@deepseek-ai/dsh-agent-preset",
         "bundle": "@deepseek-ai/dsh-web-app",
         "patchedBy": [

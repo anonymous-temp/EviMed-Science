@@ -37,6 +37,6 @@ test("the composed reranker's successes and failures are counters on the operato
     assert.ok(lines.includes('open_science_memory_rerank_total{outcome="failed",code="memory_rerank_upstream_error"} 1'));
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

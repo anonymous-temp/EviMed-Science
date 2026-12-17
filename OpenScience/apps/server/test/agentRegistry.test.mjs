@@ -84,7 +84,7 @@ test("source understanding uses native delivery tools without inventing an exter
 
 test("legacy agent packages retain their external tool requirement", async t => {
   const root = await mkdtemp(path.join(tmpdir(), "evimed-empty-agent-tools-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await writePackage(root, { ...validManifest, requiredTools: [] });
   await assert.rejects(loadAgentRegistry({ packageDirs: [root] }), /requiredTools must contain between 1 and 64/);
 });
@@ -109,7 +109,7 @@ async function withPackageRoot(fn) {
   try {
     await fn(root);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -227,8 +227,8 @@ test("rejects duplicate package ids across roots", async () => {
     await writePackage(second, validManifest);
     await assert.rejects(loadAgentRegistry({ packageDirs: [first, second] }), /duplicate agent id.*adr-analysis/i);
   } finally {
-    await rm(first, { recursive: true, force: true });
-    await rm(second, { recursive: true, force: true });
+    await rm(first, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await rm(second, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -374,7 +374,7 @@ test("rejects symlinked roots, package directories, and package files", async (t
       await symlink(target, path.join(parent, "linked"), "dir");
       await assert.rejects(loadAgentRegistry({ packageDirs: [path.join(parent, "linked")] }), /root.*symlink/i);
     } finally {
-      await rm(parent, { recursive: true, force: true });
+      await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
   await t.test("package directory", async () => {
@@ -387,7 +387,7 @@ test("rejects symlinked roots, package directories, and package files", async (t
       await symlink(path.join(target, validManifest.skill), path.join(root, validManifest.skill), "dir");
       await assert.rejects(loadAgentRegistry({ packageDirs: [root] }), /package.*symlink/i);
     } finally {
-      await rm(parent, { recursive: true, force: true });
+      await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
   await t.test("agent manifest", async () => {
@@ -622,7 +622,7 @@ test("the products the VCR steps name are the products vcr-analysis produces, an
 
 test("any capability that produces several contract kinds gets the same narrowing, not only vcr: a manifest written here with two products", async t => {
   const root = await mkdtemp(path.join(tmpdir(), "evimed-two-products-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   // The shipped capability the fixture is made from: its one product, and a second one (a contract kind of another capability) added.
   const source = parseYaml(await readFile(path.join(officialCapabilityRoot, "statistical-analysis", "capability.yaml"), "utf8"));
   const second = parseYaml(await readFile(path.join(officialCapabilityRoot, "vcr-matching", "capability.yaml"), "utf8")).produces[0];

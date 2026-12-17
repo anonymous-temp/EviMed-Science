@@ -17,7 +17,7 @@ async function fixture(t) {
     workspaceDir: path.join(rootDir, "workspace"), runtimeDir: path.join(rootDir, "runtime") };
   await mkdir(project.workspaceDir);
   const manager = new RuntimeManager({ runtimeMode: "mock", allowMockRuntime: true, production: false, runtimeIdleTimeoutMs: 60_000 });
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   /** @type {{ method: string, payload: any }[]} */
   const calls = [];
   const through = manager.callKernel.bind(manager);

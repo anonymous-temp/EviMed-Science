@@ -34,7 +34,7 @@ async function fixture(t, extraConfig = {}) {
     await app.sourceWorker.close();
     await app.store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [userId]);
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const text = "Record the outcome. Keep the original notes.";
   await mkdir(path.join(project.baseDir, "knowledge-base"), { recursive: true });

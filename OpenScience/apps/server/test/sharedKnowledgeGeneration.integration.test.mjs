@@ -81,7 +81,7 @@ test("shared sources, fresh compile targets, exact mirrors, lease publication an
     stateStore: "postgres", requireSharedStateStore: true, databaseUrl: isolated.url, sourceIngestionEnabled: true, sourceIngestionPollMs: 100,
     memoryIndexProvider: "builtin", ovKnowledgeEnabled: true, openVikingClient: client, knowledgePagesDebounceMs: 0, knowledgePagesMinSources: 1,
     knowledgePagesPollMs: 100, kbSearchEnabled: false, sharedKnowledgeCompileExecutionFor: qualification });
-  t.after(async () => { await app.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await app.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const username = `sharedkb${randomUUID().slice(0, 8)}`;
   const user = await app.store.createUser(username, "fixture-password", "Shared KB fixture");
   const project = await app.store.defaultProject(await app.store.userById(user.id));

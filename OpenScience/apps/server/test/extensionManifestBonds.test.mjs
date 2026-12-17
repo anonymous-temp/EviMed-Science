@@ -10,7 +10,7 @@ const sha=value=>createHash('sha256').update(value).digest('hex');
 const digest=value=>'sha256:'+sha(canonicalJson(value));
 function rehash(manifest){const{reference:_reference,...content}=manifest;manifest.reference={ownerHash:sha('owner'),projectHash:sha('project'),generationHash:sha(canonicalJson({...content,domainIdentity:extensionGenerationIdentity(manifest.identity,{ownerId:manifest.scope.ownerId,projectId:manifest.scope.projectId},sha)}))};return manifest;}
 async function fixture(t){
- const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'manifest-bonds-')));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'manifest-bonds-')));t.after(()=>fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
  const coordinate={kind:'github',repository:'Jesse-njx/dsh-cowork',commit:'a'.repeat(40)};
  // Synthetic receipt bytes exercise the immutable format only. No qualifier,
  // runtime or serving deployment accepts this fixture as measured compatibility.

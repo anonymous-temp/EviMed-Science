@@ -1938,7 +1938,7 @@ function reviewJevSettings(overrides, keys) {
     reviewJevMaxRequestTokens: maxRequestTokens,
     reviewJevMaxStateTokens: maxStateTokens,
     reviewJevMaxQuestions: maxQuestions,
-    // TypeSafe's endpoint whatever the provider: the patient-matching fit (patientMatchingModels.mjs) is Jev's rubric and calls it alone.
+    // TypeSafe's endpoint whatever the provider: the patient-matching fit (patientMatchingModels.mjs) uses it when the provider is typesafe.
     typesafeApiBase: String(typesafePin.apiBase ?? "").replace(/\/+$/, ""),
     reviewJevTimeoutMs: timeoutMs,
     jevEnabled: master && keyPresent,
@@ -2843,7 +2843,7 @@ export function loadConfig(overrides = {}) {
       process.env.OPEN_SCIENCE_DSH_VERSION ??
       release.manifest?.runtime?.dshVersion ??
       depsVersions.dsh?.version ??
-      "0.2.2-rc.1",
+      "0.3.0-rc.2",
     socketBundleVersion:
       overrides.socketBundleVersion ??
       process.env.OPEN_SCIENCE_SOCKET_BUNDLE_VERSION ??

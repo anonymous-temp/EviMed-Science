@@ -57,7 +57,7 @@ before(async () => {
   }
   service = createVcrCorrectionCases({ store, matchStore, dataPlane: plane, access });
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 test('correction cursors retain numeric audit order across decimal boundaries', options, async () => {
   const paged = await store.createStudy({ userId: 'alice', projectId: 'case-pages', name: 'Case pages', dataTier: 'T1' });

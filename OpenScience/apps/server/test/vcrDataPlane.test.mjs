@@ -25,7 +25,7 @@ import {
 /** @type {string} */
 let scratch;
 before(async () => { scratch = await fs.mkdtemp(path.join(os.tmpdir(), "vcr-dataplane-")); });
-after(async () => { if (scratch) await fs.rm(scratch, { recursive: true, force: true }); });
+after(async () => { if (scratch) await fs.rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 /** @param {string} name @param {string} body */
 async function write(name, body) {

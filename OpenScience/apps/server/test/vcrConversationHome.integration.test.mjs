@@ -32,7 +32,7 @@ before(async () => {
 after(async () => {
   await database?.close();
   await isolated?.drop();
-  if (dir) await fs.rm(dir, { recursive: true, force: true });
+  if (dir) await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 const origin = (/** @type {string} */ session, userId = 'owner') => ({ userId, projectId: 'default', rootSessionId: session, sessionId: session, runId: 'run', callId: 'call' });

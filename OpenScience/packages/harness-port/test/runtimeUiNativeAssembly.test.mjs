@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createRequire} from 'node:module';
-import {SlotCore} from '@deepseek-ai/dsh-client-ui-slots';
+import {SlotCore} from './helpers/nativeUiAssembly.mjs';
 import {nativeUiAssembly} from './helpers/nativeUiAssembly.mjs';
 import {modelDirectory,nativeSeat} from './helpers/nativeModelSeat.mjs';
 const require=createRequire(new URL('../../../apps/web/package.json',import.meta.url));
@@ -27,7 +27,7 @@ test('actual pinned SlotCore: a takeover of an entry that declares children regi
  function Checks(){return null;}
  kit.occupyOver({slot:'conversation.chat.node',key:'assistant-step',priority:-1,locale:'chat'},Checks);
  const entries=core.entries('conversation.chat.node').filter((/** @type {any} */ entry)=>entry.options.key==='assistant-step');
- assert.deepEqual(entries.map((/** @type {any} */ entry)=>entry.options.priority??0),[-1,0],'ours below the shipped row');
+ assert.deepEqual(Array.from(entries, (/** @type {any} */ entry)=>entry.options.priority??0),[-1,0],'ours below the shipped row');
  assert.equal(entries[0].component,Checks);assert.equal(entries[0].children,undefined,'never a second declaration');
  assert.equal(entries[0].inject,entries[1].inject,'the shipped row\'s hooks reach the entry that wins');
  assert.ok(core.spec('conversation.chat.reasoning.body'),'the child slot is still declared, by the shipped entry');
@@ -68,7 +68,7 @@ test('actual pinned browser factory entries are taken over under their published
  ctx.provide('locale',{bind:()=>translate,register:()=>()=>{}});ctx.provide('sidebarRight',{openTabs:source([{sessionId:binding.key,tabId:tab.id}])});ctx.provide('sidebarRightTabs',{register:()=>()=>{}});
  const h=React.createElement;ctx.slots.register({name:'root',children:{'sidebar.right.pane.tab':{kind:'keyed',scope:'session'},'sidebar.right.pane.tab.title':{kind:'keyed',scope:'session'}}},(/** @type {any} */ props)=>h(props.SessionProvider,null,props.renderSlot('sidebar.right.pane.tab.title',{}, {entryKey:actualKey}),props.renderSlot('sidebar.right.pane.tab',{}, {entryKey:actualKey})));
  const {source:nativeSource}=await installNativeBrowser(ctx,React,dom);const native=ctx.slots.entries('sidebar.right.pane.tab')[0],actualKey=native.options.key;
- assert.equal(actualKey,RUNTIME_UI_NATIVE_BROWSER_KEY,'Actual factory registration is independent of the adapter constant');assert.notEqual(actualKey,'browser');assert(nativeSource.includes('const BROWSER_ID ='));
+ assert.equal(actualKey,RUNTIME_UI_NATIVE_BROWSER_KEY,'Actual factory registration is independent of the adapter constant');assert.notEqual(actualKey,'browser');assert.match(nativeSource, /const BROWSER_ID\s*=\s*["'`]@deepseek-ai\/dsh-client-ui-sidebar-browser["'`]/);
  const title=ctx.slots.entries('sidebar.right.pane.tab.title')[0];
 /** @type {any[]} */ const calls=[];
 /** @type {Promise<void>|null} */

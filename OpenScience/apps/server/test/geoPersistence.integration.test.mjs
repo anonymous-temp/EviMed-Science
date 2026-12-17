@@ -290,7 +290,7 @@ test("an orphaned screenshot file is removed from disk; a missing one is no erro
     assert.equal(await removeGeoScreenshotFiles(dataDir, ["not-a-sha"], (code) => reports.push(code)), 0);
     assert.equal(reports.length, 1, "a name that is not a sha256 is reported, never turned into a path");
   } finally {
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

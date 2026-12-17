@@ -91,7 +91,7 @@ async function fixture(t, { mode = "header", strip = false } = {}) {
   const proxy = await linkProxy({ bridgePort, token: "tok-1", strip });
   t.after(() => proxy.close());
   const dir = await mkdtemp(path.join(os.tmpdir(), "rt-tunnel-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const tunnel = createLinkTunnel({ socketPath: path.join(dir, "dsh.sock"), secret, mode, links: proxy.links });
   await tunnel.listen();
   t.after(() => tunnel.close());

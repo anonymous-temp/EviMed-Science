@@ -15,7 +15,7 @@ const options = { skip: !databaseUrl && "OPEN_SCIENCE_TEST_POSTGRES_URL is not c
 const owner = `owner${randomUUID().slice(0, 8)}`;
 /** @type {any} */ let isolated, dataDir;
 before(async () => { if (!databaseUrl) return; isolated = await createGeoTestDatabase(databaseUrl, "onecapstart"); dataDir = await mkdtemp(path.join(tmpdir(), "evimed-onecap-start-")); });
-after(async () => { await isolated?.drop(); if (dataDir) await rm(dataDir, { recursive: true, force: true }); });
+after(async () => { await isolated?.drop(); if (dataDir) await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 test("the app folds the per-project notes capsules and lists of packs into the one capsule when it starts, once, and says so", options, async () => {
   const app = createWebApiApp({

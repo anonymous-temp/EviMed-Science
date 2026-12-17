@@ -54,7 +54,7 @@ before(async () => {
   const source = (await app.vcr.dataStore.getSourceFile(seeded.study.id, seeded.document)).sourceId;
   await app.vcr.dataPlane.createGrant({ userId: accounts.owner, actor: accounts.owner, studyId: seeded.study.id, sourceId: source, grantee: accounts.granted, fields: [], fieldMode: "allow", purposes: [] });
 });
-after(async () => { if (context) { await context.app.close(); await rm(context.dataDir, { recursive: true, force: true }); } await isolated?.drop(); });
+after(async () => { if (context) { await context.app.close(); await rm(context.dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } await isolated?.drop(); });
 
 const judged = (who, query) => call(who, "GET", `/api/vcr/studies/${seeded.study.id}/matching/judged?${query}`);
 

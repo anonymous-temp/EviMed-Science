@@ -70,7 +70,7 @@ test("a conversation's first message chooses what the running runtime carries, a
     // The metrics saw the reasons.
     const family = f.manager.learningMetrics.families().find((entry) => entry.name === "open_science_learning_mount_selected_total");
     assert.ok(family.series.find((entry) => entry.labels.reason === "similarity").value >= 1);
-  } finally { await rm(f.root, { recursive: true, force: true }); }
+  } finally { await rm(f.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("an approved method reaches a runtime that was launched with none, and a retired one leaves it, without a restart", async () => {
@@ -96,7 +96,7 @@ test("an approved method reaches a runtime that was launched with none, and a re
     f.manager.runtimes.set(f.manager.key(other), { kind: RUNTIME_KERNEL_NAME, sandboxMode: "docker", project: other, methodSessions: new Set() });
     assert.deepEqual(await f.manager.refreshCapsuleMethods({ userId: "alice" }), { refreshed: 1, skipped: [] });
     assert.equal(existsSync(path.join(other.runtimeDir, capsuleMethodsDirName)), false, "another researcher's runtime is not touched");
-  } finally { await rm(f.root, { recursive: true, force: true }); }
+  } finally { await rm(f.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("a runtime that is not a container on this host, the platform's own project and a stopped runtime are left as they are, and nothing throws", async () => {
@@ -117,8 +117,8 @@ test("a runtime that is not a container on this host, the platform's own project
       broken.learning.approvedMethods = async () => { throw Object.assign(new Error("ledger down"), { code: "product_state_unavailable" }); };
       assert.deepEqual(await broken.manager.refreshCapsuleMethods({ userId: "alice", projectId: "paper1" }), { refreshed: 0, skipped: ["product_state_unavailable"] });
       assert.equal(broken.manager.methodMounts.refreshFailures, 1);
-    } finally { await rm(broken.root, { recursive: true, force: true }); }
-  } finally { for (const f of [remote, internal, mock]) await rm(f.root, { recursive: true, force: true }); }
+    } finally { await rm(broken.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
+  } finally { for (const f of [remote, internal, mock]) await rm(f.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("two refreshes of one project run one after the other, never together", async () => {
@@ -136,7 +136,7 @@ test("two refreshes of one project run one after the other, never together", asy
     await Promise.all([1, 2, 3].map((index) => f.manager.refreshCapsuleMethods({ userId: "alice", projectId: "paper1", sessionId: `s${index}`, query: "words" })));
     assert.equal(overlapped, false);
     assert.equal(f.manager.methodMounts.refreshes, 3);
-  } finally { await rm(f.root, { recursive: true, force: true }); }
+  } finally { await rm(f.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("the first prompt of a session refreshes the runtime before it is sent, and a steer or an empty prompt does not", async () => {
@@ -160,7 +160,7 @@ test("the first prompt of a session refreshes the runtime before it is sent, and
       ["s1", "Report GRADE certainty first", "meta-analysis"],
       ["s1", "Report GRADE certainty first", "conversation"],
     ], "a routed run is of its capability's scope, an unrouted one of the conversation's");
-  } finally { await rm(f.root, { recursive: true, force: true }); }
+  } finally { await rm(f.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("what a runtime was given stays readable while it is approved, so a conversation that began earlier keeps its files", async () => {
@@ -188,7 +188,7 @@ test("what a runtime was given stays readable while it is approved, so a convers
     await f.manager.refreshCapsuleMethods({ userId: "alice", projectId: "paper1" });
     assert.equal(existsSync(path.join(f.directory, dir("kayak-notes"))), false, "a rule the researcher removed is not kept for anyone");
     assert.ok(existsSync(path.join(f.directory, dir("grade-first"))));
-  } finally { await rm(f.root, { recursive: true, force: true }); }
+  } finally { await rm(f.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("a refresh that names no conversation (a method changed, a capsule was enabled) is for the conversation the runtime was last rewritten for", async () => {
@@ -206,5 +206,5 @@ test("a refresh that names no conversation (a method changed, a capsule was enab
     f.learning.documents = [...f.learning.documents, learned("another", "Something else entirely")];
     await f.manager.refreshCapsuleMethods({ userId: "alice" });
     assert.equal((await listed())[0], dir("slide-titles"), "the nearest to the last question is still first: a method arriving does not take the conversation's selection from it");
-  } finally { await rm(f.root, { recursive: true, force: true }); }
+  } finally { await rm(f.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

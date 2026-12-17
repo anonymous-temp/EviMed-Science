@@ -199,6 +199,7 @@ export const RULES = [
     notCurrentPin: true,
     why: "explanatory prose naming the version something happened at; moving it forward makes the explanation false",
   },
+  { kind: "history", where: /^OpenScience\/evals\/fix-ledger\.json$/, why: "dated failure evidence and original commit subjects" },
   { kind: "history", where: /^STATUS$/, why: "an execution log entry" },
   { kind: "history", where: /PROGRESS\.md$/, why: "a milestone entry, dated when it happened" },
   { kind: "history", where: /^docs\/superpowers\//, why: "a dated design or decision record" },

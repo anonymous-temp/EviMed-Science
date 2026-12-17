@@ -23,7 +23,7 @@ test('closure binds helpers and settings but ignores unrelated release files', a
     assert.equal((await computeRsiDependencyClosure({ ...input, registry: { test: { roots: ['../escape'] } } })).qualified, false)
     await writeFile(path.join(rootDir, 'entry.mjs'), 'import(variable)')
     assert.equal((await computeRsiDependencyClosure(input)).qualified, false)
-  } finally { await rm(rootDir, { recursive: true, force: true }) }
+  } finally { await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) }
 })
 test('path order and absolute checkout location do not affect identity', async () => {
   const roots = await Promise.all([1, 2].map(() => mkdtemp(path.join(tmpdir(), 'rsi-location-'))))
@@ -34,7 +34,7 @@ test('path order and absolute checkout location do not affect identity', async (
     assert.equal(a.qualified, true); assert.equal(a.dependencyDigest, b.dependencyDigest)
     assert.equal((await computeRsiDependencyClosure({ rootDir: roots[0], surface: 'capability-skill' })).qualified, false)
     assert.equal((await computeRsiDependencyClosure({ rootDir: roots[0], surface: 'test', registry: { test: { roots: ['missing.mjs'] } } })).qualified, false)
-  } finally { await Promise.all(roots.map(root => rm(root, { recursive: true, force: true }))) }
+  } finally { await Promise.all(roots.map(root => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }))) }
 })
 
 test('checked-in frontier consumer has a qualified closure independent of UI rebuilds', async () => {
@@ -63,7 +63,7 @@ test('checked-in frontier consumer has a qualified closure independent of UI reb
     assert.equal(next.dependencyDigest, actual.dependencyDigest)
     await writeFile(path.join(copy, 'packages/domain/src/frontierMix.mjs'), 'export const changed=true')
     assert.notEqual((await computeRsiDependencyClosure({ rootDir: copy, surface: 'frontier-selection', settings })).dependencyDigest, actual.dependencyDigest)
-  } finally { await rm(copy, { recursive: true, force: true }) }
+  } finally { await rm(copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) }
 })
 test('the module consumers have qualified closures from their real roots, one per surface, each bound to what the prompt under test runs in', async () => {
   const rootDir = fileURLToPath(new URL('../../../', import.meta.url))
@@ -110,7 +110,7 @@ test('external versions are derived from owning manifest and affected lock closu
     assert.equal((await computeRsiDependencyClosure(input)).dependencyDigest, first.dependencyDigest)
     await writeFile(path.join(rootDir, 'pnpm-lock.yaml'), lock.replace('first', 'changed'))
     assert.notEqual((await computeRsiDependencyClosure(input)).dependencyDigest, first.dependencyDigest)
-  } finally { await rm(rootDir, { recursive: true, force: true }) }
+  } finally { await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) }
 })
 test('CommonJS loaders and undeclared file readers cannot hide dependencies', async () => {
   const rootDir = await mkdtemp(path.join(tmpdir(), 'rsi-loader-'))
@@ -126,7 +126,7 @@ test('CommonJS loaders and undeclared file readers cannot hide dependencies', as
     assert.equal((await computeRsiDependencyClosure(input)).qualified, false)
     await writeFile(path.join(rootDir, 'entry.mjs'), "import { readFileSync as reader } from 'node:fs'; reader('./config.json')")
     assert.equal((await computeRsiDependencyClosure(input)).qualified, false)
-  } finally { await rm(rootDir, { recursive: true, force: true }) }
+  } finally { await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) }
 })
 
 test('source-bound runtime file declarations hash resources and reject unreviewed loader changes', async () => {
@@ -142,7 +142,7 @@ test('source-bound runtime file declarations hash resources and reject unreviewe
     assert.notEqual((await computeRsiDependencyClosure(input)).dependencyDigest, first.dependencyDigest)
     await writeFile(path.join(rootDir, 'entry.mjs'), source + '\n// loader changed')
     assert.equal((await computeRsiDependencyClosure(input)).qualified, false)
-  } finally { await rm(rootDir, { recursive: true, force: true }) }
+  } finally { await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) }
 })
 
 // A frontier round that edits one of these files (frontierPersistence.mjs gains DDL every round) fails here by name, not as an

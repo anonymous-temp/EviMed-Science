@@ -47,7 +47,7 @@ export async function replayFixture(t, engineOverride = null) {
     maxProjectBytes: 32 * 1024 * 1024 });
   const store = new PostgresStore(config);
   const cleanup = [];
-  t.after(async () => { for (const close of cleanup.reverse()) await close(); await store.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { for (const close of cleanup.reverse()) await close(); await store.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const user = await store.devUser(); const project = await store.requireProject(user, "default");
   const documents = new ProductDocuments(store.database); const jobs = new ProductJobs(store.database);
   const results = new ResultProvenanceService({ documents, config,

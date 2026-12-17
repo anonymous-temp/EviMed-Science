@@ -71,7 +71,7 @@ before(async () => {
 after(async () => {
   if (database) await database.close();
   await isolated?.drop();
-  if (plane) await fs.rm(plane, { recursive: true, force: true });
+  if (plane) await fs.rm(plane, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 /** @param {string} sql @param {unknown[]} [values] */
@@ -761,7 +761,7 @@ async function runEngine(job) {
     const result = JSON.parse(await fs.readFile(path.join(out, "result.json"), "utf8"));
     return { code, result, stderr };
   } finally {
-    await fs.rm(work, { recursive: true, force: true });
+    await fs.rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

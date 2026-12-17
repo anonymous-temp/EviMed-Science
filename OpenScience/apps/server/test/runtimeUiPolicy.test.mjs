@@ -57,7 +57,7 @@ async function fixture(t, overrides = {}, muxOptions = {}, { authorizePrompt = n
     if (ui) await attempt(() => ui.close());
     if (wss) await attempt(() => new Promise(resolve => wss.close(resolve)));
     if (upstream?.listening) await attempt(() => new Promise(resolve => upstream.close(resolve)));
-    await attempt(() => rm(dataDir, { recursive: true, force: true }));
+    await attempt(() => rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
     if (errors.length === 1) throw errors[0];
     if (errors.length) throw new AggregateError(errors, "Runtime UI fixture cleanup failed");
   });
@@ -392,7 +392,7 @@ test('a queued normal terminal cannot transfer its stream id to a new endpoint',
   c.send(open('same-id', 'session/page')); await entered;
   const peer = [...f.peers][0];
   peer.send(JSON.stringify({ type: 'end', streamId: 'same-id' })); await delay(20);
-  const closed = once(c.ws, 'close'); c.send(open('same-id', 'session/modelCatalog'));
+  const closed = once(c.ws, 'close'); c.send(open('same-id', 'models/catalog'));
   assert.equal((await closed)[0], 1008);
   assert.equal(f.received.filter(item => item.type === 'open').length, 1);
   release();
@@ -1463,6 +1463,7 @@ test("a workspace-file read is held to the workspace on both transports, and the
     body: JSON.stringify({ type: "client-request", rpcId: "r1", method: endpoint, payload: { args } }),
   });
   const inside = [
+    ["officeKit/render", { workspaceFileScopeId: "s", path: "deliverables/report.docx", priority: "foreground" }],
     ["workspaceFiles/read", { workspaceFileScopeId: "s", path: `${root}/deliverables/report.md`, range: {} }],
     ["workspaceFiles/readAll", { workspaceFileScopeId: "s", path: "deliverables/report.md" }],
     ["workspaceFiles/list", { workspaceFileScopeId: "s", path: root }],
@@ -1476,8 +1477,10 @@ test("a workspace-file read is held to the workspace on both transports, and the
     assert.deepEqual((await c.next()).value, { reached: endpoint });
   }
   assert.equal(arrived.length, inside.length);
-  assert.ok(arrived.every(([, body]) => body && body.includes("workspaceFiles")), "the body read for the check is the body forwarded");
+  assert.ok(arrived.every(([, body], index) => body && body.includes(inside[index][0])), "the body read for the check is the body forwarded");
   const outside = [
+    ["officeKit/render", { workspaceFileScopeId: "s", path: "../outside.docx" }],
+    ["officeKit/render", { workspaceFileScopeId: "s", path: `${root}/linked/report.docx` }],
     ["workspaceFiles/read", { workspaceFileScopeId: "s", path: "/etc/passwd" }],
     ["workspaceFiles/readBytes", { workspaceFileScopeId: "s", path: `${root}/../secret` }],
     ["workspaceFiles/stat", { workspaceFileScopeId: "s", path: `${root}2/x` }],
@@ -1567,7 +1570,7 @@ test("a file opened in the kernel's own file panel is noted as opened, on both t
   assert.equal(await c.opened, 101);
   f.manager.proxy = async (_req, res) => { res.writeHead(200); res.end("{}"); };
   const root = f.manager.runtimeWorkspaceRoot(await f.store.requireProject(f.user, "default"));
-  for (const file of ["deliverables/report.md", "reports/report.html", "images/chart.png"]) {
+  for (const file of ["deliverables/report.md", "deliverables/report.docx", "reports/report.html", "images/chart.png"]) {
     await mkdir(path.dirname(path.join(root, file)), { recursive: true });
     await writeFile(path.join(root, file), "workspace content");
   }
@@ -1577,13 +1580,14 @@ test("a file opened in the kernel's own file panel is noted as opened, on both t
   });
   await call("workspaceFiles/read", { workspaceFileScopeId: "s", path: `${root}/deliverables/report.md`, range: {} });
   await call("workspaceFiles/readAll", { workspaceFileScopeId: "s", path: "deliverables/report.md" });
+  await call("officeKit/render", { workspaceFileScopeId: "s", path: "deliverables/report.docx", priority: "foreground" });
   await call("workspaceFiles/readBytes", { sessionId: "s", path: `${root}/reports/report.html` });
   await call("workspaceFiles/list", { workspaceFileScopeId: "s", path: root });
   await call("workspaceFiles/stat", { workspaceFileScopeId: "s", path: `${root}/deliverables/report.md` });
   await call("workspaceFiles/readRelated", { workspaceFileScopeId: "s", path: `${root}/reports/report.html`, relativePath: "../images/chart.png" });
   await call("workspaceFiles/readBytes", { sessionId: "s", path: "../images/chart.png", options: { baseFile: `${root}/reports/report.html` } });
   assert.equal((await call("workspaceFiles/read", { workspaceFileScopeId: "s", path: "/etc/passwd" })).status, 403);
-  assert.deepEqual(noted, [["default", "deliverables/report.md"], ["default", "deliverables/report.md"], ["default", "reports/report.html"]],
+  assert.deepEqual(noted, [["default", "deliverables/report.md"], ["default", "deliverables/report.md"], ["default", "deliverables/report.docx"], ["default", "reports/report.html"]],
     "the files opened, relative to the workspace; not the listing, the stat, the sibling asset, the preview's embedded image or the refused path");
   noted.length = 0;
   c.send(open("m1", "workspaceFiles/read", { workspaceFileScopeId: "s", path: `${root}/deliverables/report.md`, range: {} }));
@@ -2793,8 +2797,8 @@ test('native model selection permits only the certified Flash route and closed r
   for (const invalid of [{ model: 'deepseek-v4-pro' }, { provider: 'other-provider' }, { reasoningEffort: 'unbounded' }, { apiKey: 'not-an-allowed-setting' }]) {
     assert.equal((await request(invalid)).status, 403);
   }
-  assert.equal(isDeniedRuntimeUiMethod('session/modelCatalog'), false);
-  assert.equal(isDeniedRuntimeUiMethod('session/initializeDefaultModel'), true);
+  assert.equal(isDeniedRuntimeUiMethod('models/catalog'), false);
+  assert.equal(isDeniedRuntimeUiMethod('models/initializeDefaultModel'), true);
   assert.equal(isDeniedRuntimeUiMethod('credentials/set'), true);
 });
 

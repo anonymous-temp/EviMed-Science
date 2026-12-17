@@ -153,7 +153,7 @@ test("a delta may move the community skills but not a bundle pin the profile see
     await assert.rejects(guard(await write("moved.json", moved)), /moved the kernel or a bundle pin/);
     await assert.rejects(guard(await write("kernel.json", { ...record, kernel: "@deepseek-ai/dsh@9.9.9" })), /moved the kernel or a bundle pin/);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -181,7 +181,7 @@ test("a delta may move the curated inventory but not stop declaring a library th
     assert.equal(await settled(await inventory("none.json", { $comment: "y" })), "rdkit gseapy", "a system tool is not a Python package and is not checked");
     assert.equal(await settled(await inventory("empty.json", {})), "rdkit gseapy");
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -230,7 +230,7 @@ test("a release's configured profiles are honored while an explicit operator ove
       await writeFile(envFile, `OPEN_SCIENCE_VCR_ENABLED=${off}\n`);
       assert.equal(await probe(), "backup,monitoring,receipt", `module off (${off || "unset"}): no engine`);
     }
-  } finally { await rm(directory, { recursive: true, force: true }); }
+  } finally { await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 

@@ -131,7 +131,7 @@ test("monitoring configuration generator writes private validated secrets", asyn
       ],
     });
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -176,7 +176,7 @@ test("the alert receiver is written on its own, keeps what is configured, and to
     const config = JSON.parse(await readFile(path.join(bare, "alertmanager.json"), "utf8"));
     assert.equal(config.receivers[0].webhook_configs.length, 1);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -198,7 +198,7 @@ test("monitoring configuration rejects weak secrets and local alert webhooks", a
       },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -238,7 +238,7 @@ test("the probe-target list is written from the environment alone, without the m
       (err) => { assert.match(err.stderr, /public_health_url_insecure/); return true; },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -284,7 +284,7 @@ test("the GEO module's two external services are probed at the paths the platfor
     await assert.rejects(() => runMonitoring(outputDir, ["--check"], noProbeUrls),
       (err) => { assert.match(err.stderr, /service_targets_missing/); return true; });
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -303,7 +303,7 @@ test("the monitoring check fails when the probe list does not probe what the env
     await runMonitoring(outputDir, ["--targets"], { ...noProbeUrls, OPEN_SCIENCE_PUBLIC_HEALTH_URL: "https://evimed.example.org/api/health" });
     await runMonitoring(outputDir, ["--check"], { ...noProbeUrls, OPEN_SCIENCE_PUBLIC_HEALTH_URL: "https://evimed.example.org/api/health" });
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -322,7 +322,7 @@ test("monitoring configuration refuses symbolic-link paths", async () => {
       },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -340,7 +340,7 @@ test("monitoring check rejects group-readable secret files", { skip: process.pla
       },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -391,7 +391,7 @@ test("container secret preparation assigns only fixed readers and preserves priv
     assert.equal(JSON.stringify(prepared).includes("token=secret"), false);
     assert.equal(JSON.parse((await runMonitoring(outputDir, ["--check", "--json"])).stdout).ok, true);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -410,7 +410,7 @@ test("container secret preparation accepts the owner-only 0400 files an older re
       platform: "linux", uid: 0, openFile: simulatedOwnership([]) });
     assert.deepEqual(prepared.map((row) => row.mode), ["0400", "0400", "0400", "0600", "0600", "0600"]);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -440,7 +440,7 @@ test("container secret preparation validates every reader secret before any owne
       platform: "linux", uid: 0, openFile: simulatedOwnership(assignments) }), { code: "monitoring_file_permissions" });
     assert.deepEqual(assignments, []);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -456,7 +456,7 @@ test("container secret preparation rejects a symlinked ancestor without changing
       openFile: simulatedOwnership(assignments) }), { code: "monitoring_path_symlink" });
     assert.deepEqual(assignments, []);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -494,6 +494,6 @@ test("Docker CI root shell preserves toolchain PATH and GITHUB_ENV across sudo",
     });
     assert.equal(await readFile(envPath, "utf8"), "CI_STEP=ok\n");
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

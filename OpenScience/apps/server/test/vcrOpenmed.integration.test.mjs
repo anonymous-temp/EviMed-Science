@@ -29,7 +29,7 @@ before(async () => {
     deepseekBaseUrl: origin }, productDatabase: database });
   await vcr.store.ready();
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 async function study() {
   return vcr.store.createStudy({ userId: 'owner', projectId: `prj_${Math.random().toString(16).slice(2)}`, name: 'Synthetic adoption test', question: 'q', dataTier: 'T0' });
 }
@@ -98,7 +98,7 @@ test('the privacy hook with the production session resolver: a project with no s
     // ...and a ledger it cannot read refuses the call: for this project nobody can say which conversation it is.
     await damage(clinical);
     await assert.rejects(egress(callerIn(clinical, 'session_unrelated'), { messages: ['an unrelated question'] }), { code: 'agent_runs_corrupt' });
-  } finally { await fs.rm(root, { recursive: true, force: true }); }
+  } finally { await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('protected original -> approved projection -> fact -> runtime read; revoke removes outbound evidence, preserves protected replay, and deletion cascades', options, async () => {

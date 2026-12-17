@@ -40,7 +40,7 @@
     retryPolicy:
       mode: normal
       maxRetries: 5
-      retryableCodes: [EMPTY_RESPONSE, RATE_LIMIT, SERVER, TIMEOUT, TRANSPORT, MALFORMED_RESPONSE, STREAM_CLOSED]
+      retryableCodes: [EMPTY_RESPONSE, INVALID_TOOL_ARGUMENTS, RATE_LIMIT, SERVER, TIMEOUT, TRANSPORT, MALFORMED_RESPONSE, STREAM_CLOSED]
       backoff:
         initialDelayMs: 500
         maxDelayMs: 10000
@@ -138,7 +138,7 @@
 - id: evimed-seam-probe
   config:
     requiredEnforcement: 'partial'
-    dshVersion: '0.2.2-rc.1'
+    dshVersion: '0.3.0-rc.2'
 
 
 # Inside a container whose only writable place is the workspace nothing
@@ -200,10 +200,6 @@
 - id: ui-settings-subagent
   disabled: true
 - id: ui-settings-web-search
-  disabled: true
-- id: ui-settings-plugin-inventory
-  disabled: true
-- id: ui-settings-plugins
   disabled: true
 - id: ui-settings-session-log
   disabled: true

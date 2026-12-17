@@ -26,7 +26,7 @@ async function kernel(t, refusals) {
   await new Promise((resolve) => server.listen(socketPath, () => resolve(undefined)));
   t.after(async () => {
     await new Promise((resolve) => server.close(() => resolve(undefined)));
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   return { runtime: { url: "http://dsh.runtime", socketPath }, bodies };
 }

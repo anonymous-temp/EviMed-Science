@@ -31,7 +31,7 @@ before(async()=>{
   jobs=new VcrJobs({store,engine,config:{vcrJobCpuSeconds:60,vcrStudyCpuBudget:1200,vcrMaxConcurrentJobs:1,vcrLeaseMs:900000}});jobs.curveVerifier=curves.curveVerifier;
   receipt=await curves.recordSelection({studyId:study.id,principal:'alice',imageArtifactId:'source.png',points});
 });
-after(async()=>{await database?.close();await isolated?.drop();if(root)await fs.rm(root,{recursive:true,force:true});});
+after(async()=>{await database?.close();await isolated?.drop();if(root)await fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });});
 const enqueue=(key,principal='alice',scenario={provenance:{receiptId:receipt.id}})=>jobs.enqueue({studyId:study.id,userId:'alice',principal,kind:'reconstruct_km',scenario,cpuSecondsLimit:60,idempotencyKey:key});
 test('G7 origin strings cannot enqueue; image changes and revoked queued actors stop before engine submission',options,async()=>{
   await assert.rejects(enqueue('forged','alice',{...points,provenance:{kind:'digitizer',tool:'Model invented'}}),{code:'vcr_curve_provenance_unavailable'});

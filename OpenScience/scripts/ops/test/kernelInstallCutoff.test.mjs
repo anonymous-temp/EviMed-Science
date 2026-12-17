@@ -138,3 +138,15 @@ test("the install arguments carry the committed cutoff, and the scripts only whe
     assert.ok(running.includes(`--before=${pins.dsh.publishedBefore}`));
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 });
+
+test("a closure member whose own os/cpu fields exclude the platform is the one npm may skip (2026-12-16: dsh-cua-macos)", async () => {
+  const { platformExcludes } = await import("../kernel-install.mjs");
+  assert.equal(platformExcludes({ os: ["darwin"] }, "linux", "x64"), true, "macOS-only on Linux");
+  assert.equal(platformExcludes({ os: ["win32", "linux"] }, "linux", "x64"), false, "dsh-cua-windows also allows Linux");
+  assert.equal(platformExcludes({}, "linux", "x64"), false, "no fields: every platform");
+  assert.equal(platformExcludes({ os: "darwin" }, "darwin", "arm64"), false, "a single string, as npm view prints it");
+  assert.equal(platformExcludes({ os: ["!win32"] }, "linux", "x64"), false);
+  assert.equal(platformExcludes({ os: ["!linux"] }, "linux", "x64"), true);
+  assert.equal(platformExcludes({ cpu: ["arm64"] }, "linux", "x64"), true, "cpu alone");
+  assert.equal(platformExcludes({ os: ["linux"], cpu: ["x64", "arm64"] }, "linux", "arm64"), false);
+});

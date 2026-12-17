@@ -107,7 +107,7 @@ async function withBoundRun(/** @type {{ outputs: any[], prior?: boolean }} */ o
     await fn({ project, binding, store, dispatch, append });
   } finally {
     await store.closeProject(project);
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

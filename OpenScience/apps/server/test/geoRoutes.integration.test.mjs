@@ -114,7 +114,7 @@ after(async () => {
   if (server) await new Promise((resolve) => server?.close(() => resolve(undefined)));
   if (database) await database.close();
   await isolated?.drop();
-  if (dataDir) await rm(dataDir, { recursive: true, force: true });
+  if (dataDir) await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 /** @param {string} method @param {string} route @param {{ user?: string, body?: unknown }} [options] */

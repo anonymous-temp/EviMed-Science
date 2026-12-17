@@ -63,7 +63,7 @@ test('an API with a mangled evolution setting boots', async () => {
   const app = withAllowlist('{not json', () => createWebApiApp({ dataDir, port: 0, runtimeMode: 'mock', devAuth: true }));
   try {
     await app.listen(0, '127.0.0.1');
-  } finally { await app.close(); await rm(dataDir, { recursive: true, force: true }); }
+  } finally { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 // The module calls no model, so it has no budget to set: what remains is engineering limits, each read from its own variable.

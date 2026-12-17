@@ -71,6 +71,6 @@ for (const observation of ['monitor', 'reconciliation']) test(`shutdown waits fo
     await monitor;
     await closing;
     await store.closeAll();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

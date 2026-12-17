@@ -382,7 +382,7 @@ export function delegatedChildrenOf(tool, output) {
 export function subagentListItems(value) {
   // Since DSH 0.1.7 the catalogue is the parent's own `subagentCatalog`
   // projection, read with `session/projections`: `{ asOfSeq, values: {
-  // subagentCatalog: [{ id, createdAt, mode, label? }] } }`, or null for a
+  // subagentCatalog: [{ id, createdAt, mode, label?, name? }] } }`, or null for a
   // session that does not exist. The `subagents/list` shapes are still read
   // for a runtime that has not moved yet.
   const rows = Array.isArray(value) ? value
@@ -390,7 +390,7 @@ export function subagentListItems(value) {
       : Array.isArray(value?.entries) ? value.entries
         : Array.isArray(value?.items) ? value.items
           : [];
-  return rows.filter((row) => row && typeof row === "object" && row.kind !== "diagnostic");
+  return rows.filter((row) => row && typeof row === "object" && row.kind !== "diagnostic" && row.mode !== "external");
 }
 
 /**
@@ -408,7 +408,11 @@ export function subagentListItems(value) {
  * @returns {{kind: 'subagent', parentSessionId: string, childSessionId: string, mode: string} | null}
  */
 export function subagentAddress(parentSessionId, row) {
-  const childSessionId = String(row?.id ?? row?.childSessionId ?? "");
+  // v3 names are sibling-local. Only a durable id and its cataloguing parent
+  // can address a local child. External activations have no session page.
+  const childSessionId = row?.id ?? row?.childSessionId;
+  if (!parentSessionId || typeof childSessionId !== "string" || childSessionId === parentSessionId
+    || (row?.parentSessionId !== undefined && row.parentSessionId !== parentSessionId)) return null;
   const mode = String(row?.mode ?? "");
   if (!childSessionId || !["one-shot", "continuable", "unknown"].includes(mode)) return null;
   return { kind: "subagent", parentSessionId: String(parentSessionId), childSessionId, mode };
@@ -954,7 +958,8 @@ export function normalizeTranscript(sessionId, entries) {
       // reach a parent's log at this pin, where `subagent/descriptor` (written
       // into the child) never does. See `decodeMuxFrame`.
       case "subagent/catalog": {
-        const childId = String(data.childId ?? "");
+        const childId = typeof data.childId === "string" ? data.childId : "";
+        if (data.mode === "external" || childId === sessionId) break;
         const mode = String(data.mode ?? "");
         if (childId && !subagents.some((known) => known.sessionId === childId)) {
           subagents.push({
@@ -1228,7 +1233,8 @@ export function decodeMuxFrame(frame) {
     // model-writable one, and it carries `mode` — the one field a child's
     // durable address needs and cannot be guessed (see `subagentAddress`).
     case "subagent/catalog": {
-      const childSessionId = String(data.childId ?? "");
+      if (data.mode === "external") return { sessionId, event: { type: "unknown", seq, rawType: "subagent/catalog" } };
+      const childSessionId = typeof data.childId === "string" && data.childId !== sessionId ? data.childId : "";
       const mode = String(data.mode ?? "");
       if (!childSessionId) return { sessionId, event: { type: "unknown", seq, rawType: "subagent/catalog" } };
       return {

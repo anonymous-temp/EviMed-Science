@@ -49,7 +49,7 @@ async function finishedRun(/** @type {boolean} */ clinical, /** @type {string} *
     return { checked, runId };
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await isolated.drop();
   }
 }

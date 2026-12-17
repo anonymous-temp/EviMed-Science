@@ -52,7 +52,7 @@ before(async () => {
 after(async () => {
   await store?.close();
   await isolated?.drop();
-  if (dataDir) await rm(dataDir, { recursive: true, force: true });
+  if (dataDir) await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 beforeEach(async () => {
   if (!db) return;
@@ -266,7 +266,7 @@ test("the export script writes one case file per pending exportable incident, ma
     assert.deepEqual(marked.map((row) => row.payload.exportedAt), ["2026-10-06T10:00:00.000Z"]);
     assert.equal((await incidents()).find((row) => !row.payload.exportable).payload.exportedAt, null, "the platform-only card's incident was never touched");
   } finally {
-    await rm(outDir, { recursive: true, force: true });
+    await rm(outDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

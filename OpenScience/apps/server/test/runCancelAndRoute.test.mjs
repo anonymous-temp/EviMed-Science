@@ -58,7 +58,7 @@ async function withStore(fn) {
     await fn({ store, project, binding });
   } finally {
     await store.closeAll();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -182,7 +182,7 @@ test("the cancel route stops the kernel first, then the ledger, and the dispatch
     assert.equal(still.status, "running");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -222,7 +222,7 @@ test("the runs page's stop records the user's intent before the kernel is asked,
     assert.deepEqual([run.status, run.canceledBy], ["canceled", "user"], "the monitor's own terminal write, first, is still the user's stop");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -260,7 +260,7 @@ test("deleting a conversation that is still working stops its kernel session fir
     assert.notEqual(stuck.deleted, true, "and it is not hidden");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -331,7 +331,7 @@ test("a line the researcher chose replaces the router and is recorded as theirs"
     assert.equal(retired.status, 400);
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

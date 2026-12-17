@@ -43,7 +43,7 @@ before(async () => {
   },status:async id=>({state:outputs.get(id).result.status,progress:{done:1,total:1}}),result:async id=>({result:outputs.get(id).result,signed:true}),
   downloadTable:async(id,name,{destination,sha256})=>{const data=await fs.readFile(path.join(outputs.get(id).out,`${name}.csv`));assert.equal(hash(data),sha256);await fs.writeFile(destination,data);}};
 });
-after(async()=>{await database?.close();await isolated?.drop();if(root)await fs.rm(root,{recursive:true,force:true});});
+after(async()=>{await database?.close();await isolated?.drop();if(root)await fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });});
 async function invoke(body) {
   const handler=createVcrGatewayHandler({vcrEnabled:true},{assertActiveModelGatewayToken:()=>({userId:origin.userId,projectId:origin.projectId})},{vcr,resolveInvocation:async()=>origin});
   const req=Readable.from([Buffer.from(JSON.stringify(body))]);Object.assign(req,{method:'POST',url:'/internal/vcr/v1/simulate',headers:{authorization:'Bearer owned-test','x-evimed-execution-context':'owned-test'}});

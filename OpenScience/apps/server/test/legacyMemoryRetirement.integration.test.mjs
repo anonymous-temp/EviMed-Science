@@ -28,7 +28,7 @@ const LEGACY_CHILDREN = ["record_reviews", "record_conflicts", "record_sources",
 
 /** @type {string} */ let dataDir;
 before(async () => { dataDir = await mkdtemp(path.join(tmpdir(), "evimed-legacy-retire-")); });
-after(async () => { await rm(dataDir, { recursive: true, force: true }); });
+after(async () => { await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 /**
  * A database as an old deployment left it: the control plane's schema, the memory schema the current migration makes, and the legacy

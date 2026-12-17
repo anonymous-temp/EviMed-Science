@@ -90,7 +90,7 @@ async function fixture(t, automatic = null, planning = null, preparing = null, a
   t.after(async () => {
     for (const client of clients) client.terminate(); for (const peer of peers) peer.terminate();
     await ui.close(); await new Promise(resolve => shell.close(resolve));
-    wss.close(); await new Promise(resolve => upstream.close(resolve)); await rm(dataDir, { recursive: true, force: true });
+    wss.close(); await new Promise(resolve => upstream.close(resolve)); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const stage = async (version, selectedText, kind = "text", override = {}) => {
     const response = await fetch(`${shellBase}/api/results/${version.versionId}/revisions`, { method: "POST",

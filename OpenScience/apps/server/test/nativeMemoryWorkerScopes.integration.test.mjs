@@ -21,7 +21,7 @@ const options = { skip: !process.env.OPEN_SCIENCE_TEST_POSTGRES_URL && 'Disposab
 async function fixture(t, { type = 'entities', after = 'A scoped project fact. doi:10.1000/example' } = {}) {
   const isolated = await createGeoTestDatabase(process.env.OPEN_SCIENCE_TEST_POSTGRES_URL, 'nativeworkerscopes');
   let accounts, dataDir;
-  t.after(async () => { await accounts?.database.close(); await isolated.drop(); if (dataDir) await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await accounts?.database.close(); await isolated.drop(); if (dataDir) await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   dataDir = await mkdtemp(path.join(os.tmpdir(), 'native-worker-scopes-'));
   accounts = new PostgresStore(loadConfig({ dataDir, databaseUrl: isolated.url, stateStore: 'postgres', databasePoolMax: 2 }));
   await accounts.createUser('owner', 'fixture-password', 'Owner'); const owner = await accounts.userById('owner');

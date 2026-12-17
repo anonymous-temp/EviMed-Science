@@ -28,7 +28,7 @@ before(async()=>{
   documents=new ProductDocuments(database);capsules=new CapsuleService(documents);
   identities=new CapsuleIdentityStore(directory);transfers=new CapsuleTransferService({documents,capsules,identities,dataDir:directory});
 });
-after(async()=>{if(database){await database.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])",[[owner,recipient]]);await database.close();}if(directory)await rm(directory,{recursive:true,force:true});});
+after(async()=>{if(database){await database.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])",[[owner,recipient]]);await database.close();}if(directory)await rm(directory,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });});
 
 async function source(){
   const capsule=await makeCapsule(capsules, owner,{title:"Private source title"});
@@ -53,7 +53,7 @@ test("identities persist outside workspaces under protected files and resolve lo
 test("identity storage refuses a symlinked key directory",async()=>{
   const root=await mkdtemp("/tmp/evimed-key-symlink-");const target=await mkdtemp("/tmp/evimed-key-target-");
   try{await symlink(target,path.join(root,"capsule-keys"));await assert.rejects(new CapsuleIdentityStore(root).forUser("test-owner"),{code:"capsule_identity_unavailable"});}
-  finally{await rm(root,{recursive:true,force:true});await rm(target,{recursive:true,force:true});}
+  finally{await rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });await rm(target,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 
 test("default export is encrypted and excludes private profile, knowledge, raw identity and provenance",options,async()=>{
@@ -93,7 +93,7 @@ test("foreign signing keys stay unverified and revoked local snapshots cannot be
   const foreignDir=await mkdtemp("/tmp/evimed-foreign-registry-");
   try{const foreign=new CapsuleTransferService({documents,capsules,identities:new CapsuleIdentityStore(foreignDir),dataDir:foreignDir});
     assert.equal((await foreign.preview(recipient,{archive:result.archive,password})).issuerTrust,"unverified");
-  }finally{await rm(foreignDir,{recursive:true,force:true});}
+  }finally{await rm(foreignDir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
   await assert.rejects(transfers.revoke(recipient,capsule.id,result.snapshot.id,result.snapshot.revision),{code:"capsule_not_found"});
   await transfers.revoke(owner,capsule.id,result.snapshot.id,result.snapshot.revision);
   const preview=await transfers.preview(recipient,{archive:result.archive,password});assert.equal(preview.hostedStatus,"revoked");assert.equal(preview.canImport,false);
@@ -128,7 +128,7 @@ test("permissive identity files are refused rather than loaded",async()=>{
   try{const store=new CapsuleIdentityStore(root);await store.forUser("test-only-owner");const directory=path.join(root,"capsule-keys");
     const file=(await readdir(directory)).find(name=>name.startsWith("account-"));await chmod(path.join(directory,file),0o644);
     await assert.rejects(store.forUser("test-only-owner"),{code:"capsule_identity_unavailable"});
-  }finally{await rm(root,{recursive:true,force:true});}
+  }finally{await rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 
 test("a shared pack is scanned before it can take effect: closed sets in code, instructions by a checked model verdict",options,async()=>{
@@ -396,7 +396,7 @@ test("a pack signed by another key that names the issuer and the held version is
     const kept=await documents.get(recipient,"capsule",held.id);
     assert.equal(kept.payload.transfer.issuerTrust,"verified","the held pack keeps its standing");
     assert.equal(kept.payload.transfer.manifestSha256,firstPreview.manifestSha256);
-  }finally{await rm(forgerDir,{recursive:true,force:true});}
+  }finally{await rm(forgerDir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
   // The genuine next version still upgrades in place.
   const second=await transfers.export(owner,capsule.id,{password,supersedes:first.snapshot.id});
   const secondPreview=await transfers.preview(recipient,{archive:second.archive,password});

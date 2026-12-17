@@ -25,7 +25,7 @@ async function setup(t, { originCardOf, onOriginCardRun }) {
     originCardOf, onOriginCardRun,
   });
   store.scheduleMonitor = () => {};
-  t.after(async () => { await store.closeProject(project); await rm(root, { recursive: true, force: true }); });
+  t.after(async () => { await store.closeProject(project); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   return { store, project, adopt: () => store.adoptRuntimeSession(project, fixture.sessionId, { transcript: normalizeTranscript(fixture.sessionId, fixture.events), routeTurn: async () => ({}) }) };
 }
 

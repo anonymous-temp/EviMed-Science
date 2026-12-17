@@ -28,7 +28,7 @@ test("the ledger walk reaches the meta directory the ledger actually lives in", 
   // ledgers on a host holding 41 and reported "0 finished runs" about a
   // deployment with 179, which is indistinguishable from a healthy quiet system.
   const root = await mkdtemp(path.join(tmpdir(), "gate-health-ledger-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = path.join(root, "users", "u1", "projects", "p1", ".openscience");
   await mkdir(project, { recursive: true });
   await writeFile(path.join(project, "runs.jsonl"), [
@@ -51,7 +51,7 @@ test("an advisory finding on a delivered run reaches the report, which is the on
   // — reached no report at all. "Notice first" was therefore "notice forever":
   // there was no way to acquire the distribution the promotion depends on.
   const root = await mkdtemp(path.join(tmpdir(), "gate-health-notices-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = path.join(root, "p", ".openscience");
   await mkdir(project, { recursive: true });
   const notice = "meta-analysis-run.json is not valid JSON, so nothing downstream can read what it says.";
@@ -77,7 +77,7 @@ test("an advisory finding on a delivered run reaches the report, which is the on
 
 test("a scan that found nothing fails instead of reporting a clean bill of health", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "gate-health-empty-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   assert.throws(() => run(root), (error) => {
     assert.equal(error.status, 2, "an empty scan must not exit 0");
     assert.match(String(error.stderr), /nothing was measured/);
@@ -87,7 +87,7 @@ test("a scan that found nothing fails instead of reporting a clean bill of healt
 
 test("a rotated ledger includes terminal records from every continuation segment", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "gate-health-segments-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const meta = path.join(root, ".openscience");
   await mkdir(meta, { recursive: true });
   await writeFile(path.join(meta, "runs.jsonl"), finished({ id: "r1" }));
@@ -101,7 +101,7 @@ test("a rotated ledger includes terminal records from every continuation segment
 
 test("the two review flags are the ones principle #4 asks for", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "gate-health-flags-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = path.join(root, "p", ".openscience");
   await mkdir(project, { recursive: true });
   const old = new Date(Date.now() - 40 * 86_400_000).toISOString();
@@ -128,7 +128,7 @@ test("the same walk summarizes the refusals that never became runs", async (t) =
   // it was to aggregate it by hand after something had already gone wrong —
   // which is how eighteen gateway refusals sat unexplained for five days.
   const root = await mkdtemp(path.join(tmpdir(), "gate-health-errors-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const meta = path.join(root, "users", "u1", "projects", "p1", ".openscience");
   await mkdir(meta, { recursive: true });
   await writeFile(path.join(meta, "runs.jsonl"), finished({ id: "r1", status: "succeeded", errorCode: null, artifacts: ["a.md"] }));
@@ -150,7 +150,7 @@ test("the same walk summarizes the refusals that never became runs", async (t) =
 
 test("a deployment with no refusals says nothing rather than printing an empty table", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "gate-health-no-errors-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const meta = path.join(root, "users", "u1", "projects", "p1", ".openscience");
   await mkdir(meta, { recursive: true });
   await writeFile(path.join(meta, "runs.jsonl"), finished({ id: "r1", status: "succeeded", errorCode: null, artifacts: ["a.md"] }));
@@ -162,7 +162,7 @@ test("a deployment with no refusals says nothing rather than printing an empty t
 
 test("an unreadable continuation fails the report and names the segment", async t => {
   const root = await mkdtemp(path.join(tmpdir(), "gate-health-unreadable-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const meta = path.join(root, ".openscience");
   await mkdir(meta, { recursive: true });
   await writeFile(path.join(meta, "runs.jsonl"), finished({ id: "base" }));
@@ -177,7 +177,7 @@ test("an unreadable continuation fails the report and names the segment", async 
 
 for (const missingIndex of [1, 2]) test(`a numbering gap at segment ${missingIndex} fails the report instead of measuring incomplete history`, async t => {
   const root = await mkdtemp(path.join(tmpdir(), "gate-health-gap-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const meta = path.join(root, ".openscience");
   await mkdir(meta);
   await writeFile(path.join(meta, "runs.jsonl"), finished({ id: "base" }));
@@ -192,7 +192,7 @@ for (const missingIndex of [1, 2]) test(`a numbering gap at segment ${missingInd
 
 test("LG4 terminal conflicts count runs and select the earliest outcome across segments", async t => {
   const root = await mkdtemp(path.join(tmpdir(), "gate-health-conflict-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = path.join(root, "p", ".openscience");
   await mkdir(project, { recursive: true });
   const success = finished({ status: "succeeded", errorCode: null, artifacts: ["report.md"], finishedAt: "2026-11-12T01:00:00.000Z" });

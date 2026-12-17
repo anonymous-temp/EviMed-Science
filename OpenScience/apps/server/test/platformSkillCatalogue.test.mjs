@@ -16,7 +16,7 @@ import { HttpError, sendError } from "../src/security.mjs";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const reader = { id: "reader" };
 const scratch = [];
-after(async () => { for (const dir of scratch) await fs.rm(dir, { recursive: true, force: true }); });
+after(async () => { for (const dir of scratch) await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 async function tempRoot() {
   const dir = await fs.mkdtemp(path.join(process.env.TMPDIR ?? os.tmpdir(), "platform-skills-"));
   scratch.push(dir);

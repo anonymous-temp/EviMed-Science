@@ -30,7 +30,7 @@ test('ordinary workspace scanning excludes known foreign directories before its 
     await writeFile(path.join(root, 'deliverables', 'z-own', 'result.csv'), 'v\n2\n');
     const files = await workspaceChangedFiles(root, { since: Date.now() - 10000, excludedDeliverableIds: new Set(['a-foreign']) });
     assert.deepEqual(files, ['deliverables/z-own/result.csv']);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('overlap depends on the run intervals, not an old directory or an unknown start', async () => {

@@ -72,7 +72,7 @@ before(async () => {
 after(async () => {
   if (!context) return;
   await context.app.close();
-  await rm(context.dataDir, { recursive: true, force: true });
+  await rm(context.dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   await isolated?.drop();
 });
 

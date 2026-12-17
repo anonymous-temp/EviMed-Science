@@ -19,7 +19,7 @@ async function app(t, overrides) {
     vcrIntakeController: { runVcrIntake: async () => { throw Object.assign(new Error("no controller"), { code: "runtime_controller_unavailable" }); } },
     ...overrides });
   const address = await instance.listen(0, "127.0.0.1");
-  t.after(async () => { await instance.close(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await instance.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const base = `http://127.0.0.1:${address.port}`;
   return {
     check: async () => (await (await fetch(`${base}/api/ready`)).json()).data.checks.documentParser,

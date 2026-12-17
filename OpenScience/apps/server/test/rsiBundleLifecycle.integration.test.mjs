@@ -59,7 +59,7 @@ before(async () => {
   Object.assign(base, { consumer: closure.dependencyDigest, publisher: signer('rsi-lab-publisher'), evaluator: signer('rsi-lab-evaluator'), issuer, report, pinned,
     profile: { publicKey: pem(issuer.publicKey), publicKeySha256: fingerprint(issuer.publicKey), qualificationDigests: [pinned.qualificationDigest], procedureDigests: [pinned.procedureDigest] } });
 });
-after(async () => { if (base.scratch) await rm(base.scratch, { recursive: true, force: true }); });
+after(async () => { if (base.scratch) await rm(base.scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 const verdicts = new Map();
 /** A month's qualified verdict, reached once by the real runner and statistics, bound to the baseline production names. @param {{id?:string, baselineRevision?:string}} [campaign] */
@@ -154,7 +154,7 @@ async function deployment({ threshold = 64, activation = null }, operation) {
   } finally {
     await store.database.close();
     await isolated.drop();
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

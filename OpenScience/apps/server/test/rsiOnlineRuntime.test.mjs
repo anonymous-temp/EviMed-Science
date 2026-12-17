@@ -250,7 +250,7 @@ test('a valid transport alone publishes withdrawals, and a removed agreement wit
     assert.deepEqual(uploads.map(input => [input.kind, input.generation, JSON.parse(input.serializedBody).type]), [['withdrawal', 2, 'withdrawal']]);
     assert.equal(await runtime.sweepAgreement(), null, 'reconciled once per agreement change');
     await runtime.worker.close();
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 /** The public records a deployment's trust reads, written as the deployment does: private files. */
@@ -301,7 +301,7 @@ test('a directory deployment imports on its trust alone: no agreement file, no c
     assert.deepEqual(await runtime.invalidateSource({ userId: 'researcher', projectId: 'research' }), { invalidated: [id] });
     assert.equal(documents.rows.get(`${PLATFORM_PUBLISHER_USER_ID}:${id}`).payload.invalidated, true);
     await runtime.worker.close();
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('a broken directory deployment says why and binds nothing: no transport, no poll, no publisher project, and an active campaign would read as unbound', async () => {
@@ -339,7 +339,7 @@ test('a broken directory deployment says why and binds nothing: no transport, no
     untrusted.worker.start();
     assert.equal(await untrusted.worker.tick(), null, 'nothing to claim with');
     await untrusted.worker.close();
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('an OSS deployment imports without an agreement in force, and only its incidents wait for one', async () => {
@@ -364,7 +364,7 @@ test('an OSS deployment imports without an agreement in force, and only its inci
     assert.equal(offered.payload.recordType, 'rsi-incident-export');
     assert.deepEqual(agreed.jobs.jobs.map(job => job.kind), ['rsi-bundle-poll', 'rsi-incident-export']);
     await agreed.runtime.worker.close();
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('an incident extraction is booked as the offline campaigns\' own purpose, never a person\'s learning, under the deployment\'s ceiling', async () => {

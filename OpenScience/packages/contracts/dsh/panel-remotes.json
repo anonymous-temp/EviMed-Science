@@ -1,6 +1,6 @@
 {
   "$comment": "Which host namespaces each browser package the composition mounts reaches through its own client bundle (its `./client` export: lib/client.js, or lib/client.browser.js where 0.2.1 split it), recorded by record-panel-remotes.mjs; re-record on every DSH pin change. `configForms` marks a package that goes through the generic form client, which reaches `settings`. A package with no entry has no client bundle.",
-  "pin": "0.2.2-rc.1",
+  "pin": "0.3.0-rc.2",
   "configFormsProvider": "@deepseek-ai/dsh-client-ui-settings",
   "packages": {
     "@deepseek-ai/dsh-client-connection": {
@@ -14,7 +14,9 @@
       "configForms": false
     },
     "@deepseek-ai/dsh-client-hmr": {
-      "remotes": [],
+      "remotes": [
+        "pluginEvents"
+      ],
       "configForms": false
     },
     "@deepseek-ai/dsh-client-locale": {
@@ -31,7 +33,22 @@
       ],
       "configForms": false
     },
+    "@deepseek-ai/dsh-client-remote-connection": {
+      "remotes": [
+        "deviceHub",
+        "remoteConnection"
+      ],
+      "configForms": false
+    },
     "@deepseek-ai/dsh-client-resources": {
+      "remotes": [],
+      "configForms": false
+    },
+    "@deepseek-ai/dsh-client-script-realm": {
+      "remotes": [],
+      "configForms": false
+    },
+    "@deepseek-ai/dsh-client-script-realm-iframe": {
       "remotes": [],
       "configForms": false
     },
@@ -39,12 +56,30 @@
       "remotes": [],
       "configForms": false
     },
+    "@deepseek-ai/dsh-client-ui-account-notifications": {
+      "remotes": [
+        "account"
+      ],
+      "configForms": false
+    },
+    "@deepseek-ai/dsh-client-ui-action-cards": {
+      "remotes": [
+        "actionCards"
+      ],
+      "configForms": true
+    },
     "@deepseek-ai/dsh-client-ui-agent-preset": {
       "remotes": [
         "agentPresets",
         "settings"
       ],
       "configForms": true
+    },
+    "@deepseek-ai/dsh-client-ui-agent-team": {
+      "remotes": [
+        "agentTeams"
+      ],
+      "configForms": false
     },
     "@deepseek-ai/dsh-client-ui-approval": {
       "remotes": [],
@@ -70,6 +105,12 @@
       ],
       "configForms": false
     },
+    "@deepseek-ai/dsh-client-ui-connector-account": {
+      "remotes": [
+        "connectorAccounts"
+      ],
+      "configForms": false
+    },
     "@deepseek-ai/dsh-client-ui-context-menu": {
       "remotes": [],
       "configForms": false
@@ -84,11 +125,31 @@
       ],
       "configForms": false
     },
+    "@deepseek-ai/dsh-client-ui-creation-recommendations": {
+      "remotes": [],
+      "configForms": false
+    },
     "@deepseek-ai/dsh-client-ui-deliverables": {
       "remotes": [
         "session"
       ],
       "configForms": true
+    },
+    "@deepseek-ai/dsh-client-ui-device-info": {
+      "remotes": [],
+      "configForms": false
+    },
+    "@deepseek-ai/dsh-client-ui-directory-picker-browse": {
+      "remotes": [],
+      "configForms": false
+    },
+    "@deepseek-ai/dsh-client-ui-directory-picker-native": {
+      "remotes": [],
+      "configForms": false
+    },
+    "@deepseek-ai/dsh-client-ui-dockkit": {
+      "remotes": [],
+      "configForms": false
     },
     "@deepseek-ai/dsh-client-ui-entry-customization": {
       "remotes": [],
@@ -96,7 +157,7 @@
     },
     "@deepseek-ai/dsh-client-ui-file-actions": {
       "remotes": [
-        "session",
+        "desktopFiles",
         "workspaceFiles"
       ],
       "configForms": false
@@ -132,13 +193,15 @@
     },
     "@deepseek-ai/dsh-client-ui-model-selection": {
       "remotes": [
-        "session"
+        "models",
+        "session",
+        "subagents"
       ],
       "configForms": false
     },
     "@deepseek-ai/dsh-client-ui-open-in-app": {
       "remotes": [
-        "session",
+        "desktopFiles",
         "workspaceFiles"
       ],
       "configForms": false
@@ -165,14 +228,33 @@
       ],
       "configForms": true
     },
+    "@deepseek-ai/dsh-client-ui-plugin-recommendations": {
+      "remotes": [
+        "pluginRecommendations"
+      ],
+      "configForms": false
+    },
+    "@deepseek-ai/dsh-client-ui-primitives": {
+      "remotes": [],
+      "configForms": false
+    },
+    "@deepseek-ai/dsh-client-ui-react": {
+      "remotes": [],
+      "configForms": false
+    },
     "@deepseek-ai/dsh-client-ui-reference": {
       "remotes": [
         "fileReferences",
-        "sessionReferenceResolver"
+        "sessionReferenceResolver",
+        "workspaceFiles"
       ],
       "configForms": false
     },
     "@deepseek-ai/dsh-client-ui-renderer": {
+      "remotes": [],
+      "configForms": false
+    },
+    "@deepseek-ai/dsh-client-ui-responsive": {
       "remotes": [],
       "configForms": false
     },
@@ -190,6 +272,16 @@
       "remotes": [],
       "configForms": false
     },
+    "@deepseek-ai/dsh-client-ui-session-panel": {
+      "remotes": [],
+      "configForms": false
+    },
+    "@deepseek-ai/dsh-client-ui-session-status": {
+      "remotes": [
+        "sessionStatus"
+      ],
+      "configForms": false
+    },
     "@deepseek-ai/dsh-client-ui-settings": {
       "remotes": [
         "settings"
@@ -199,7 +291,7 @@
     "@deepseek-ai/dsh-client-ui-settings-account": {
       "remotes": [
         "account",
-        "session"
+        "models"
       ],
       "configForms": true
     },
@@ -217,20 +309,10 @@
       "remotes": [
         "credentials",
         "llm",
-        "session",
+        "models",
         "settings"
       ],
       "configForms": true
-    },
-    "@deepseek-ai/dsh-client-ui-settings-plugin-inventory": {
-      "remotes": [
-        "pluginInventory"
-      ],
-      "configForms": false
-    },
-    "@deepseek-ai/dsh-client-ui-settings-plugins": {
-      "remotes": [],
-      "configForms": false
     },
     "@deepseek-ai/dsh-client-ui-settings-session-log": {
       "remotes": [],
@@ -242,13 +324,14 @@
     },
     "@deepseek-ai/dsh-client-ui-settings-subagent": {
       "remotes": [
-        "session"
+        "models"
       ],
       "configForms": true
     },
     "@deepseek-ai/dsh-client-ui-settings-web-search": {
       "remotes": [
-        "credentials"
+        "credentials",
+        "web"
       ],
       "configForms": true
     },
@@ -266,7 +349,7 @@
     },
     "@deepseek-ai/dsh-client-ui-sidebar-documentpreview": {
       "remotes": [
-        "officeToPdf",
+        "officeKit",
         "workspaceFiles"
       ],
       "configForms": true
@@ -289,6 +372,10 @@
       "remotes": [
         "skills"
       ],
+      "configForms": false
+    },
+    "@deepseek-ai/dsh-client-ui-slots": {
+      "remotes": [],
       "configForms": false
     },
     "@deepseek-ai/dsh-client-ui-subagent": {

@@ -93,7 +93,7 @@ test("a stored reading with a study's slots on a document that is not a paper is
   } finally {
     if (user) { try { await app.store.deleteUser(await app.store.userById(user.id)); } catch { /* the next run starts from a fresh account anyway */ } }
     if (listening) await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await isolated.drop();
   }
 });

@@ -10,7 +10,7 @@ import { ExtensionQualification } from "../src/extensionQualification.mjs";
 const hash = text => createHash("sha256").update(text).digest("hex"), digest = text => `sha256:${hash(text)}`;
 const entry = { id: "fixture-documents" };
 const original = { packageIntegrity: digest("fixture-package"), sourceCommit: "a".repeat(40), adapterRevision: digest("fixture-adapter"),
-  runtimeImageDigest: digest("fixture-runtime"), permissionProfileRevision: digest("fixture-policy"), suiteRevision: digest("fixture-suite"), dshVersion: "0.2.2-rc.1", executionClass: "isolated-tool" };
+  runtimeImageDigest: digest("fixture-runtime"), permissionProfileRevision: digest("fixture-policy"), suiteRevision: digest("fixture-suite"), dshVersion: "0.3.0-rc.2", executionClass: "isolated-tool" };
 // Synthetic contract outcomes below test the reader only. They qualify no
 // actual artifact/runtime and must never become a deployment receipt.
 const outcomes = () => EXTENSION_SAAS_CASE_IDS.map(caseId => ({ caseId, status: "pass", observationDigests: [digest(caseId)], artifactDigests: [digest("fixture-" + caseId)] }));
@@ -38,5 +38,5 @@ test("protected qualification needs signed complete observations and current exa
     await fs.writeFile(file, JSON.stringify({ body, signature: "0".repeat(64) }));
     await assert.rejects(reader.authority(entry), { code: "extension_proof_untrusted" });
     await write(outcomes()); await fs.chmod(file, 0o666); await assert.rejects(reader.authority(entry), { code: "extension_proof_untrusted" });
-  } finally { await fs.rm(root, { recursive: true, force: true }); }
+  } finally { await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

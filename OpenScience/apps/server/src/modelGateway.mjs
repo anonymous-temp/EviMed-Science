@@ -1186,7 +1186,8 @@ export async function pipeModelGatewayBody(body, res, signal, maxBytes, onChunk 
  *           attributeRun?: (caller: { userId: string, projectId: string, sessionId?: string | null }) => Promise<string | null>,
  *           runPurpose?: (request: { userId: string, projectId: string, runId: string | null }) => Promise<string>,
  *           serviceCaller?: { identify: (token: string) => { service: string, purpose: string, maxBodyBytes: number } | null,
- *             admit: (caller: { purpose: string }, estimatedCost: number) => Promise<{ userId: string, projectId: string }> } | null }} [options]
+ *             admit: (caller: { purpose: string }, estimatedCost: number) => Promise<{ userId: string, projectId: string }> } | null,
+ *           engineRunLive?: ((caller: { userId: string, projectId: string, runId?: string | null }) => Promise<boolean>) | null }} [options]
  *   `attributeRun` names the ledger run an interactive runtime's request
  *   belongs to (see below); a bounded runtime's token already carries one.
  *   `runPurpose` says what that run's requests are for in the usage ledger:
@@ -1198,10 +1199,12 @@ export async function pipeModelGatewayBody(body, res, signal, maxBytes, onChunk 
  *   session and no budget marker — a marker in a conversation the engine is extracting from is text, never
  *   authority — are booked to the platform's own account under the purpose its bearer names, and are held by the
  *   module's daily budget instead of anyone's caps.
+ *   `engineRunLive` says whether an engine job's conversation still has a run that can read its result
+ *   (`engineRunLiveness.mjs`); asked only for an engine credential that names a run, and a `false` refuses the call.
  */
 export function createModelGatewayHandler(config, runtimeManager, {
   fetchImpl = fetch, usageLedger = null, attributeRun = null, runPurpose = null, assertModelAccess = null,
-  serviceCaller = null, onModelCall = null, pasteRangeIndex = null,
+  serviceCaller = null, onModelCall = null, pasteRangeIndex = null, engineRunLive = null,
 } = {}) {
   const prefixes = new PromptPrefixMemo();
   const producers = new Set();
@@ -1317,6 +1320,11 @@ export function createModelGatewayHandler(config, runtimeManager, {
         } catch {
           caller = engineCaller(token, route, config);
         }
+      }
+      // An engine job whose conversation is over stops at its next model call (`engineRunLiveness.mjs`): the engines fail
+      // fast on this refusal, which ends the job and frees the engine's slot. Asked before the body is read or anything held.
+      if (caller.engine && caller.runId && engineRunLive && await engineRunLive(caller) === false) {
+        throw gatewayError(403, "model_gateway_engine_run_ended", "The run this engine job was started for has ended; its model calls stop here.");
       }
       verifiedProjectId = typeof caller.projectId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(caller.projectId) ? caller.projectId : null;
       verifiedRunId = typeof caller.runId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(caller.runId) ? caller.runId : null;

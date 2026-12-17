@@ -13,7 +13,7 @@ async function withApp(overrides, run) {
   const dataDir = await mkdtemp(path.join(tmpdir(), "os-evidence-public-app-"));
   const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", operatorMetricsToken: "test-only-metrics-token", ...overrides });
   const address = await app.listen(0, "127.0.0.1");
-  try { await run(`http://127.0.0.1:${address.port}`, dataDir); } finally { await app.close(); await rm(dataDir, { recursive: true, force: true }); }
+  try { await run(`http://127.0.0.1:${address.port}`, dataDir); } finally { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 
 /** The request id differs per request; everything else of the body is what is compared. @param {string} body */
@@ -46,7 +46,7 @@ test("with the pages off, every /evidence path is answered as an unknown path is
       }
     });
   } finally {
-    await rm(staticDir, { recursive: true, force: true });
+    await rm(staticDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

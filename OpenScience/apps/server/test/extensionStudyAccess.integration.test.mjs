@@ -92,5 +92,5 @@ test('real study roles retain original actor and revocation serializes with exte
     assert.equal(removed,false); release(); await authorization; await revocation;
     await assert.rejects(access.project({id:'lead'},'shared',{manage:true}),{status:404});
     assert.equal((await access.project({id:'viewer'},'shared')).userId,'owner');
-  } catch(error) { process.stderr.write(String(error.stack)+"\n"); throw error; } finally { await db.close(); await isolated.drop();await fs.rm(root,{recursive:true,force:true}); }
+  } catch(error) { process.stderr.write(String(error.stack)+"\n"); throw error; } finally { await db.close(); await isolated.drop();await fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

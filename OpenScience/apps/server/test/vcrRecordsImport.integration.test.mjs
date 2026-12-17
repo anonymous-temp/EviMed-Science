@@ -51,7 +51,7 @@ before(async () => {
   vcr.recordsOriginals.receipts = receipts;
   intake = createVcrDataIntake({ store: vcr.store, dataStore: vcr.dataStore, dataPlane: vcr.dataPlane, sources: receipts, resolveProject: async () => project, recordsImport: vcr.recordsImport });
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 /** One study to a project, as the schema holds it: the receipts and the conversation follow the newest. */
 const newStudy = async () => {

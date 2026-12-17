@@ -55,7 +55,7 @@ async function fixture(t, { capsuleSearch = null, gatewayTimeoutMs = 4000, confi
   const isolated = await createGeoTestDatabase(process.env.OPEN_SCIENCE_TEST_POSTGRES_URL, 'memorygatewaycontext');
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'memory-gateway-context-'));
   const accounts = new PostgresStore(loadConfig({ ...config, dataDir, databaseUrl: isolated.url, stateStore: 'postgres', databasePoolMax: config.memoryRuntimeLockIsolationEnabled ? poolMax : 1 }));
-  t.after(async () => { await accounts.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await accounts.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await accounts.createUser('owner', 'fixture-password', 'Owner'); await accounts.createUser('editor', 'fixture-password', 'Editor');
   const owner = await accounts.userById('owner');
   await accounts.createProject(owner, 'project-b', 'B'); await accounts.createProject(owner, 'ordinary', 'Ordinary'); await accounts.createProject(owner, 'solo', 'Solo');

@@ -142,7 +142,7 @@ test("a learning step writes its input at the learning project's root, on a work
     const { readFile } = await import("node:fs/promises");
     assert.match(await readFile(path.join(workspaceDir, "distillation-input.json"), "utf8"), /"trigger":"edit_diff"/);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -188,7 +188,7 @@ test("a failed learning dispatch is retried under the next attempt id; a working
     assert.deepEqual(adopted, { runId: "run_new", sessionId: "s1", dispatchId: "method-distillation-0123abcd-a2" });
     assert.deepEqual(working.reserved, [], "a working attempt is never started twice");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -284,7 +284,7 @@ async function finishedStepResultSurvivesTheNextClear(receiptAt) {
     assert.deepEqual(await runtime.dispatch(step("method-distillation-aaaa")),
       { runId: "run_a", sessionId: "s_a", dispatchId: "method-distillation-aaaa" });
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

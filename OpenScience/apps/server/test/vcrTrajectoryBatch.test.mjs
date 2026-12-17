@@ -11,7 +11,7 @@ const permission = {schema:1,status:'approved',dataClass:'synthetic',purpose:'vc
 const ORIGIN = '2026-01-01T00:00:00.000Z';
 async function fixture(t,fetchImpl,extra = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'vcr-trajectory-'));
-  t.after(() => fs.rm(root,{recursive:true,force:true}));
+  t.after(() => fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(root,'providers.json');
   const provider = {id:'test',url:'https://forecast.example.org/predict',protocol:'evimed-event-history-v1',enabled:true,
     model:'synthetic',version:'1',batchSize:10,inputCodes:['HbA1c'],...extra};

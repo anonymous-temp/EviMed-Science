@@ -48,7 +48,7 @@ async function fixture(t) {
   t.after(async () => {
     await app.store.database.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])", [users]);
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const documents = new ProductDocuments(app.store.database);
   const notifications = new NotificationService(app.store.database);

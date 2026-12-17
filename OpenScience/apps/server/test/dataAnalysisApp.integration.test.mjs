@@ -38,7 +38,7 @@ test("an analysis made through the API is outside the person's projects, is dele
   t.after(async () => {
     if (!deleted) await app.store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [user.id]);
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const login = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, password }) });

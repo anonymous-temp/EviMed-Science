@@ -36,7 +36,7 @@ test("the actual image isolation validator refuses extra networks, mounts, privi
 
 async function fixture(t, { tamper = false, uncertain = false } = {}) {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), "replay-image-smoke-test-"));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  t.after(() => rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const methods = ["meta.dl", "faers.signals", "bibliometric.network"].map(method => ({ method, available: true,
     codeDigest: "c".repeat(64), environmentDigest: "d".repeat(64) }));
   const attempts = new Map();

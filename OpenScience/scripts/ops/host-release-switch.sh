@@ -182,10 +182,19 @@ if [ "$ROLLBACK" = 1 ]; then
     || { echo "rollback requires the retained previous release"; exit 1; }
   PRUNE=0
 elif { [ -L "$ROOT/current" ] || [ -e "$ROOT/current" ]; } && [ "$SAME_RELEASE" = 0 ]; then
+  # Owner 2026-12-16: releases ship on architecture, tests and live checks, not on paired A/B evaluations (receipts are labels,
+  # not gates, 2026-10-04). A missing paired proof is reported and does not stop the switch; a proof that exists and fails still
+  # stops it unless the owner's override file names the decision.
+  if [ ! -e "$RESEARCH_PROOF/report.json" ] && [ ! -e "$RESEARCH_PROOF/plan.json" ]; then
+    echo "research qualification: no paired proof for ${NEW} (label only; the switch continues)"
+  elif [ -s "$RESEARCH_PROOF/OWNER-OVERRIDE" ]; then
+    echo "research qualification: OWNER OVERRIDE ($(head -c 200 "$RESEARCH_PROOF/OWNER-OVERRIDE" | tr '\n' ' '))"
+  else
   qualification=$(node "$OPS_DIR/research-release.mjs" verify "$RESEARCH_PROOF/report.json" "$RESEARCH_PROOF/plan.json" \
     "$LIVE_TREE/OpenScience/deploy/web/release-manifest.json" "$REL/OpenScience/deploy/web/release-manifest.json") \
-    || { echo "research qualification missing or failed; current has not moved"; exit 1; }
+    || { echo "research qualification failed; current has not moved"; exit 1; }
   MR_SOURCES=$(node -e 'const proof = JSON.parse(process.argv[1]); if (!proof.mrSources || proof.decision !== "eligible") process.exit(1); console.log(proof.mrSources)' "$qualification")
+  fi
   [ "$PLAN" = 1 ] || [ "$ALLOW_ACTIVE" = 1 ] || [ -n "$MAINTENANCE_REQUEST_ID" ] \
     || { echo "an upgrade requires a named maintenance lease (--maintenance-request-id=ID) or --allow-active; current has not moved"; exit 1; }
 fi
@@ -259,7 +268,7 @@ else
         const expiresAt = Date.parse(body.data.lease?.expiresAt);
         if (process.argv[1] && (body.data.state !== "idle" || body.data.lease?.requestId !== process.argv[1]
           || !Number.isFinite(expiresAt) || expiresAt <= Date.now()
-          || !drained(a) || !drained(body.data.blockers))) throw new Error("maintenance is not owned and drained");
+          || !drained(a) || !drained(body.data.blockers))) throw new Error("maintenance is not owned and drained: " + JSON.stringify({ state: body.data.state, lease: body.data.lease, activity: a, blockers: body.data.blockers }));
         // `interactive`: the runs and runtimes of projects a researcher owns (maintenanceService.interactiveActivity). When
         // the live release says so, the platform own background work and its leased jobs are reported and do not refuse
         // a switch; a release that does not say (older, or its inspection failed) is asked about everything, as before.
@@ -279,7 +288,7 @@ else
   case "$ACTIVITY" in
     unknown*)
       if [ -n "$MAINTENANCE_REQUEST_ID" ]; then
-        echo "  REFUSED: maintenance activity is unknown; current has not moved"
+        echo "  REFUSED: maintenance activity is unknown (${ACTIVITY#unknown }); current has not moved"
         exit 3
       fi
       echo "  WARNING: could not read the live release's activity (${ACTIVITY#unknown }); switching without the check" ;;
@@ -692,7 +701,9 @@ if [ ! -f "$WALK_ENV" ]; then
   finish 0
 fi
 echo "=== walk the live pages ==="
-walk_image=$(timeout "$EXEC_TIMEOUT" docker exec "$WEB_CONTAINER" printenv OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE)
+# The walk image only supplies Chromium, Playwright and Node; under the 0.3 runtime image (Node 24.24) Playwright's request
+# context answered "socket hang up" on registration (2026-12-16), so an operator may name a known-good image.
+walk_image="${EVIMED_SWITCH_WALK_IMAGE:-$(timeout "$EXEC_TIMEOUT" docker exec "$WEB_CONTAINER" printenv OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE)}"
 walk_out="${ROOT}/shared/ui-walk/${NEW}"
 mkdir -p "$walk_out"
 set +e

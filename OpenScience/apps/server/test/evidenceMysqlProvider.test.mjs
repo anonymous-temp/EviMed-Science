@@ -8,7 +8,7 @@ import { createEvidenceMysqlProvider } from "../src/evidenceMysqlProvider.mjs";
 
 test("the optional supplier accepts only a protected connection file and whitelisted connection fields", async t => {
   const dir = await mkdtemp(path.join(tmpdir(), "evimed-card-connection-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(dir, "connection.json");
   const connection = { host: "db.example.test", port: 3306, user: "reader", password: "test-only", database: "evidence", multipleStatements: true };
   await writeFile(file, JSON.stringify(connection), { mode: 0o600 });
@@ -26,7 +26,7 @@ test("the optional supplier accepts only a protected connection file and whiteli
 
 test("provider config is opt-in and the driver gets bounded non-multiple-statement options", async t => {
   const dir = await mkdtemp(path.join(tmpdir(), "evimed-card-provider-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(dir, "connection.json");
   await writeFile(file, JSON.stringify({ host: "db.example.test", user: "reader", password: "test-only", database: "evidence" }), { mode: 0o600 });
   let asked = null, ended = false;

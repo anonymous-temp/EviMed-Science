@@ -46,5 +46,5 @@ test('one actual isolated PostgreSQL and admitted-image controller journey reads
   const bridgeResult=await callCoworkGateway({gatewayUrl:`http://127.0.0.1:${httpServer.address().port}/internal/extensions/v1`,tokenFile,descriptorId:descriptor.id},invocation,{operation:'doc_read',resourceId:'res_docx'},new AbortController().signal);
   assert(JSON.stringify(bridgeResult).includes('公开文档'));
   const observed=(await db.query("SELECT payload FROM evimed_product.jobs WHERE kind='extension-execute' AND payload->'invocation'->>'invocationId'='fixture-bridge-call'")).rows;assert.equal(observed.length,1);assert.equal(observed[0].payload.scope.descriptorId,descriptor.id);assert.equal(observed[0].payload.request.resourceId,'res_docx');
- }finally{if(httpWorker)await httpWorker.close();if(httpServer){httpServer.closeAllConnections();await new Promise(resolve=>httpServer.close(resolve));}if(controller)await controller.close();await db.close();await isolated.drop();await fs.rm(directory,{recursive:true,force:true});}
+ }finally{if(httpWorker)await httpWorker.close();if(httpServer){httpServer.closeAllConnections();await new Promise(resolve=>httpServer.close(resolve));}if(controller)await controller.close();await db.close();await isolated.drop();await fs.rm(directory,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });

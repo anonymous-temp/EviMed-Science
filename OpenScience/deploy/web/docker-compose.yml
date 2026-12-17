@@ -1190,7 +1190,7 @@ services:
       OPEN_SCIENCE_RUNTIME_CONTROLLER_POLL_MS: ${OPEN_SCIENCE_RUNTIME_CONTROLLER_POLL_MS:-500}
       OPEN_SCIENCE_RUNTIME_UI_FRAME_TTL_MS: ${OPEN_SCIENCE_RUNTIME_UI_FRAME_TTL_MS:-1800000}
       OPEN_SCIENCE_ALLOW_DIRECT_DOCKER_CONTROL: "false"
-      OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE: ${OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE:-open-science-runtime:dsh-0.2.2-rc.1-uv-0.11.26}
+      OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE: ${OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE:-open-science-runtime:dsh-0.3.0-rc.2-uv-0.11.26}
       OPEN_SCIENCE_UV_VERSION: ${OPEN_SCIENCE_UV_VERSION:-0.11.26}
       OPEN_SCIENCE_RUNTIME_REQUIRE_IMAGE_LOCAL: ${OPEN_SCIENCE_RUNTIME_REQUIRE_IMAGE_LOCAL:-true}
       OPEN_SCIENCE_RUNTIME_DATA_VOLUME: ${OPEN_SCIENCE_DATA_VOLUME:-open-science-data}
@@ -1808,6 +1808,9 @@ services:
     # could take down every product that shares it.
     cpus: 1.5
     mem_limit: 2g
+    # PID 1 is uvicorn/python, which never reaps orphans: timed-out health checks piled up as zombies until the pid
+    # limit stopped every engine job from forking (staging 2026-12-16: 187-189 of 192 pids, pids.max hit 5800 times).
+    init: true
     pids_limit: 256
     networks:
       - default
@@ -2037,6 +2040,9 @@ services:
     tmpfs: ["/tmp:rw,nosuid,nodev,size=512m"]
     cpus: 1.5
     mem_limit: 2g
+    # PID 1 is uvicorn/python, which never reaps orphans: timed-out health checks piled up as zombies until the pid
+    # limit stopped every engine job from forking (staging 2026-12-16: 187-189 of 192 pids, pids.max hit 5800 times).
+    init: true
     pids_limit: 256
     networks: [default, runtime-internal]
     restart: unless-stopped
@@ -2156,6 +2162,9 @@ services:
     tmpfs: ["/tmp:rw,nosuid,nodev,size=512m"]
     cpus: 1.5
     mem_limit: 2g
+    # PID 1 is uvicorn/python, which never reaps orphans: timed-out health checks piled up as zombies until the pid
+    # limit stopped every engine job from forking (staging 2026-12-16: 187-189 of 192 pids, pids.max hit 5800 times).
+    init: true
     pids_limit: 256
     networks: [default, runtime-internal]
     restart: unless-stopped
@@ -2220,6 +2229,9 @@ services:
     tmpfs: ["/tmp:rw,nosuid,nodev,size=512m"]
     cpus: 1.5
     mem_limit: 2g
+    # PID 1 is uvicorn/python, which never reaps orphans: timed-out health checks piled up as zombies until the pid
+    # limit stopped every engine job from forking (staging 2026-12-16: 187-189 of 192 pids, pids.max hit 5800 times).
+    init: true
     pids_limit: 256
     networks: [default, runtime-internal]
     restart: unless-stopped
@@ -2274,6 +2286,9 @@ services:
     tmpfs: ["/tmp:rw,nosuid,nodev,size=512m"]
     cpus: 1.5
     mem_limit: 2g
+    # PID 1 is uvicorn/python, which never reaps orphans: timed-out health checks piled up as zombies until the pid
+    # limit stopped every engine job from forking (staging 2026-12-16: 187-189 of 192 pids, pids.max hit 5800 times).
+    init: true
     pids_limit: 256
     networks: [default, runtime-internal]
     restart: unless-stopped
@@ -2350,6 +2365,9 @@ services:
     tmpfs: ["/tmp:rw,nosuid,nodev,size=1g"]
     cpus: 1.5
     mem_limit: 2g
+    # PID 1 is uvicorn/python, which never reaps orphans: timed-out health checks piled up as zombies until the pid
+    # limit stopped every engine job from forking (staging 2026-12-16: 187-189 of 192 pids, pids.max hit 5800 times).
+    init: true
     pids_limit: 256
     networks: [default, runtime-internal]
     restart: unless-stopped
@@ -2406,6 +2424,9 @@ services:
     tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=64m"]
     cpus: 0.5
     mem_limit: 512m
+    # PID 1 is uvicorn/python, which never reaps orphans: timed-out health checks piled up as zombies until the pid
+    # limit stopped every engine job from forking (staging 2026-12-16: 187-189 of 192 pids, pids.max hit 5800 times).
+    init: true
     pids_limit: 64
     networks: [default, runtime-internal]
     restart: unless-stopped
@@ -2443,7 +2464,7 @@ services:
       OPEN_SCIENCE_RUNTIME_MODE: ${OPEN_SCIENCE_RUNTIME_MODE:-kernel}
       OPEN_SCIENCE_RUNTIME_SANDBOX_MODE: ${OPEN_SCIENCE_RUNTIME_SANDBOX_MODE:-docker}
       OPEN_SCIENCE_RUNTIME_CONTAINER_BIN: ${OPEN_SCIENCE_RUNTIME_CONTAINER_BIN:-docker}
-      OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE: ${OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE:-open-science-runtime:dsh-0.2.2-rc.1-uv-0.11.26}
+      OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE: ${OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE:-open-science-runtime:dsh-0.3.0-rc.2-uv-0.11.26}
       OPEN_SCIENCE_UV_VERSION: ${OPEN_SCIENCE_UV_VERSION:-0.11.26}
       OPEN_SCIENCE_RUNTIME_REQUIRE_IMAGE_LOCAL: ${OPEN_SCIENCE_RUNTIME_REQUIRE_IMAGE_LOCAL:-true}
       OPEN_SCIENCE_RUNTIME_DATA_VOLUME: ${OPEN_SCIENCE_DATA_VOLUME:-open-science-data}
@@ -2585,15 +2606,15 @@ services:
   # nothing else. While two kernels shipped this service built under a second
   # name, so the profile produced the image the control plane never launched.
   dsh-runtime-image:
-    image: ${OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE:-open-science-runtime:dsh-0.2.2-rc.1-uv-0.11.26}
+    image: ${OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE:-open-science-runtime:dsh-0.3.0-rc.2-uv-0.11.26}
     build:
       context: ../..
       dockerfile: deploy/runtime-dsh/Dockerfile
       args:
-        DSH_VERSION: ${OPEN_SCIENCE_DSH_VERSION:-0.2.2-rc.1}
-        DSH_CORDIS_VERSION: ${OPEN_SCIENCE_DSH_CORDIS_VERSION:-4.1.0}
+        DSH_VERSION: ${OPEN_SCIENCE_DSH_VERSION:-0.3.0-rc.2}
+        DSH_CORDIS_VERSION: ${OPEN_SCIENCE_DSH_CORDIS_VERSION:-4.2.0}
         SOCKET_VERSION: ${OPEN_SCIENCE_SOCKET_VERSION:-0.1.0}
-        NODE_VERSION: ${OPEN_SCIENCE_NODE_VERSION:-24.22.2}
+        NODE_VERSION: ${OPEN_SCIENCE_NODE_VERSION:-24.24.0}
         PNPM_VERSION: ${OPEN_SCIENCE_PNPM_VERSION:-11.7.0}
         UV_VERSION: ${OPEN_SCIENCE_UV_VERSION:-0.11.26}
         UV_SHA256_AMD64: ${OPEN_SCIENCE_UV_SHA256_AMD64:-6426a73c3837e6e2483ee344cbc00f36394d179afcba6183cb77437e67db4af0}

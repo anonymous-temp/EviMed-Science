@@ -9,7 +9,7 @@ const options = { skip: process.platform !== "linux" && "Descriptor-relative del
 
 async function fixture(t) {
   const root = await fs.mkdtemp("/tmp/evimed-source-files-");
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const projectRoot = path.join(root, "project");
   async function file(relative, content = relative) {
     const target = path.join(root, relative);

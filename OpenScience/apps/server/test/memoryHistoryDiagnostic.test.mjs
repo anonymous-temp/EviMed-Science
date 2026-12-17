@@ -8,7 +8,7 @@ import { recallDigest } from '../src/memoryRecallReceipt.mjs';
 
 test('historical hit counts deduplicate cumulative ledger rows across segments and exclude probe traffic', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'rcl-'));
-  t.after(() => rm(dir, {recursive:true,force:true}));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const at = '2026-11-20T12:00:00Z';
   const row = {event:'learning', id:'r',at,memoryRecall:{version:1,operations:[
     {id:'one',entry:'mcp.search',at,refs:[0]}, {id:'two',entry:'mcp.search',at,refs:[]},

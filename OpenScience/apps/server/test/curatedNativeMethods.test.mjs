@@ -29,7 +29,7 @@ test("native hypothesis CLI validates the real template, rejects malformed recor
     assert.equal(result.status, 1, result.stderr);
     assert.equal(JSON.parse(result.stdout).valid, false);
     assert.match(result.stdout, /H-MISSING/);
-  } finally { await fs.rm(temporary, { recursive: true, force: true }); }
+  } finally { await fs.rm(temporary, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("the hypothesis record and the prediction matrix name their passing status alike", () => {
@@ -62,7 +62,7 @@ test("native preregistration scaffold resolves bundled assets deterministically"
     const draft = run("generate_preregistration_scaffold.py", [pendingPath, "--output", output]);
     assert.equal(draft.status, 0, "unresolved research oversight is recorded in a draft, not a delivery approval gate");
     assert.match(await fs.readFile(output, "utf8"), /Oversight determination pending/);
-  } finally { await fs.rm(temporary, { recursive: true, force: true }); }
+  } finally { await fs.rm(temporary, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("grant method ships every local reference and template and keeps its bounded baseline", async () => {
@@ -152,7 +152,7 @@ for suffix,rival in [('distinct','干预组主要指标持续明显降低'),('sa
       assert.equal(same.status, 1, same.stdout + same.stderr);
       assert.match(same.stdout, /IDENTICAL/);
     }
-  } finally { await fs.rm(temporary, { recursive: true, force: true }); }
+  } finally { await fs.rm(temporary, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("native schema warning order does not depend on Python's hash seed", async () => {
@@ -167,5 +167,5 @@ test("native schema warning order does not depend on Python's hash seed", async 
     }));
     outputs.forEach(result => assert.equal(result.status, 0, result.stderr));
     assert.equal(outputs[0].stdout, outputs[1].stdout);
-  } finally { await fs.rm(temporary, { recursive: true, force: true }); }
+  } finally { await fs.rm(temporary, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

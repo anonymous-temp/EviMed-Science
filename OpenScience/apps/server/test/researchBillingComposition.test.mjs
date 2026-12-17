@@ -52,7 +52,7 @@ test("real app completion preserves account generation and charges the external 
     await app.store.database.query("DELETE FROM evimed_credits.settlements WHERE user_id=$1", [userId]);
     await app.store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [userId]);
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const address = await app.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${address.port}`;

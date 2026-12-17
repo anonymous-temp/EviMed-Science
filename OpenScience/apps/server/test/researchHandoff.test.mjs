@@ -164,6 +164,6 @@ test("in the running app the hand-off is a new conversation whose first message,
     assert.match(run.question, /^司美格鲁肽对肥胖成人的体重下降幅度如何？\s+> \*\*来自 AI 搜索\*\*/, "and its first message carries the card");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

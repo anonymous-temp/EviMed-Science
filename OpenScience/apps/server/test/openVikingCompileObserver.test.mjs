@@ -96,7 +96,7 @@ test("the fixed Python reader verifies source bytes and rejects config drift wit
 
 test("the real controller socket exposes only the parameter-free read-only observation", async t => {
   const root = await realpath(await mkdtemp("/tmp/ovc-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const f = fixture();
   const config = { dataDir: root, runtimeControllerSocket: path.join(root, "controller.sock"), production: false };
   const controller = createRuntimeController(config, { openVikingCompileObserver: { run: f.run, self: f.self } });

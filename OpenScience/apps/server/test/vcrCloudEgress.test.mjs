@@ -62,7 +62,7 @@ test("a project that holds a study resolves the conversation and revalidates wha
 /** A project on disk with a run ledger, as the control plane keeps one. */
 async function ledgerFixture(t) {
   const root = await mkdtemp(path.join(tmpdir(), "vcr-egress-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "paper-1", userId: "alice", rootDir: root, baseDir: root, metaDir: path.join(root, ".openscience"), workspaceDir: path.join(root, "workspace") };
   await mkdir(project.metaDir, { recursive: true });
   await mkdir(project.workspaceDir, { recursive: true });

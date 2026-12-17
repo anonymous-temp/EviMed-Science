@@ -83,7 +83,7 @@ test("the reader finds the preserved abstract by PMID and the full text or the a
   assert.deepEqual(await createVcrPublicationSources({ resolveProject: async () => ({ workspaceDir: edited }) }).read({ userId: "u1", projectId: "default", publication: { kind: "pmid", id: "5" } }), { found: false });
   // no workspace at all
   assert.deepEqual(await createVcrPublicationSources({ resolveProject: async () => null }).read({ userId: "u1", projectId: "default", publication: { kind: "pmid", id: "1" } }), { found: false });
-  await Promise.all([workspace, edited].map((directory) => fs.rm(directory, { recursive: true, force: true })));
+  await Promise.all([workspace, edited].map((directory) => fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })));
 });
 
 test("a sentence found in the text the platform read is a verified value of the paper; one it cannot find, a paper it never read, or a computed value is kept as reported and unchecked", async () => {
@@ -138,7 +138,7 @@ test("a sentence found in the text the platform read is a verified value of the 
   assert.equal(none.state, "not_reported");
   assert.equal(saved[5].locator.verification, "not_reported");
   assert.equal(saved[5].locator.kind, "publication_text");
-  await fs.rm(workspace, { recursive: true, force: true });
+  await fs.rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 test("no reader of verified evidence reads a number that was not checked; the one reader of citable evidence reads it, and only that", async () => {
@@ -228,5 +228,5 @@ test("REVIEWFIX 6 a number that is in the full text, cited by PMID or DOI, is he
   // edited after it was preserved: not a source
   await fs.writeFile(path.join(target.directory, "fulltext.md"), `${FULLTEXT}\nAn edited line.`);
   assert.equal((await reader.read({ userId: "u1", projectId: "default", publication: { kind: "pmid", id: "37676259" } })).contentLevel, "abstract");
-  await Promise.all([workspace, noAbstract].map((directory) => fs.rm(directory, { recursive: true, force: true })));
+  await Promise.all([workspace, noAbstract].map((directory) => fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })));
 });

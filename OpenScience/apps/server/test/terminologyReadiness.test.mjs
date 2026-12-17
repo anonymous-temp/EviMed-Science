@@ -54,5 +54,5 @@ test("a host runtime's file is looked at: present and usable, missing, or a link
     assert.deepEqual(await readinessTerminology({ terminologyDb: file }), { required: false, configured: true, via: "file", loaded: true, bytes: 10 });
     await symlink(file, join(directory, "link.sqlite"));
     assert.equal((await readinessTerminology({ terminologyDb: join(directory, "link.sqlite") })).reason, "file_not_usable");
-  } finally { await rm(directory, { recursive: true, force: true }); }
+  } finally { await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

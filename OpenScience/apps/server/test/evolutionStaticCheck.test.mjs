@@ -27,7 +27,7 @@ def net_benefit(specification):
 
 test("the static scan decides neither way: a lookup table passes and an honest `expected_value_*` variable is not refused", async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), "static-name-rule-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await writeFile(path.join(root, "honest.py"), HONEST);
   await writeFile(path.join(root, "memorising.py"), MEMORISING);
   const result = spawnSync("python3", ["-c", EVOLUTION_STATIC_CHECK.replaceAll("'/candidate'", JSON.stringify(root))], { encoding: "utf8" });

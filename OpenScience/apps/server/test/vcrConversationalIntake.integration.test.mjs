@@ -36,7 +36,7 @@ before(async () => {
   intake = createVcrDataIntake({ store: vcr.store, dataStore: vcr.dataStore, dataPlane: vcr.dataPlane, sources: receipts, resolveProject: async () => project, recordsImport: vcr.recordsImport });
   vcr.dataIntake = intake;
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (dir) await fs.rm(dir, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (dir) await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 const csv = 'PERSON,AGE\n' + Array.from({ length: 80 }, (_, i) => `original-${i},${40 + i}`).join('\n') + '\n';
 const count = async table => Number((await database.query(`SELECT count(*) AS n FROM evimed_vcr.${table} WHERE user_id='owner'`)).rows[0].n);
 async function call(operation, body) {

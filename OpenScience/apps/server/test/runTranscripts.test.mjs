@@ -152,7 +152,7 @@ async function withProject(fn) {
   try {
     await fn(project);
   } finally {
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -756,7 +756,7 @@ test("while a bounded runtime is being let go, the stop can still see which run 
   // pending scope before it stops, and the runtime record still carries it
   // when the pre-stop hook runs.
   const rootDir = await mkdtemp(path.join(tmpdir(), "os-bounded-prestop-"));
-  t.after(async () => { await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const project = { id: "brand-x", userId: "alice", rootDir, metaDir: path.join(rootDir, ".openscience"),
     workspaceDir: path.join(rootDir, "workspace"), runtimeDir: path.join(rootDir, "runtime") };
   await mkdir(project.workspaceDir, { recursive: true, mode: 0o700 });
@@ -968,4 +968,15 @@ test('a partial capture does not mint a fork-seed proof on its persisted round t
     assert.equal(scopeRunTranscript(saved, run).runScope.available, false);
     assert.equal(saved.messages.length, 1);
   });
+});
+
+test("catalogue v3 sibling names cannot grant a page address or override the parent", () => {
+  for (const parent of ["first", "second"]) {
+    const id = parent + "-child";
+    const [row] = subagentListItems({ values: { subagentCatalog: [{ id, name: "agent-1", mode: "continuable" }] } });
+    assert.deepEqual(subagentAddress(parent, row), { kind: "subagent", parentSessionId: parent, childSessionId: id, mode: "continuable" });
+    for (const extra of [{ mode: "external" }, { id: undefined }, { id: parent }, { parentSessionId: "other" }]) {
+      assert.equal(subagentAddress(parent, { ...row, ...extra }), null);
+    }
+  }
 });

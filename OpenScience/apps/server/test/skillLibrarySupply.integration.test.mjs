@@ -38,7 +38,7 @@ before(async () => {
   service = new SkillLibraryService(database, { artifacts, supply: new SkillSupply({ config }), projectAccess: async () => {} });
 });
 after(async () => {
-  if (root) await fs.rm(root, { recursive: true, force: true });
+  if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   if (database) { await database.query("DELETE FROM evimed_control.users WHERE id=$1", [owner.id]); await database.close(); }
 });
 

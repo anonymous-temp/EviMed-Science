@@ -6,7 +6,7 @@ import { readLearningDeliveryBindings } from '../src/learningDeliveryBindings.mj
 
 test('delivery snapshots bind actual bytes, respect primary deliveries, and refuse escapes, links and removed versions', async t => {
   const root = await mkdtemp(path.join(process.cwd(), '.late-binding-test-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const workspaceDir = path.join(root, 'workspace'); await mkdir(workspaceDir);
   await writeFile(path.join(workspaceDir, 'report.md'), 'version one');
   await writeFile(path.join(workspaceDir, 'scratch.py'), 'print(1)');

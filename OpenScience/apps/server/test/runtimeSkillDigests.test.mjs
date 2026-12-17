@@ -36,7 +36,7 @@ test("the in-image digest is the manifest's digest, byte-compiled Python aside",
     const got = measureRoots(LOCAL_NODE, [image]).get(image);
     assert.deepEqual({ files: got.files, digest: got.digest }, { files: want.files, digest: want.digest });
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -62,7 +62,7 @@ test("a tree the delta left at the base's copy is named, with both digests", asy
     assert.equal(result.rows[0].got.files, recorded.files);
     assert.notEqual(result.rows[0].got.digest, recorded.digest);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

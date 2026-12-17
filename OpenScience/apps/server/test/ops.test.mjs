@@ -88,7 +88,7 @@ test("local auth secret tooling creates and validates an owner-only password fil
     const checked = await runCommand(process.execPath, [configureLocalAuthScript, "--check"], { env });
     assert.match(checked.stdout, /local auth secret check ok/);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -124,7 +124,7 @@ test("local auth secret tooling counts six Unicode characters and preserves the 
       },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -153,7 +153,7 @@ test("local auth secret tooling rejects permissive files and symbolic links", as
       },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -210,7 +210,7 @@ test("backup secret tooling creates and validates an owner-only file", async () 
     const checked = await runCommand(process.execPath, [configureBackupScript, "--check"], { env });
     assert.match(checked.stdout, /backup secret check ok/);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -239,7 +239,7 @@ test("backup secret tooling rejects permissive files and symbolic links", async 
       },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -283,7 +283,7 @@ test("backup scheduler creates an encrypted archive, runs a restore drill, and r
     const health = await runCommand(process.execPath, [backupSchedulerScript, "health"], { env });
     assert.match(health.stdout, /backup scheduler healthy/);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -332,7 +332,7 @@ test("backup scheduler records object-upload failures and fails health closed", 
       },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -385,7 +385,7 @@ process.exit(count === 1 ? 1 : 0);
     assert.equal(state.status, "healthy");
     assert.equal(state.consecutiveFailures, 0);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -517,7 +517,7 @@ test("object storage preflight probes write, read-back, integrity, and delete ac
     const remaining = await readdir(path.join(objectRoot, "research-backups", "open-science", "prod", "open-science-preflight"));
     assert.deepEqual(remaining, []);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

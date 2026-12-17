@@ -8,7 +8,7 @@ import { RuntimeManager } from '../src/runtimeManager.mjs';
 import { ExtensionGenerationService } from '../src/extensionGenerationService.mjs';
 import { createControllerExtensionComposition } from '../src/extensionControllerComposition.mjs';
 test('private JS factories are synchronous constructor dependencies, never config switches',async t=>{
- const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),'assessment-composition-'));t.after(()=>fs.rm(dataDir,{recursive:true,force:true}));
+ const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),'assessment-composition-'));t.after(()=>fs.rm(dataDir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
  assert.throws(()=>createWebApiApp({}, {runtimeManagerFactory:true}),TypeError);
  assert.throws(()=>createWebApiApp({}, {extensionIntegrationFactory:{}}),TypeError);
  let received;
@@ -17,7 +17,7 @@ test('private JS factories are synchronous constructor dependencies, never confi
  const ordinary=createWebApiApp({dataDir:path.join(dataDir,'ordinary'),port:0,runtimeMode:'mock',devAuth:true,runtimeManagerFactory:()=>{throw new Error('serialized switch');},extensionIntegrationFactory:()=>{throw new Error('serialized switch');}});await ordinary.listen(0,"127.0.0.1");t.after(()=>ordinary.close());
 });
 test('ordinary configuration cannot select assessment verification and serialized markers cannot mint authority',async t=>{
- const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),'assessment-default-'));t.after(()=>fs.rm(dataDir,{recursive:true,force:true}));
+ const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),'assessment-default-'));t.after(()=>fs.rm(dataDir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
  const untrustedVerifier=()=>{throw new Error('configuration-selected verifier');};
  const serialized={root:dataDir,marker:{qualified:false,evidenceState:'source-assessed'},verifyManifest:()=>true,evaluate:()=>({assessmentAdmissionDigest:'sha256:'+'a'.repeat(64)})};
  const manager=new RuntimeManager({extensionGenerationVerifier:untrustedVerifier,assessmentAdmission:serialized});

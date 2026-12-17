@@ -17,7 +17,7 @@ const script = fileURLToPath(new URL('../../../deploy/patient-matching/build-tri
 
 async function fixture(t, { expected = 2001 } = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'matching-index-operator-'));
-  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  t.after(() => fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const manifestPath = path.join(directory, 'manifest.json');
   await fs.writeFile(manifestPath, JSON.stringify({ collectionId: 'public-test', recordsPath: '/protected/public.ndjson', recordsSha256: 'b'.repeat(64), expectedRecords: expected }), { mode: 0o600 });
   const rows = [], envelopes = [], events = [];

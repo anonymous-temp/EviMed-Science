@@ -29,7 +29,7 @@ import { projectDisplayName } from '../src/store.mjs';
 import { HttpError } from '../src/security.mjs';
 
 async function fixture(t){
-  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'analysis-api-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'analysis-api-'));t.after(()=>fs.rm(directory,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const rows=new Map(),projects=new Map(),runs=[];let dispatches=0;
   const dispatchLocks=new Set();
   const documents={database:{transaction:async fn=>{let lock=null;try{return await fn({query:async(sql,args)=>{if(sql.includes('pg_try_advisory')){const key=args.join(':');if(dispatchLocks.has(key))return {rows:[{locked:false}]};dispatchLocks.add(key);lock=key;return {rows:[{locked:true}]};}return {rows:[]};}});}finally{if(lock)dispatchLocks.delete(lock);}}},get:async(user,kind,id)=>structuredClone(rows.get(`${user}:${id}`)??null),put:async(user,kind,id,payload,options)=>{
@@ -45,7 +45,7 @@ async function fixture(t){
     createSession:async()=> 'session-analysis',
     dispatch:async(user,project,sessionId,dispatchId,text,options)=>{dispatches++;assert.equal(options.unattended,true);assert.equal(options.automated,true);const run={id:`run_${dispatches}`,projectId:project.id,sessionId,dispatchId,status:'running',artifacts:[]};runs.push(run);return run;},
     // The shared project teardown, as far as this service can see it: the project, its workspace and (by the foreign key) its documents go.
-    deleteProject:async(user,project)=>{projects.delete(`${user.id}:${project.id}`);for(const [key,row] of [...rows])if(row.payload.projectId===project.id)rows.delete(key);await fs.rm(project.workspaceDir,{recursive:true,force:true});},
+    deleteProject:async(user,project)=>{projects.delete(`${user.id}:${project.id}`);for(const [key,row] of [...rows])if(row.payload.projectId===project.id)rows.delete(key);await fs.rm(project.workspaceDir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });},
     listRuns:async project=>runs.filter(run=>run.projectId===project.id),cancel:async(project,run)=>{run.status='cancelled';}};
   return {deps,service:new DataAnalysisService(deps),rows,projects,runs,user:{id:'alice'},dispatches:()=>dispatches};
 }

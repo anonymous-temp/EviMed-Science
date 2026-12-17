@@ -64,7 +64,7 @@ with zipfile.ZipFile(d + "/deck.pptx", "w") as z:
 
 async function setup(t) {
   const dataDir = await mkdtemp("/tmp/evimed-local-reader-");
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  t.after(() => rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const config = { dataDir };
   const calls = [];
   const reader = createLocalDocumentReader({ config, controller: scriptController(config, calls) });

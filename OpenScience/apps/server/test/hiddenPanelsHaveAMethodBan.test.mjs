@@ -50,15 +50,13 @@ import { HOSTED_DISABLED_BROWSER_PANELS, HOSTED_PERMISSION_PRESET, OPERATOR_ONLY
  */
 const WHAT_STOPS_IT = {
   "ui-settings-general": { namespace: "settings" },
-  "ui-settings-models": { namespace: "llm" },
+  "ui-settings-models": { namespace: "llm", methods: ["models/initializeDefaultModel"] },
   "ui-settings-shell": { namespace: "settings" },
   "ui-settings-agent-loop": { namespace: "settings" },
-  "ui-settings-subagent": { namespace: "settings" },
+  "ui-settings-subagent": { namespace: "settings", methods: ["models/initializeDefaultModel"] },
   "ui-settings-web-search": { namespace: "settings" },
-  "ui-settings-plugin-inventory": { namespace: "pluginInventory" },
   // A shell: it owns the navigation entry and the tab row and calls no host method of its own; every tab in it is
   // registered by another plugin, and the one that ships (the inventory) is its own hidden panel above.
-  "ui-settings-plugins": { cosmetic: "the section shell calls no host method; its tabs are other plugins' panels, each paired on its own row, and nothing draws it with the panel behind it hidden." },
   // 0.2.0: a general-settings item over the `session-log-deepseek` configuration form, which the generic settings
   // form service reads and writes through the `settings` namespace.
   "ui-settings-session-log": { namespace: "settings" },
@@ -71,7 +69,7 @@ const WHAT_STOPS_IT = {
   },
   // Model selection is visible for the approved thinking controls; the
   // runtime proxy still validates the configured provider/model selection.
-  "ui-agent-preset": { methods: ["agentPresets/select", "agentPresets/copy", "agentPresets/deletePreset"], namespace: null },
+  "ui-agent-preset": { methods: ["agentPresets/select", "agentPresets/copy", "agentPresets/deletePreset", "agentPresets/composed"], namespace: null },
   "ui-message-feedback": { namespace: "messageFeedback" },
   "ui-goal": { namespace: "goals" },
   // Paired with `cordis` by hand until the namespaces were read from the bundle: the panel's client calls
@@ -179,7 +177,7 @@ test("every hidden panel has something that stops what it does, not just what it
     assert.ok(stop, `${panel} is hidden and nothing here says what stops it being reached; hiding a panel hides a button`);
     if (stop.namespace) {
       assert.ok(namespaces.has(stop.namespace), `${panel} is paired with the ${stop.namespace} namespace, which is not denied`);
-      continue;
+      if (!stop.methods) continue;
     }
     if (stop.methods) {
       for (const method of stop.methods) {
@@ -216,4 +214,19 @@ test("the access-mode chip can only offer one sandbox, because nothing else can 
   // second row is a second sandbox a browser can select by sending a prompt.
   assert.equal(typeof HOSTED_PERMISSION_PRESET, "string");
   assert.ok(HOSTED_PERMISSION_PRESET.length > 0);
+});
+
+test("rc.5 hosted profile suppresses account notifications and team controls and refuses their published RPCs", async () => {
+  const patch = await readFile(new URL("../../../packages/socket/cordis.patch.yml", import.meta.url), "utf8");
+  for (const [panel, namespace] of [["ui-account-notifications", "account"], ["ui-agent-team", "agentTeams"]]) {
+    assert.ok(patch.includes(`- id: ${panel}\n  disabled: true`));
+    const pkg = packageOf.get(panel);
+    assert.ok(pkg);
+    assert.deepEqual(reachedNamespaces(recorded.packages[pkg]), [namespace]);
+    assert.ok(namespaces.has(namespace));
+  }
+  for (const namespace of ["cuaAccess", "deepseekChatImport", "mcpManager", "subagents", "web"]) assert.ok(namespaces.has(namespace));
+  assert.ok(methods.has("workspaceFiles/search"));
+  assert.equal(namespaces.has("officeKit"), false);
+  assert.equal(methods.has("officeKit/render"), false);
 });

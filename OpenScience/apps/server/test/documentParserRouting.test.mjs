@@ -194,7 +194,7 @@ test("a payer's document gets a bibliographic label from one model call; a pictu
 
 test("plain-text formats are read here, byte for byte, and cost nothing", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "evimed-parser-client-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(root, "研究笔记.txt");
   const text = `${"中文研究内容。".repeat(900)}\r\n\n结论段：利伐沙班 15 mg qd。`;
   await writeFile(file, text, "utf8");
@@ -236,7 +236,7 @@ test("a name nobody listed is text when its bytes are; an e-book, a web page and
 
 test("parse() reads the resolved file once, never through a link, checks its digest, and holds it to its reader's limit", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "evimed-parser-file-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const { ocr, asked } = ocrWith();
   const file = path.join(root, "论文.pdf");
   await writeFile(file, PDF);

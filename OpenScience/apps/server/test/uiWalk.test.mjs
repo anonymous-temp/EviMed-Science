@@ -1131,7 +1131,7 @@ async function walk(env = {}, { axe = false, baseline = null, reportRequired = t
   const report = reportRequired
     ? JSON.parse(await readFile(path.join(dir, "out", "report.json"), "utf8").catch((error) => { throw new Error(`the walk wrote no report (exit ${result.code}): ${result.stderr || result.stdout}`, { cause: error }); }))
     : null;
-  await rm(dir, { recursive: true, force: true });
+  await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   return { ...result, log, report };
 }
 
@@ -1285,7 +1285,7 @@ test("a candidate check named for the walk is in its report and its output, as i
     assert.equal(broken.code, 0);
     assert.match(broken.report.info.find((line) => line.startsWith("candidate check")), /is not JSON, so it was not read/);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1741,7 +1741,7 @@ test("failure diagnostics retain phase, full timeout stack, DOM, screenshot and 
     assert.match((await walkFailureDiagnostics(page, dir, "files", "navigation", error)).captureErrors[0], /page closed/);
     assert.throws(() => assertWalkAuthenticated("https://example.org/login?next=/app/files"), /walk_auth_redirect/);
     assert.doesNotThrow(() => assertWalkAuthenticated("https://example.org/app/files"));
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("the studies and ids the walk opens are read from the lists, and a missing id is a page not walked", () => {

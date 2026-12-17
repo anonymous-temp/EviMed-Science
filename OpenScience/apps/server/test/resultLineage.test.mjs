@@ -16,7 +16,7 @@ const OWNER = "owner";
 /** One project, the result store on its in-memory ledger, and the lineage service over it. */
 async function fixture(t) {
   const root = await mkdtemp("/tmp/evimed-lineage-");
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "p", userId: OWNER, rootDir: root, baseDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, "meta") };
   await mkdir(project.workspaceDir); await mkdir(project.metaDir);
   const documents = productDocumentsDouble();

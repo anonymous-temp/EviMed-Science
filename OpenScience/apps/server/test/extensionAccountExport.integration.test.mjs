@@ -27,7 +27,7 @@ before(async () => {
   } });
   service = new SkillLibraryService(database, { artifacts });
 });
-after(async () => { if (database) { await database.query("DELETE FROM evimed_control.users WHERE id=$1", [user.id]); await database.close(); } if (root) await fs.rm(root, { recursive: true, force: true }); });
+after(async () => { if (database) { await database.query("DELETE FROM evimed_control.users WHERE id=$1", [user.id]); await database.close(); } if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 test("actual account snapshot carries historical personal bytes without importing runtime or proof authority", options, async () => {
   const authored = await service.import(user, { resourceId: "owned-fixture", title: "My review" });

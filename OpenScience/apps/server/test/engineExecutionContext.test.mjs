@@ -219,6 +219,6 @@ test('delayed adoption resolves a live call against the actual run ledger projec
     const result = await resolve({ userId: 'user-1', projectId: 'project-1' }, ctx('mine', 'high'));
     assert.equal(result.runId, run.id);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

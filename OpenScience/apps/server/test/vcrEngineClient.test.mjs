@@ -306,7 +306,7 @@ test("an output table is downloaded under the hash the result lists, and a subst
     await assert.rejects(client.downloadTable("job_1", "population", { destination: other, sha256: sha, maxBytes: 5 }), (/** @type {any} */ error) => error.code === "vcr_engine_response_invalid");
     await assert.rejects(fs.access(other));
   } finally {
-    await fs.rm(directory, { recursive: true, force: true });
+    await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
   assert.ok(new VcrEngineError("vcr_engine_timeout", "x").retryable);
 });

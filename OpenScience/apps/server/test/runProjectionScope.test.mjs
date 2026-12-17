@@ -27,7 +27,7 @@ test('parallel native sessions read their own state and reject foreign legacy/se
     await fs.rm(path.join(root,runStateFileForSession(a.sessionId)));
     await write('.evimed-run/state.json',projection(a.sessionId,'wrong_run'));
     assert.equal((await readRunStateProjection({},root,a)).state,'unattributed');
-  } finally { await fs.rm(root,{recursive:true,force:true}); }
+  } finally { await fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
  test('ordinary dispatch legacy projections require the actual run identity', async () => {
@@ -39,5 +39,5 @@ test('parallel native sessions read their own state and reject foreign legacy/se
       await fs.writeFile(path.join(root,'.evimed-run/state.json'),JSON.stringify(value));
       assert.equal((await readRunStateProjection({},root,current)).state,expected);
     }
-  } finally {await fs.rm(root,{recursive:true,force:true});}
+  } finally {await fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });

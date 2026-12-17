@@ -51,7 +51,7 @@ async function world({ runs = [], limits = {}, bar = {}, runtime = { running: tr
     docs.set("goal-s", { id: "goal-s", revision: 1, payload: { sessionId: "s", status: "active", reason: null, statusAt: at, createdAt: at, guardSince: null,
       revive: { attempts: 0, lastAt: null }, knownSources, pauseUnconfirmed: false, ...over } });
   };
-  return { goals, project, state, calls, docs, seed, close: () => rm(dir, { recursive: true, force: true }), dir };
+  return { goals, project, state, calls, docs, seed, close: () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }), dir };
 }
 const setting = (over = {}) => ({ id: "r0", sessionId: "s", effectiveRouteReason: "research-goal", question: "评估 SGLT2", status: "succeeded", startedAt: iso(T0 - 600_000), finishedAt: iso(T0 - 500_000), artifacts: ["report.md"], usage: { costCny: 1 }, ...over });
 const round = (n, over = {}) => ({ id: `c${n}`, sessionId: "s", automated: true, effectiveRouteReason: "adopted:runtime-ui:loopx-continuation", goal: { id: "g", runId: "r0" }, status: "succeeded", startedAt: iso(T0 - 400_000 + n * 1000), finishedAt: iso(T0 - 400_000 + n * 1000 + 500), artifacts: [], usage: { costCny: 0.01 }, ...over });

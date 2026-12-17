@@ -41,7 +41,7 @@ before(async () => {
   snapshot = frozen.snapshot;
   mappings = [{inputId:`${snapshot.id}:1`,subjectColumn:'USUBJID',code:'HbA1c',valueColumn:'HBA1C',unit:'%',occurredColumn:'AT',availableColumn:'AVAILABLE',basis:'dictionary_stated'}];
 });
-after(async () => {await database?.close();await isolated?.drop();if(root)await fs.rm(root,{recursive:true,force:true});});
+after(async () => {await database?.close();await isolated?.drop();if(root)await fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });});
 
 test('real intake -> immutable history -> imported prediction -> queued evaluation -> runtime aggregate',options,async () => {
   history = await vcr.longitudinal.freezeHistory(target,{snapshotId:snapshot.id,asOf:'2026-01-01',mappings,split:{mode:'patient',seed:'pilot'}},'owner');

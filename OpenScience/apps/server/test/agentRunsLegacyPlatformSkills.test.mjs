@@ -29,5 +29,5 @@ test("a ledger row that still carries a platform generation reads and lists its 
       assert.ok(read, "the run still lists");
       assert.equal(read.platformSkillGeneration, undefined);
     } finally { await restarted.closeAll(); }
-  } finally { await store.closeAll(); await fs.rm(root, { recursive: true, force: true }); }
+  } finally { await store.closeAll(); await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

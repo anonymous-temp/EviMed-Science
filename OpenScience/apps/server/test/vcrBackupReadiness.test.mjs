@@ -13,7 +13,7 @@ test('VCR-off and non-production deployments do not need VCR recovery storage', 
 
 test('production VCR cannot report covered from the unrelated ordinary backup alone', async t => {
   const root = await mkdtemp(path.join(await realpath(os.tmpdir()), 'vcr-backup-status-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(root, 'state.json');
   const config = { production: true, vcrEnabled: true, vcrDataPlaneDir: root, vcrBackupStateFile: file, vcrBackupMaxAgeSeconds: 90000 };
   await assert.rejects(vcrBackupReadiness(config), { code: 'vcr_backup_status_unavailable' });
@@ -40,7 +40,7 @@ test('production VCR cannot report covered from the unrelated ordinary backup al
 
 test('a set the cycle deferred is a detail while it is recent, and a failure once it has stopped being a race', async t => {
   const root = await mkdtemp(path.join(await realpath(os.tmpdir()), 'vcr-backup-deferred-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(root, 'state.json');
   const config = { production: true, vcrEnabled: true, vcrDataPlaneDir: root, vcrBackupStateFile: file, vcrBackupMaxAgeSeconds: 90000 };
   const ago = hours => new Date(Date.now() - hours * 3_600_000).toISOString();
@@ -64,7 +64,7 @@ test('a set the cycle deferred is a detail while it is recent, and a failure onc
 
 test('sets that verified their files against the dump are healthy, and so are yesterday\'s maintenance-held ones', async t => {
   const root = await mkdtemp(path.join(await realpath(os.tmpdir()), 'vcr-backup-label-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(root, 'state.json');
   const config = { production: true, vcrEnabled: true, vcrDataPlaneDir: root, vcrBackupStateFile: file, vcrBackupMaxAgeSeconds: 90000 };
   const now = new Date().toISOString();

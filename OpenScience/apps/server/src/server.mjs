@@ -187,6 +187,7 @@ import { persistExecutedToolEdges, persistToolTraces } from "./toolExecutionEdge
 import { PLATFORM_PUBLISHER_USER_ID, CONNECTOR_CREDENTIAL_IDS, MIN_PASSWORD_LENGTH, accountMonthStart, conversationTurnRouteReason, deliverableDir, deliverableIdOfPath, geoCardProducer, geoDisclosurePerson, geoMetricDefinition, geoPublishableText, geoVisibleQuestionOfReason, isChargeableResearchRun, isConversationTurnRun, isResearcherOwnedWork, isVerificationRun, meetsPasswordMinimum, mountedMethodDigest, runRoleOf, RUN_TIME_BUDGET_MINUTES, runTimeBudgetMinutes, usagePurposeOfRun, VCR_STEP_CAPABILITIES } from "@evimed/domain";
 import { requestedSourceScope, ResearchSessionStore } from "./researchSessions.mjs";
 import { boundConversationNote, prepareResearchContext } from "./researchContext.mjs";
+import { createEngineRunLiveness } from "./engineRunLiveness.mjs";
 import { preservedConversationHistory } from "./conversationHistory.mjs";
 import { resolveConversationSourceScope, sourceConversationContext } from "./sourceConversationContext.mjs";
 import { SOURCE_SCOPE_UNAVAILABLE_CONTEXT } from "@evimed/domain";
@@ -5966,6 +5967,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     runPurpose,
     serviceCaller: openVikingModelCaller,
     onModelCall: typeof overrides.modelGatewayOnCall === 'function' ? overrides.modelGatewayOnCall : null,
+    engineRunLive: createEngineRunLiveness({ store, agentRuns }),
   });
   // A specialist engine's spend, reported by its adapter when a job ends (X1
   // purpose `engine`): the runtime calls engines directly, so this is the one
@@ -8574,11 +8576,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // running; with no runtime running there is nothing left to stop.
       //
       // What reaches a child. `session/cancel` stops the root's current turn;
-      // the kernel refuses it for a subagent-owned session, and its
-      // `subagents/interruptByParent` interrupts only continuable children
-      // (every child the socket starts is one-shot, and the method is on the
-      // seam manifest's deny list). A one-shot child ends with its owner: the
-      // socket cancels the children a cancelled root turn orphans. The answer
+      // the socket stops its own tracked activations. The unscoped
+      // subagents/interruptByUser RPC remains denied. The answer
       // lists the children this control plane knew of, marked `with-root`.
       if (pathname.startsWith("/api/agent-runs/") && pathname.endsWith("/cancel") && req.method === "POST") {
         const rawRunId = pathname.slice("/api/agent-runs/".length, -"/cancel".length);

@@ -43,7 +43,7 @@ before(async () => {
 });
 after(async () => {
   if (db) { await db.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])", [users]); await db.close(); }
-  if (root) await fs.rm(root, { recursive: true, force: true });
+  if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 async function account() {

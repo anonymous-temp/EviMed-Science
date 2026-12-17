@@ -333,7 +333,7 @@ test("article registration rejects only nonexistent files and keeps available pa
   assert.equal(registered[0].gate, "unverified");
   assert.ok(result.issues.filter(issue => issue.code === "not_found").length >= 2);
   assert.ok(result.issues.some(issue => issue.code === "unavailable"));
-  await fs.rm(workspace, { recursive: true, force: true });
+  await fs.rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 /** The shared drug-value method, as a GEO run reads it. */

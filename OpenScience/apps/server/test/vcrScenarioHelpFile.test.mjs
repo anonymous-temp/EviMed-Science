@@ -39,7 +39,7 @@ test("the check CI runs passes on the committed file and fails, naming the comma
     assert.equal(spawnSync(process.execPath, [script, "--file", copy], { encoding: "utf8" }).status, 0);
     assert.equal(await fs.readFile(copy, "utf8"), original);
   } finally {
-    await fs.rm(directory, { recursive: true, force: true });
+    await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

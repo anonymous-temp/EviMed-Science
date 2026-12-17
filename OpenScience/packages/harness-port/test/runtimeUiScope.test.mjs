@@ -112,8 +112,8 @@ test('remote capability hints and model catalogue match scoped actions without o
   assert.equal(baseline.owner, false);
   assert.equal(JSON.stringify(baseline).includes('session/selectModel'), false);
   const catalog = { default: { provider: 'deepseek-official', model: 'certified' }, groups: [{ id: 'deepseek-official', name: 'DeepSeek', models: [{ id: 'certified', name: 'Model', description: 'private config' }, { id: 'private', name: 'private' }] }], routableProviders: ['deepseek-official', 'private'], failures: [{ message: 'secret' }] };
-  assert.deepEqual(s.project('session/modelCatalog', { args: {} }, catalog).value, { default: catalog.default, groups: [{ id: 'deepseek-official', name: 'DeepSeek', models: [{ id: 'certified', name: 'Model' }] }], routableProviders: ['deepseek-official'], failures: [] });
-  assert.throws(() => s.project('session/modelCatalog', { args: {} }, { ...catalog, default: { provider: 'other', model: 'private' } }));
+  assert.deepEqual(s.project('models/catalog', { args: {} }, catalog).value, { default: catalog.default, groups: [{ id: 'deepseek-official', name: 'DeepSeek', models: [{ id: 'certified', name: 'Model' }] }], routableProviders: ['deepseek-official'], failures: [] });
+  assert.throws(() => s.project('models/catalog', { args: {} }, { ...catalog, default: { provider: 'other', model: 'private' } }));
   assert.equal(s.permits('unknown/read', { args: {} }), false);
 });
 
@@ -174,4 +174,18 @@ test('completed question tombstones have a bounded lifetime budget and are never
   s.project('session/projections',{args:{request:{sessionId:'root'}}},{kind:'sequenced',asOfSeq:9999,values:{userQuestions:{active:[question]}}});
   assert.equal(s.permits('userQuestions/answer',{args:{agentId:'root',callId:question.callId,answer:{answers:[]}}}),false);
   s.resetCarrier();assert.equal(s.settledQuestions.size,0);assert.equal(s.questionProofsExhausted,false);
+});
+
+test('Office generation is discovery only and rendering needs a readable session and the workspace path guard', () => {
+  const s = scope();
+  s.setChildren([child]);
+  assert.equal(s.permits('officeKit/generation', { args: {} }), true);
+  assert.equal(s.permits('officeKit/generation', { args: { path: 'file' } }), false);
+  for (const id of ['root', 'child', 'other', 'agent-1', '']) {
+    const payload = { args: { workspaceFileScopeId: id, path: 'report.docx' } };
+    assert.equal(s.permits('officeKit/render', payload), ['root', 'child'].includes(id));
+    for (const method of ['officeToPdf/render', 'subagents/prompt', 'subagents/interruptByUser', 'workspaceFiles/search']) {
+      assert.equal(s.permits(method, payload), false);
+    }
+  }
 });

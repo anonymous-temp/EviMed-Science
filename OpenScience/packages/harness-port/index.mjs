@@ -18,7 +18,6 @@
  * @module @evimed/harness-port
  */
 
-import { AsyncLocalStorage } from 'node:async_hooks'
 import SEAMS from './seam-manifest.json' with { type: 'json' }
 import {
   KNOWN_TURN_END_KINDS,
@@ -251,7 +250,7 @@ export function __setHarnessModule(specifier, value) {
  *   dataSchema?: Record<string, any>,
  *   timeoutMs?: number,
  *   concurrencySafe?: boolean,
- *   execute: (args: Record<string, any>, call: import('./src/types.mjs').ToolCall) => Promise<{ok: boolean, code?: string, data?: any, issues?: any[], concludeTurn?: boolean}>,
+ *   execute: (args: Record<string, any>, call: import('./src/types.mjs').ToolCall, agent: any) => Promise<{ok: boolean, code?: string, data?: any, issues?: any[], concludeTurn?: boolean}>,
  * }} spec
  * @returns {Promise<any>} a registry-ready DSH tool definition
  */
@@ -279,7 +278,7 @@ export async function defineTool(spec) {
     /** @param {Record<string, any>} args @param {Record<string, any>} exec */
     async execute(args, exec) {
       const call = toToolCall(exec)
-      const result = await spec.execute(/** @type {Record<string, any>} */ (args ?? {}), call)
+      const result = await spec.execute(/** @type {Record<string, any>} */ (args ?? {}), call, exec?.agent)
       if (result?.concludeTurn && result.ok) exec.concludeTurn()
       return {
         ok: Boolean(result?.ok),
@@ -324,7 +323,7 @@ export function registerTool(ctx, tool) {
  * restriction on an agent's scope chain, so a restriction registered in the
  * preset's scope would narrow every child joined under it too (spec §9.7). A
  * child joins the preset's standing scope, not its parent's, so a restriction
- * here stays with the one agent. Names the registry does not know make it
+ * here stays with the one agent. DSH accepts deny names before registration. Unknown allow names make it
  * throw; the caller derives the list from `registeredToolNames`.
  * @param {any} agent @param {{ allow?: readonly string[], deny?: readonly string[] }} filter
  * @returns {() => void} the registry's disposer
@@ -337,16 +336,12 @@ export function restrictAgentTools(agent, filter) {
 }
 
 /**
- * Names of the tools registered in the global layer — the host composition's,
- * which is where the MCP bridge registers the research server's tools. Empty
- * where the registry offers no schema projection, so a caller narrows nothing
- * rather than guessing names the registry would refuse.
- * @param {any} ctx @returns {string[]}
+ * Read the selected root, optionally intersecting one agent's scope.
+ * @param {any} ctx @param {any} [agent] @returns {string[]}
  */
-export function registeredToolNames(ctx) {
+export function registeredToolNames(ctx, agent) {
   const tools = ctx?.get?.('tools') ?? ctx?.tools
-  if (typeof tools?.schemas !== 'function') return []
-  return tools.schemas().map((/** @type {any} */ schema) => String(schema?.name ?? '')).filter(Boolean)
+  return tools.getAll(agent).map((/** @type {any} */ tool) => String(tool.name)).filter(Boolean)
 }
 
 /**
@@ -717,37 +712,6 @@ export function onPreStep(ctx, fn, classify, options = {}) {
   })
 }
 
-/**
- * Prompt assembly (`system-prompt/assemble`): the last awaited point before a
- * step's tool list is final.
- *
- * The kernel assembles a step's prompt and tools, then runs `agent/pre-step`,
- * then sends the request with the tools it assembled. A restriction lifted in
- * `agent/pre-step` therefore reaches the model one request late — for a first
- * request, after the model has already decided what it can call (2026-09-27: a
- * session bound to a capability was never shown the capability's own tool on
- * the request that planned the run). `fn` runs here instead, awaited, for every
- * assembly that belongs to an agent. When it reports that it changed that
- * agent's tool restrictions, the tools the agent now sees and this assembly
- * lacks are added to it, in the kernel's own name order, so this request
- * carries them.
- *
- * Only adds. A tool a restriction removed here stays in this one request and
- * is gone from the next, and the registry refuses to execute it meanwhile. An
- * assembly presented through `run_code` is left alone: its tools are not
- * native schemas.
- * @param {any} ctx
- * @param {(agent: any) => Promise<boolean> | boolean} fn resolves true when it changed the agent's restrictions
- * @returns {() => void}
- */
-export function onPromptAssemble(ctx, fn) {
-  return ctx.on(SEAMS.events.promptAssemble, async (/** @type {any} */ assembly, /** @type {any} */ context, /** @type {any} */ next) => {
-    const agent = context?.agent
-    if (agent && await fn(agent)) addVisibleTools(ctx, assembly, agent)
-    return next()
-  })
-}
-
 /** Current inputs claimed by the loop, excluding pending inbox entries and session history. @param {any} ctx */
 function claimedStepInputs(ctx) {
   /** @type {Map<any,{messages:any[],turn:number}>} */ const batches = new Map()
@@ -787,165 +751,139 @@ export function onClaimedPromptAssemble(ctx, fn, options = {}) {
     const agent = context?.agent
     if (agent) {
       const claimed = claims.take(agent, context?.signal)
-      const changed = context?.signal?.aborted ? false : (await waitOnHook({
+      if (!context?.signal?.aborted) await waitOnHook({
         name: `system-prompt/assemble${options.label ? ` (${options.label})` : ''}`,
         work: () => fn(agent, claimed, assembly),
         fallback: false,
         signal: context?.signal,
         hardMs: options.hardMs,
         report: hookWaitReporter(ctx, agent),
-      })).value
-      if (changed) {
-        const registry = ctx?.get?.('tools') ?? ctx?.tools
-        // Remove only schemas owned by this registry; provider-generated tools
-        // remain intact. run_code carries a different schema surface.
-        if (typeof registry?.schemas === 'function' && Array.isArray(assembly?.tools)
-          && !assembly.tools.some((/** @type {any} */ tool) => tool?.name === 'run_code')) {
-          const visible = new Set(registry.schemas(agent).map((/** @type {any} */ tool) => tool.name))
-          const owned = new Set(registeredToolNames(ctx))
-          assembly.tools = assembly.tools.filter((/** @type {any} */ tool) => !owned.has(tool.name) || visible.has(tool.name))
-        }
-        addVisibleTools(ctx, assembly, agent)
-      }
+      })
     }
     return next()
   })
   return () => { claims.dispose(); assemble() }
 }
 
-/** @type {WeakMap<object, { handlers: Set<(context: any) => Promise<void>>, restore: () => void }>} */
-const toolResolutionHooks = new WeakMap()
-const toolPreparationStack = new AsyncLocalStorage()
-const PREPARATION_SCOPE = 'evimed/tool-preparation-scope'
-
-/** @typedef {{ inputs: {requestId:string,text:string}[], turn: number, signal: AbortSignal }} ToolPreparation */
-
 /**
- * Prepare tool restrictions on a root after inbox claim and before the
- * pinned loop snapshots tool admission in `tools.resolve`. There is no
- * awaited event in that interval. The prompt waterfall only owns presentation:
- * the kernel takes its schemas and callable set from that earlier snapshot.
- * Remove this adapter when the kernel exposes a before-resolution hook.
+ * DSH 0.3 emits inserted inside send, before wakeDriver. Reserve maintenance
+ * synchronously so the driver latches the wake until the reads settle. For
+ * queued followups the running driver awaits turn-stopping instead. Read
+ * ahead only. Commit synchronously on the matching claim, immediately before
+ * ToolStep.capture. A steer within a running turn keeps that turn's tools.
+ * Throw through the prompt waterfall on a missed or failed preparation:
+ * emit listeners cannot reject a turn, but assembly errors reach turn/end.
  * @param {any} ctx
- * @param {(agent:any, claimed:ToolPreparation)=>Promise<void>} fn
- * @param {{ label?: string, hardMs?: number, fallback?: (agent:any) => void }} [options]
- * @returns {()=>void}
+ * @param {(agent:any, input:{inputs:{requestId:string,text:string}[],signal:AbortSignal})=>Promise<void|((turn:number)=>void)>} fn
+ * @param {{label?:string, hardMs?:number, fallback?:(agent:any)=>void, steer?:(agent:any, message:any)=>void}} [options]
  */
 export function beforeClaimedToolResolution(ctx, fn, options = {}) {
-  // All Cordis callers must see the wrapper, while the original resolver
-  // must still receive the scope of the caller that actually invokes it.
-  const tools = ctx.get('tools')
-  const registry = tools?.[Symbol.for('cordis.original')] ?? tools
-  if (typeof registry?.resolve !== 'function') return () => {}
-  let hooks = toolResolutionHooks.get(registry)
-  if (!hooks) {
-    const original = registry.resolve
-    const descriptor = Object.getOwnPropertyDescriptor(registry, 'resolve')
-    /** @type {Set<(context: any) => Promise<void>>} */
-    const handlers = new Set()
-    /** @this {any} */
-    const resolve = async function (/** @type {any} */ context) {
-      const { agent } = context
-      /** @type {any[]} */
-      const stack = toolPreparationStack.getStore() ?? []
-      // Nested resolution for the same agent is unsupported. Bypass preparation
-      // so the nested call cannot consume the outer call's claim or wait on itself.
-      if (stack.includes(agent)) {
-        console.error('evimed: nested tools.resolve for the same agent during preparation')
-      } else {
-        await toolPreparationStack.run([...stack, agent], async () => {
-          for (const prepare of [...handlers]) if (handlers.has(prepare)) await prepare(context)
-        })
-      }
-      return original.call(this, context)
-    }
-    registry.resolve = resolve
-    hooks = { handlers, restore() {
-      if (registry.resolve !== resolve) return
-      if (descriptor) Object.defineProperty(registry, 'resolve', descriptor)
-      else delete registry.resolve
-    } }
-    toolResolutionHooks.set(registry, hooks)
-  }
-  const claims = claimedStepInputs(ctx)
-  // Ask the kernel's scope carrier, which routes to the current preset even
-  // for agents created before this mount. Each listener owns its own token.
-  const scope = {}
-  const scoped = ctx.on(PREPARATION_SCOPE, (/** @type {{owners: Set<object>}} */ { owners }) => { owners.add(scope) })
-  /** @type {Map<any, AbortController>} */
-  const active = new Map()
-  const prepare = async (/** @type {any} */ { agent, signal }) => {
-    if (!agent?.session || isSubagentSession(agent)) return
-    const owners = new Set()
-    agent.dispatch?.emit(PREPARATION_SCOPE, { owners })
-    if (!owners.has(scope)) return
-    const claimed = claims.take(agent, signal)
-    active.get(agent)?.abort()
+  const lifetime = new AbortController()
+  // Match exactly the identity and text used by the route and attendance
+  // proofs. Keep values, not mutable references into a queued message.
+  const identity = (/** @type {any} */ message) => JSON.stringify([
+    message.id, message.source?.kind, message.source?.rpcId, nativeInputText(message.content),
+  ])
+  /** @typedef {{messages:string[], commit?:void|((turn:number)=>void), error?:unknown}} Batch */
+  /** @type {WeakMap<object,Batch>} */
+  const prepared = new WeakMap()
+  /** @type {WeakMap<object,Batch>} */
+  const claiming = new WeakMap()
+  /** @type {WeakMap<object,number>} */
+  const turns = new WeakMap()
+  /** @type {WeakMap<object,Error>} */
+  const failures = new WeakMap()
+  const pending = new WeakSet()
+  const prepare = async (/** @type {any} */ agent, /** @type {AbortSignal} */ owner) => {
     const attempt = new AbortController()
-    active.set(agent, attempt)
-    const preparationSignal = signal ? AbortSignal.any([signal, attempt.signal]) : attempt.signal
-    let completed = false
+    const signal = AbortSignal.any([owner, lifetime.signal, attempt.signal])
+    const snapshot = () => [...agent.inbox.nextStep, ...agent.inbox.nextTurn.slice(0, 1)]
+    /** @type {string[]} */
+    let messages = []
     try {
       const result = await waitOnHook({
-        name: `tools.resolve${options.label ? ` (${options.label})` : ''}`,
-        work: () => fn(agent, { ...claimed, signal: preparationSignal }),
-        fallback: undefined,
-        signal: preparationSignal,
-        abortGraceMs: 0,
-        hardMs: options.hardMs,
+        name: `tool preparation (${options.label ?? 'root'})`,
+        work: async () => {
+          // An idle injection may be joined by the wake while reads are
+          // pending. Repeat the read-only work once within the same deadline.
+          // A further edit is caught at claim, before any grant is published.
+          const read = () => {
+            const batch = snapshot()
+            messages = batch.map(identity)
+            return fn(agent, { inputs: stepUserInputs({ messages: batch }), signal })
+          }
+          const commit = await read()
+          if (agent.status === 'idle' && !signal.aborted) {
+            const current = snapshot()
+            if (current.length !== messages.length || current.some((message, i) => identity(message) !== messages[i])) return read()
+          }
+          return commit
+        },
+        fallback: undefined, signal, abortGraceMs: 0, hardMs: options.hardMs ?? 10000,
         report: hookWaitReporter(ctx, agent),
       })
-      completed = result.outcome === 'done' && !preparationSignal.aborted
+      if (result.outcome !== 'done' || signal.aborted) throw new Error(`tool preparation ${result.outcome}`)
+      prepared.set(agent, { messages, commit: result.value })
     } catch (error) {
-      console.error(`evimed: tool preparation failed before resolution: ${errorMessage(error)}`)
+      prepared.set(agent, { messages, error })
     } finally {
       attempt.abort()
-      if (active.get(agent) === attempt) {
-        active.delete(agent)
-        if (!completed) options.fallback?.(agent)
-      }
     }
   }
-  hooks.handlers.add(prepare)
-  return () => {
-    if (!hooks.handlers.delete(prepare)) return
-    for (const attempt of active.values()) attempt.abort()
-    active.clear()
-    claims.dispose()
-    scoped()
-    if (hooks.handlers.size === 0) {
-      hooks.restore()
-      toolResolutionHooks.delete(registry)
+  const inserted = ctx.on(SEAMS.events.inputInserted, (/** @type {any} */ { agent }) => {
+    if (isSubagentSession(agent) || agent.status !== 'idle' || pending.has(agent)) return
+    pending.add(agent)
+    try {
+      prepared.delete(agent)
+      void agent.runMaintenance(async (/** @type {AbortSignal} */ signal) => {
+        turns.delete(agent)
+        try { await prepare(agent, signal) } finally { pending.delete(agent) }
+      }).catch((/** @type {unknown} */ error) => { prepared.set(agent, { messages: [], error }) })
+    } catch {
+      // DSH also reports idle during someone else's maintenance.
+      pending.delete(agent)
     }
-  }
-}
-
-/**
- * Add to an assembly the tools the registry shows `agent` and the assembly
- * does not carry, each at its place in code-unit name order — the order the
- * kernel itself sorts unlisted tools into, so the next step's assembly is the
- * same list and the request series does not restart.
- * @param {any} ctx @param {any} assembly @param {any} agent
- * @returns {string[]} the names added
- */
-function addVisibleTools(ctx, assembly, agent) {
-  const registry = ctx?.get?.('tools') ?? ctx?.tools
-  if (typeof registry?.schemas !== 'function' || !Array.isArray(assembly?.tools)) return []
-  if (assembly.tools.some((/** @type {any} */ tool) => tool?.name === 'run_code')) return []
-  const present = new Set(assembly.tools.map((/** @type {any} */ tool) => String(tool?.name ?? '')))
-  const tools = [...assembly.tools]
-  /** @type {string[]} */
-  const added = []
-  for (const schema of registry.schemas(agent)) {
-    const name = String(schema?.name ?? '')
-    if (!name || present.has(name)) continue
-    const at = tools.findIndex((/** @type {any} */ tool) => String(tool?.name ?? '') > name)
-    tools.splice(at < 0 ? tools.length : at, 0, { name, description: schema.description, parameters: schema.parameters })
-    present.add(name)
-    added.push(name)
-  }
-  if (added.length) assembly.tools = tools
-  return added
+  })
+  const stopping = ctx.on(SEAMS.events.turnStopping, async (/** @type {any} */ { agent, signal }) => {
+    if (!isSubagentSession(agent) && agent.inbox?.nextTurn.length && !agent.inbox.nextStep.length) await prepare(agent, signal)
+  })
+  const claimed = ctx.on(SEAMS.events.inputClaimed, (/** @type {any} */ { agent, turn, message }) => {
+    if (isSubagentSession(agent)) return
+    if (turns.get(agent) !== turn) {
+      turns.set(agent, turn)
+      failures.delete(agent)
+      claiming.set(agent, prepared.get(agent) ?? { messages: [] })
+      prepared.delete(agent)
+    }
+    const batch = claiming.get(agent)
+    if (!batch) {
+      if (!failures.has(agent)) options.steer?.(agent, message)
+      return
+    }
+    try {
+      if (batch.error) throw batch.error
+      const expected = batch.messages.shift()
+      if (expected !== identity(message)) throw new Error('unprepared inbox claim')
+      if (batch.messages.length) return
+      claiming.delete(agent)
+      if (typeof batch.commit === 'function') batch.commit(turn)
+    } catch (cause) {
+      claiming.delete(agent)
+      failures.set(agent, new Error('工具准备失败，本轮未发送给模型。', { cause }))
+      options.fallback?.(agent)
+    }
+  })
+  const check = ctx.on(SEAMS.events.promptAssemble, (/** @type {any} */ _assembly, /** @type {any} */ context, /** @type {any} */ next) => {
+    if (claiming.has(context?.agent)) {
+      claiming.delete(context.agent)
+      options.fallback?.(context.agent)
+      throw new Error('工具准备失败，本轮未发送给模型。')
+    }
+    const error = failures.get(context?.agent)
+    if (error) throw error
+    return next()
+  })
+  return () => { lifetime.abort(); inserted(); stopping(); claimed(); check() }
 }
 
 /**
@@ -1178,13 +1116,11 @@ export async function startSubagent(ctx, request, parent, signal) {
       childId,
       delivery: 'caller',
       signal,
-      request: {
-        prompt: [{ type: 'text', text: request.prompt }],
-        parent,
-        outputSchema: request.outputSchema,
-        ...(request.agentOptions === undefined ? {} : { agentOptions: { ...request.agentOptions } }),
-        ...(request.maxDepth === undefined ? {} : { maxDepth: request.maxDepth }),
-      },
+      prompt: [{ type: 'text', text: request.prompt }],
+      parent,
+      outputSchema: request.outputSchema,
+      ...(request.agentOptions === undefined ? {} : { agentOptions: { ...request.agentOptions } }),
+      ...(request.maxDepth === undefined ? {} : { maxDepth: request.maxDepth }),
     })
   } finally {
     childCompositions.delete(childId)
@@ -1248,31 +1184,44 @@ export function installChildComposition(agent, fallback) {
 }
 
 /**
- * The child a `subagent` call started, from its result: the tool's canonical
- * value `{ kind: 'activation', subagentId }`, or the line it renders
- * (`started subagent <id>`) where only the text reached the observer.
- * @param {import('./src/types.mjs').ToolOutcome} outcome
- * @returns {string}
- */
-export function startedChildId(outcome) {
-  if (outcome.status !== 'completed') return ''
-  const value = /** @type {any} */ (outcome.structured)
-  if (value && typeof value === 'object' && value.kind === 'activation' && typeof value.subagentId === 'string') return value.subagentId
-  return /^started subagent (\S+)$/m.exec(outcome.text)?.[1] ?? ''
-}
-
-/**
- * A child of this composition settled: the kernel's `subagent/end` lifecycle
- * edge, published on the parent's scope after the child's resources are
- * released and after its settlement notice was handed to the parent (steered
- * into a working parent's next step, queued for an idle one). Every child, of
- * either tool, settles exactly once.
+ * rc.5 returns a sibling name, never an authority. Match lifecycle edges
+ * by residency, including cold resumes. A caller-delivered activation starts
+ * while its composition is reserved and has its own receipt and budget.
  * @param {any} ctx
- * @param {(childId: string, stopReason: string) => void} fn
- * @returns {() => void}
+ * @param {(rootId:string, childId:string, interrupt:()=>void)=>void} start
+ * @param {(childId:string)=>void} end
  */
-export function onSubagentSettled(ctx, fn) {
-  return ctx.on(SEAMS.events.subagentSettled, (/** @type {any} */ info) => fn(String(info?.id ?? ''), String(info?.stopReason ?? '')))
+export function onSubagentActivations(ctx, start, end) {
+  /** @type {Map<string, any>} */
+  const live = new Map()
+  const offStart = ctx.on(SEAMS.events.subagentStarted, (/** @type {any} */ info) => {
+    if (info?.local !== true || ![info.id, info.runId, info.parentSessionId, info.provider].every(value => typeof value === 'string' && value)
+      || live.has(info.id)) return
+    const { id, runId, parentSessionId, provider } = info
+    const epoch = { runId, parentSessionId, provider }
+    live.set(id, epoch)
+    if (childCompositions.has(id)) return
+    const agents = ctx.get('agents')
+    const child = agents.get(id)
+    if (!child || child.id !== id) return
+    const root = ctx.subagents.rootOf(child)
+    if (root === child || !root?.session?.id) return
+    start(root.session.id, id, () => {
+      // User authority carries no parent check. Neither a reused session id
+      // nor a different live agent in the same tree can inherit this stop.
+      if (live.get(id) !== epoch || agents.get(id) !== child || agents.get(root.id) !== root
+        || ctx.subagents.rootOf(child) !== root) return
+      ctx.subagents.interrupt(id, { kind: 'user' })
+    })
+  })
+  const offEnd = ctx.on(SEAMS.events.subagentSettled, (/** @type {any} */ info) => {
+    const epoch = live.get(info?.id)
+    if (!epoch || info.local !== true || epoch.runId !== info.runId || epoch.parentSessionId !== info.parentSessionId
+      || epoch.provider !== info.provider) return
+    live.delete(info.id)
+    end(info.id)
+  })
+  return () => { live.clear(); offEnd(); offStart() }
 }
 
 /**
@@ -1289,19 +1238,6 @@ export function stepIsSettlementOnly(payload) {
 
 /** The source a child's settlement notice carries (`@deepseek-ai/dsh-subagent`, `createSettlementMessage`). */
 export const SETTLEMENT_SOURCE_KIND = SEAMS.messageSourceKinds.subagentSettled
-
-/**
- * Stops one live child's current work because the person stopped its parent's
- * turn: the kernel's human authority, `{ kind: 'user', parentSessionId }` (the
- * other is an exact live ancestor agent, for a model-initiated stop). The
- * activation then settles like any other (its notice says it was stopped). A
- * child that already settled is a no-op.
- * @param {any} ctx @param {string} childId @param {string} parentSessionId
- * @returns {void}
- */
-export function interruptSubagent(ctx, childId, parentSessionId) {
-  ctx.subagents.interrupt(childId, { kind: 'user', parentSessionId })
-}
 
 /* -------------------------------------------------------- background jobs */
 
@@ -1642,7 +1578,7 @@ async function probeToolPipeline(ctx) {
       execute: async () => ({ ok: true, data: { probe: true } }),
     })
     disposers.push(ctx.tools.register(tool))
-    // From 0.2.2 a call is a batch, run by the composition's executor row (`tool-executor-native`). A probe that kept the old shape reads as
+    // From 0.2.2 a call is a batch, run by the composition's executor row (`tool-registry-native`). A probe that kept the old shape reads as
     // two silent seams, because the batch is refused before either fires.
     await ctx.tools.execute({ calls: [{ type: 'tool-call', id: `probe-${Date.now()}`, name: probeName, arguments: '{}' }], signal: AbortSignal.timeout(5000) })
     return { policyFired, observedFired, error: null }

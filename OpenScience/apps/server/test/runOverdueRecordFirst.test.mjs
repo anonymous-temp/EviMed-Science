@@ -87,7 +87,7 @@ test("E2-liveness-1-record-first a run past its deadline is settled by the kerne
         } finally { await store.closeAll(); }
       },
     ), { numRuns: 200 });
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
   assert.equal(seen.size, 8, "every record was met on both paths");
 });
 
@@ -138,6 +138,6 @@ test("R5 a run ended as overdue has its kernel turn stopped before its finishing
         } finally { release(); await store.closeAll(); }
       },
     ), { numRuns: 200 });
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
   assert.equal(seen.size, 6, "every hook outcome was met with and without another running run");
 });

@@ -20,7 +20,7 @@ const tokens = {
 
 async function fixture(t, { appApiEnabled }) {
   const dataDir = await mkdtemp(path.join(tmpdir(), "evimed-device-"));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  t.after(() => rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const config = loadConfig({ dataDir, stateStore: "file", devAuth: false, bootstrapUser: "", bootstrapPassword: "", appApiEnabled });
   const store = createStore(config);
   await store.createUser("alice", "alice-password-1234", "Alice");

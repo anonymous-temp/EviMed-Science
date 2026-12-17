@@ -97,7 +97,7 @@ async function fixture(t, { config: overrides = {}, report = null } = {}) {
     }
     await fake.closeAll();
     await oss.close();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   return { root, dataDir, oss, fake, project, config, managerFor };
 }
@@ -463,7 +463,7 @@ test("partial Landlock runs where the deployment accepted it by name, and says s
 test("the launcher measures the kernel it runs on and refuses a level below the one required", { skip: process.platform !== "linux" }, async (t) => {
   if (spawnSync("id", ["-u", "evimed"]).status === 0) return t.skip("this machine has a user named evimed");
   const root = await mkdtemp(path.join(os.tmpdir(), "rt-launch-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   // Only `id -u` is answered as root, so the launcher's first check passes and
   // nothing after the Landlock decision can run: the next step is the runtime
   // user, and there is none here.
@@ -595,7 +595,7 @@ test("a session's memory is sampled from its metrics", async (t) => {
 
 test("an AgentBay deployment that cannot serve says which setting is missing", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "rt-ab-config-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const client = { configured: true, region: "cn-hangzhou", sdkVersion: async () => "0.22.0" };
   const refused = (overrides, clientOverrides = {}) => {
     const provider = new AgentBayRuntimeProvider({ config: configFor(root, overrides) }, { client: /** @type {any} */ ({ ...client, ...clientOverrides }) });
@@ -627,7 +627,7 @@ test("an AgentBay deployment that cannot serve says which setting is missing", a
 
 test("the AgentBay provider takes its own defaults: caps 100 and 2, the wss transport; Docker keeps 8, 4 and unix", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "rt-ab-caps-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const saved = { ...process.env };
   t.after(() => {
     for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];

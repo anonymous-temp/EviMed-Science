@@ -170,7 +170,7 @@ test("capture-repair planning refuses a changed source, a linked output and anot
 });
 async function fixture(t) {
   const root = await mkdtemp("/tmp/evimed-delivery-capture-");
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { userId: "owner", id: "p", rootDir: root, baseDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, "meta") };
   await mkdir(project.workspaceDir); await mkdir(project.metaDir);
   const documents = productDocumentsDouble();

@@ -82,7 +82,7 @@ function dshConfig(overrides = {}) {
     evimedWorkloadSigningSecret: signingSecret,
     evimedWorkloadTokenTtlSeconds: 300,
     socketBundleVersion: "0.1.0",
-    dshVersion: "0.2.2-rc.1",
+    dshVersion: "0.3.0-rc.2",
     runtimeSandboxEnforcement: "full",
     evimedAdapterUrls: {},
     ...overrides,
@@ -301,7 +301,7 @@ test("every optional evidence channel the platform configures reaches the runtim
     await syncRuntimeDshProfile(config, project, plan, { nowSeconds: 2_000, jti: "mgw-second" });
     assert.equal(await readPatch(plan), first);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -332,7 +332,7 @@ test("「前沿动态」 search reaches a runtime only where the module is on an
       .mcpEnvironment.EVIMED_FRONTIER_GATEWAY_URL;
     assert.equal(remoteRoute, "https://evimed.example/runtime-gateway/frontier/v1/search", "a remote session is given the public prefix");
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -362,7 +362,7 @@ test("open-web search reaches a runtime where the deployment has an engine, deci
       "https://evimed.example/runtime-gateway/search/v1/query", "the controller holds no key and follows the web API's address");
     assert.equal(searchUrl({ deepseekApiKey: "sk-not-real" }, remote("")), undefined, "an empty address is the web API saying none");
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -401,7 +401,7 @@ test("循证 GEO's tools reach a runtime only where the module is on and open to
       "deepseek-v4-pro", "/runtime/dsh-home/evimed-workload-token").mcpEnvironment;
     assert.equal(remoteEnv.EVIMED_GEO_GATEWAY_URL, "https://evimed.example/runtime-gateway/geo/v1", "a remote session is given the public prefix");
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -437,7 +437,7 @@ test("the GEO probe's address reaches a runtime only where 循证 GEO is on and 
     assert.equal(address({ geoEnabled: false }, remote), undefined, "and none where the module is off");
     assert.equal(address({ geoAudience: "operators" }, remote), undefined, "or closed to the account");
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -460,7 +460,7 @@ test("a runtime that has 虚拟临床研究 is handed the deployment's wait for 
     assert.equal(loadConfig({ rootDir: repoRoot, vcrStatusWaitSeconds: 0 }).vcrStatusWaitSeconds, 0);
     assert.throws(() => loadConfig({ rootDir: repoRoot, vcrStatusWaitSeconds: 61 }), /OPEN_SCIENCE_VCR_STATUS_WAIT_SECONDS must be a whole number from 0 to 60/);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -544,7 +544,7 @@ test("the generated patch mounts the research MCP and hands it a token, never a 
     assert.equal(patch.includes(workloadToken), false);
     assert.equal(patch.includes("must-never-be-written"), false);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -603,7 +603,7 @@ test("host runtimes bind the local MetaAgent, and the MCP reads the gateway from
       );
     }
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -633,7 +633,7 @@ test("host runtimes are given the terminology file, docker runtimes the adapter'
     assert.equal(environment.EVIMED_TERMINOLOGY_SEARCH_URL, "https://evidence.internal/terminology-lookup");
     assert.equal(environment.EVIMED_TERMINOLOGY_DB, undefined);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -666,7 +666,7 @@ test("host runtimes bind a bounded pharmacy reference while docker requires its 
     assert.equal(environment.EVIMED_PHARMACY_REFERENCE_SEARCH_URL, "https://pharmacy.internal/reference");
     assert.equal(environment.EVIMED_PHARMACY_REFERENCE_DB, undefined);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -697,7 +697,7 @@ test("docker runtimes require the MetaAgent HTTP adapter instead of a host sourc
     // the control plane rewrites.
     assert.equal(environment.EVIMED_WORKLOAD_TOKEN_FILE, "/runtime/dsh-home/evimed-workload.token");
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -736,7 +736,7 @@ test("workload token file converges across signing-key rotation", async () => {
       (error) => error?.code === "evimed_workload_token_invalid",
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -751,7 +751,7 @@ test("the MCP is told where its token is exactly when workload signing is config
       assert.equal(mcpEnvironment(await readPatch(plan)).EVIMED_WORKLOAD_TOKEN_FILE, tokenFile);
       assert.equal((await stat(tokenFile)).mode & 0o777, 0o600);
     } finally {
-      await rm(tmp, { recursive: true, force: true });
+      await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -777,7 +777,7 @@ test("the MCP is told where its token is exactly when workload signing is config
       await syncRuntimeDshProfile(dshConfig({ evimedWorkloadSigningSecret: "" }), project, plan);
       assert.equal(mcpEnvironment(await readPatch(plan)).EVIMED_WORKLOAD_TOKEN_FILE, undefined);
     } finally {
-      await rm(tmp, { recursive: true, force: true });
+      await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });
@@ -797,7 +797,7 @@ test("MCP bootstrap is idempotent when the managed public-source gateway is enab
       "http://127.0.0.1:8799/internal/sources/v1/fetch",
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -809,7 +809,7 @@ test("MCP bootstrap refuses an origin-only override instead of silently changing
       await assert.rejects(syncRuntimeDshProfile(dshConfig({ publicSourceGatewayInternalUrl }), project, plan),
         { code: "runtime_public_source_gateway_url_invalid" });
     }
-  } finally { await rm(tmp, { recursive: true, force: true }); }
+  } finally { await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 
@@ -839,7 +839,7 @@ test("workload token refresh atomically writes a valid token at half-TTL", async
       refreshed.payload,
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -908,7 +908,7 @@ test("RuntimeManager clears workload refresh timers and fails closed on refresh 
     const state = JSON.parse(await readFile(path.join(project.metaDir, "runtime-state.json"), "utf8"));
     assert.equal(state.error, "runtime_workload_token_refresh_failed");
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -930,7 +930,7 @@ test("production adapter bootstrap requires a workload signing secret", async ()
       (error) => error?.code === "runtime_mcp_workload_secret_missing",
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -948,7 +948,7 @@ test("MCP bootstrap rebinds the workspace the MCP sees when the active workspace
 
     assert.equal(mcpEnvironment(await readPatch(plan)).OPEN_SCIENCE_WORKSPACE_DIR, datedWorkspace);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -990,7 +990,7 @@ test("MCP bootstrap safely rebases its managed paths after a whitespace-only wor
     assert.equal(environment.EVIMED_RESEARCH_TOPIC_AGENT_ROOT, specialistRoot);
     assert.equal(environment.EVIMED_WORKLOAD_TOKEN_FILE, path.join(plan.dshHomeDir, "evimed-workload.token"));
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1009,7 +1009,7 @@ test("MCP bootstrap refuses a DSH home reached through a symbolic link", async (
     // Nothing was written through the link.
     await assert.rejects(readFile(path.join(outside, "control-plane-patch.yml")), { code: "ENOENT" });
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1031,7 +1031,7 @@ test("runtime bootstrap fails closed with the specific cause and writes nothing"
       { code: "ENOENT" },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

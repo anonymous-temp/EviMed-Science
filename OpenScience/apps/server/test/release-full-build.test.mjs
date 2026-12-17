@@ -110,6 +110,9 @@ function fixture(t) {
 test("the only accepted full-Web recipe is the reviewed in-image dependency and artifact flow", () => {
   const dockerfile = fs.readFileSync(new URL(`../../../${WEB_DOCKERFILE}`, import.meta.url), "utf8");
   assert.equal(digest(dockerfile), WEB_DOCKERFILE_SHA256);
+  assert.match(dockerfile, /^ARG NODE_BUILD_IMAGE=\S+\/node:24\.24\.0-alpine$/m);
+  assert.match(dockerfile, /^FROM \$\{NODE_BUILD_IMAGE\} AS build$/m);
+  assert.match(dockerfile, /^FROM \$\{NODE_BASE_IMAGE\} AS runtime$/m);
   assert.match(dockerfile, /pnpm install --frozen-lockfile/);
   assert.match(dockerfile, /env -u AI4S_SKILLS_COMMIT bash scripts\/dev\/fetch-skills\.sh/);
   assert.match(dockerfile, /RUN pnpm --filter @evimed\/dsh-socket prepack/);

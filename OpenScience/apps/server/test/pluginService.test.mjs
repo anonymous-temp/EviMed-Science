@@ -195,7 +195,7 @@ test('nothing on the plugin request path can reach a host', () => {
 
 test('the service reads the recorded availability file from disk and nothing else', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'plugin-availability-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(dir, 'plugin-availability.json');
   const service = new PluginService({}, { jobs: {}, availabilityFile: file });
   assert.equal(await service.availabilityRecord(), null, 'an absent file is not an error, it is no record');

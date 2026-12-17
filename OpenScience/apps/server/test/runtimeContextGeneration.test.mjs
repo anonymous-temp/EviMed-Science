@@ -5,7 +5,7 @@ import path from 'node:path';
 import { prepareContextGeneration, verifyContextGeneration, remediateStartupContext } from '../src/runtimeContextGeneration.mjs';
 const policy = {kind:'geo-project',ownerId:'owner',controlProjectId:'project',geoProjectId:'geo',ownerCreatedAt:'2026-01-01',projectCreatedAt:'2026-01-02',policyVersion:1,revision:1,referenceId:'policy',namespace:{id:'namespace'}};
 async function fixture(t) {
-  const root=await fs.mkdtemp('/tmp/n12-context-'); t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const root=await fs.mkdtemp('/tmp/n12-context-'); t.after(()=>fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project={userId:'owner',id:'project',rootDir:path.join(root,'project'),workspaceDir:path.join(root,'project/workspace'),runtimeDir:path.join(root,'project/runtime'),metaDir:path.join(root,'project/meta')};
   await fs.mkdir(project.workspaceDir,{recursive:true}); return {config:{dataDir:root},project};
 }

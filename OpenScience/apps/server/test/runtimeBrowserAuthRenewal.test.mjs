@@ -31,7 +31,7 @@ function fixtureOwner(t) {
     errors.push(...(await Promise.all(fixture.requests)).filter(Boolean));
     if (fixture.kernel) await attempt(() => fixture.kernel.close());
     if (fixture.manager) await attempt(() => fixture.manager.closeAll());
-    if (fixture.root) await attempt(() => rm(fixture.root, { recursive: true, force: true }));
+    if (fixture.root) await attempt(() => rm(fixture.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
     if (errors.length === 1) throw errors[0];
     if (errors.length) throw new AggregateError(errors, "Runtime auth fixture cleanup failed");
   };

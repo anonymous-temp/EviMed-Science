@@ -139,7 +139,7 @@ test("RuntimeManager accepts only the current active runtime token and rejects i
     modelGatewaySigningSecret: secret,
   });
   const rootDir = await mkdtemp(path.join(tmpdir(), "active-model-runtime-"));
-  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  t.after(() => rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = {
     id: "paper-1",
     userId: "alice",
@@ -199,7 +199,7 @@ function dshFixtureConfig(overrides = {}) {
     evimedWorkloadSigningSecret: "evimed-workload-signing-secret-with-32-bytes",
     evimedWorkloadTokenTtlSeconds: 300,
     socketBundleVersion: "0.1.0",
-    dshVersion: "0.2.2-rc.1",
+    dshVersion: "0.3.0-rc.2",
     deliveryAttemptLimit: 3,
     maxParallelChildren: 30,
     runMaxSteps: 0,
@@ -230,7 +230,7 @@ test("the runtime bootstrap writes the gateway address and the model, and never 
   // and the property that matters is unchanged. The real provider key must
   // never reach any file the container can read.
   const { rootDir, project, plan } = await dshFixture();
-  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  t.after(() => rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
   const result = await syncRuntimeDshProfile(
     dshFixtureConfig({ deepseekApiKey: "must-never-be-written" }),
@@ -271,7 +271,7 @@ test("a hosted runtime runs confined and unattended, and a local one still asks"
   // has to define it. A patch that named no preset would leave an unattended
   // runtime on the stock policy, which asks and then waits forever.
   const hosted = await dshFixture();
-  t.after(() => rm(hosted.rootDir, { recursive: true, force: true }));
+  t.after(() => rm(hosted.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await syncRuntimeDshProfile(dshFixtureConfig(), hosted.project, hosted.plan);
   const hostedPatch = await readFile(path.join(hosted.plan.dshHomeDir, "control-plane-patch.yml"), "utf8");
   assert.match(hostedPatch, /defaultPreset: 'evimed-hosted'/);
@@ -279,7 +279,7 @@ test("a hosted runtime runs confined and unattended, and a local one still asks"
   assert.match(hostedPatch, /evimed-hosted:\n\s*sandbox: workspace-write\n\s*approval: never/);
 
   const local = await dshFixture();
-  t.after(() => rm(local.rootDir, { recursive: true, force: true }));
+  t.after(() => rm(local.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await syncRuntimeDshProfile(dshFixtureConfig({ production: false }), local.project, local.plan);
   const localPatch = await readFile(path.join(local.plan.dshHomeDir, "control-plane-patch.yml"), "utf8");
   assert.match(localPatch, /defaultPreset: 'workspace-write'/);
@@ -299,7 +299,7 @@ test("runtimes cannot invoke the direct web fetch path, and the generated patch 
   assert.match(bundlePatch, /- id: web-fetch-http\n\s*disabled: true/);
 
   const { rootDir, project, plan } = await dshFixture();
-  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  t.after(() => rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await syncRuntimeDshProfile(dshFixtureConfig(), project, plan);
   const patch = await readFile(path.join(plan.dshHomeDir, "control-plane-patch.yml"), "utf8");
   assert.equal(
@@ -317,7 +317,7 @@ test("the runtime bootstrap refuses a target it does not own, and rotates the to
   // file, and following it would write the kernel's credentials outside the
   // project.
   const { rootDir, project, plan } = await dshFixture();
-  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  t.after(() => rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const outside = path.join(rootDir, "not-ours.yml");
   await writeFile(outside, "# not ours\n", "utf8");
   await mkdir(plan.dshHomeDir, { recursive: true });
@@ -341,7 +341,7 @@ test("the screening plugin's batch size reaches the container from the control p
   // concurrency ceiling is deliberately the delegation one rather than a second
   // number: a screening child is a delegation child (§10.4).
   const { rootDir, project, plan } = await dshFixture();
-  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  t.after(() => rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await syncRuntimeDshProfile(dshFixtureConfig(), project, plan);
   // It travels as container environment, not as a patch row: the plugin is
   // mounted by the preset, and a profile patch that named it would be reported
@@ -373,7 +373,7 @@ test("the screening plugin's batch size reaches the container from the control p
 
 test("syncRuntimeDshProfile writes a patch and a credentials file the running kernel can actually read", async (t) => {
   const { rootDir, project, plan } = await dshFixture();
-  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  t.after(() => rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
   const result = await syncRuntimeDshProfile(dshFixtureConfig(), project, plan, { nowSeconds: 2_000, jti: "dsh-runtime-1" });
   assert.equal(result.configured, true);
@@ -411,7 +411,7 @@ test("syncRuntimeDshProfile writes a patch and a credentials file the running ke
 
 test("syncRuntimeDshProfile places --patch's target under $DSH_HOME, matching what the entrypoint passes", async (t) => {
   const { rootDir, project, plan } = await dshFixture();
-  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  t.after(() => rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const result = await syncRuntimeDshProfile(dshFixtureConfig(), project, plan);
   // `result.workloadTokenFile` is the *host* path — `scheduleEviMedWorkloadRefresh`
   // needs to know where to rewrite the file on disk when the token rotates, and
@@ -423,7 +423,7 @@ test("syncRuntimeDshProfile places --patch's target under $DSH_HOME, matching wh
 
 test("a disabled provider still bootstraps authenticated EviMed sessions and platform tokens", async (t) => {
   const { rootDir, project, plan } = await dshFixture();
-  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  t.after(() => rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const config = dshFixtureConfig({ deepseekProviderEnabled: false, deepseekApiKey: "must-never-be-written" });
   await mkdir(plan.dshHomeDir, { recursive: true, mode: 0o755 });
   const result = await syncRuntimeDshProfile(config, project, plan);
@@ -466,7 +466,7 @@ test("a disabled provider still bootstraps authenticated EviMed sessions and pla
 
 test("an unsigned disabled-provider bootstrap clears old credentials without advertising missing token files", async (t) => {
   const { rootDir, project, plan } = await dshFixture();
-  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  t.after(() => rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const first = await syncRuntimeDshProfile(dshFixtureConfig(), project, plan);
   const result = await syncRuntimeDshProfile(dshFixtureConfig({
     deepseekProviderEnabled: false, modelGatewaySigningSecret: "", evimedWorkloadSigningSecret: "",
@@ -504,7 +504,7 @@ test("the two runtime capability settings reach the container, and the default d
   // control plane's cross-family reviewer, which needs the operator's DashScope
   // key and PostgreSQL, so a run asks for it where the deployment turned it on.
   const { rootDir, project } = await dshFixture();
-  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  t.after(() => rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
   // Asserted on the argv the control plane actually emits, not on a
   // `runtimeEnvironment` this test builds with flags of its own making. The

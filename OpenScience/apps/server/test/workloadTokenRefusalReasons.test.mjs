@@ -18,7 +18,7 @@ const mint = (jti, over = {}) => issueEviMedWorkloadToken({ secret, userId: "u1"
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), "os-workload-token-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(root, "evimed-workload.token");
   const manager = new RuntimeManager({ evimedWorkloadSigningSecret: secret, runtimeProvider: "docker", runtimeMode: "kernel" });
   const runtime = { workloadTokenFile: file, closedByManager: false, exitedAt: null, modelGatewayTokenJti: "jwt_runtime" };

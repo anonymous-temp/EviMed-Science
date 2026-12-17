@@ -62,7 +62,7 @@ function memoryStore(valueSource = 'observed') {
 
 async function world(t, { valueSource = 'observed', controller = 'real', config = {} } = {}) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'vcr-import-')));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const planeDir = path.join(root, 'plane');
   await fs.mkdir(planeDir);
   const appConfig = {

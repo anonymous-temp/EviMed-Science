@@ -35,7 +35,7 @@ async function frameApi(t, overrides = {}) {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), "evimed-frame-api-"));
   const app = createWebApiApp({ ...config, dataDir, devAuth: true, runtimeMode: "mock", runtimeUiProxyEnabled: true, ...overrides });
   const address = await app.listen(0, "127.0.0.1");
-  t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const base = `http://127.0.0.1:${address.port}`;
   const me = await fetch(`${base}/api/me`);
   const cookie = me.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");

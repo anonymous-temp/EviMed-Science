@@ -44,5 +44,5 @@ test('actual manager composite first boot preserves frozen PG personal revision;
   // A candidate is still exact: an independently changed personal revision
   // remains a conflict rather than being ignored as semantically equivalent.
   await assert.rejects(database.transaction(client=>database.withTransactionClient(client,()=>composite.assertCurrent(exactJob,candidate,client))),{code:'product_revision_conflict'});
- }finally{await database.close();await isolated.drop();await fs.rm(root,{recursive:true,force:true});}
+ }finally{await database.close();await isolated.drop();await fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });

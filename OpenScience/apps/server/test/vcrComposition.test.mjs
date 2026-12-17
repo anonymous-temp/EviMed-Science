@@ -410,7 +410,7 @@ const configWith = (/** @type {Record<string, unknown>} */ overrides) => loadCon
 
 test("CS-9 the engine requires request authentication and supports optional receipt signing without weakening configured keys", async (t) => {
   const { dir, files } = await secretFiles({ token: {}, receipt: {}, short: { size: 12 }, open: { mode: 0o644 }, linked: { link: true } });
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const database = { async transaction(run) { return run({ async query() { return { rows: [] }; } }); }, async query() { return { rows: [] }; } };
   const url = "http://evimed-vcr-engine:8080";
 
@@ -460,7 +460,7 @@ test("CS-9 the engine requires request authentication and supports optional rece
 
 test("a receipt key that is configured and unusable fails readiness and writes a log line, and leaves the engine composed on the output-hash check", async (t) => {
   const { dir, files } = await secretFiles({ token: {}, receipt: {}, short: { size: 12 }, open: { mode: 0o644 }, linked: { link: true } });
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const database = { async transaction(run) { return run({ async query() { return { rows: [] }; } }); }, async query() { return { rows: [] }; } };
   const url = "http://evimed-vcr-engine:8080";
   /** @type {[string, Record<string, unknown>, string][]} */
@@ -678,7 +678,7 @@ test("DL-9 DL-11 DL-12 DL-19 the web image carries the profiler, the release man
 
 test("CS-43 removing a deleted study's files stays inside the data plane: `..`, an absolute path and a symlinked directory are refused, never followed", async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), "vcr-plane-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const plane = path.join(dir, "plane");
   const outside = path.join(dir, "outside");
   await mkdir(path.join(plane, "study-a"), { recursive: true });

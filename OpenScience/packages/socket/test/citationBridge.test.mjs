@@ -12,12 +12,15 @@ test('the bridge registers the five original tools once in the pinned native too
   const ctx = new Context()
   ctx.provide('systemPrompt', { tools: () => () => {} })
   const runtime = new ToolRuntime(ctx)
-  await apply(ctx, { gatewayUrl: '', tokenFile: '', timeoutMs: 2000 })
+  runtime.setRoot(new (await loadHarnessModule("@deepseek-ai/dsh-tool-registry-native")).NativeToolRegistry())
+  const bridge = ctx.plugin({ apply }, { gatewayUrl: '', tokenFile: '', timeoutMs: 2000 })
+  await bridge.await()
   const names = buildCiteTools(resolveConfig({})).map((tool) => tool.name)
-  assert.deepEqual([...runtime.view().visible.keys()].sort(), names.sort())
+  assert.deepEqual(runtime.getAll().map((/** @type {any} */ tool) => tool.name).sort(), names.sort())
   assert.equal((await runtime.get('cite_health').execute({}, {})).ok, false, 'unconfigured is not reported ready')
+  await bridge.dispose()
+  assert.equal(runtime.getAll().length, 0, 'disposing the bridge releases every registration')
   await ctx.fiber.dispose()
-  assert.equal(runtime.view().visible.size, 0, 'disposing the bridge releases every registration')
 })
 
 test('the citation package, image install and support inventory agree on the exact upstream pin', async () => {

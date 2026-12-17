@@ -29,7 +29,7 @@ test("account cleanup removes only its fixed private namespaces without followin
       await assert.rejects(fs.stat(path.join(root, ".openscience", namespace, hash("alice"))), { code: "ENOENT" });
       assert.equal(await fs.readFile(path.join(root, ".openscience", namespace, hash("bob"), "resource"), "utf8"), "other bytes");
     }
-  } finally { await fs.rm(root, { recursive: true, force: true }); }
+  } finally { await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("project cleanup removes only that project's generation trees, at the path the generation writer uses, without following links", async () => {
@@ -59,5 +59,5 @@ test("project cleanup removes only that project's generation trees, at the path 
     assert.equal(await fs.readFile(path.join(outside, "keep"), "utf8"), "outside bytes");
     // No tree at all is fine.
     await removeProjectGenerationFiles(await fs.mkdtemp(path.join(root, "empty-")), "dave", "p9");
-  } finally { await fs.rm(root, { recursive: true, force: true }); }
+  } finally { await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

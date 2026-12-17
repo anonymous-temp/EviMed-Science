@@ -26,7 +26,7 @@ test('actual captured review bytes need an exact bound request and accepted targ
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'geo-source-review-'));
   const config = loadConfig({ dataDir, databaseUrl: isolated.url, stateStore: 'postgres', devAuth: true, geoEnabled: true, geoAudience: 'all' });
   const accounts = new PostgresStore(config);
-  t.after(async () => { await accounts.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await accounts.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const user = await accounts.devUser(), control = await accounts.requireProject(user, 'default');
   await mkdir(control.workspaceDir, { recursive: true }); await mkdir(control.metaDir, { recursive: true });
   const store = new GeoStore({ database: accounts.database }); await store.ready();

@@ -113,6 +113,70 @@
 - id: preset-standard
   disabled: true
 
+# The hosted profile runs one project preset. Chat cannot bypass its run policy.
+- id: preset-chat
+  disabled: true
+
+# The command line must not sign in with an account outside the gateway.
+- id: cli-account
+  disabled: true
+
+# The project gateway supplies the only permitted MCP connections.
+- id: mcp-account
+  disabled: true
+
+# Personal connector accounts do not belong to the hosted project.
+- id: ui-connector-account
+  disabled: true
+
+# A tenant cannot bind devices to the shared host.
+- id: device-hub
+  disabled: true
+
+# The browser must not reveal details of the serving device.
+- id: ui-device-info
+  disabled: true
+
+# Remote connections cannot bypass the authenticated project proxy.
+- id: remote-connection
+  disabled: true
+
+# The gateway does not authorize actions submitted through action cards.
+- id: action-cards
+  disabled: true
+
+# The action card service is disabled in the hosted composition.
+- id: client-ui-action-cards
+  disabled: true
+
+# Creation recommendations require a separate upstream account.
+- id: creation-recommendations
+  disabled: true
+
+# The hosted profile does not mount the creation recommendations service.
+- id: client-ui-creation-recommendations
+  disabled: true
+
+# Plugin installation is controlled by the project extension catalogue.
+- id: plugin-recommendations
+  disabled: true
+
+# The hosted profile does not mount the plugin recommendations service.
+- id: client-ui-plugin-recommendations
+  disabled: true
+
+# Personal chat imports bypass the project file gateway.
+- id: deepseek-chat-import
+  disabled: true
+
+# The hosted workspace has no desktop control surface.
+- id: ui-cua
+  disabled: true
+
+# The hosted workspace does not grant access to a desktop session.
+- id: cua-runtime
+  disabled: true
+
 # `ptc`: `standard` again, its tools handed to the model as code to call. The
 # same composition gap as the row above, and off for the same reason.
 - id: preset-ptc
@@ -167,8 +231,29 @@
 - id: llm-deepseek-account
   disabled: true
 
-# The `account/*` wire methods and the OAuth callback the sign-in flow uses.
-- id: account-controller
+# Account RPCs moved to deepseek-account. No hosted provider inbox.
+- id: ui-account-notifications
+  disabled: true
+
+# MCP servers and credentials belong to the deployment.
+- id: mcp-manager
+  disabled: true
+
+# Only supervised subagent activations belong to a hosted run.
+- id: agent-team
+  disabled: true
+
+# Do not expose an unmetered alternative to the run's child budget.
+- id: tool-agent-team
+  disabled: true
+
+# Do not offer controls for the disabled team service.
+- id: ui-agent-team
+  disabled: true
+
+# Keep the curated Office skills and their image-tested Python environment.
+# office-kit remains available for document preview.
+- id: skill-office
   disabled: true
 
 # The settings page that starts the sign-in.
@@ -228,14 +313,6 @@
 - id: schedule
   config:
     newSessionIntervalSeconds: !!js Number(process.env.EVIMED_SCHEDULE_NEW_SESSION_INTERVAL_SECONDS || 900)
-
-# A `working_directory` tool on the host plane, which every agent inherits: it moves a session's
-# working directory to any existing directory, and nothing confines that move to the workspace. Work
-# here is in the project's workspace; the shell's own `cd` stays, sandboxed like every command. The
-# `working-directory` service row underneath stays: the subagent service sets a child's directory
-# through it, and a local child cannot be created without it.
-- id: tool-working-directory
-  disabled: true
 
 # Two system-prompt paragraphs for people developing the kernel (where its checkout lives, how its
 # page reloads under `pnpm run dev:web`) plus the install path and the kernel's own URL as runtime

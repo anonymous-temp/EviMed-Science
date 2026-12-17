@@ -23,7 +23,7 @@ const TINY_PNG_DATA_URL = `data:image/png;base64,${TINY_PNG.toString("base64")}`
 
 async function startFixture(t, { mailer = null, businessRateLimitsEnabled = true } = {}) {
   const dataDir = await mkdtemp(path.join(tmpdir(), "evimed-user-feedback-"));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  t.after(() => rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const service = new UserFeedbackService({ dataDir, mailer });
   const users = new Map([
     ["alice", { id: "alice", name: "Alice" }],
@@ -236,7 +236,7 @@ test("SMTP refuses a relay without STARTTLS before sending credentials or feedba
 
 test("SMTP authentication errors never include a password or a relay's echo", async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), "evimed-smtp-tls-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const keyPath = path.join(dir, "fixture.key");
   const certPath = path.join(dir, "fixture.crt");
   execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", keyPath,

@@ -297,7 +297,7 @@ test("inside the kernel's sandbox a command cannot raise its own score, and the 
     assert.equal(outside, "1000", "the guard, outside the sandbox, raised the sandboxed command's score");
   } finally {
     guard.kill("SIGKILL");
-    await rm(workspace, { recursive: true, force: true });
+    await rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

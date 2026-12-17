@@ -55,7 +55,7 @@ test("a folder is read pack by pack; a pack or a method that is wrong is left ou
     assert.deepEqual(issues.map((entry) => `${entry.pack}/${entry.method ?? ""}:${entry.issue}`).sort(),
       ["Bad_Id/:pack_id_invalid", "empty/:no_method", "good/broken:no_frontmatter", "nocard/:pack_json_unreadable"]);
     assert.deepEqual((await readOfficialPackSources(path.join(root, "missing"))).issues, [{ pack: "", issue: "directory_missing" }]);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("a pack's version is the hash of what it says: the same text is the same version, a changed word is another", async () => {
@@ -68,7 +68,7 @@ test("a pack's version is the hash of what it says: the same text is the same ve
     assert.equal((await readOfficialPackSources(root)).packs[0].contentHash, first);
     await writeFile(path.join(root, "p", "m.md"), GOOD.replace("留空", "留白"));
     assert.notEqual((await readOfficialPackSources(root)).packs[0].contentHash, first);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 // ---------------------------------------------------------------------------------------------------------- the shipped folder

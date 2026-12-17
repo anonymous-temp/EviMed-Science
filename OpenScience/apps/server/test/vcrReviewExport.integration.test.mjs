@@ -31,7 +31,7 @@ before(async () => {
   documents = new ProductDocuments(database); jobs = new ProductJobs(database);
   root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'vcr-review-export-')));
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 async function fixture(name) {
   await database.query("INSERT INTO evimed_control.projects(user_id,id,name,quota_bytes) VALUES ('alice',$1,'Research',100000000)", [name]);

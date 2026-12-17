@@ -35,7 +35,7 @@ async function fixture(t) {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), "result-correction-"));
   const config = loadConfig({ dataDir, databaseUrl: isolated.url, stateStore: "postgres", devAuth: true, maxProjectBytes: 32 * 1024 * 1024 });
   const store = new PostgresStore(config);
-  t.after(async () => { await store.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await store.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const user = await store.devUser(); const project = await store.requireProject(user, "default");
   await mkdir(project.workspaceDir, { recursive: true });
   return { isolated, config, store, user, project, dataDir };

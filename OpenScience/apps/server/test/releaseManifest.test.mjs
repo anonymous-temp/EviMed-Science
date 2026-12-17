@@ -28,7 +28,7 @@ const releaseEnv = {
   OPEN_SCIENCE_BUILD_CREATED: "2026-07-10T03:00:00.000Z",
   OPEN_SCIENCE_WEB_CONTAINER_IMAGE: "registry.example.com/open-science-web:0.1.3",
   OPEN_SCIENCE_WEB_IMAGE_ID: `sha256:${"1".repeat(64)}`,
-  OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE: "registry.example.com/open-science-runtime:dsh-0.2.2-rc.1-uv-0.11.26",
+  OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE: "registry.example.com/open-science-runtime:dsh-0.3.0-rc.2-uv-0.11.26",
   OPEN_SCIENCE_RUNTIME_IMAGE_ID: `sha256:${"2".repeat(64)}`,
   OPEN_SCIENCE_CADDY_VERSION: "2.11.4-alpine",
   OPEN_SCIENCE_CADDY_IMAGE_ID: `sha256:${"3".repeat(64)}`,
@@ -89,7 +89,7 @@ process.stdout.write(process.env.FIXTURE_CTR_CONTENT);
 
 test("an enabled VCR release records its exact engine image and rejects a missing identity", async (t) => {
   const tmp = await mkdtemp(path.join(os.tmpdir(), "release-vcr-image-"));
-  t.after(() => rm(tmp, { recursive: true, force: true }));
+  t.after(() => rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const output = path.join(tmp, "manifest.json");
   const env = { OPEN_SCIENCE_VCR_ENABLED: "true", EVIMED_VCR_ENGINE_IMAGE: "evimed-vcr-engine:tested",
     OPEN_SCIENCE_VCR_ENGINE_IMAGE_ID: `sha256:${"9".repeat(64)}` };
@@ -352,7 +352,7 @@ test("release manifest generator records exact images, tools, skills, and source
     const checked = await runManifest(output, ["--check", "--verify-images", "--json"], local.env);
     assert.equal(JSON.parse(checked.stdout).imagesVerified, true);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -383,7 +383,7 @@ test("release source directory digests detect content, file-set, and symlink dri
       (error) => error?.code === "release_input_symlink",
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -403,7 +403,7 @@ test("release manifest check detects source digest drift", async () => {
       },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -453,7 +453,7 @@ test("release source inputs accept the exact capacity and refuse one additional 
   }));
   assert.equal(validateReleaseManifest(manifest), manifest);
   const tmp = await mkdtemp(path.join(os.tmpdir(), "release-input-capacity-"));
-  t.after(() => rm(tmp, { recursive: true, force: true }));
+  t.after(() => rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const output = path.join(tmp, "manifest.json");
   await writeFile(output, JSON.stringify(manifest));
   assert.deepEqual(readReleaseManifestFile(output).manifest, manifest);
@@ -489,7 +489,7 @@ test("release manifest reader refuses symbolic links", async () => {
     assert.equal(loaded.manifest, null);
     assert.equal(loaded.error, "release_manifest_file_symlink");
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -527,14 +527,14 @@ test("node_modules is not part of a source digest, and every other symlink still
       (error) => error?.code === "release_input_symlink",
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
 
 test("configured aggregate replay binds its exact image independently of native VCR", async (t) => {
   const tmp = await mkdtemp(path.join(os.tmpdir(), "release-replay-image-"));
-  t.after(() => rm(tmp, { recursive: true, force: true }));
+  t.after(() => rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const output = path.join(tmp, "manifest.json");
   const env = { OPEN_SCIENCE_RESULT_ENGINE_URL: "http://result-replay:8031",
     OPEN_SCIENCE_RESULT_REPLAY_IMAGE: "evimed-result-replay:qualified-revision",

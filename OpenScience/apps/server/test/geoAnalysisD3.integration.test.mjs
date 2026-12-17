@@ -129,5 +129,5 @@ test('V21 planning focus stages an exact child strategy, retains parent analysis
   await importer({...control,workspaceDir:root},run);
   const stored=await store.latestStrategy(project.id,{scopeKey:bound.scopeKey});assert.ok(stored);assert.equal(stored.runId,run.id);assert.equal(stored.basis.analysis.digest,parent.digest);
   const plan=await service.strategy(user,project.id,{selectionRef:bound.basis.selection.reference});assert.equal(plan.version,stored.version);assert.deepEqual(plan.basis.groups.map(group=>group.id),['d3-g2']);assert.equal(plan.scopeKey,bound.scopeKey);
- }finally{await rm(root,{recursive:true,force:true});}
+ }finally{await rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });

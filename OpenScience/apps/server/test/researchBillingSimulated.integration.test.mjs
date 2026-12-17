@@ -55,7 +55,7 @@ async function fixture(t, overrides = {}) {
       await database.query("DELETE FROM evimed_control.users WHERE id=$1", [id]);
     }
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const address = await app.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${address.port}`;

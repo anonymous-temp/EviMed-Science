@@ -116,6 +116,6 @@ test("off, the route answers 404 by name once the token is checked and the metri
     assert.doesNotMatch(scrape, /open_science_learning_platform_handbooks_/, "a path that is not composed exports nothing");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

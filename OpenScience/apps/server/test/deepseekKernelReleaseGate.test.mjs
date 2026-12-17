@@ -63,7 +63,7 @@ function signed(overrides = {}) {
 // production call with nothing to authenticate or identify the receipt with.
 test("the release gate refuses to mint a receipt it did not measure", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "deepseek-release-refusal-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
   for (const [label, options, code] of [
     ["fake", { mode: "fake" }, "deepseek_release_mode_invalid"],
@@ -119,7 +119,7 @@ test("an unwritable receipt destination is found before the run that fills it", 
   // CAP_DAC_OVERRIDE, so a change of owner makes it unwritable while it still
   // looks present and correct.
   const root = await mkdtemp(path.join(tmpdir(), "deepseek-receipt-perm-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const receiptPath = path.join(root, "receipt.json");
   await writeFile(receiptPath, "", { mode: 0o400 });
   // Only meaningful as an unprivileged user; root ignores the mode.
@@ -413,7 +413,7 @@ test('invalid release deployment is rejected before any provider request', async
   t.after(async () => {
     if (prior === undefined) delete process.env.OPEN_SCIENCE_DEEPSEEK_BASE_URL; else process.env.OPEN_SCIENCE_DEEPSEEK_BASE_URL = prior;
     await new Promise(resolve => server.close(() => resolve(undefined)));
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const base = { runtimeMode: 'kernel', runtimeSandboxMode: 'docker', dataDir: dir,
     releaseGateModelGatewayInternalUrl: 'http://receipt:8798/internal/model/v1' };

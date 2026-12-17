@@ -59,7 +59,7 @@ async function fixture() {
   };
   const post = (operation, body, headers) => fetch(`${base}/api/evimed-membership/${operation}`, { method: "POST", headers, body: JSON.stringify(body) });
   return { base, token, calls, login, post, markPaid: () => { paid = true; }, expire: () => { expired = true; },
-    close: async () => { await app.close(); await rm(dataDir, { recursive: true, force: true }); } };
+    close: async () => { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } };
 }
 
 test("membership HTTP routes use the authenticated EviMed credential, CSRF and no-store while DSH billing stays independent", async () => {

@@ -14,7 +14,7 @@ const options = { skip: !process.env.OPEN_SCIENCE_TEST_POSTGRES_URL && "Disposab
 async function fixture(t) {
   const isolated = await createGeoTestDatabase(process.env.OPEN_SCIENCE_TEST_POSTGRES_URL, "capsuleprojectqueries");
   let accounts, directory;
-  t.after(async () => { await accounts?.database.close(); await isolated.drop(); if (directory) await rm(directory, { recursive: true, force: true }); });
+  t.after(async () => { await accounts?.database.close(); await isolated.drop(); if (directory) await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   directory = await mkdtemp(path.join(os.tmpdir(), "capsule-project-queries-"));
   accounts = new PostgresStore(loadConfig({ dataDir: directory, databaseUrl: isolated.url, stateStore: "postgres" }));
   await accounts.createUser("owner", "test-only-password", "Owner");

@@ -121,7 +121,7 @@ const STUDY = 'std_record_test';
  */
 async function world(t, extra = {}) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'vcr-extract-')));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const plane = path.join(root, 'plane');
   const config = { dataDir: path.join(root, 'data'), runtimeContainerImage: 'img', runtimeContainerUser: '1000:1000', runtimeDataVolume: '',
     vcrDataPlaneDir: plane, vcrDataPlaneHostDir: plane,

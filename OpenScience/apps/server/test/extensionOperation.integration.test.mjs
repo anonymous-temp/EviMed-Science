@@ -134,10 +134,7 @@ async function fixture() {
       close: async () => {
         await db.close();
         await isolated.drop();
-        await fs.rm(root, {
-          recursive: true,
-          force: true
-        });
+        await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       }
     };
   } catch (error) {

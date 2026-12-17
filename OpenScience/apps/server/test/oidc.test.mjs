@@ -287,7 +287,7 @@ test("hosted OIDC code flow validates PKCE and ID token without persisting provi
   } finally {
     await app?.close();
     await provider.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -311,7 +311,7 @@ test("an OIDC account with no name claim is not named by its e-mail address or a
     } finally {
       await app.close();
       await provider.close();
-      await rm(dataDir, { recursive: true, force: true });
+      await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   }
 });
@@ -353,7 +353,7 @@ test("the OIDC callback never redirects off the app, whatever returnTo the start
   } finally {
     await app.close();
     await provider.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -374,7 +374,7 @@ test("OIDC readiness fails closed on missing or weak correlation secrets", async
     assert.equal(readiness.checks.auth.code, "oidc_flow_secret_weak");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -401,7 +401,7 @@ test("OIDC readiness rejects a symbolic-link client secret file", async () => {
     assert.equal(readiness.checks.auth.code, "oidc_client_secret_file_symlink");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -427,7 +427,7 @@ test("OIDC callback fails closed when provider claims do not satisfy admission p
   } finally {
     await app.close();
     await provider.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -461,7 +461,7 @@ test("OIDC secret tooling writes private files without exposing secret values", 
       },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -492,6 +492,6 @@ test("OIDC secret tooling rejects symlink paths and group-readable files", { ski
       },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

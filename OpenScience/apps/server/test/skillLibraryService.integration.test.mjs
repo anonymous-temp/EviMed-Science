@@ -31,7 +31,7 @@ before(async () => {
   } });
 });
 after(async () => {
-  if (root) await fs.rm(root, { recursive: true, force: true });
+  if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   if (database) { await database.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])", [[owner.id, other.id]]); await database.close(); }
 });
 const content = { expectedRevision: 0, title: "Source review", description: "Check supplied sources", instructions: "Preserve quotations and table counts." };

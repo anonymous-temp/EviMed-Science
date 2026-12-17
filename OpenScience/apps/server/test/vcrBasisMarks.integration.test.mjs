@@ -24,7 +24,7 @@ before(async () => {
   vcr = composeVcr({ config: { vcrEnabled: true, vcrAudience: 'all', vcrDataPlaneDir: directory, deepseekBaseUrl: origin, vcrProviderAgreements: true }, productDatabase: database });
   await vcr.store.ready();
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 const write = (target, what, items) => vcrRuntimeWrite({ study: target, store: vcr.store, service: vcr.service, what, items, documents: vcr.documents,
   matching: vcr.matching, matchStore: vcr.matchStore, orchestrator: null, report: () => {} });

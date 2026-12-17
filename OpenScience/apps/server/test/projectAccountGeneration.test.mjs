@@ -23,7 +23,7 @@ test("Postgres project snapshots preserve exact account generation across every 
   t.after(async () => {
     await store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [userId]);
     await store.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   await store.database.migrate();
   const insert = async epoch => {
@@ -61,7 +61,7 @@ test("projectFromRow copies the supplied SQL snapshot without querying current a
   const dataDir = await mkdtemp(path.join(os.tmpdir(), "evimed-project-generation-unit-"));
   const store = new PostgresStore({ dataDir, databaseUrl: "postgresql://postgres@127.0.0.1:1/evimed_test_unused",
     databasePoolMax: 1, databaseConnectionTimeoutMs: 100 });
-  t.after(async () => { await store.close(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await store.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   store.database.query = async () => { throw new Error("Account generation must never be rehydrated later"); };
   const exact = "2026-10-03 00:00:00.123456+00";
   const user = { id: "fixture", rootDir: path.join(dataDir, "users", "fixture"), accountCreatedAt: "new-user-generation" };

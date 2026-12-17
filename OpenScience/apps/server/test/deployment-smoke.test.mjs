@@ -64,7 +64,7 @@ test("deployment smoke script validates a hosted Web deployment through public A
     assert.match(smoke.stdout, /\[smoke\] deployment smoke passed/);
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -103,7 +103,7 @@ test("the document export stage is off unless asked for, and names the refusal w
     });
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -153,7 +153,7 @@ test("deployment smoke accepts an operator-supplied OIDC session without passwor
     assert.equal(smoke.stdout.includes(sessionCookie), false);
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -196,6 +196,6 @@ test("deployment smoke requires the scrape token when production observability i
     );
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

@@ -96,7 +96,7 @@ test('default controller composition independently validates actual ledger/grant
     await fs.writeFile(path.join(parent, 'extensions-deployment.json'), JSON.stringify({
       schemaVersion: 1,
       generatedAt: '2026-10-02T00:00:00.000Z',
-      dshVersion: '0.2.2-rc.1',
+      dshVersion: '0.3.0-rc.2',
       policy: currentExtensionSourcePolicy(),
       catalogue: [entry],
       admittedArtifacts: [artifact],
@@ -370,9 +370,6 @@ test('default controller composition independently validates actual ledger/grant
     await composition?.close();
     await db?.close();
     await isolated.drop();
-    await fs.rm(root, {
-      recursive: true,
-      force: true
-    });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

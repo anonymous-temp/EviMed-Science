@@ -19,7 +19,7 @@ const feed = () => ({ schemaVersion: 1, updatedAt: null, source: { kind: 'curate
 
 async function fixture(t, { published = true } = {}) {
   const root = await realpath(await mkdtemp('/tmp/evt-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const directory = path.join(root, '.openscience', 'search-topics'), file = path.join(directory, 'topics.json');
   const projectRoot = path.join(root, 'users', 'alice', 'projects', 'paper');
   const project = { id: 'paper', userId: 'alice', rootDir: projectRoot, workspaceDir: path.join(projectRoot, 'workspace'), runtimeDir: path.join(projectRoot, 'runtime') };

@@ -76,7 +76,7 @@ before(async () => {
 
 after(async () => {
   await database?.close().catch(() => {});
-  if (scratch) await fs.rm(scratch, { recursive: true, force: true }).catch(() => {});
+  if (scratch) await fs.rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }).catch(() => {});
   if (admin) {
     await admin.query(`DROP DATABASE IF EXISTS "${isolatedName}" WITH (FORCE)`).catch(() => {});
     await admin.end().catch(() => {});
@@ -2521,7 +2521,7 @@ test("a median OS read from a PubMed abstract is evidence of its paper: verified
   assert.match(premiseReasonOfCard(second) ?? "", /未核对/);
   // the literature value could not be a simulated one: the card is the paper's number as the paper gave it
   assert.equal(second.pointValue, 13.8);
-  await fs.rm(workspace, { recursive: true, force: true });
+  await fs.rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 /**
@@ -2694,7 +2694,7 @@ test("SOURCES a median the call says it read in a paper is the paper's on the re
   const broken = await model.call("simulate", { action: "validate", kind: "design_analytic", scenario: paperDesign(), sources: "PMID 37676259" });
   assert.equal(broken.status, 200, JSON.stringify(broken));
   assert.equal(broken.data.sources[0].because, "sources_not_a_list");
-  await fs.rm(workspace, { recursive: true, force: true });
+  await fs.rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 test("SOURCES a design and an assumption written with their paper carry it in the same call: the design rests on the card, and starting it by its id says 文献; an assumption whose sentence does not print its number is written as the run's own setting", options, async () => {
@@ -2735,5 +2735,5 @@ test("SOURCES a design and an assumption written with their paper carry it in th
   assert.deepEqual([cards.get("hazard_ratio").sourceKind, cards.get("hazard_ratio").valueSource], ["expert_set", "assumed"], "a sentence that does not print 0.75 leaves the setting the run's own");
   const reports = own.data.results.filter((/** @type {any} */ entry) => entry.sources).map((/** @type {any} */ entry) => entry.sources[0].state);
   assert.deepEqual(reports, ["carried", "assumption"]);
-  await fs.rm(workspace, { recursive: true, force: true });
+  await fs.rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });

@@ -42,5 +42,5 @@ test("the CLI renders the candidate only to an explicit lab directory", async ()
     const expected = renderMemoryTemplates({ pastedRule: "v1" });
     assert.deepEqual((await readdir(directory)).sort(), Object.keys(expected).sort());
     for (const [name, text] of Object.entries(expected)) assert.equal(await readFile(path.join(directory, name), "utf8"), text, name);
-  } finally { await rm(directory, { recursive: true, force: true }); }
+  } finally { await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

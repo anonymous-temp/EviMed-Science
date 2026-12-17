@@ -86,7 +86,7 @@ before(async () => {
     const data = await fs.readFile(path.join(outputs.get(id).out, `${name}.csv`)); assert.equal(hash(data), sha256); await fs.writeFile(destination, data);
   } };
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 /** @param {string} operation @param {Record<string, any>} body */
 async function invoke(operation, body) {

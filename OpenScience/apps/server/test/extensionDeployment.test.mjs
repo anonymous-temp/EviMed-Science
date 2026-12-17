@@ -38,7 +38,7 @@ function fixtureManifest() {
   descriptor.artifactDigest = extensionToolArtifactDigest(descriptor);
   return {
     schemaVersion: 1,
-    dshVersion: '0.2.2-rc.1',
+    dshVersion: '0.3.0-rc.2',
     generatedAt: '2026-10-02T00:00:00.000Z',
     policy,
     catalogue: [{
@@ -77,10 +77,7 @@ async function fixture() {
   return {
     root,
     file,
-    close: () => fs.rm(root, {
-      recursive: true,
-      force: true
-    }),
+    close: () => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }),
     write: async data => {
       await fs.unlink(file).catch(error => {
         if (error.code !== 'ENOENT') throw error;
@@ -135,7 +132,7 @@ test('valid fixed deployment binds immutable catalogue and artifact identities t
     const proof = deploymentProofIdentity(loaded, loaded.catalogue[0], image);
     assert.equal(proof.packageIntegrity, manifest.catalogue[0].integrity);
     assert.equal(proof.runtimeImageDigest, image);
-    assert.equal(proof.dshVersion, '0.2.2-rc.1');
+    assert.equal(proof.dshVersion, '0.3.0-rc.2');
     assert.equal(proof.adapterRevision,extensionProofAdapterRevision(manifest.admittedArtifacts[0].adapterRevision,identity.adapterRevision,sha));
     assert.notEqual(proof.adapterRevision,extensionProofAdapterRevision(manifest.admittedArtifacts[0].adapterRevision,'sha256:'+'0'.repeat(64),sha));
     assert.notEqual(proof.adapterRevision,manifest.admittedArtifacts[0].adapterRevision);

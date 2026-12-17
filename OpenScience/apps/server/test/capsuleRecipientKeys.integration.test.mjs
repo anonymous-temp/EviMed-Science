@@ -37,7 +37,7 @@ before(async () => {
 });
 after(async () => {
   if (database) { await database.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])", [users]); await database.close(); }
-  if (directory) await rm(directory, { recursive: true, force: true });
+  if (directory) await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 /** An account whose display name is its login name, which is what a local account has until it sets one. */

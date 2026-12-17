@@ -29,7 +29,7 @@ const linkRefusal = /Refusing to back up data directory containing symbolic link
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(await realpath(tmpdir()), "backup-links-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const data = path.join(root, "data");
   const put = async (relative, value) => {
     const target = path.join(data, relative);
@@ -138,7 +138,7 @@ module.restore_numeric(sys.argv[2], Path(sys.argv[3]), require_privilege=False)
     "users/u/projects/p/runtime/container-runtime/dsh-home/sessions/linked.jsonl"]) {
     test(`a link outside a workspace still refuses the backup: ${relative} (strict=${strict})`, async (t) => {
       const root = await mkdtemp(path.join(await realpath(tmpdir()), "backup-links-"));
-      t.after(() => rm(root, { recursive: true, force: true }));
+      t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
       const data = path.join(root, "data");
       const outside = path.join(root, "outside");
       await mkdir(outside);

@@ -47,7 +47,7 @@ async function finishedWith(parts) {
     await store.closeAll();
     return { result, listed };
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -172,6 +172,6 @@ test("the account payload carries no tally of missing keys, and serving it never
     assert.equal(reads, 0);
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

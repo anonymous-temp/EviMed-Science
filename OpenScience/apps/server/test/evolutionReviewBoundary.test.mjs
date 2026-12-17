@@ -18,7 +18,7 @@ test('dependency downloader rejects private DNS answers and connects to its vali
     assert.ok(program.includes('ProxyHandler({})'));assert.ok(program.includes('NoRedirect'));
     const check=program.replace('items=json.load(sys.stdin)','items=[]')+`\nsocket.getaddrinfo=lambda *a,**k:[(0,0,0,'',('127.0.0.1',443))]\ntry:\n PublicHTTPS('example.com').connect()\n raise AssertionError('private address accepted')\nexcept ValueError as error: assert str(error)=='dependency_address_denied'\nsocket.getaddrinfo=lambda *a,**k:[(0,0,0,'',('8.8.8.8',443))]\nobserved=[]\nsocket.create_connection=lambda address,timeout,source_address=None: observed.append(address)\nhttp.client.HTTPSConnection.connect=lambda self:self._create_connection((self.host,self.port),1)\nconnection=PublicHTTPS('example.com');connection.connect()\nassert connection.host=='example.com' and observed==[('8.8.8.8',443)]\n`;
     const result=spawnSync('python3',['-c',check],{encoding:'utf8'});assert.equal(result.status,0,result.stderr);
-  }finally{await fs.rm(dataDir,{recursive:true,force:true});}
+  }finally{await fs.rm(dataDir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 test('restart recovery proves immutable owned container absence and preserves uncertain reservations',async()=>{
   const stateRoot=await fs.mkdtemp(path.join(os.tmpdir(),'evolution-recover-'));
@@ -38,5 +38,5 @@ test('restart recovery proves immutable owned container absence and preserves un
     await assert.rejects(()=>tools.reconcileEvolutionAttempts());assert.ok(await fs.stat(marker));
     await fs.writeFile(marker,JSON.stringify({...record,...await tools.ownerIdentity()}));removed=false;
     await tools.reconcileEvolutionAttempts();assert.equal(removed,false);assert.ok(await fs.stat(marker));
-  }finally{await fs.rm(stateRoot,{recursive:true,force:true});}
+  }finally{await fs.rm(stateRoot,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });

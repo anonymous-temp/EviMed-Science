@@ -20,7 +20,7 @@ async function finishedRun(/** @type {any[]} */ degraded) {
     const run = await store.adoptRuntimeSession(project, "ses_degraded", {});
     await store.finishInternal(project, run.id, { status: "succeeded", artifacts: [] });
     return (await store.list(project)).find((item) => item.id === run.id);
-  } finally { await store.closeProject(project); await rm(root, { recursive: true, force: true }); }
+  } finally { await store.closeProject(project); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 
 test("F-SRV2 #6 a run that ran without the personal skills says so; a runtime that started whole adds nothing", async () => {

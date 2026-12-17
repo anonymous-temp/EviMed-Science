@@ -1,4 +1,4 @@
-import { configSchema, defineTool, registerTool, registerResearchConfiguration } from '@evimed/harness-port'
+import { configSchema, registeredToolNames, defineTool, registerTool, registerResearchConfiguration } from '@evimed/harness-port'
 
 export const name = 'virtual-research-suite'
 export const inject = ['tools']
@@ -19,9 +19,9 @@ async function registerSuite(ctx, register) {
     name: 'virtual_research_available',
     description: 'List the installed virtual research tools visible in this conversation. Combine their methods as the research question requires.',
     parameters: {},
-    execute: async () => {
-      const visible = ctx.tools.view().visible
-      const tools = [...visible.keys()].filter(name => /^(virtual_trial|virtual_cohort|virtual_patient|synthetic_control)_(describe|start|read|report|cancel)$|^virtual_trial_(search|compare)$/.test(name)).sort()
+    execute: async (_args, _call, agent) => {
+      const visible = registeredToolNames(ctx, agent)
+      const tools = visible.filter(name => /^(virtual_trial|virtual_cohort|virtual_patient|synthetic_control)_(describe|start|read|report|cancel)$|^virtual_trial_(search|compare)$/.test(name)).sort()
       return { ok: true, data: { tools } }
     },
   })

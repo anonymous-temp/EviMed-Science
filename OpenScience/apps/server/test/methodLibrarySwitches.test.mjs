@@ -94,7 +94,7 @@ test("快测 A: with the pyramid on, the mount writes the abstract parent first 
     assert.deepEqual((await read()).methods.map((/** @type {any} */ entry) => entry.reason), ["abstraction", "similarity", "explore"]);
     assert.notEqual(on.version, before.version, "a different mount is a different version");
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -144,7 +144,7 @@ test("快测 B: off by default; on, a person's method may pin an official one an
     const selection = JSON.parse(await readFile(path.join(directory, SELECTION_FILE), "utf8"));
     assert.deepEqual(selection.methods.map((/** @type {any} */ entry) => entry.reason), ["similarity", "dependency"]);
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -192,7 +192,7 @@ test("快测 C: off by default; on, a card carries its evidence, counter-example
     assert.notEqual(on.version, off.version, "a card in front of a run that changed is another mount");
     assert.equal(await readFile(path.join(directory, carded.directoryName, "SKILL.md"), "utf8"), plain.document);
   } finally {
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 
   // The offline selection renders the same lines.

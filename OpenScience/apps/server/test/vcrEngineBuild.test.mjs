@@ -22,7 +22,7 @@ const runConfigure = (directory, env = mirrors) => spawnSync("sh", [configure, d
 
 test("APT mirrors cover classic and deb822 sources without changing suites, components or unrelated repositories", async (t) => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "vcr-apt-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await mkdir(path.join(directory, "sources.list.d"));
   const fixtures = {
     "sources.list": "deb http://archive.ubuntu.com/ubuntu jammy main universe\ndeb https://security.ubuntu.com/ubuntu jammy-security main universe\n",
@@ -47,7 +47,7 @@ test("APT mirrors cover classic and deb822 sources without changing suites, comp
 
 test("malformed or credential-bearing mirror URLs fail before changing any source", async (t) => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "vcr-apt-refuse-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const original = "deb http://archive.ubuntu.com/ubuntu jammy main\n";
   const source = path.join(directory, "sources.list");
   await writeFile(source, original);
@@ -65,7 +65,7 @@ test("malformed or credential-bearing mirror URLs fail before changing any sourc
 
 test("missing APT sources fail instead of silently using an unintended repository", async (t) => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "vcr-apt-empty-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   assert.match(runConfigure(directory).stderr, /no APT source files found/);
 });
 

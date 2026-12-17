@@ -17,7 +17,7 @@ const selectedImage = process.env.EVIMED_SKILL_VALIDATION_TEST_IMAGE
 
 test('the fixed fixture transport negotiates Docker 1.48 and preserves the minimum subpath API and sandbox', async t => {
   const directory = await fs.mkdtemp('/tmp/skill-docker-api-')
-  t.after(() => fs.rm(directory, { recursive: true, force: true }))
+  t.after(() => fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }))
   const socket = path.join(directory, 'docker.sock')
   const helper = await fs.readFile(new URL('./helpers/skillValidationDockerHttp.mjs', import.meta.url), 'utf8')
   const sourceSocket = "socketPath:'/docker.sock'"
@@ -92,7 +92,7 @@ async function fixture(t) {
   const file = path.join(directory, 'bundle/SKILL.md')
   await fs.writeFile(file, '---\nname: imported-review\ndescription: Evidence review\nuser-invocable: true\ndisable-model-invocation: true\nmetadata:\n  title: 我的审稿方法\n---\n# Review\nRead preserved evidence.\n', { mode: 0o400 })
   const controller = createSkillValidationController(config, { availableMemory: async () => 2 * 1024 ** 3 })
-  t.after(async () => { await controller.close(); await fs.rm(root, { recursive: true, force: true }) })
+  t.after(async () => { await controller.close(); await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) })
   return { config, controller, reference, directory, file, imageId: image.stdout.trim() }
 }
 
@@ -174,7 +174,7 @@ test('near-limit native JSON survives the actual Unix client data envelope witho
   const socket = path.join(socketRoot, 'controller.sock')
   const server = createRuntimeController({ ...source.config, runtimeControllerSocket: socket, production: false },
     { skillValidation: { availableMemory: async () => 2 * 1024 ** 3 } })
-  t.after(async () => { await server.close(); await fs.rm(socketRoot, { recursive: true, force: true }) })
+  t.after(async () => { await server.close(); await fs.rm(socketRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) })
   await server.listen()
   const client = new RuntimeControllerClient({ ...source.config, runtimeControllerSocket: socket })
   const result = await client.validatePersonalSkill(source.reference)
@@ -233,6 +233,6 @@ test('actual Linux author UID1000 keeps originals private while native UID10001 
     const removedVolume=spawnSync('docker',['volume','rm',volume],{encoding:'utf8',timeout:15000})
     assert.ok(removedVolume.status===0||/no such/iu.test(removedVolume.stderr))
     assert.notEqual(spawnSync('docker',['volume','inspect',volume],{timeout:5000}).status,0)
-    await fs.rm(proof,{recursive:true,force:true})
+    await fs.rm(proof,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   }
 })

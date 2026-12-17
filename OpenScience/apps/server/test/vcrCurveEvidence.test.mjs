@@ -11,7 +11,7 @@ const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQ
 const points = { curve: [{ time: 0, surv: 1 }, { time: 12, surv: 0.5 }], riskTable: [{ time: 0, atRisk: 100 }, { time: 12, atRisk: 50 }] };
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'vcr-curves-'));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await fs.writeFile(path.join(root, 'figure.png'), image);
   const receipts = new Map(); let allowed = true;
   const store = { async saveCurveExtraction(row) { receipts.set(row.id, structuredClone(row)); return row; },
@@ -70,7 +70,7 @@ const REQUEST = { imageArtifactId: 'figure.png', calibration: CAL48,
 
 async function digitizerFixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'vcr-curves-digitizer-'));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await fs.copyFile(FIGURE, path.join(root, 'figure.png'));
   const config = { dataDir: path.join(root, 'data'), runtimeContainerImage: 'img', runtimeContainerUser: '1000:1000', runtimeDataVolume: '',
     vcrIntakeMemory: '768m', vcrIntakeTimeoutMs: 60_000, vcrIntakeMaxBytes: 25 * 1024 * 1024, vcrDigitizeMaxPixels: 24_000_000 };

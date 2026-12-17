@@ -29,6 +29,6 @@ test("GET /api/availability lists the shipped skills with their package and labe
     assert.equal(JSON.stringify(body).includes("sha256\":\"" + "0".repeat(64)), false);
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

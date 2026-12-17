@@ -86,7 +86,7 @@ after(async () => {
   await database.query("DELETE FROM evimed_control.users WHERE id = ANY($1::text[])", [[operator, reader.id]]);
   await resetFrontier(database);
   await database.close();
-  await rm(workspace, { recursive: true, force: true });
+  await rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 test("the daily reaches a bound Feishu reader once, as a card that opens the issue, at their digest time", options, async () => {

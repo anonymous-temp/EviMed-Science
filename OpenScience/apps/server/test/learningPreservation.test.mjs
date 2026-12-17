@@ -41,7 +41,7 @@ function client(rows) {
 
 test("a deleted project's lessons move to the learning project with what the waiting ones need", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "evimed-lesson-preservation-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = await projectAt(root, "paper");
   const learningProject = await projectAt(root, LEARNING_PROJECT_ID);
   await mkdir(path.join(project.metaDir, TRANSCRIPT_DIR_NAME), { recursive: true });
@@ -88,7 +88,7 @@ test("a deleted project's lessons move to the learning project with what the wai
 
 test("a routine lesson keeps its own project's peers; a peer in another project stays where the distillation reads it", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "evimed-lesson-preservation-peers-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = await projectAt(root, "paper");
   const learningProject = await projectAt(root, LEARNING_PROJECT_ID);
   await mkdir(path.join(project.metaDir, TRANSCRIPT_DIR_NAME), { recursive: true });
@@ -109,7 +109,7 @@ test("a routine lesson keeps its own project's peers; a peer in another project 
 
 test("the learning project itself is never preserved into itself, and nothing moves without a transaction", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "evimed-lesson-preservation-self-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const learningProject = await projectAt(root, LEARNING_PROJECT_ID);
   const tx = client([]);
   assert.deepEqual(await preserveProjectLessons({ client: tx, userId: "u1", project: learningProject, learningProject }), { moved: 0, preserved: [] });
@@ -138,7 +138,7 @@ test("the learning project is made on first use, as the learning runtime makes i
 test("a handbook source survives owned project deletion but cannot borrow another project's archive", async (t) => {
   const { resolveLessonSourceRun } = await import("../src/learningPreservation.mjs");
   const root = await mkdtemp(path.join(tmpdir(), "evimed-handbook-source-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const source = await projectAt(root, "gone");
   const learningProject = await projectAt(root, LEARNING_PROJECT_ID);
   const jobs = client([{ id: "j", kind: "distill", status: "queued", projectId: "gone", payload: { runId: "source-run" } }]);

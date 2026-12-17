@@ -16,7 +16,7 @@ async function waitFor(file) {
 
 test('cancel waits until the real foreground grandchild stops writing, even when it ignores TERM', { skip: process.platform === 'win32' }, async t => {
   const root = await mkdtemp(path.join(await realpath(os.tmpdir()), 'vcr-process-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const marker = path.join(root, 'marker'); const ready = path.join(root, 'ready');
   const grandchild = `const fs=require('fs'); const [marker,ready]=process.argv.slice(1); process.on('SIGTERM',()=>{}); fs.writeFileSync(ready,String(process.pid)); setInterval(()=>fs.appendFileSync(marker,'x'),10);`;
   const parent = `const {spawn}=require('child_process'); spawn(process.execPath,['-e',process.argv[1],process.argv[2],process.argv[3]],{stdio:'inherit'}); process.on('SIGTERM',()=>process.exit(0)); setInterval(()=>{},1000);`;
@@ -32,7 +32,7 @@ test('cancel waits until the real foreground grandchild stops writing, even when
 
 test('a successful parent cannot leave its background descendant writing after the operation returns', { skip: process.platform === 'win32' }, async t => {
   const root = await mkdtemp(path.join(await realpath(os.tmpdir()), 'vcr-process-success-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const marker = path.join(root, 'marker'); await mkdir(path.dirname(marker), { recursive: true });
   const child = `const fs=require('fs'); process.on('SIGTERM',()=>{}); fs.appendFileSync(process.argv[1],'x'); setInterval(()=>fs.appendFileSync(process.argv[1],'x'),10);`;
   const parent = `require('child_process').spawn(process.execPath,['-e',process.argv[1],process.argv[2]],{stdio:'inherit'}); setTimeout(()=>process.exit(0),50);`;

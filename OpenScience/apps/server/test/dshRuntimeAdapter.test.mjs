@@ -13,6 +13,8 @@ import {
   isAllowedWireMethod,
   mapWireError,
   normalizeTranscript,
+  subagentAddress,
+  subagentListItems,
   transcriptToLedgerMessages,
 } from "../src/dshRuntimeAdapter.mjs";
 
@@ -194,7 +196,11 @@ test("the method allow-list is derived from the seam manifest, and 0.1.1's dotte
   // automation tasks' and the session-state reads the page uses; the adapter calls `schedule/list` alone of them.
   // The patient-matching plugin adds its two status/cancel methods (allowed).
   // The memory bridge adds one read-only registration receipt method (allowed).
-  assert.equal(ALLOWED_WIRE_METHODS.size + DENIED_WIRE_METHODS.size, 203);
+  // 0.3 adds 108 methods and retires six. The adapter calls none of the additions.
+  assert.equal(ALLOWED_WIRE_METHODS.size + DENIED_WIRE_METHODS.size, 336);
+  for (const method of ["subagents/interruptByUser", "subagents/prompt", "officeKit/render", "officeKit/generation", "workspaceFiles/search", "mcpManager/probe", "agentTeams/setEnabled", "cuaAccess/revoke"]) {
+    assert.ok(DENIED_WIRE_METHODS.has(method), method);
+  }
   assert.ok(ALLOWED_WIRE_METHODS.has("patientMatching/status"));
   assert.ok(ALLOWED_WIRE_METHODS.has("patientMatching/cancel"));
   for (const method of ALLOWED_WIRE_METHODS) {
@@ -217,7 +223,7 @@ test("the method allow-list is derived from the seam manifest, and 0.1.1's dotte
   assert.ok(!isAllowedWireMethod("settings/update"));
   assert.ok(!isAllowedWireMethod("credentials/set"));
   assert.ok(!isAllowedWireMethod("session/selectModel"), "the model is the deployment's decision, not the run's");
-  assert.ok(!isAllowedWireMethod("session/modelCatalog"), "the run cannot enumerate the kernel's provider configuration");
+  assert.ok(!isAllowedWireMethod("models/catalog"), "the run cannot enumerate the kernel's provider configuration");
   assert.ok(!isAllowedWireMethod("workspace/delete"));
   assert.ok(!isAllowedWireMethod("session/status"), "the kernel publishes no such method");
 });
@@ -400,8 +406,9 @@ test("the live session/page records normalize into a transcript the gate can rea
   assert.ok(injected.length > 0 && injected.every((message) => message.source !== "user"),
     "every message after the typed one is an injection and must say so");
   // Format 4 names each producer: the runtime context is `runtime-context`,
-  // where format 3 said `plugin` for every producer alike.
-  assert.ok(injected.some((message) => message.source === "runtime-context" && /Current runtime context/.test(message.parts[0].text)),
+  // where format 3 said `plugin` for every producer alike. 0.3 words it as a
+  // reminder that "describes your current session" (0.2 said "Current runtime context").
+  assert.ok(injected.some((message) => message.source === "runtime-context" && /describes your current session/.test(message.parts[0].text)),
     "the runtime context arrives as a user message its producer names, not a side channel");
 
   // How many assistant turns a model takes is the model's business; that each
@@ -1164,4 +1171,31 @@ test("a kernel refusal carries its method and the kernel's own code as tokens, a
   assert.equal(odd.wire.kernelCode, null);
   assert.equal(wireClause(odd), " (kernel error on session/prompt)");
   assert.equal(wireClause(new Error("plain")), "");
+});
+
+test("a catalogued local child is identified by childId across event versions, never by a sibling name", () => {
+  const decode = (data) => decodeSessionFrame("parent", { type: "event", event: { type: "subagent/catalog", seq: 1, data } }).event;
+  for (const version of [0, 1, 2, 3]) {
+    const data = { version, childId: "durable", childCreatedAt: 1, mode: "continuable", label: "task", ...(version === 3 ? { name: "agent-1" } : {}) };
+    assert.equal(decode(data).childSessionId, "durable");
+    for (const childId of [undefined, "parent", 42]) assert.equal(decode({ ...data, childId }).type, "unknown");
+  }
+  for (const version of [2, 3]) {
+    assert.equal(decode({ version, name: "agent-1", mode: "external", childId: "remote" }).type, "unknown");
+  }
+});
+
+test("only an exact local child of the cataloguing parent has a readable address", () => {
+  for (const mode of ["continuable", "one-shot", "unknown"]) {
+    const row = { id: "child", name: "agent-1", mode, parentSessionId: "parent" };
+    const external = { ...row, mode: "external" };
+    assert.deepEqual(subagentListItems({ values: { subagentCatalog: [external, row] } }), [row]);
+    assert.deepEqual(subagentAddress("parent", row), {
+      kind: "subagent", parentSessionId: "parent", childSessionId: "child", mode,
+    });
+    for (const bad of [external, { ...row, parentSessionId: "other" }, { ...row, mode: undefined },
+      ...[undefined, "", 3, "parent"].map(id => ({ ...row, id }))]) {
+      assert.equal(subagentAddress("parent", bad), null);
+    }
+  }
 });

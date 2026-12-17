@@ -32,7 +32,7 @@ test("the shape of a table is its records and the columns it learns from, counte
     await writeFile(path.join(root, "quoted.csv"), 'USUBJID,note\nP1,"a, b\nsecond line"\nP2,plain\n');
     assert.deepEqual(await vcrTableShape(path.join(root, "quoted.csv")), { rows: 2, columns: 1 }, "a quoted comma and newline are one cell");
     assert.equal(await vcrTableShape(path.join(root, "missing.csv")), null);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("a table that fits its budget is not refused, and one that does not is, with the three things to change", async () => {
@@ -60,7 +60,7 @@ test("a table that fits its budget is not refused, and one that does not is, wit
     assert.equal(await vcrSynthesisIssue({ root: null, inputs: [wide], scenario: { m: 5 }, cpuSecondsLimit: 100 }), null);
     assert.equal(await vcrSynthesisIssue({ root, inputs: [{ ...wide, location: "snapshots/snp_1/gone.csv" }], scenario: {}, cpuSecondsLimit: 100 }), null);
     assert.equal(await vcrSynthesisIssue({ root, inputs: [{ ...wide, location: "../../etc/passwd" }], scenario: {}, cpuSecondsLimit: 100 }), null, "a location outside the root is not read");
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 /** A table size the model puts between "certain to finish" and "could not finish", for a budget: found on the model, never copied out of it. */
@@ -88,7 +88,7 @@ test("a table the model cannot tell from finishing is not refused: it comes back
     assert.match(noticed?.message ?? "", /已经排队/);
     assert.match(noticed?.message ?? "", /列数减到 \d+ 以内/);
     assert.match(noticed?.message ?? "", /预算是 \d+ 秒/);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("the queue stores a synthesis in the band and hands the notice back beside the job", async () => {
@@ -119,7 +119,7 @@ test("the queue stores a synthesis in the band and hands the notice back beside 
     const calm = new VcrJobs({ store: /** @type {any} */ (store), config: { vcrDataPlaneDir: root, vcrJobCpuSeconds: 100 }, dataPlane: { async resolveEngineInputs() { return [small]; } } });
     const plain = await calm.enqueue({ studyId: "study_1", userId: "u1", kind: "synthesize_population", scenario: { m: 5, holdoutShare: 0.2 }, inputs: [{ kind: "snapshot", id: "snp_1" }] });
     assert.equal("notice" in plain, false);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("the queue refuses a synthesis it cannot finish before anything is stored, and names the budget the platform allows", async () => {
@@ -133,5 +133,5 @@ test("the queue refuses a synthesis it cannot finish before anything is stored, 
       jobs.enqueue({ studyId: "study_1", userId: "u1", kind: "synthesize_population", scenario: { m: 50, holdoutShare: 0.2 }, inputs: [{ kind: "snapshot", id: "snp_1" }] }),
       (error) => error.status === 400 && error.code === "vcr_synthesis_too_large" && /预算是 \d+ 秒/.test(error.message),
     );
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

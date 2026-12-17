@@ -73,13 +73,13 @@ after(async () => {
     await admin.query(`DROP DATABASE IF EXISTS "${isolatedName}" WITH (FORCE)`);
     await admin.end();
   }
-  if (dataDir) await rm(dataDir, { recursive: true, force: true });
+  if (dataDir) await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 async function reset() {
   store.sampleClock = null;
   await database.query(`TRUNCATE ${GEO_TABLES_FOR_TESTS.map((table) => `evimed_geo.${table}`).join(", ")} CASCADE`);
-  await rm(path.join(dataDir, "geo"), { recursive: true, force: true });
+  await rm(path.join(dataDir, "geo"), { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 }
 
 // ---------------------------------------------------------------- a product, its claims, its answers

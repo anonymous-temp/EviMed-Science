@@ -16,7 +16,7 @@ const native = "users/u/projects/p/runtime/container-runtime";
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(await realpath(tmpdir()), "bds-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const data = path.join(root, "data");
   const put = async (relative, value) => {
     const target = path.join(data, relative);

@@ -40,7 +40,7 @@ const changedPrefix = "backup note: entries that changed or went away while the 
 
 async function scratch(t) {
   const root = await mkdtemp(path.join(await realpath(tmpdir()), "backup-live-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   return root;
 }
 

@@ -56,7 +56,7 @@ async function fixture(t, geoEnabled = true, configOverrides = {}) {
       return manager;
     },
   });
-  t.after(async () => { await app.close(); await isolated.drop(); await rm(dataDir,{recursive:true,force:true}); });
+  t.after(async () => { await app.close(); await isolated.drop(); await rm(dataDir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   for (const id of ['owner','editor','viewer']) await app.store.createUser(id, 'composition-password', id);
   const address = await app.listen(0, '127.0.0.1');
   await app.geo?.worker.close();

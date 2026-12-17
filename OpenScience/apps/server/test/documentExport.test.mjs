@@ -60,7 +60,7 @@ import YAML from 'yaml';
 import { freezeArtifactDocument, freezeResultVersionDocument } from '../src/documentExport.mjs';
 test('every registered public document capability has a canonical output supported by the common converter', async t => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'document-capabilities-')));
-  t.after(() => fs.rm(root, { recursive:true, force:true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const capabilities = new URL('../../../capabilities/', import.meta.url);
   let documents = 0;
   for (const folder of await fs.readdir(capabilities)) {
@@ -84,7 +84,7 @@ test('every registered public document capability has a canonical output support
 
 test('a result version converts from its own preserved bytes, never from what its path holds now, and an old document is not given a newer figure', async t => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'document-version-')));
-  t.after(() => fs.rm(root, { recursive:true, force:true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await fs.mkdir(path.join(root, 'out'), { recursive:true });
   const png = Buffer.from('89504e470d0a1a0a00', 'hex');
   const newerPng = Buffer.from('89504e470d0a1a0a01', 'hex');
@@ -174,7 +174,7 @@ test('retained snapshots report changes in assumptions, object versions, reviews
 
 test('VCR reports freeze their verified workspace figure bytes through the shared asset resolver', async t => {
   const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'vcr-figure-')));
-  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  t.after(()=>fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII=','base64');
   await fs.writeFile(path.join(root,'figure.png'),bytes);
   const study={id:'study',name:'Research',userId:'alice',projectId:'project',intendedUse:'exploratory'};
@@ -214,7 +214,7 @@ import { spawnSync } from 'node:child_process';
 const hasPandoc = spawnSync('pandoc', ['--version']).status === 0;
 test('the model documents convert to Word and HTML with their tables, their not-estimable results and their rendered numbers intact', { skip: !hasPandoc && 'pandoc is not installed' }, async t => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'model-document-'));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  t.after(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   for (const kind of VCR_MODEL_DOCUMENT_KINDS) {
     const study = { id: 'study', name: 'Research', intendedUse: 'exploratory' };
     const model = reportModelFor({ versions: [frozenVersion(modelInputs())] });

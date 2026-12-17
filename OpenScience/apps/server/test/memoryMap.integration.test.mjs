@@ -54,7 +54,7 @@ async function fixture(t) {
   t.after(async () => {
     await app.store.database.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])", [[mine.user.id, theirs.user.id]]);
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   /** A memory file of an account, written into the engine the way the engine would have. */
   const seedFor = (user) => (rel, text, extra) => stub.seedMemory(sessions.engineUser(user.id), rel, text, extra);

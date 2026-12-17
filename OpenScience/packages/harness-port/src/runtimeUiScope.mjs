@@ -9,7 +9,7 @@ const pick = (value, fields) => Object.fromEntries(fields.filter(key => Object.h
 /** @param {any} value */
 const kept = value => ({ forward: true, value });
 const dropped = () => ({ forward: false });
-const DISCOVERY = new Set(['$events', 'session/list', 'session/control', 'session/modelCatalog', 'workspace/follow', 'remoteAccess/follow']);
+const DISCOVERY = new Set(['$events', 'session/list', 'session/control', 'models/catalog', 'workspace/follow', 'remoteAccess/follow', 'officeKit/generation']);
 const WORKSPACE_READS = new Set(RUNTIME_UI_WORKSPACE_PATH_METHODS);
 const SUMMARY_FIELDS = ['agentAvailable', 'formatStatus', 'sessionId', 'updatedAt', 'running', 'blank', 'parentSessionId', 'origin', 'cwd', 'projections'];
 const JOB_FIELDS = ['id', 'kind', 'label', 'owner', 'outputLimitBytes', 'status', 'progress', 'detail', 'startedAt', 'finishedAt'];
@@ -44,7 +44,7 @@ export class NativeUiScope {
     // Current production delegation depth is one. Reject broader graphs here
     // until the control plane also supplies their bounded ancestry proof.
     for (const address of addresses) if (record(address) && address.kind === 'subagent'
-      && address.parentSessionId === this.rootSessionId && typeof address.childSessionId === 'string'
+      && address.parentSessionId === this.rootSessionId && typeof address.childSessionId === 'string' && address.childSessionId.length > 0
       && address.childSessionId !== this.rootSessionId && ['one-shot', 'continuable', 'unknown'].includes(address.mode)) {
       this.children.set(address.childSessionId, pick(address, ['kind', 'parentSessionId', 'childSessionId', 'mode']));
     }
@@ -102,6 +102,7 @@ export class NativeUiScope {
     const args = payload?.args, request = args?.request;
     if (!record(payload) || Object.keys(payload).length !== 1 || !record(args)) return false;
     if (DISCOVERY.has(method)) return method === 'session/list' ? record(args._request) && Object.keys(args).length === 1 && Object.keys(args._request).length === 0 : Object.keys(args).length === 0;
+    if (method === 'officeKit/render') return this.readable(args.workspaceFileScopeId) && typeof args.path === 'string' && args.path.length > 0;
     if (WORKSPACE_READS.has(method)) return true; // Existing workspace/no-symlink guard must also pass.
     if (method === 'workspace/create') return record(request) && Object.keys(args).length === 1 && Object.keys(request).length === 1 && request.path === this.workspacePath;
     if (['session/page', 'session/follow'].includes(method)) return this.addressAllowed(request?.address);
@@ -180,7 +181,7 @@ export class NativeUiScope {
     }
     if (method === 'workspace/follow') return this.workspaceFrame(value);
     if (method === 'remoteAccess/follow') return value?.type === 'baseline' ? kept(this.access()) : dropped();
-    if (method === 'session/modelCatalog') return kept(this.modelCatalog(value));
+    if (method === 'models/catalog') return kept(this.modelCatalog(value));
     if (method === '$events') return this.event(value);
     if (method === 'loopx.goalbar') return value?.v === 'loopx_goalbar_response_v2' && value.sessionId === payload.sessionId ? kept(value) : dropped();
     if (method === 'skills/list') {

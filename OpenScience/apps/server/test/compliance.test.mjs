@@ -152,7 +152,7 @@ test("the specialist credential audit reads a pydantic env= binding as well as a
     // DEEPSEEK_ is supplied by the adapter and LOG_LEVEL is not a credential.
     assert.deepEqual(await credentialNamesInTree(tree), ["NCBI_API_KEY", "OPENALEX_API_KEY"]);
   } finally {
-    await rm(tree, { recursive: true, force: true });
+    await rm(tree, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

@@ -15,13 +15,13 @@ test('concealed foreign response cannot carry data or turn another refusal into 
  assert.throws(()=>assertConcealed({status:403,body:{}}));assert.throws(()=>assertConcealed({status:404,body:{data:{owner:'foreign'}}}));
 });
 test('candidate mismatch is refused before registering new accounts',async t=>{
- const out=await fs.mkdtemp(path.join(os.tmpdir(),'extension-serving-test-'));t.after(()=>fs.rm(out,{recursive:true,force:true}));let calls=0;
+ const out=await fs.mkdtemp(path.join(os.tmpdir(),'extension-serving-test-'));t.after(()=>fs.rm(out,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));let calls=0;
  await assert.rejects(runExtensionServingObservations({base:'https://candidate.example',manifest,expectedRevision:revision,out,
   fetchImpl:async()=>{calls++;return new Response(JSON.stringify({data:{releaseId:'old'}}),{status:200,headers:{'content-type':'application/json'}});}}));
  assert.equal(calls,2);
 });
 test('synthetic auth canary leak aborts actual response observation without persisting the credential',async t=>{
- const out=await fs.mkdtemp(path.join(os.tmpdir(),'extension-serving-test-'));t.after(()=>fs.rm(out,{recursive:true,force:true}));let secret;
+ const out=await fs.mkdtemp(path.join(os.tmpdir(),'extension-serving-test-'));t.after(()=>fs.rm(out,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));let secret;
  const json=(data,extra={})=>new Response(JSON.stringify({data}),{status:200,headers:{'content-type':'application/json',...extra}});
  await assert.rejects(runExtensionServingObservations({base:'https://candidate.example',manifest,expectedRevision:revision,out,
   fetchImpl:async(url,options)=>{

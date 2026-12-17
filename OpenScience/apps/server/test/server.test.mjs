@@ -73,7 +73,7 @@ test("opt-in server close drains model accounting and receipts before closing th
   } finally {
     releaseSettlement();
     if (!closed) await app.close().catch(() => {});
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -151,7 +151,7 @@ async function withApp(fn, overrides = {}) {
     await fn({ app, base, dataDir });
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -171,7 +171,7 @@ async function withPausedTaskApp(fn, overrides = {}) {
     await fn({ app, base });
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -190,7 +190,7 @@ async function withQuotaApp(fn) {
     await fn({ app, base });
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -214,7 +214,7 @@ async function withAuthApp(fn, overrides = {}) {
     await fn({ app, base });
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -240,8 +240,8 @@ async function withStaticApp(fn) {
     await fn({ app, base, dataDir, staticDir });
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
-    await rm(staticDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await rm(staticDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -706,7 +706,7 @@ test("operator metrics token can be loaded from a no-follow secret file", async 
       { operatorMetricsTokenFile: secretFile },
     );
   } finally {
-    await rm(secretDir, { recursive: true, force: true });
+    await rm(secretDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -749,7 +749,7 @@ test("observability readiness rejects a symbolic-link metrics token file", async
       { operatorMetricsTokenFile: link },
     );
   } finally {
-    await rm(secretDir, { recursive: true, force: true });
+    await rm(secretDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1030,7 +1030,7 @@ test("readiness rejects unsafe data directory roots", async () => {
       }
     }
   } finally {
-    await rm(parent, { recursive: true, force: true });
+    await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1058,7 +1058,7 @@ test("API access rejects a symlinked data directory root even if readiness is ig
       await app.close();
     }
   } finally {
-    await rm(parent, { recursive: true, force: true });
+    await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1149,7 +1149,7 @@ test("readiness reports the configured bootstrap account, not just that some acc
       await renamed.app.close();
     }
   } finally {
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1182,7 +1182,7 @@ test("the configured bootstrap account is created when it is absent, not only wh
       await second.app.close();
     }
   } finally {
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1237,7 +1237,7 @@ test("local authentication bootstraps from a no-follow password file", async () 
     assert.equal(login.status, 200);
   } finally {
     await app.close();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1263,7 +1263,7 @@ test("local authentication readiness rejects a symbolic-link password file", asy
     assert.equal((await ready.json()).data.checks.auth.code, "bootstrap_password_file_symlink");
   } finally {
     await app.close();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1300,7 +1300,7 @@ test("production readiness rejects an environment-sourced bootstrap password", a
     assert.equal((await ready.json()).data.checks.auth.code, "bootstrap_password_environment_forbidden");
   } finally {
     await app.close();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1831,7 +1831,7 @@ test("readiness requires explicit production backup configuration", async () => 
 test("readiness validates local production backup settings without exposing paths", async () => {
   const backupParent = await realpath(tmpdir());
   const backupDir = await mkdtemp(path.join(backupParent, "os-web-backups-"));
-  await rm(backupDir, { recursive: true, force: true });
+  await rm(backupDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   await mkdir(backupDir, { recursive: true });
   const now = new Date().toISOString();
   await writeFile(
@@ -1883,7 +1883,7 @@ test("readiness validates local production backup settings without exposing path
       },
     );
   } finally {
-    await rm(backupDir, { recursive: true, force: true });
+    await rm(backupDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -2015,7 +2015,7 @@ test("readiness fails closed on missing, failed, stale, or symlinked backup sche
       );
     }
   } finally {
-    await rm(backupDir, { recursive: true, force: true });
+    await rm(backupDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -2228,7 +2228,7 @@ test("readiness accepts a production Docker runtime whose local image matches th
       },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -2277,7 +2277,7 @@ test("readiness rejects Docker image metadata that disagrees with the release ma
       },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -2349,7 +2349,7 @@ test("readiness rejects invalid Docker data volumes and incompatible transports"
       /OPEN_SCIENCE_RUNTIME_TRANSPORT must be "unix"/,
     );
   } finally {
-    await rm(transportDataDir, { recursive: true, force: true });
+    await rm(transportDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3307,7 +3307,7 @@ test("production user state file rejects symbolic links", async () => {
     assert.equal(loggedIn.json.code, "path_forbidden");
   } finally {
     await running?.app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3331,7 +3331,7 @@ test("production session state file rejects symbolic links", async () => {
     assert.equal(loggedIn.json.code, "path_forbidden");
   } finally {
     await running?.app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3369,7 +3369,7 @@ test("production sessions persist across server restarts without storing raw coo
     assert.equal(created.status, 200);
   } finally {
     await running?.app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3396,7 +3396,7 @@ test("concurrent production logins persist every session across a restart", asyn
     assert.ok(restored.every(({ status }) => status === 200));
   } finally {
     await running?.app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3446,7 +3446,7 @@ test("production logout revokes persisted sessions across restarts", async () =>
     assert.equal(me.status, 401);
   } finally {
     await running?.app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4228,7 +4228,7 @@ test("deleted bootstrap accounts are not recreated after server restart", async 
     assert.equal((await relogin.json()).code, "invalid_credentials");
   } finally {
     await running?.app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4301,7 +4301,7 @@ test("user roots reject symbolic links", async () => {
     assert.equal((await me.json()).code, "path_forbidden");
   } finally {
     await running?.app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4359,7 +4359,7 @@ test("cached project roots are revalidated before reuse", async () => {
     const project = await app.store.defaultProject(user);
     const outsideProject = path.join(app.config.dataDir, "outside-cached-project");
     await mkdir(outsideProject, { recursive: true });
-    await rm(project.rootDir, { recursive: true, force: true });
+    await rm(project.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await symlink(outsideProject, project.rootDir);
 
     const out = await command(base, "list_dir");
@@ -4780,7 +4780,7 @@ test("async task records persist across server restarts", async () => {
     assert.equal(Object.hasOwn(fetchedTask, "result"), false);
   } finally {
     await running?.app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4819,7 +4819,7 @@ test("concurrent task state writes retain terminal status across restart", async
     }
   } finally {
     await running?.app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4877,7 +4877,7 @@ test("unfinished persisted async tasks are marked failed after restart", async (
     assert.equal((await metrics.json()).data.tasks.byStatus.failed, 1);
   } finally {
     await running?.app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -5638,7 +5638,7 @@ test("active workspace persists across server restarts", async () => {
     assert.equal(out.json.data.data, "persisted workspace");
   } finally {
     await running?.app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -5720,7 +5720,7 @@ test("persisted active workspace rejects symbolic links", async () => {
     assert.equal(out.json.code, "path_forbidden");
   } finally {
     await running?.app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6088,7 +6088,7 @@ test("runtime_status persists stopped runtime state across server restarts", asy
     assert.equal(out.json.data.kind, "mock");
   } finally {
     await second.app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6123,7 +6123,7 @@ test("runtime_status marks previously running runtime state as stale after serve
     assert.equal(body.runtime.lastEvent, "started");
   } finally {
     await second.app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6179,7 +6179,7 @@ test("server startup cleans stale docker runtime state before accepting traffic"
     assert.ok(logs.some((row) => row.event === "startup_orphan_cleanup" && row.result === "removed"));
   } finally {
     await app?.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6228,7 +6228,7 @@ test("runtime_status marks interrupted starting runtime state as stale", async (
     assert.equal(JSON.stringify(out.json.data).includes("os-web-runtime-starting-"), false);
   } finally {
     await running.app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6263,8 +6263,8 @@ test("docker runtime startup reports container cleanup failures", async () => {
       },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
-    await rm(runtimeDataDir, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await rm(runtimeDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -6526,8 +6526,8 @@ test("readiness rejects symlinked static index", async () => {
     assert.equal(body.checks.staticDir.code, "path_forbidden");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
-    await rm(staticDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await rm(staticDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

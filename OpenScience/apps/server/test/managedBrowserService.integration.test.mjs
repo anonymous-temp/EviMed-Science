@@ -46,6 +46,6 @@ test('actual isolated CDP contexts enforce cookie/tenant boundaries, bounded pix
   await service.closeOwner('bob');assert.equal((await observer.send('Target.getBrowserContexts')).browserContextIds.length,initial);
   console.log(JSON.stringify({scope:'actual-local-cdp-with-controlled-public-dns-and-transport',browserContextsJoined:true,crossCookies:false,bfcacheRestores:historyEvents.filter(event=>event.type==='BackForwardCacheRestore').length,qualified:false}));
  }finally{
-  await service?.close();await historyObserver?.detach().catch(()=>{});await observer?.detach();await launched?.close();await new Promise(resolve=>site.close(resolve));await fs.rm(root,{recursive:true,force:true});
+  await service?.close();await historyObserver?.detach().catch(()=>{});await observer?.detach();await launched?.close();await new Promise(resolve=>site.close(resolve));await fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
  }
 });

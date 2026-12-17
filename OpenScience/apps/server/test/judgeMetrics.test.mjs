@@ -26,7 +26,7 @@ async function metricsText(judgeService) {
     return await response.text();
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -147,7 +147,7 @@ test("/api/ready names a site that is blocked and why", async () => {
     assert.equal(ready.data.checks.jev.sites.J4.blockedBy, undefined, "a site that has not been blocked says nothing");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -166,6 +166,6 @@ test("/api/ready shows the master switch: off, every site reads as stood down to
   } finally {
     await app.close();
     await service.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

@@ -49,7 +49,7 @@ before(async () => {
   created = await skills.create(user, { expectedRevision: 0, title: 'Review', description: 'Review sources', instructions: 'Old instructions.' })
   await skills.saveProjectSelections(user, project, { expectedRevision: 0, skills: [{ skillId: created.id, revision: 1 }] })
 })
-after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true }) })
+after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) })
 
 test('a cold default generation releases global storage before project admission ends', options, async () => {
   const cold = { userId: user.id, id: 'cold-default' }
@@ -394,7 +394,7 @@ test('personal publication counts the fixed extension-generations companion and 
   const budget = skills.artifacts.maxGlobalBytes
   skills.artifacts.maxGlobalBytes = 1024 * 1024
   try { await assert.rejects(generations.reconcile(user, project), { code: 'extension_storage_capacity' }) }
-  finally { skills.artifacts.maxGlobalBytes = budget; await fs.rm(companion, { recursive: true, force: true }) }
+  finally { skills.artifacts.maxGlobalBytes = budget; await fs.rm(companion, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) }
   await fs.symlink(skills.artifacts.root, companion)
   try { await assert.rejects(generations.reconcile(user, project), { code: 'path_forbidden' }) }
   finally { await fs.unlink(companion) }

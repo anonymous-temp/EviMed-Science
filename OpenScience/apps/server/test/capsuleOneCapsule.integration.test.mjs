@@ -54,7 +54,7 @@ after(async () => {
   await database.query("DELETE FROM evimed_memory.index_withdrawals WHERE user_id=ANY($1::text[])", [[USER, BYSTANDER]]).catch(() => {});
   await database.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])", [[USER, BYSTANDER]]);
   await database.close();
-  if (directory) await rm(directory, { recursive: true, force: true });
+  if (directory) await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 /** A project's notes capsule and one note in it, as the release before this one wrote them (`CapsuleService.note`). */

@@ -290,7 +290,7 @@ test("a switched-off client bundle is a disabled row in the patch, and an unknow
     capsuleGatewayUrl: "",
     workloadTokenFile: "",
     bundleVersion: "0.1.0",
-    dshVersion: "0.2.2-rc.1",
+    dshVersion: "0.3.0-rc.2",
     limits: { deliveryAttemptLimit: 3, maxSteps: 0, maxTokens: 0, evidenceStaleMinutes: 10 },
     flags: { hosted: false, askUser: false, review: true, capsule: false, requiredEnforcement: /** @type {const} */ ("full") },
     disabledClientBundles,
@@ -384,7 +384,7 @@ test("profile installation detaches exportable skill files from pnpm store hardl
     assert.equal(await readFile(file, "utf8"), await readFile(store, "utf8"));
     assert.equal((await lstat(file)).nlink, 1);
     assert.notEqual((await lstat(file)).ino, (await lstat(store)).ino);
-  } finally { spawnSync("chmod", ["-R", "u+w", scratch]); await rm(scratch, { recursive: true, force: true }); }
+  } finally { spawnSync("chmod", ["-R", "u+w", scratch]); await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("the runtime layers are ordered by how often they change, so a release reuses the stable ones", async () => {
@@ -470,9 +470,26 @@ test("each install phase copies only its own cut of the script, and every cut ru
       assert.notEqual(stray.status, 0);
       assert.match(stray.stderr, /outside every function/);
     } finally {
-      await rm(again, { recursive: true, force: true });
+      await rm(again, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   } finally {
-    await rm(out, { recursive: true, force: true });
+    await rm(out, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});
+
+test("the relocated profile must reproduce the same Office Kit expression and every other seed row", async (t) => {
+  const { script, baseline } = await sources();
+  const start = script.indexOf('  DSH_HOME="${relocated}" dsh');
+  const end = script.indexOf('  rm -rf "${relocated}"', start);
+  assert.ok(start > 0 && end > start);
+  assert.ok(baseline.includes("outputDirectory: !!js dshHomePath('office-kit', 'outputs')"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "seed-dump-"));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  await writeFile(path.join(dir, "expected"), baseline);
+  const verify = script.slice(start, end).replace("/opt/evimed/dump-config.baseline.json", '"$relocated/expected"');
+  for (const changed of [false, true]) {
+    await writeFile(path.join(dir, "actual"), changed ? baseline.replace("dshHomePath('office-kit'", "buildHomePath('office-kit'") : baseline);
+    const run = spawnSync("bash", ["-ec", 'dsh() { cat "$DSH_HOME/actual"; }\n' + verify], { env: { ...process.env, relocated: dir } });
+    assert.equal(run.status, changed ? 1 : 0);
   }
 });

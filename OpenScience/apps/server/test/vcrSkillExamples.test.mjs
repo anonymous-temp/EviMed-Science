@@ -191,7 +191,7 @@ test("the analysis skill's curve example uses a recorded receipt and passes the 
     "the model supplies the receipt identifier, never points or an origin label");
 
   const workspaceDir = await mkdtemp(join(os.tmpdir(), "vcr-skill-curve-"));
-  t.after(() => rm(workspaceDir, { recursive: true, force: true }));
+  t.after(() => rm(workspaceDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/L1sAAAAASUVORK5CYII=", "base64");
   await writeFile(join(workspaceDir, "figure.png"), image);
   const study = { id: "std_example", userId: "u_example", projectId: "p_example", dataTier: "T0" };

@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "peer-review",
-  "version": "sha256:f8511efe71b590ac91981fed10f878049b87014de8e2237b1d1253c6e5ef0957",
+  "version": "sha256:56f47a6124aa01d43638823da5801bcde79857f0568532a6bc164ff1e1c17f62",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 27,
@@ -836,7 +836,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 45,
-            "description": "Only for action=status polling. Omit on start and capabilities; start returns the jobId without waiting. The call returns as soon as the job ends or its reported stage changes, or after this many seconds; the result's data.waited says which, and data.elapsedSeconds and data.progress show where the job is."
+            "description": "Only for action=status polling. Omit on start and capabilities; start returns the jobId without waiting. The call returns as soon as the job ends or its reported stage changes, or after this many seconds; the result's data.waited says which, and data.elapsedSeconds and data.progress show where the job is. While the job is still working the server holds each status call 30-120 s itself (longer with each poll), so call status again directly; do not sleep between polls."
           },
           "rubrics": {
             "type": "array",

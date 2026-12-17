@@ -15,7 +15,7 @@ export function probeRuntimeUiProfile(profileDir) {
   const entries = [
     { name: bundleId, baseUrl: pathToFileURL(path.join(path.resolve(profileDir), 'package.json')).href },
     { name: '@deepseek-ai/dsh-client-modules', baseUrl: new URL('../../package.json', import.meta.url).href },
-  ].map(({ name, baseUrl }) => ({ options: { name }, fiber: {}, disabled: false,
+  ].map(({ name, baseUrl }) => ({ options: { name }, fiber: { ctx: context }, disabled: false,
     parent: { tree: { ctx: { baseUrl } } } }));
   context.provide('loader', { entries: () => entries });
   context.provide('webServer', { register: () => () => {} });

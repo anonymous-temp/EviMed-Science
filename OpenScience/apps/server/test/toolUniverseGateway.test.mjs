@@ -95,7 +95,7 @@ test("the actual application routes the bridge through workload authentication",
   const { createWebApiApp } = await import("../src/server.mjs");
   const dataDir = await mkdtemp(join(tmpdir(), "evimed-tooluniverse-app-"));
   const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: false, authMode: "local", bootstrapUser: "", bootstrapPassword: "" });
-  t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const address = await app.listen(0, "127.0.0.1");
   const response = await fetch(`http://127.0.0.1:${address.port}${TOOL_UNIVERSE_GATEWAY_PATH}`, {
     method: "POST", headers: { authorization: "Bearer invalid", "content-type": "application/json" }, body: JSON.stringify({ method: "tools/list" }) });

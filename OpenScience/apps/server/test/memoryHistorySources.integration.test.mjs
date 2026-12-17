@@ -32,7 +32,7 @@ async function setup(t) {
   const config = loadConfig({ dataDir, databaseUrl: isolated.url, databasePoolMax: 2,
     memoryEngineEnabled: true, memoryEnabled: true, memoryHistorySearchEnabled: true });
   const accounts = new PostgresStore(config);
-  t.after(async () => { await accounts.database.close(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await accounts.database.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const user = await accounts.userById(f.userId);
   await accounts.defaultProject(user);
   await accounts.createProject(user, 'named', 'Named project');

@@ -663,7 +663,7 @@ test("named-volume subpaths require Docker Engine 26 or newer", async () => {
       { version: "26.0.0", major: 26 },
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -692,7 +692,7 @@ test("requestRuntime carries HTTP and streaming bodies over a Unix socket", asyn
     assert.equal(await new Response(response.body).text(), "data: ready\n\ndata: done\n\n");
   } finally {
     await new Promise((resolve) => server.close(resolve));
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -787,7 +787,7 @@ test("RuntimeManager retries when an individual readiness probe stalls", { timeo
     assert.equal(requests, 2);
   } finally {
     await new Promise((resolve) => server.close(resolve));
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -856,7 +856,7 @@ test("RuntimeManager starts and stops a volume-backed Docker runtime over a Unix
     await manager.closeAll();
     if (previousRoot == null) delete process.env.FAKE_VOLUME_ROOT;
     else process.env.FAKE_VOLUME_ROOT = previousRoot;
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -904,7 +904,7 @@ test("RuntimeManager refuses a symlinked project runtime socket", async () => {
     );
   } finally {
     await manager.closeAll();
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -959,7 +959,7 @@ test("cleanupDockerContainer distinguishes removed, missing, and failed containe
     assert.equal(result.reason, "rm_failed");
     assert.match(result.error, /permission denied/);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1028,7 +1028,7 @@ test("RuntimeManager startup cleanup removes stale docker runtime state", async 
       .map((line) => JSON.parse(line));
     assert.ok(logs.some((row) => row.event === "startup_orphan_cleanup" && row.result === "removed"));
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1095,7 +1095,7 @@ test("RuntimeManager startup cleanup records failed stale docker cleanup", async
       .map((line) => JSON.parse(line));
     assert.ok(logs.some((row) => row.event === "startup_orphan_cleanup_failed" && /permission denied/.test(row.error)));
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1138,7 +1138,7 @@ test("the runtime bootstrap refuses a symlinked $DSH_HOME instead of writing cre
     );
     assert.deepEqual(await readdir(outside), [], "nothing may be written through the link");
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1213,7 +1213,7 @@ test("RuntimeManager cleans stale containers before bootstrap and records bootst
     if (previousOrderLog == null) delete process.env.RUNTIME_ORDER_LOG;
     else process.env.RUNTIME_ORDER_LOG = previousOrderLog;
     await manager.closeAll();
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1286,7 +1286,7 @@ test("RuntimeManager records cleanup failure and stops before bootstrap or spawn
     if (previousOrderLog == null) delete process.env.RUNTIME_ORDER_LOG;
     else process.env.RUNTIME_ORDER_LOG = previousOrderLog;
     await manager.closeAll();
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1388,7 +1388,7 @@ test(`RuntimeManager bootstraps authenticated sessions before startup with provi
     if (previousOrderLog == null) delete process.env.RUNTIME_ORDER_LOG;
     else process.env.RUNTIME_ORDER_LOG = previousOrderLog;
     await manager.closeAll();
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 }
@@ -1478,7 +1478,7 @@ test("runtime guard stops await one terminal AgentRun transition and history mon
     } finally {
       await manager.closeAll();
       await runs.closeAll();
-      await rm(tmp, { recursive: true, force: true });
+      await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   }
 });
@@ -1616,7 +1616,7 @@ test("buildRuntimeLaunchPlan never refuses a production launch over release prov
 
 test("a launch that went ahead without a verified release is logged once and counted, and nothing can fail it", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "os-release-unverified-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const ledgerProject = { ...project, rootDir: root, metaDir: path.join(root, ".openscience") };
   await mkdir(ledgerProject.metaDir, { recursive: true });
   const manager = new RuntimeManager({ runtimeIdleTimeoutMs: 0, releaseId: "release-under-test" });
@@ -1639,7 +1639,7 @@ test("a launch that went ahead without a verified release is logged once and cou
   assert.equal(events[0].userId, "alice");
   // The ledger is unwritable (a project directory that is gone): the launch
   // still proceeds, because a log line is never a reason to refuse one.
-  await rm(root, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   await assert.doesNotReject(manager.recordUnverifiedRelease(ledgerProject, { code: "release_manifest_missing" }));
 });
 
@@ -2030,7 +2030,7 @@ test("an opening held only by the deployment's ceiling takes another researcher'
 
 test("a stop that yields a runtime a tab still holds goes ahead, and the ledger says a connection was open", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "os-yield-connected-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const held = { ...project, rootDir: root, metaDir: path.join(root, ".openscience"), workspaceDir: path.join(root, "workspace") };
   await mkdir(held.metaDir, { recursive: true });
   const manager = new RuntimeManager({ runtimeMode: "kernel", runtimeSandboxMode: "docker" });
@@ -2355,7 +2355,7 @@ test("a deliberate stop reads the transcript while the container still answers, 
         readable.push(Boolean(manager.runtimes.get(manager.key(stopping))));
       },
     });
-    t.after(async () => { await rm(rootDir, { recursive: true, force: true }); });
+    t.after(async () => { await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
     return { project, manager };
   };
 
@@ -2401,7 +2401,7 @@ test("a hook that throws or hangs does not keep a container alive", async (t) =>
   const manager = new RuntimeManager({ runtimeMode: "mock", allowMockRuntime: true, production: false }, {
     onRuntimeStopping: async () => { throw new Error("transcript unreadable"); },
   });
-  t.after(async () => { await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await manager.start(project);
   await manager.stop(project);
   assert.equal(manager.runtimes.get(manager.key(project)), undefined, "the runtime is gone even though the pre-read threw");
@@ -2425,7 +2425,7 @@ test("dispatching a DSH prompt writes the run's own id into the workspace brief"
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   await manager.start(project);
   await manager.dispatchPrompt(project, "ses_brief", { text: "hello", runId: "run_brief_1" });
@@ -2440,7 +2440,7 @@ test("dispatching a DSH prompt without a run id leaves the brief index unwritten
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   await manager.start(project);
   await manager.dispatchPrompt(project, "ses_no_id", { text: "hello" });
@@ -2457,7 +2457,7 @@ test("dispatchPrompt materializes the research context beside the run id", async
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   await manager.start(project);
   await manager.dispatchPrompt(project, "ses_general", { text: "hello", system: "# Brief\n", runId: "run_brief_2" });
@@ -2481,7 +2481,7 @@ test("dispatchPrompt materializes the research context beside the run id", async
 test("scheduled dispatch authority is session scoped and survives a steer only for that run", async (t) => {
   const { rootDir, project, manager } = await dshDispatchFixture();
   manager.config.modelGatewaySigningSecret = "only-the-control-plane-knows-this-fixture-secret";
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await manager.start(project);
   const sessionId = "ses_scheduled_authority";
   const index = async () => JSON.parse(await readFile(path.join(project.workspaceDir, ".evimed-brief", "sessions", sessionId, "index.json"), "utf8"));
@@ -2501,7 +2501,7 @@ test("scheduled dispatch authority is session scoped and survives a steer only f
 test("a research team's first prompt is queued after its signed session index and context are visible", async (t) => {
   const { rootDir, project, manager } = await dshDispatchFixture();
   manager.config.modelGatewaySigningSecret = "fixture-research-team-dispatch-secret";
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await manager.start(project);
   const sessionId = "ses_research_team";
   const requestId = "req_first_round";
@@ -2530,7 +2530,7 @@ test("a research team's first prompt is queued after its signed session index an
 test("a dispatch that does not say whether a person attends it is signed unattended, in its index and its receipt", async (t) => {
   const { rootDir, project, manager } = await dshDispatchFixture();
   manager.config.modelGatewaySigningSecret = "only-the-control-plane-knows-this-fixture-secret";
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await manager.start(project);
   const publicKey = runContextAuthorityPublicKey(manager.config.modelGatewaySigningSecret);
   const sessionId = "ses_background_step";
@@ -2553,7 +2553,7 @@ test("a dispatch that does not say whether a person attends it is signed unatten
 
 test("native attendance proof does not depend on optional learning and is mirrored before forwarding", async (t) => {
   const { rootDir, project, manager } = await dshDispatchFixture();
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   manager.config.modelGatewaySigningSecret = "only-the-control-plane-knows-this-fixture-secret";
   manager.config.learningEnabled = false;
   const mirrored = [];
@@ -2573,7 +2573,7 @@ test("native attendance proof does not depend on optional learning and is mirror
 
 test("attendance receipts stay one bounded file per session however many prompts it receives", async (t) => {
   const { rootDir, project, manager } = await dshDispatchFixture();
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   manager.config.modelGatewaySigningSecret = "only-the-control-plane-knows-this-fixture-secret";
   await Promise.all(Array.from({ length: ATTENDANCE_RECEIPTS_KEPT + 8 }, (_, n) => manager.writePromptAttendance(project,
     { sessionId: "busy_session", requestId: `request-${n}`, content: [{ type: "text", text: `prompt ${n}` }] }, { unattended: false })));
@@ -2588,7 +2588,7 @@ test("attendance receipts stay one bounded file per session however many prompts
 
 test("an attendance receipt that cannot be written is counted and never refuses the prompt", async (t) => {
   const { rootDir, project, manager } = await dshDispatchFixture();
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   manager.config.modelGatewaySigningSecret = "only-the-control-plane-knows-this-fixture-secret";
   await manager.start(project);
   // An AgentBay file API that did not answer, a full disk: every remote mirror write fails.
@@ -2608,7 +2608,7 @@ test("a reserved session receives strict context before its first DSH create", a
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const session = await manager.reserveRuntimeSession(project);
   assert.equal(await manager.sessionStatus(project, session.id), "idle");
@@ -2632,7 +2632,7 @@ test("a follow-up and repair commit distinct session context revisions", async (
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   await manager.start(project);
   const sessionId = "ses_revisions";
@@ -2658,7 +2658,7 @@ test("the capability a dispatch was routed to is stated in the session's index, 
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   await manager.start(project);
   const sessionId = "ses_routed";
@@ -2708,7 +2708,7 @@ test("the brief writers file a dispatch under its session and refuse a call with
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   for (const call of [
     () => manager.writeRunContextFile(project, "# Context\n"),
@@ -2729,7 +2729,7 @@ test("a bounded runtime excludes interactive prompts until its episode releases 
   const { rootDir, project, manager } = await dshDispatchFixture();
   t.after(async () => {
     await manager.closeAll();
-    await rm(rootDir, { recursive: true, force: true });
+    await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const session = await manager.reserveBoundedRuntimeSession(project, {
     runId: "episode_bound", dailyLimit: 20, weeklyLimit: 80, runLimit: 8,
@@ -3012,7 +3012,7 @@ test("an over-limit response releases its socket, proven at the socket, not at t
     // whole test process — the bug preventing its own test run from ending.
     server.closeAllConnections?.();
     server.close();
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3029,7 +3029,7 @@ test("the path form of the kernel's browser application is retired by name", asy
   const address = await app.listen(0, "127.0.0.1");
   t.after(async () => {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const response = await fetch(`http://127.0.0.1:${address.port}/api/runtime-ui/default/`);
@@ -3048,7 +3048,7 @@ test("the retired pass-through stays retired when the browser application is ena
   const address = await app.listen(0, "127.0.0.1");
   t.after(async () => {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const retired = await fetch(`http://127.0.0.1:${address.port}/api/opencode/default/session`, {
@@ -3103,7 +3103,7 @@ test("the browser application's origin is bound only when the deployment serves 
   await app.listen(0, "127.0.0.1");
   t.after(async () => {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   assert.equal(app.runtimeUi.address(), null, "an unserved surface must not hold a port open");
 });
@@ -3289,7 +3289,7 @@ test("a production deployment cannot serve the application at an address nobody 
     assert.equal(runtime.code, "runtime_ui_port_required");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3457,7 +3457,7 @@ test("buildRuntimeLaunchPlan leaves the capsule methods directory unnamed when t
       (error) => error?.code === "invalid_runtime_sandbox",
     );
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3570,7 +3570,7 @@ test("an active capsule's approved methods reach the container environment and t
     if (previousArgvLog == null) delete process.env.RUNTIME_ARGV_LOG;
     else process.env.RUNTIME_ARGV_LOG = previousArgvLog;
     await manager.closeAll();
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3634,7 +3634,7 @@ test("a project whose capsules hold no mountable method mounts an empty methods 
     if (previousArgvLog == null) delete process.env.RUNTIME_ARGV_LOG;
     else process.env.RUNTIME_ARGV_LOG = previousArgvLog;
     await manager.closeAll();
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -3682,7 +3682,7 @@ test("the volume-backed hosted launch mounts the methods subpath, and mounts it 
     );
     assert.ok(plan.args.includes(`EVIMED_CAPSULE_METHODS_DIR=${runtimeCapsuleMethodsDir}`));
   } finally {
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4208,7 +4208,7 @@ test("the runtime bootstrap writes the tools this runtime does not offer, for th
     const written = (await readFile(path.join(dshHomeDir, "disabled-tools"), "utf8")).trim().split(",");
     for (const tool of ["geo_read", "geo_write", "social_posts_search"]) assert.ok(written.includes(tool), `${tool} is off without the module: ${written}`);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -4221,7 +4221,7 @@ async function stopFixture(t, config = {}) {
   manager.makeRoomFor = async () => {};
   const runtime = { ...fakeRuntime(owned.id, owned.workspaceDir), project: owned, modelGatewayTokenJti: "old-generation", modelGatewayScope: { runId: "episode-one" } };
   manager.runtimes.set(manager.key(owned), runtime);
-  t.after(async () => { await manager.closeAll(); await rm(root, { recursive: true, force: true }); });
+  t.after(async () => { await manager.closeAll(); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   return { manager, owned, runtime };
 }
 
@@ -4509,7 +4509,7 @@ test("failed cleanup callbacks do not recursively wait for their own bounded sto
 
 test("concurrent prompts in one workspace write separate session context and identity-bound indexes", async (t) => {
   const { rootDir, project, manager } = await dshDispatchFixture();
-  t.after(async () => { await manager.closeAll(); await rm(rootDir, {recursive:true,force:true}); });
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await manager.start(project);
   await Promise.all([
     manager.dispatchPrompt(project,'session_scope_a',{text:'task A',system:'CONTEXT_A',memoryContext:'MEMORY_A',runId:'run_scope_a'}),
@@ -5023,7 +5023,7 @@ test('onRuntimeStopping receives stopIdleRuntime event so pre-stop schedule obse
   const manager = new RuntimeManager({ runtimeMode: 'mock', allowMockRuntime: true, production: false }, {
     onRuntimeStopping: async (_project, details) => { seen.push({ by: details?.by ?? null, event: details?.event ?? null }); },
   });
-  t.after(async () => { await rm(rootDir, { recursive: true, force: true }); });
+  t.after(async () => { await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   await manager.start(project);
   await manager.stopIdleRuntime(project, { event: 'yielded' });
   await manager.start(project);

@@ -96,8 +96,8 @@ test('a delegated child is called a sub-task, everywhere the kernel names it', (
   // `/` menu's 「子智能体」.
   assert.equal(EVIMED_DICTIONARIES.chat['message.turnProcess.subagents.one'], '{count} 个子任务');
   assert.equal(EVIMED_DICTIONARIES.chat['message.turnProcess.subagents.other'], '{count} 个子任务');
-  assert.equal(EVIMED_DICTIONARIES.subagent['count.total.one'], '{count} 个子任务');
-  assert.equal(EVIMED_DICTIONARIES.subagent['count.running.other'], '{count} 个子任务，正在运行');
+  assert.equal(EVIMED_DICTIONARIES.conversation['tool.activity.agents'], '子任务');
+  assert.equal(EVIMED_DICTIONARIES.subagent['branch.expand'], '展开 {label} 的下级子任务');
   assert.equal(EVIMED_DICTIONARIES.subagent['tree.aria'], '子任务会话');
   assert.equal(EVIMED_DICTIONARIES.subagent['switcher.aria'], '切换子任务：{title}');
   assert.equal(EVIMED_DICTIONARIES.workspace['status.subagentsRunning.other'], '{n} 个子任务运行中');

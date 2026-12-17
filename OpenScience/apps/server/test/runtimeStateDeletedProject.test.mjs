@@ -26,7 +26,7 @@ const settled = {
 
 test("a stop recorded for a project that still exists writes its state and its event", async (t) => {
   const tmp = await mkdtemp(path.join(os.tmpdir(), "rt-state-"));
-  t.after(() => rm(tmp, { recursive: true, force: true }));
+  t.after(() => rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = await projectIn(tmp);
   await new RuntimeManager({ runtimeMode: "kernel", maxLogFileBytes: 1024 * 1024 }).recordSettledStop(project, settled, "closed");
   assert.equal(JSON.parse(await readFile(path.join(project.metaDir, "runtime-state.json"), "utf8")).event, "stopped");
@@ -35,9 +35,9 @@ test("a stop recorded for a project that still exists writes its state and its e
 
 test("a stop that lands after the account was deleted leaves no directory behind", async (t) => {
   const tmp = await mkdtemp(path.join(os.tmpdir(), "rt-state-"));
-  t.after(() => rm(tmp, { recursive: true, force: true }));
+  t.after(() => rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = await projectIn(tmp);
-  await rm(path.join(tmp, "users", "gone"), { recursive: true, force: true });
+  await rm(path.join(tmp, "users", "gone"), { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   await new RuntimeManager({ runtimeMode: "kernel", maxLogFileBytes: 1024 * 1024 }).recordSettledStop(project, settled, "closed");
   await appendRuntimeEventForProvider(project, "stopped", {}, { maxLogFileBytes: 1024 * 1024 });
   await assert.rejects(lstat(path.join(tmp, "users", "gone")), { code: "ENOENT" });

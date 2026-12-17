@@ -22,5 +22,5 @@ test('the matching bundle reads the model-gateway token, the credential its port
     assert.equal(input.patientMatching.tokenFile, `${runtimeDshHome}/${modelGatewayTokenFileName}`);
     assert.equal(input.patientMatching.tokenFile, input.modelGatewayTokenFile);
     assert.match(input.patientMatching.endpoint, /\/internal\/patient-matching\/v1\/port$/);
-  } finally { await rm(tmp, { recursive: true, force: true }); }
+  } finally { await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

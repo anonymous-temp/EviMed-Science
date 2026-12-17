@@ -10,7 +10,7 @@ import { writtenDeliverableFiles } from "../src/agentRuns.mjs";
 
 async function workspace(t) {
   const root = await mkdtemp(path.join(tmpdir(), "os-deliverable-depth-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const workspaceDir = path.join(root, "workspace");
   await mkdir(workspaceDir, { recursive: true });
   return { root, project: { workspaceDir } };

@@ -28,7 +28,7 @@ test("text fallback treats a missing parent directory as a missing file", async 
   try {
     assert.equal(await readTextFileNoFollow(root, path.join(root, "absent", "state.json"), "fallback"), "fallback");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -60,7 +60,7 @@ test("a file removed while the workspace is being measured does not fail the mea
     assert.equal(total, 100, "the file that survived is counted and the one that vanished is skipped");
   } finally {
     fsPromises.lstat = realLstat;
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -83,7 +83,7 @@ test("a hard link cannot read a file that lives outside the workspace", async ()
   const ordinary = path.join(root, "ordinary.txt");
   await writeFile(ordinary, "ordinary content", "utf8");
   assert.equal(String(await readFileNoFollow(root, ordinary)), "ordinary content");
-  await rm(base, { recursive: true, force: true });
+  await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 test("a FIFO in the workspace is refused instead of blocking the request", async () => {
@@ -100,7 +100,7 @@ test("a FIFO in the workspace is refused instead of blocking the request", async
   ]);
   assert.notEqual(outcome, "blocked", "opening a FIFO must not wait for a writer");
   assert.ok(outcome instanceof HttpError && outcome.code === "not_a_file", `unexpected outcome: ${outcome}`);
-  await rm(root, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 test("resolveScopedPath keeps relative paths inside the workspace", async () => {
@@ -137,7 +137,7 @@ test("assertNoSymlinkPath refuses a symlinked root", async () => {
       (err) => err instanceof HttpError && err.code === "path_forbidden",
     );
   } finally {
-    await rm(parent, { recursive: true, force: true });
+    await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -150,7 +150,7 @@ test("scoped no-follow file helpers atomically write and read nested files", asy
     assert.equal(await readFileNoFollow(root, file, "utf8"), "second");
     assert.deepEqual((await readdir(path.dirname(file))).sort(), ["artifact.txt"]);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -166,7 +166,7 @@ test("exclusive scoped writes are atomic and never replace user files", async ()
     assert.equal(await readFileNoFollow(root, file, "utf8"), "bundled");
     assert.deepEqual((await readdir(path.dirname(file))).sort(), ["README.md"]);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -194,7 +194,7 @@ test("scoped no-follow file helpers reject final and parent symlinks without cha
     );
     assert.equal(await readFile(path.join(outside, "secret.txt"), "utf8"), "outside");
   } finally {
-    await rm(parent, { recursive: true, force: true });
+    await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -215,7 +215,7 @@ test("Linux scoped directory handles stay pinned when a path is replaced by an o
     await assert.rejects(() => readFile(path.join(outside, "pinned.txt"), "utf8"), (err) => err?.code === "ENOENT");
   } finally {
     await opened.handle.close();
-    await rm(parent, { recursive: true, force: true });
+    await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -273,7 +273,7 @@ test("Linux scoped reads survive a concurrent atomic replace of the same file", 
     await Promise.all([replaces, reads]);
     assert.equal(missing, 0);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -284,7 +284,7 @@ test("Linux descriptor checks do not accept a live file named like an unlinked o
   try {
     assert.equal(await readFileNoFollow(root, file, "utf8"), "present\n");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

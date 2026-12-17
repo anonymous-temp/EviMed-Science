@@ -40,7 +40,7 @@ test("binding a conversation to a specialist writes its capability beside the se
     const record = await sessions.put(f.project, "vcr-def", { mode: "specialist", agentId: "vcr-protocol", agentVersion: "1.2.2" });
     assert.equal(record.agentId, "vcr-protocol");
   } finally {
-    await rm(f.root, { recursive: true, force: true });
+    await rm(f.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -60,6 +60,6 @@ test("opening the kernel's window writes the bindings of conversations bound bef
     await assert.rejects(stat(f.file("open")), /ENOENT/);
     assert.equal(await f.manager.writeSessionBinding(f.project, "x", "../../etc"), false, "an id outside the closed shape is refused");
   } finally {
-    await rm(f.root, { recursive: true, force: true });
+    await rm(f.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

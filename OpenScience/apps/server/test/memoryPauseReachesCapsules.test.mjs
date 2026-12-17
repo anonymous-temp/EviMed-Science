@@ -88,7 +88,7 @@ test("the workspace-level capsule profile is emptied where a project holds one, 
     assert.equal((await lstat(f.profileFile)).mode & 0o777, 0o444);
     assert.deepEqual(await manager.withdrawCapsuleProfileFile(f.project), { withdrawn: false }, "and an empty one is left alone");
   } finally {
-    await rm(f.root, { recursive: true, force: true });
+    await rm(f.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -148,7 +148,7 @@ test("a launch under a recall pause mounts no learned and no capsule method, and
     manager.memoryPause = pauseOf({ unreadable: true }).read;
     await assert.rejects(manager.syncCapsuleMethods(f.project), { code: "product_state_unavailable" });
   } finally {
-    await rm(f.root, { recursive: true, force: true });
+    await rm(f.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -172,7 +172,7 @@ test("the composition root gives the runtime manager the researcher's switches f
     assert.deepEqual(await app.runtimeManager.memoryPause("u1", "other", "ses_trial"), { learning: true, recall: true, trial: true });
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

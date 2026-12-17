@@ -26,7 +26,7 @@ for (const learning of ['disabled','paused','enabled']) test(`native GEO selecti
       const body=JSON.parse(String(init.body));const input=JSON.parse(body.messages.at(-1).content);classified.push(input);
       return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify({choices:[{message:{content:input.query.includes('Unavailable classifier')?'invalid-json':JSON.stringify({agentId:input.query.includes('Explain')?'none':'geo-strategy',confidence:0.95})}}]})};
     }});
-  t.after(async()=>{app.runtimeManager.runtimes.clear();await app.close();await rm(dataDir,{recursive:true,force:true});await isolated.drop();});
+  t.after(async()=>{app.runtimeManager.runtimes.clear();await app.close();await rm(dataDir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });await isolated.drop();});
   await app.store.createUser('native-owner','test-native-password','Native owner');
   const address=await app.listen(0,'127.0.0.1');const base=`http://127.0.0.1:${address.port}`;
   const login=await fetch(`${base}/api/auth/login`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'native-owner',password:'test-native-password'})});

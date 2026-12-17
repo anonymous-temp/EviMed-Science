@@ -67,7 +67,7 @@ function managerOn({ root, maxGlobal = 1, maxPerUser = 4, stops = [], ledgerBusy
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), "os-background-yield-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   return {
     root,
     learning: await projectIn(root, "alice", LEARNING_PROJECT_ID),

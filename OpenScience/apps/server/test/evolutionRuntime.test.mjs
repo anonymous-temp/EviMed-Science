@@ -26,7 +26,7 @@ test('disposable executor enforces no-network/read-only input and scans cheating
     assert.ok(JSON.parse(aliases.output).issues.some(issue=>issue.code==='candidate_control_override'));
     const issues=JSON.parse(checked.output).issues.map(item=>item.code);for(const code of ['candidate_network_import_denied','candidate_constant_assert','candidate_constant_equality','candidate_exception_swallowed'])assert.ok(issues.includes(code));
     assert.equal((await fs.readdir(path.join(dataDir,'.openscience','evolution-controller'))).filter(name=>name.endsWith('.json')).length,0);
-  }finally{await controller.close();await fs.rm(dataDir,{recursive:true,force:true});}
+  }finally{await controller.close();await fs.rm(dataDir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 
 test('protocol 12 exposes only bounded candidate execution and refuses command selectors',async()=>{
@@ -42,5 +42,5 @@ test('protocol 12 exposes only bounded candidate execution and refuses command s
     const result=await client.execVerify({files:{'scripts/x.py':'value=1'},code:"print('verified')"});assert.equal(result.output,'verified');assert.equal(observed.candidateFiles['scripts/x.py'],'value=1');
     assert.ok(observed.mounts.includes('/workspace:ro,noexec,nosuid,nodev,size=1m'));
     await assert.rejects(()=>client.execVerify({files:{},code:'',imageId:'attacker-selected'}),error=>error.code==='extension_contract_invalid');
-  }finally{await server.close();await fs.rm(dataDir,{recursive:true,force:true});}
+  }finally{await server.close();await fs.rm(dataDir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });

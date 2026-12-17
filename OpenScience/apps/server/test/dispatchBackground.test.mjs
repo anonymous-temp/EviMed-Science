@@ -51,7 +51,7 @@ async function withStore(options, fn) {
     await fn({ store, project, ledger: async () => (await readFile(path.join(project.metaDir, "runs.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line)) });
   } finally {
     await store.closeProject(project);
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

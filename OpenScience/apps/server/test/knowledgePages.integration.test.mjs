@@ -398,6 +398,6 @@ test("documents are pushed, compiled by the engine, mirrored, read, edited and k
     // run's worker, which takes jobs of any account) — before the app closes its database pool.
     if (user) { try { await app.store.deleteUser(await app.store.userById(user.id)); } catch { /* the next run starts from a fresh account anyway */ } }
     if (listening) await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

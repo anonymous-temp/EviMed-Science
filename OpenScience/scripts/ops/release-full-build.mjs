@@ -184,7 +184,9 @@ export const WEB_DOCKERFILE = "deploy/web/Dockerfile";
 // 2026-12-11: the final stage copies `capability-skills/` beside `capabilities/` (the registry reads each SKILL.md from it, agentRegistry.mjs); nothing else changed.
 // 2026-12-11 (heap): one `ENV NODE_OPTIONS=--max-old-space-size=4096` and its comment above the build stage's web build, so `tsc && vite build`
 // does not end at V8's 2 GB default on a host below 15 GB (the serving host); the final stage does not inherit it. No other instruction changed.
-export const WEB_DOCKERFILE_SHA256 = "sha256:9fb59bedc40ccd0c281ecaf14e2c2ab907fa4528c95ff10f50f1020464527af0";
+// 2026-12-15: 6ed93c878 changes only the build stage to NODE_BUILD_IMAGE (Node 24.24.0 for DSH 0.3).
+// The runtime still uses the inspected NODE_BASE_IMAGE (Node 22.22.0).
+export const WEB_DOCKERFILE_SHA256 = "sha256:3de298e9e16cdf948a58f5f6912819aa17955512aa14e1b19a23a4fe99dd441f";
 export const WEB_INPUTS = Object.freeze([
   "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "deps-version.json",
   "apps/web/package.json", "apps/server/package.json", "packages/shared/package.json",

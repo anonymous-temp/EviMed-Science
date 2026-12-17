@@ -199,7 +199,7 @@ test("PROP-release-retention: whatever the trees, links and mounts, the plan rem
         const dated = times.filter(Boolean);
         assert.deepEqual(dated, [...dated].sort(), "dated trees are in build order");
       } finally {
-        await rm(path.dirname(dir), { recursive: true, force: true });
+        await rm(path.dirname(dir), { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       }
     },
   ), { numRuns: 60 });
@@ -281,7 +281,7 @@ esac
     assert.deepEqual([...await mountedReleases(releases)], ["a48c91c265af"]);
   } finally {
     process.env.PATH = saved;
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -332,7 +332,7 @@ test("a release's images are found under the names this deployment actually tags
 
 test("retention invoked through the deployment current symlink executes its CLI", async t => {
   const root = await mkdtemp(path.join(tmpdir(), "retention-current-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const script = fileURLToPath(new URL("../../../scripts/ops/release-retention.mjs", import.meta.url));
   await symlink(path.dirname(script), path.join(root, "current"));
   await assert.rejects(promisify(execFile)(process.execPath, [path.join(root, "current/release-retention.mjs"), "invalid-command"]),
@@ -360,7 +360,7 @@ test("a candidate still being prepared (no manifest yet, changed within the day)
     assert.ok(!result.remove.includes("0e7ae9316056"));
     assert.deepEqual(result.remove, ["86214a0d79a1"], "control: a manifest-less tree three days old is still removed");
   } finally {
-    await rm(path.dirname(dir), { recursive: true, force: true });
+    await rm(path.dirname(dir), { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -387,6 +387,6 @@ test("retention stands down while a build holds the preparation lock, and runs o
     }
     assert.equal(await preparationLockHeld(dir), false, "released: retention may run");
   } finally {
-    await rm(path.dirname(dir), { recursive: true, force: true });
+    await rm(path.dirname(dir), { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

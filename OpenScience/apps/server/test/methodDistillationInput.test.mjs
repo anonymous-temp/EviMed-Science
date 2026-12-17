@@ -319,7 +319,7 @@ const method = (id, name, description) => ({ id, payload: { status: "approved", 
 
 test("the related methods are the nearest to what the lesson is about, the files are read for their shape, and a similarity that fails leaves the most recent", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "evimed-distill-input-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const { project, run } = await projectWith(root);
   const library = Array.from({ length: 12 }, (_, index) => method(`method:learned:m${index}`, `m${index}`, `method number ${index}`));
   /** @type {any[]} */ const dispatched = [];
@@ -349,7 +349,7 @@ test("the related methods are the nearest to what the lesson is about, the files
 
 test("with the official tier in the loop, official methods join the related methods read-only, and a proposal to change one changes nothing", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "evimed-distill-official-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const { project, run } = await projectWith(root);
   const library = [method("method:learned:m0", "m0", "method number 0")];
   const official = { key: "official:daily:weekly", packId: "daily", methodId: "weekly", name: "official-daily-weekly", description: "周报", whenToUse: "写周报时",
@@ -384,7 +384,7 @@ test("with the official tier in the loop, official methods join the related meth
 
 test("a routine's peer is digested from its own ledger record, and the lesson's own project is never asked for", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "evimed-distill-peers-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const { project, run } = await projectWith(root);
   const peerRun = { ...run, id: "run_0", outputFiles: ["report/weekly.md"], artifacts: [] };
   const originalLines = (await (await import("node:fs/promises")).readFile(transcriptPath(project, run.id), 'utf8')).trim().split('\n').map(line => JSON.parse(line));
@@ -410,7 +410,7 @@ test("a routine's peer is digested from its own ledger record, and the lesson's 
 
 test("the tool order the distillation is shown is the run's executed trace when it has one, and the peer's is its own", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "evimed-distill-traces-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const { project, run } = await projectWith(root);
   const { persistToolTraces } = await import("../src/toolExecutionEdges.mjs");
   const completed = (/** @type {string} */ tool, /** @type {number} */ turn) => ({ role: "tool", turn, turnStartSeq: 1, seq: turn + 3, parts: [{ type: "tool", tool, status: "completed", input: {}, output: "ok" }] });
@@ -448,7 +448,7 @@ test("a script lesson is shown the program that recurred, with how often and the
 
   // Through execute: the sources are read from the account's occurrences, and a lesson whose occurrences are gone is not retried.
   const root = await mkdtemp(path.join(tmpdir(), "evimed-distill-script-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const { project, run: stored } = await projectWith(root);
   /** @type {any[]} */ const dispatched = [];
   const make = (/** @type {any[]} */ exemplars) => new MethodDistillationRuns({
@@ -506,7 +506,7 @@ test('pre-generation script jobs cannot adopt newer proven occurrences of the sa
 
 test('a pending lesson checks the retained transcript and feedback before sending any text to a model', async t => {
   const root = await mkdtemp(path.join(tmpdir(),'evimed-forget-input-'));
-  t.after(()=>rm(root,{recursive:true,force:true}));
+  t.after(()=>rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const {project,run} = await projectWith(root);
   const distillation = new MethodDistillationRuns({learning:{documents:{memoryForgetReader:async()=>false},listMethods:async()=>({items:[]})},
     dispatch:async()=>assert.fail('withdrawn evidence reached dispatch'),readResult:async()=>({status:'running'})});
@@ -525,7 +525,7 @@ test("renaming an official procedure cannot copy it into the personal library", 
 
 test("confirmed redo supplies just the version-bound correction context and rechecks it before applying", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "evimed-distill-redo-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const { project, run } = await projectWith(root);
   const proof = { replacementRunId: "redo", original: { versionId: "old", digest: "old-digest" },
     replacement: { versionId: "new", digest: "new-digest" }, useEventId: "export-event", source: "export" };

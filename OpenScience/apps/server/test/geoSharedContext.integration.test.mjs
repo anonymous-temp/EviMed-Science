@@ -18,7 +18,7 @@ async function setup(t, { shared = true, runtimeLockIsolation = false, poolMax =
   const isolated = await createGeoTestDatabase(process.env.OPEN_SCIENCE_TEST_POSTGRES_URL, 'geocontext');
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'geo-context-'));
   const accounts = new PostgresStore(loadConfig({ memoryRuntimeLockIsolationEnabled: runtimeLockIsolation, dataDir, databaseUrl: isolated.url, stateStore: 'postgres', databasePoolMax: runtimeLockIsolation ? poolMax : 1 }));
-  t.after(async () => { await accounts.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await accounts.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   for (const id of ['owner', 'editor']) await accounts.createUser(id, 'local-fixture-password', id);
   const owner = await accounts.userById('owner'), editor = await accounts.userById('editor');
   const project = await accounts.requireProject(owner, 'default'), personal = await accounts.requireProject(editor, 'default');

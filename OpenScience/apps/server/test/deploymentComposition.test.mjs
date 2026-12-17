@@ -69,7 +69,7 @@ test("the composition names exactly the tools the real launch withholds, over a 
     }
     assert.equal(rows, matrix.length);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

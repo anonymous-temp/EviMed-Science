@@ -39,7 +39,7 @@ export class ControlPlaneDatabase {
       env: { PATH: process.env.PATH, RSI_EXPORT_APP_ROOT: app, FAKE_QUERY_LOG: log, FAKE_ROWS: JSON.stringify(rows), OPEN_SCIENCE_RELEASE_ID: 'release-test.1', ...(databaseUrl ? { TEST_DATABASE_URL: databaseUrl } : {}) } })
     const queries = (await readFile(log, 'utf8').catch(() => '')).split('\n').filter(Boolean).map((line) => JSON.parse(line))
     return { status: done.status, stdout: done.stdout, stderr: done.stderr, document: done.status === 0 ? JSON.parse(done.stdout) : null, queries }
-  } finally { await rm(app, { recursive: true, force: true }) }
+  } finally { await rm(app, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) }
 }
 
 export const assertSucceeded = (/** @type {{status: number|null, stderr: string}} */ result) => assert.equal(result.status, 0, result.stderr)

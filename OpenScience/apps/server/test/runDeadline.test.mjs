@@ -75,7 +75,7 @@ test("E2-liveness-1 C-05 for any run and any number of restarts, the run is term
         checked += 1;
       },
     ), { numRuns: 200 });
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
   assert.equal(checked, 200, "the property ran its cases");
 });
 
@@ -92,7 +92,7 @@ test("E8-13 a run whose monitor runs out of polls is ended and its kernel turn i
     assert.deepEqual(stops, [f.binding.sessionId]);
     assert.equal(store.lifecycle.monitorTimeouts, 1);
     await store.closeAll();
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("E2-liveness-1 the monitor itself ends a run past its stored deadline on its next poll, whatever polls it has left", async () => {
@@ -115,7 +115,7 @@ test("E2-liveness-1 the monitor itself ends a run past its stored deadline on it
     assert.equal(store.lifecycle.deadlineEnded, 1);
     assert.deepEqual(stops, [f.binding.sessionId]);
     await store.closeAll();
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("C-03 a dispatch that takes over an adopted placeholder ends it through the finishing function: hooks run, its busy kernel turn is stopped first", async () => {
@@ -146,7 +146,7 @@ test("C-03 a dispatch that takes over an adopted placeholder ends it through the
     const ledger = (await store.readLedger(f.project)).events.filter((event) => event.event === "finished" && event.id === placeholder.id);
     assert.equal(ledger.length, 1);
     await store.closeAll();
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("C-24 a project whose ledger cannot be read at adoption is counted and retried by the next sweep, which gives its running run a monitor", async () => {
@@ -172,7 +172,7 @@ test("C-24 a project whose ledger cannot be read at adoption is counted and retr
     assert.equal(swept.unreadable, 0);
     assert.equal(store.monitors.has(run.id), true);
     await store.closeAll();
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("C-06 a dispatch lookup is three-valued: found, absent, or unknown when the ledger cannot be read", async () => {
@@ -186,7 +186,7 @@ test("C-06 a dispatch lookup is three-valued: found, absent, or unknown when the
     store.list = async () => { throw Object.assign(new Error("corrupt"), { code: "agent_runs_corrupt" }); };
     assert.equal((await store.findByDispatchId(f.project, "d-look")).state, "unknown");
     await store.closeAll();
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("C-06 the dispatch-failure paths and the learning evidence read never take a destructive or learning step on a failed ledger read", async () => {
@@ -234,7 +234,7 @@ test("INV-terminal-absorbing for any sequence of lifecycle operations after a ru
         await crash(store);
       },
     ), { numRuns: 200 });
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
   assert.ok(index >= 200);
 });
 
@@ -279,5 +279,5 @@ test("E2-A2 a waiting question is told once each way: published when first seen,
     await store.finishInternal(f.project, run.id, { status: "canceled", errorCode: "runtime_canceled", artifacts: [] });
     assert.deepEqual(told, ["wait:q1", "done:q1", "wait:q2", "done:q2"]);
     await store.closeAll();
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

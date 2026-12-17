@@ -157,7 +157,7 @@ test("official methods are written as read-only cards beside the selection, and 
     assert.ok(selection.methods.every((entry) => entry.reason !== null || !entry.directory.startsWith("_om")));
     assert.equal(selection.leftOut[0].reason, "personal_method");
     assert.deepEqual(capsules.official.noted, ["offered:2", "leftOutPersonal:1"]);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("a deployment with no official packs mounts exactly what it always did", async () => {
@@ -168,7 +168,7 @@ test("a deployment with no official packs mounts exactly what it always did", as
     assert.equal(result.count, 0);
     assert.deepEqual(result.official, []);
     assert.equal(existsSync(directory), false);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 // ------------------------------------------------------------------- the tier in the loop (plan 2026-11-04 §5.4 defect 14)

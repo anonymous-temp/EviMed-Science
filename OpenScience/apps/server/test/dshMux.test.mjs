@@ -393,7 +393,7 @@ test("the mux dials over a unix socket the same way the unary path does", async 
     controller.abort();
     mux.close();
     await server.close();
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

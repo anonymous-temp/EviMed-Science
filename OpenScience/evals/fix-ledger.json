@@ -4976,6 +4976,58 @@
   "note": "Counterexample: a dropped first read used to mark the file failed; now the second read captures it. Positive control: a 404 is not asked again. Reads are read-only, so repeating them is safe; at most three tries, 30 s each, inside the overall capture deadline."
  },
  {
+  "id": "CMD1213-RC5-INSTALLATION-BOUND",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(runtime): the runtime YAML security walk fits DSH 0.2.2-rc.5's installed closure, with headroom, and still refuses one above it",
+  "class": "budget",
+  "source": [
+   "PR #40 CI 2026-12-13 (DSH 0.2.2-rc.5 port): seams failed with runtime_yaml_security: installation entry bound; the rc.5 closure (673 reachable packages for linux x64 glibc) has 100,488 entries against a 100,000-entry ceiling"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runtimeYamlSecurity.test.mjs::the installation bound counts directories and skipped links across the entire rc.5 tree",
+  "note": "Counterexample: a reconstructed 100,488-entry tree was refused before; 125,001 entries must still be refused. Positive control: 100,488 and 125,000 entries pass and the final parser is found through the ceiling. Re-measure on the next closure change."
+ },
+ {
+  "id": "DSH03-TOOL-CAPTURE",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(port): prepare scoped tools before synchronous DSH capture",
+  "class": "lifecycle",
+  "source": [
+   "The 0.3 loop captures getAll(agent) before assembly and no longer awaits tools.resolve. A delayed grant was absent from the first request."
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/toolResolution.test.mjs::the pinned loop claims real inbox input and both presents and executes a first-request grant",
+  "note": "Premature capture misses the tool. The real loop presents and executes it after asynchronous preparation, keeps it for a steer, removes it on a queued followup and sends nothing on failure."
+ },
+ {
+  "id": "DSH03-YAML-FOLD",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(ops): read wrapped inline scalars in native profile dumps",
+  "class": "parsing",
+  "source": [
+   "The 0.3 CLI wraps long tagged expressions in the rendered profile. The row scanner rejected their continuations."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/kernelDefaults.test.mjs::wrapped scalar values match one-line dumps without absorbing adjacent keys",
+  "note": "Both sequence and mapping values retain the same text. Unexpected nested keys still fail the scan."
+ },
+ {
+  "id": "DSH03-RETRY",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(domain): match the native retry classification for invalid tool arguments",
+  "class": "error-mapping",
+  "source": [
+   "The 0.3 native retry defaults include INVALID_TOOL_ARGUMENTS which the gateway had omitted."
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/kernelRetryDefaults.test.mjs::N4: every code the kernel retries by default is retried by the platform policy",
+  "note": "Check all native retry codes against the platform policy. Keep the existing retry bound and non-retryable controls."
+ },
+ {
   "id": "R2-1215-OUTPUT-OWNER",
   "commit": null,
   "date": "2026-12-15",
@@ -5014,6 +5066,213 @@
   "test": "scripts/ops/test/researchRelease.test.mjs::only observed delivery failures shared by the same tool are repair items",
   "note": "Across the roster a shared loss with independent usable evidence can qualify. Missing candidate files, broken captures, new losses and unusable reviews hold. Critical-error accounting is unchanged.",
   "class": "guard"
+ },
+ {
+  "id": "DSH03-1215-ROUTE-DEGRADES",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(socket): an unavailable native route lookup leaves the turn unrouted instead of failing it",
+  "source": [
+   "Live golden-frame recording on the 0.3.0-rc.2 staging stack, 2026-12-15 13:3xZ: the release-gate disposable project's capsule route lookup answered 401 and the port's tool preparation failed every turn before the model was asked (usage reservations 0). The 0.2.2 policy degraded and went on unrouted; production's release receipt mints in the same kind of project."
+  ],
+  "kind": "property",
+  "test": "packages/socket/test/consistency.test.mjs::authenticated module primary grants ordinary GEO writes only for the initiating root turn",
+  "note": "Counterexample: the route lookup throws (401, unavailable) -> the step is still sent, unrouted, and grants neither the specialist tool nor module writes. Cancellation still ends the turn before any request.",
+  "class": "guard"
+ },
+ {
+  "id": "PUBLIC-SOURCE-1215-CHUNK-FLUSH",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(server): flush accepted download chunks before closing a truncated response",
+  "source": [
+   "Node 24.24.0 reset the client connection before the first accepted chunk reached it in the gene expression and Europe PMC gateway tests."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/publicSourceGatewayOutcomes.test.mjs::a chunked download preserves every accepted byte and terminates only a complete response",
+  "note": "At three chunk boundaries the exact limit arrives intact. One excess byte leaves the same prefix, an incomplete response and one over-limit failure.",
+  "class": "guard"
+ },
+ {
+  "id": "DSH03-1215-WEB-RECIPE",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(ops): align the reviewed web recipe digest with the DSH 0.3 build stage",
+  "source": [
+   "Thirteen release-full-build tests rejected the recipe after 6ed93c878 split the Node build and serving stages. The recorded digest matched its parent."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/release-full-build.test.mjs::the only accepted full-Web recipe is the reviewed in-image dependency and artifact flow",
+  "note": "The exact recipe builds on Node 24.24.0 and serves from the inspected runtime base. A modified recipe still fails before any build.",
+  "class": "guard"
+ },
+ {
+  "id": "DSH03-1215-SCHEDULE-QUOTES",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(port): use product quotation marks in schedule recommendations",
+  "source": [
+   "The frontend copy rule found corner quotes in all eight new schedule recommendation prompts on the DSH 0.3 port."
+  ],
+  "kind": "property",
+  "test": "apps/web/src/app/copyRules.test.ts::holds the conversation language pack to the same rules",
+  "note": "The daily brief proves the schedule namespace is scanned. Every translated string passes the existing quotation check without changing the pinned upstream dictionary.",
+  "class": "guard"
+ },
+ {
+  "id": "VCR-1216-FIT-DECISION-PROVIDER",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(vcr): ask the configured decision provider for the patient-matching typed fit",
+  "source": [
+   "The typed fit always called TypeSafe Jev whatever OPEN_SCIENCE_DECISION_PROVIDER said. TypeSafe answers HTTP 451 to the Beijing host, so production switched the fit off and ranked by rerank alone."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/patientMatchingDecisionProvider.test.mjs::property: every fit request goes to the configured provider with its own model and key, and the reply names both (200 configurations)",
+  "note": "The pre-fix routing replayed under a dashscope configuration fails the oracle; the current path passes it. Bailian 404, 429 and timeout leave every unanswered candidate unscored and the rerank order standing. The triallink-3 fusion weights were fitted on Jev readings and are unchanged pending a Bailian measurement.",
+  "class": "guard"
+ },
+ {
+  "id": "OPS-1216-ENGINE-INIT",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(deploy): specialist engines run under an init that reaps zombie health checks",
+  "source": [
+   "Release-3 evaluation 2026-12-16: staging engine containers held 187-189 of 192 pids in zombie python processes left by timed-out health checks (uvicorn is PID 1 and never reaps); research-topic hit pids.max 5800 times, so engine jobs could not fork (topic jobs failed, peer-review/MR/ADR engines never started)."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/engineInit.test.mjs::every pid-limited specialist engine with a health check runs under an init that reaps zombies",
+  "note": "Counterexample: removing init from any pid-limited engine fails the property. Production engines sat at 2-6 pids only because they saw little load.",
+  "class": "guard"
+ },
+ {
+  "id": "MCP-1216-STATUS-HOLD",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(mcp): hold a managed job's status call server-side while the job is still working",
+  "source": [
+   "Live 2026-12-15/16: a meta-analysis run issued 836 model requests (about 15M input tokens, CNY 15) polling a queued engine job with no or short waitSeconds; an ADR run polled 73 times. Each still-queued answer came back at once and cost a full model turn."
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_status_hold.py::test_a_working_answer_is_never_returned_before_the_hold_and_no_wait_outlives_its_bound",
+  "note": "Counterexample: test_counterexample_a_three_hour_queue_costs_about_ninety_turns_not_thousands (hold patched to 0 gives more than 5000 turns for a three-hour queue; with the hold at most 94). Positive controls: an ended job is answered at the read that sees it end, and hold 0 keeps the previous wait. The hold grows 30/60/90/120 s per job and stays inside the kernel's 180 s MCP tool-call timeout; notifications/cancelled releases a held call. Enumerated cases (stdlib), since hypothesis is not installed on the dev box.",
+  "class": "guard"
+ },
+ {
+  "id": "OPS-1216-QUALIFICATION-LABEL",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(ops): a missing paired research proof is a label at the switch; a failing proof still stops it",
+  "source": [
+   "Release 3 switch 2026-12-16 13:21Z: host-release-switch refused evimed-748ac619366a-1 ('missing-or-invalid-proof') because no paired A/B proof existed; owner 12-16 ruled out A/B evaluations for releases and 10-04 ruled receipts are labels, not gates. The switch went through with a host-side owner override."
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/researchQualificationLabel.test.mjs::counterexample kept: a proof that exists and fails still stops the switch",
+  "note": "No proof: the switch continues and prints a label. A proof that fails: refused unless shared/ops-source-<rev>/qualification/OWNER-OVERRIDE names the decision.",
+  "class": "guard"
+ },
+ {
+  "id": "OPS-1216-WALK-IMAGE",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(ops): the release walk image can be named by the operator",
+  "source": [
+   "Release 748a 2026-12-16: the post-switch UI walk could not register an account inside the DSH 0.3 runtime image (Node 24.24); it was run by hand from the 673c runtime image. Follow-up release f4242c77b1b1 walked with EVIMED_SWITCH_WALK_IMAGE and registered its account."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/hostReleaseSwitch.test.mjs::the operator can name the image the walk runs in; without it the walk uses the release's runtime image (2026-12-16)",
+  "note": "Default unchanged: the walk runs in the release's own runtime image (OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE from the live web). Removal: when the walk registers inside the 0.3 runtime image (repair-list-1216 #19), drop the override from the release kit.",
+  "class": "config"
+ },
+ {
+  "id": "OPS-1216-REFUSAL-CAUSE",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(ops): a refused switch names what the live release answered about work in flight",
+  "source": [
+   "Follow-up release f4242c77b1b1 2026-12-16 15:25Z and 15:27Z: the switch refused twice with 'maintenance activity is unknown' although the window's own status read showed the lease owned and drained; the cause was swallowed. The third window passed ('nothing in flight')."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/hostReleaseSwitch.test.mjs::a maintenance switch refuses unknown activity and preserves the lease when health or release fails",
+  "note": "The refusal is unchanged (unknown activity under a lease still stops the switch); it now prints the answer: HTTP status, or the state, lease, activity and blockers that were not owned and drained.",
+  "class": "error-mapping"
+ },
+ {
+  "id": "DEPS-1216-SEMVER",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(deps): semver 5.7.3 under ali-oss's urllib — GHSA-rfgr-cjwv-66j6 failed the dependency audit",
+  "class": "dependency",
+  "source": [
+   "main CI 2026-12-16 13:42Z (web: Audit production dependencies): semver 5.7.2 via apps/server > ali-oss 6.23.0 > urllib 2.44.1 > default-user-agent > os-name > win-release; patched in 5.7.3 (same major, same API)."
+  ],
+  "kind": "not-property-testable",
+  "reason": "dependency"
+ },
+ {
+  "id": "ENGINE-1216-RUN-ENDED",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(gateway): an engine job whose conversation is over stops at its next model call",
+  "source": [
+   "Repair list 2026-12-16 #11 (seen live 12-15/16): a specialist job kept running after its run or account ended, held the engine's single slot for up to the three-hour wall clock, later runs waited 'queued' through their whole budget, and an orphaned meta-analysis job spent 836 model requests (CNY 15.35) nobody read."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/engineRunLiveness.test.mjs::another conversation's live run does not keep a job whose own conversation is over",
+  "note": "The gateway refuses an engine credential (403 model_gateway_engine_run_ended) once every run of the job's conversation has been terminal for 10 minutes, or the account, project or conversation is gone; a continuation (another live run of the same conversation) keeps it, an unknown or runless credential is never refused, and a store that cannot answer stops nothing. Engines fail fast on the refusal (bounded 3-5 retries), which ends the job and frees the slot; no engine image changes. Remaining from #11b: an explicit cancel for jobs still queued for a slot.",
+  "class": "lifecycle"
+ },
+ {
+  "id": "OPS-1216-BACKUP-CADENCE",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(backup): a sidecar restart waits for the backup cadence, and backups run at the lowest CPU priority",
+  "source": [
+   "Release evimed-77861e6b4788-1 2026-12-16: every release switch recreates the backup sidecar and each start took a full data archive at once (one finished 17:24Z, the 18:20Z switch began the next), over an hour at normal priority on the 4-core host beside a scheduled pg_dump; runtime starts timed out at 120 s (a 104-122 s stall inside the start) and the live check failed four times until the backups were reniced."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/backupSchedulerCadence.test.mjs::a start within the interval after the last success waits for the cadence and takes no archive",
+  "note": "The scheduler's first cycle waits until lastSuccessAt + interval (run-once is unchanged); a deployment with no success or an older one backs up at once (positive control). Backup children get os.setPriority 19. Open: the host units' pg_dump runs inside the postgres container at normal priority (docker exec), at 02:47/03:31 Beijing time.",
+  "class": "lifecycle"
+ },
+ {
+  "id": "CI-1216-NODE-BASE-MIRROR",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(ci): the extension SDK build uses the pinned node base under whichever registry name the daemon holds",
+  "source": [
+   "PR #41/#42 web CI 2026-12-16, 'Prepare immutable extension acceptance inputs' failed in 4 of 6 runs: the runner's Docker Hub login was refused ('incorrect username or password', then 'too many failed login attempts'); the cowork build recovered on the docker.m.daocloud.io mirror (overlay/build.sh), the SDK build's FROM then pulled the same digest from Docker Hub and failed, skipping product-state, billing, extension-boundary, compatibility, compliance, audit and frontend steps."
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/prepareExtensionAcceptance.test.mjs::the SDK build uses the pinned node base under whichever name the daemon holds it (Docker Hub refused the runner, 2026-12-16)",
+  "note": "Same bytes either way (pinned by digest); Docker Hub's name first; neither held keeps the old behaviour.",
+  "class": "dependency"
+ },
+ {
+  "id": "CI-1216-SDK-FIXTURE-NODE24",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(ci): the extension SDK fixture runs on Node 24.24, as the DSH 0.3 kernel it installs requires",
+  "source": [
+   "PR #42 web CI 2026-12-16 (run 49917135030), once the node base resolved: the extension SDK fixture installed @deepseek-ai/dsh@0.3.0-rc.2 on node:22.23.2 (npm EBADENGINE: required ^24.22.3 || >=26.13.1) and stopped with fixture_kernel_closure_differs against kernel-closure-times-0.3.0-rc.2.json. The DSH 0.3 port moved the runtime image and CI to Node 24.24.0 but not this fixture base; no 0.3 CI run had reached the step before."
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/prepareExtensionAcceptance.test.mjs::the SDK fixture runs the Node line the pinned kernel requires, by digest on both platforms (DSH 0.3: ^24.22.3)",
+  "note": "ACCEPTANCE_SDK_NODE_BASES = node:24.24.0-bookworm-slim by per-platform digest (amd64 987aaf3d, arm64 e373d4d3), pulled from Docker Hub then the mirror when the daemon holds neither; the Cowork vendor build keeps its Node 22 base.",
+  "class": "dependency"
+ },
+ {
+  "id": "CI-1216-CLOSURE-PLATFORM",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(ci): the SDK fixture's closure check accepts a member npm skips because the package itself excludes this platform",
+  "source": [
+   "PR #42 web CI 2026-12-16 (run 49928178969), on Node 24: the SDK fixture still stopped with fixture_kernel_closure_differs. Reproduced on the dev box with kernel-install.mjs install: 378 dsh packages installed against 379 recorded; the one missing is @deepseek-ai/dsh-cua-macos (os: [\"darwin\"]), which npm skips on Linux while the lock-only closure records it. Every installed name and version matched the record."
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/kernelInstallCutoff.test.mjs::a closure member whose own os/cpu fields exclude the platform is the one npm may skip (2026-12-16: dsh-cua-macos)",
+  "note": "A recorded member absent from the install is accepted only when its own os/cpu fields (npm view, one field per call) exclude this platform; every other difference in count, name or version still refuses.",
+  "class": "dependency"
  }
  ]
 }

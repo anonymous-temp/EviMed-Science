@@ -28,7 +28,7 @@ before(async () => {
   vcr = composeVcr({ config: { vcrEnabled: true, vcrAudience: 'all', vcrDataPlaneDir: directory, deepseekBaseUrl: origin, vcrProviderAgreements: true }, productDatabase: database });
   await vcr.store.ready();
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 const consent = '患者本人可理解研究内容并签署知情同意';
 const CHART_1 = `患者王小明，电话 13812345678。年龄 62 岁，肌酐 1.2 mg/dL。${consent}。`;
@@ -280,7 +280,7 @@ test('the overwrite replaces a file in place, refuses a symlink and a location o
     await assert.rejects(shredPlaneFile(dir, 'studies/std_x/documents/link.txt'));
     assert.equal(await fs.readFile(path.join(dir, 'outside.txt'), 'utf8'), 'keep', 'a symlink is never followed');
     await assert.rejects(shredPlaneFile(dir, '../elsewhere.txt'), { code: 'vcr_data_plane_location_outside' });
-  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+  } finally { await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('a source-less history-only subject withdraws through the composed data plane and disappears from JSON and CSV', options, async () => {

@@ -61,7 +61,7 @@ before(async () => {
 after(async () => {
   if (database) await database.close();
   await isolated?.drop();
-  if (plane) await fs.rm(plane, { recursive: true, force: true });
+  if (plane) await fs.rm(plane, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 const numbered = new Map();

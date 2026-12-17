@@ -41,7 +41,7 @@ async function mount(ids, { suite = false } = {}) {
   const runtime = new ToolRuntime(ctx)
   // Since DSH 0.2.2 a call runs through the composition's selected executor, not ToolRuntime itself (see
   // harness-port's test/helpers/nativeExecutor.mjs), so the scope mounts the native one the kernel's preset carries.
-  ctx.plugin(await loadHarnessModule('@deepseek-ai/dsh-tool-executor-native'))
+  ctx.plugin(await loadHarnessModule('@deepseek-ai/dsh-tool-registry-native'))
   const agent = { ctx, session: { id: 'composition-test', requestHeader: () => ({ config: {} }) } }
   const calls = []
   await ctx.plugin({ name: 'host-adapter', apply: (scoped) => { scoped.provide('evimedResearchAdapter', fakeAdapter(hostPort.registerResearchConfiguration, calls)) } })

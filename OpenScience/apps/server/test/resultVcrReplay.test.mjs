@@ -16,7 +16,7 @@ const scenario = { riskRatio: 3.9, confidenceLimit: 1.8, scale: "risk_ratio" };
 
 async function fixture(t, { input = { scenario }, engine = null, cancelWaitMs = 20, method = "comparator.evalue" } = {}) {
   const rootDir = await mkdtemp(path.join(os.tmpdir(), "evimed-vcr-replay-"));
-  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  t.after(() => rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: "p", userId: "owner", rootDir, workspaceDir: path.join(rootDir, "workspace"),
     baseDir: path.join(rootDir, "workspace"), metaDir: path.join(rootDir, "metadata") };
   const scope = { userId: "member", projectId: "p", jobId: "job_1", method, recipeDigest: "" };

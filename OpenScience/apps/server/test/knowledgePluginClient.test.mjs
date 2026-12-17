@@ -18,7 +18,7 @@ before(async () => {
   tokenFile = path.join(dir, "token");
   await writeFile(tokenFile, "test-only-token-one\n", { mode: 0o600 });
 });
-after(async () => { await rm(dir, { recursive: true, force: true }); });
+after(async () => { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 const HASH = "a".repeat(64);
 

@@ -313,7 +313,7 @@ async function withBoundRun(/** @type {(context: any) => Promise<void>} */ fn, a
     await fn({ project, binding, store, dispatched, append, write });
   } finally {
     await store.closeProject(project);
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -619,7 +619,7 @@ async function withOutcomeFixture(/** @type {Record<string, any>} */ options, /*
     await fn({ project, binding, store, start, append, write, announcements });
   } finally {
     await store.closeProject(project);
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

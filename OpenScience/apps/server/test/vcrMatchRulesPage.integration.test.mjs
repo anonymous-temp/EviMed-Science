@@ -39,7 +39,7 @@ before(async () => {
   vcr = composeVcr({ productDatabase: database, fetchImpl, dataSemantics: () => semantics, config: { vcrEnabled: true, vcrAudience: "all", vcrDataPlaneDir: await fs.realpath(path.join(directory, "plane")), deepseekBaseUrl: "https://api.example.org", deepseekApiKey: "test", deepseekModel: "deepseek-flash", vcrProviderAgreements: true } });
   await vcr.store.ready();
 });
-after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true }); });
+after(async () => { await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 test("sixty people screened by rules: the page is 25 with the whole table's counts, a verdict narrows it, and the file holds everyone", options, async () => {
   const study = await vcr.store.createStudy({ userId: "owner", projectId: "project", name: "Table", question: "q", dataTier: "T1" });

@@ -74,7 +74,7 @@ test("through the server: a retraction the frontier recorded reaches a result by
   } finally {
     await app.store.database.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])", [created]).catch(() => {});
     await app.close().catch(() => app.store.close());
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -98,6 +98,6 @@ test("through the server: with no account named by a test the record belongs to 
     assert.deepEqual(owners.rows.map((/** @type {any} */ row) => row.user_id), [PLATFORM_PUBLISHER_USER_ID]);
   } finally {
     await app.close().catch(() => app.store.close());
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

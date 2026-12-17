@@ -14,7 +14,7 @@ const MODE = file => fs.stat(file).then(stat => stat.mode & 0o777);
 
 async function world(t) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'vcr-stage-')));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const plane = path.join(root, 'plane');
   await fs.mkdir(path.join(plane, 'studies', STUDY, 'incoming'), { recursive: true });
   const raw = path.join(plane, 'studies', STUDY, 'incoming', 'upload.upload');

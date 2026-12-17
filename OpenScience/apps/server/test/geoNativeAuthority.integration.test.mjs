@@ -19,7 +19,7 @@ async function setup(t, poolMax = 4, { adopt = undefined, kernel = null } = {}) 
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'geo-native-authority-'));
   const config = loadConfig({ dataDir, databaseUrl: isolated.url, stateStore: 'postgres', devAuth: true, geoEnabled: true, geoAudience: 'all', databasePoolMax: poolMax, databaseConnectionTimeoutMs: 500 });
   const accounts = new PostgresStore(config);
-  t.after(async () => { await accounts.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await accounts.database.close(); await isolated.drop(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   for (const id of ['owner', 'editor', 'viewer', 'reviewer']) await accounts.createUser(id, 'local-fixture-password', id);
   const users = Object.fromEntries(await Promise.all(['owner', 'editor', 'viewer', 'reviewer'].map(async id => [id, await accounts.userById(id)])));
   const control = await accounts.requireProject(users.owner, 'default'), personal = await accounts.requireProject(users.editor, 'default');

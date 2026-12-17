@@ -29,7 +29,7 @@ const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 async function scratch(t) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "evimed-ov-backup-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   return directory;
 }
 
@@ -177,12 +177,20 @@ async function cycleFixture(t, env = {}) {
   const passphrase = path.join(root, "passphrase");
   await writeFile(passphrase, "test-only-backup-passphrase-0123456789abcdef\n", { mode: 0o600 });
   const log = path.join(root, "docker.log");
-  const saved = { ...process.env };
-  t.after(() => { process.env = saved; });
-  Object.assign(process.env, {
+  // Replacing process.env detaches later PATH edits from the environment inherited
+  // by spawn on Node 24.24. Restore each variable in place so every cycle uses the fake.
+  const overrides = {
     PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAKE_DOCKER_LOG: log, FAKE_DOCKER_PYTHON: python,
     FAKE_DOCKER_VOLUMES: JSON.stringify({ "web_evimed-openviking-data": volume, "evimed-openviking-restored": restoredVolume }), ...env,
+  };
+  const saved = new Map([...Object.keys(overrides), "FAKE_DOCKER_FAIL"].map(key => [key, process.env[key]]));
+  t.after(() => {
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   });
+  Object.assign(process.env, overrides);
   const config = openVikingBackupConfig({
     OPEN_SCIENCE_OPENVIKING_BACKUP_ENABLED: "true", OPEN_SCIENCE_OPENVIKING_BACKUP_DIR: path.join(root, "archives"),
     OPEN_SCIENCE_OPENVIKING_BACKUP_STATUS_DIR: path.join(root, "status"), OPEN_SCIENCE_BACKUP_PASSPHRASE_FILE: passphrase,
@@ -423,5 +431,5 @@ test("operator CLIs execute when invoked through the serving release symlink", a
       assert.equal(result.status, status, script);
       assert.match(`${result.stdout}${result.stderr}`, message, script);
     }
-  } finally { await rm(directory, { recursive: true, force: true }); }
+  } finally { await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

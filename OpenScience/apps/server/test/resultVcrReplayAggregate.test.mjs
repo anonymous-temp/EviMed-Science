@@ -25,7 +25,7 @@ const expectedReplicates = {
  'design.grid': 20000, 'design.dose': 5000, 'design.win_ratio': 20000, 'population.literature': null, 'evidence.pool': null,
 };
 for (const [method,scenario] of Object.entries(scenarios)) test(`global aggregate replay freezes ${method} without a study or patient table`,async t=>{
- const root=await mkdtemp(path.join(tmpdir(),'vcr-aggregate-'));t.after(()=>rm(root,{recursive:true,force:true}));
+ const root=await mkdtemp(path.join(tmpdir(),'vcr-aggregate-'));t.after(()=>rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
  const project={id:'project',userId:'owner',rootDir:root,workspaceDir:path.join(root,'workspace'),metaDir:path.join(root,'meta')};
  await mkdir(path.join(project.workspaceDir,'result-replays/job'),{recursive:true});await mkdir(project.metaDir,{recursive:true});
  const bytes=Buffer.from(JSON.stringify({scenario,seed:73,replicates:500}));await writeFile(path.join(project.workspaceDir,'result-replays/job/input.json'),bytes);

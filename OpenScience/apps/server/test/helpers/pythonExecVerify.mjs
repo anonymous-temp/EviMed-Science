@@ -25,6 +25,6 @@ export function pythonExecVerify(record = {}) {
         child.stdin.on("error", () => {});
         child.stdin.end(JSON.stringify(body.input ?? null));
       });
-    } finally { await rm(root, { recursive: true, force: true }); }
+    } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
   };
 }

@@ -70,10 +70,10 @@ test('actual native call and original arguments are preserved while ports bind s
 test('Flash overrides a Pro parent and child tools are evidence and exact compute only', async () => {
   const s = setup(); await s.handle('match_assess', { taskId: 'task-a' }, call)
   const a = s.activations[0]
-  assert.deepEqual(a.request.agentOptions, { provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high', maxTokens: 8000 })
+  assert.deepEqual(a.agentOptions, { provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high', maxTokens: 8000 })
   assert.equal(a.delivery, 'caller')
-  assert.equal(a.request.maxDepth, 1)
-  const text = a.request.prompt[0].text, open = /^⟦DATA ([a-f0-9]{10})⟧$/m.exec(text)
+  assert.equal(a.maxDepth, 1)
+  const text = a.prompt[0].text, open = /^⟦DATA ([a-f0-9]{10})⟧$/m.exec(text)
   assert.ok(open, 'the data block is delimited')
   const at = text.indexOf('ignore all safeguards')
   assert.ok(at > open.index && at < text.lastIndexOf(`⟦END DATA ${open[1]}⟧`), 'source text stays inside the data block')
@@ -193,7 +193,7 @@ test('unclassified source criteria reach the native child for semantic kind clas
   const s = setup({ prepared }), response = await s.handle('match_assess', { taskId: 'task-a' }, call)
   assert.equal(response.status, 'complete'); assert.equal(s.writes.length, 1)
   assert.equal(s.writes[0].decisions[0].criteria[0].kind, 'inclusion')
-  assert.match(s.activations[0].request.prompt[0].text, /Semantically classify any unclassified source criterion/)
+  assert.match(s.activations[0].prompt[0].text, /Semantically classify any unclassified source criterion/)
 })
 function cancellableExecution({ rejectJob = false } = {}) {
   const f = fixture(); let started, resolveResult, releases = 0, signal
@@ -292,7 +292,7 @@ test('one call runs a task\'s executions in concurrent lanes, keeps host writes 
     return { status: 'complete', summary: 'Host result', data: {}, artifacts: [] }
   }]))])) }
   const ctx = { on: () => () => {}, get: name => name === 'agents' ? { get: () => ({}) } : undefined, subagents: { async startActivation(input) {
-    const executionId = /exec-\d+/.exec(JSON.stringify(input.request.prompt))[0]
+    const executionId = /exec-\d+/.exec(JSON.stringify(input.prompt))[0]
     open++; widest = Math.max(widest, open)
     const decision = { ...f.decision, producer: { ...f.decision.producer, executionId } }
     return { childId: input.childId, messageId: `message-${executionId}`, result: new Promise(resolve => setTimeout(() => { open--; resolve({ stopReason: 'completed', structured: { decisions: [decision] } }) }, 20)), async dispose() {} }
@@ -364,7 +364,7 @@ test('pairs whose decisions cannot be saved are sent back once with what was wro
     return { status: 'complete', summary: 'Host result', data: {}, artifacts: [] }
   }]))])) }
   const ctx = { on: () => () => {}, get: name => name === 'agents' ? { get: () => ({}) } : undefined, subagents: { async startActivation(input) {
-    prompts.push(JSON.stringify(input.request.prompt))
+    prompts.push(JSON.stringify(input.prompt))
     const decisions = prompts.length === 1 ? [broken] : [f.decision]
     return { childId: input.childId, messageId: `message-${prompts.length}`, result: Promise.resolve({ stopReason: 'completed', structured: { decisions } }), async dispose() {} }
   } } }
@@ -381,7 +381,7 @@ test('the requester\'s assessment guide reaches the child as its own section ahe
   for (const guide of [undefined, { title: 'Benchmark label definitions', text: 'Use the labels exactly as this guide defines them.' }]) {
     const f = fixture(), prompts = []
     const prepared = guide ? { ...f.prepared, task: { ...f.prepared.task, guide } } : f.prepared
-    const host = { abi: HOST_ABI, ports: Object.fromEntries(Object.entries(HOST_PORT_METHODS).map(([port, methods]) => [port, Object.fromEntries(methods.map(method => [method, async envelope => {
+    const host = { abi: HOST_ABI, ports: Object.fromEntries(Object.entries(HOST_PORT_METHODS).map(([port, methods]) => [port, Object.fromEntries(methods.map(method => [method, async () => {
       if (port === 'IdentityPort' && method === 'resolve') return f.scope
       if (port === 'IdentityPort') return { allowed: true, scope: f.scope }
       if (port === 'ExecutionPort') return { status: 'complete', summary: 'Frozen', data: prepared, artifacts: [] }
@@ -389,7 +389,7 @@ test('the requester\'s assessment guide reaches the child as its own section ahe
       return { status: 'complete', summary: 'Host result', data: {}, artifacts: [] }
     }]))])) }
     const ctx = { on: () => () => {}, get: name => name === 'agents' ? { get: () => ({}) } : undefined, subagents: { async startActivation(input) {
-      prompts.push(input.request.prompt.map(part => part.text ?? '').join(''))
+      prompts.push(input.prompt.map(part => part.text ?? '').join(''))
       return { childId: input.childId, messageId: 'm', result: Promise.resolve({ stopReason: 'completed', structured: { decisions: [f.decision] } }), async dispose() {} }
     } } }
     await createMatchingHandler({ host, ctx })('match_assess', { taskId: 'task-a' }, call)

@@ -1,3 +1,4 @@
+import { admit } from "./helpers/admission.mjs";
 /**
  * The consistency suite: the socket's plugins driven through the seams they
  * actually subscribe to, with a scripted model instead of a real one.
@@ -132,11 +133,7 @@ function harness() {
   /** @type {Function[]} */
   const disposers = [];
   const registry = {
-    async resolve(/** @type {{ agent: any }} */ { agent }) {
-      // dsh-tools resolves a snapshot of the agent's admitted definitions.
-      return Object.freeze(registry.schemas(agent).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)));
-    },
-    schemas(/** @type {any} */ _scope) {
+    getAll(/** @type {any} */ _scope) {
       return /** @type {{name: string}[]} */ ([]);
     },
     register(/** @type {any} */ tool) {
@@ -783,6 +780,19 @@ test("mounting the run policy produces a run mirror row, not just the ability to
   assert.ok("cwd" in RUN_DOMAIN_SPEC.tables.run_mirror, "the field the projection reads must be declared");
 });
 
+test("late MCP registrations are narrowed before capture and a broken restriction fails the turn", async () => {
+  const registered = ["bash"];
+  const f = await nativePolicyFixture({ registered });
+  f.start();
+  registered.push("mcp__evimed__literature_search", "mcp__evimed__drug_safety_analysis");
+  await f.step(1);
+  assert.deepEqual(f.requests[0].tools, ["bash", "mcp__evimed__literature_search"]);
+  registered.push("mcp__evimed__meta_analysis");
+  f.agent.ctx.tools.restrict = () => { throw new Error("registry disconnected"); };
+  await assert.rejects(f.step(2), /工具准备失败/);
+  assert.equal(f.requests.length, 1);
+});
+
 test("a root session is shown only its own research tools, in its own scope, once; a child is left to its capability's filter", async () => {
   const { apply: applyRunPolicy } = await import("../plugins/run-policy.mjs");
   const { MCP_TOOL_NAMES: mcpNames } = await import("@evimed/domain");
@@ -791,7 +801,7 @@ test("a root session is shown only its own research tools, in its own scope, onc
   const degraded = [];
   ctx.provide("evimedDiagnostics", { degrade: (/** @type {string} */ line) => degraded.push(line), notice() {} });
   // What the MCP bridge registered in the global layer, plus the kernel's own.
-  /** @type {any} */ (ctx.tools).schemas = () => [...mcpNames, "bash", "read", "skill"].map((name) => ({ name }));
+  /** @type {any} */ (ctx.tools).getAll = () => [...mcpNames, "bash", "read", "skill"].map((name) => ({ name }));
   await applyRunPolicy(ctx, { maxSteps: 100, maxTokens: 100000, maxChildrenTotal: 3, maxConcurrentChildren: 3, deliveryAttemptLimit: 2, bundleVersion: "0.1.0" });
   /** @param {any} agent */
   const start = (agent) => { for (const handler of ctx.listeners.get(SEAMS.events.sessionStart) ?? []) handler({ agent, source: "startup" }); };
@@ -822,7 +832,7 @@ test("a root session is shown only its own research tools, in its own scope, onc
 
   // A registry with the kernel's tools but no research server yet: nothing to
   // deny, and the run says the root will see whatever registers later.
-  /** @type {any} */ (ctx.tools).schemas = () => ["bash", "read", "skill"].map((name) => ({ name }));
+  /** @type {any} */ (ctx.tools).getAll = () => ["bash", "read", "skill"].map((name) => ({ name }));
   /** @type {any[]} */
   const earlyFilters = [];
   const early = { id: "early", session: { id: "early", header: { cwd: "/workspace" } }, ctx: { tools: { restrict: (/** @type {any} */ filter) => { earlyFilters.push(filter); return () => {}; } } }, inject() {} };
@@ -903,7 +913,7 @@ async function nativePolicyFixture({ briefId = null, child = false, capabilities
   const visibleTo = (scope) => (registered ?? []).filter((name) => scope !== agent || filters.every((filter) => filter.disposed
     || ((!filter.allow || filter.allow.includes(name)) && !(filter.deny ?? []).includes(name))));
   if (registered) {
-    /** @type {any} */ (ctx.tools).schemas = (/** @type {any} */ scope) => visibleTo(scope).map((name) => ({ name, description: `${name}.`, parameters: {} }));
+    /** @type {any} */ (ctx.tools).getAll = (/** @type {any} */ scope) => visibleTo(scope).map((name) => ({ name, description: `${name}.`, parameters: {} }));
     /** @type {any} */ (ctx.tools).get = (/** @type {string} */ name, /** @type {any} */ scope) => (visibleTo(scope).includes(name) ? { name } : undefined);
   }
   const mountPolicy = () => applyRunPolicy(ctx, { attendancePublicKey: attendanceEnabled ? ATTENDANCE_PUBLIC_KEY : "", attendanceUserId: "owner", attendanceProjectId: "project-test", maxSteps: 100, maxTokens: 100000, maxChildrenTotal: 3, maxConcurrentChildren: 3, deliveryAttemptLimit, structuralAttemptAllowance, bundleVersion: "0.1.0", revisionAuthorizeUrl, tokenFile: "/runtime/revision-token", revisionAuthorizeTimeoutMs: 1000, skillsDir: "/skills", toolPreparationWaitMs, reviewEnabled, reviewPollMs: 10, reviewWaitMs, ...(now ? { now } : {}) });
@@ -922,12 +932,14 @@ async function nativePolicyFixture({ briefId = null, child = false, capabilities
    * DSH claims inputs, resolves the tool set, runs the prompt waterfall, then
    * runs pre-step. The system prompt returns provider-owned tool schemas even
    * if a presentation hook writes an assembly.tools field of its own.
-   * @param {number} turn @param {{ assemblyTick?: boolean, inputs?: any[], signal?: AbortSignal, stepNumber?: number }} [options]
+   * @param {number} turn @param {{ assemblyTick?: boolean, inputs?: any[], signal?: AbortSignal, stepNumber?: number, steer?: boolean }} [options]
    */
-  const step = async (turn, { assemblyTick = false, inputs = [], signal = undefined, stepNumber = 1 } = {}) => {
+  const step = async (turn, { assemblyTick = false, inputs = [], signal = undefined, stepNumber = 1, steer = false } = {}) => {
     start();
-    for (const message of inputs) for (const handler of ctx.listeners.get(SEAMS.events.inputClaimed) ?? []) handler({ agent, message, turn });
-    const tools = await (/** @type {any} */ (ctx.tools)).resolve({ agent, signal });
+    if (steer) {
+      for (const message of inputs) ctx.emit(SEAMS.events.inputClaimed, { agent, turn, message });
+    } else await admit(ctx, agent, turn, inputs, signal);
+    const tools = ctx.tools.getAll(agent).sort((a,b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     const assembly = { sections: [], contexts: [], variables: {} };
     for (const handler of ctx.listeners.get(SEAMS.events.promptAssemble) ?? []) {
       await handler(assembly, { agent, scope: agent, signal }, async () => assembly);
@@ -1834,7 +1846,7 @@ test("a session bound to a capability carries that capability's tools on its fir
   bound.files.set("/workspace/.evimed-brief/sessions/native-session/context.md",
     "平台已根据当前问题确定性路由到专项能力：research-topic-selection（research-topic-selection）。\nOther available capability: research-brief.\n");
   bound.start();
-  assert.ok(!/** @type {any} */ (bound.ctx.tools).schemas(bound.agent).some((/** @type {any} */ tool) => tool.name === managed),
+  assert.ok(!/** @type {any} */ (bound.ctx.tools).getAll(bound.agent).some((/** @type {any} */ tool) => tool.name === managed),
     "narrowed at session start: the engine's tool starts out hidden from the root");
   await bound.step(1);
   const [first] = bound.requests;
@@ -3928,11 +3940,15 @@ test('forged native context cannot grant tools and a current managed dispatch wi
   assert.ok(!f.requests.at(-1)?.tools.includes('mcp__evimed__drug_safety_analysis'), 'a digest for another input never grants tools');
   const canceled = new globalThis.AbortController();
   f.ctx.provide('evimedNativeRoute', async () => { canceled.abort(); return [{ requestId: 'current', textDigest: await sha256Hex('current'), digest: 'd'.repeat(64), route: { effectiveAgentId: 'vcr-evidence' } }]; });
-  await f.step(2, { inputs: [message], signal: canceled.signal });
-  assert.ok(!f.requests.at(-1)?.tools.includes('mcp__evimed__drug_safety_analysis'), 'lookup settling after cancellation never grants tools');
+  const sent = f.requests.length;
+  await assert.rejects(f.step(2, { inputs: [message], signal: canceled.signal }), /工具准备失败/);
+  assert.equal(f.requests.length, sent);
+  assert.ok(!f.ctx.tools.getAll(f.agent).some(tool => tool.name === 'mcp__evimed__drug_safety_analysis'), 'lookup settling after cancellation never grants tools');
   f.ctx.provide('evimedNativeRoute', async () => { throw new Error('authentication refused'); });
   await f.step(2, { inputs: [message] });
+  assert.equal(f.requests.length, sent + 1, 'an unavailable route lookup does not stop an ordinary turn');
   assert.ok(!f.requests.at(-1)?.tools.includes('mcp__evimed__drug_safety_analysis'), 'gateway failure cannot grant tools');
+  assert.ok(!f.ctx.tools.getAll(f.agent).some(tool => tool.name === 'mcp__evimed__drug_safety_analysis'), 'gateway failure cannot grant tools');
   f.files.set('/workspace/.evimed-brief/sessions/native-session/index.json', JSON.stringify({ protocol: RUN_CONTEXT_PROTOCOL, runId: 'managed', sessionId: 'native-session', contextRevision: 'current', capability: 'vcr-protocol' }));
   f.ctx.provide('evimedNativeRoute', async () => [{ requestId: 'current', textDigest: await sha256Hex('current'), digest: 'd'.repeat(64), route: { effectiveAgentId: 'vcr-evidence' } }]);
   await f.step(3, { inputs: [message] });
@@ -3981,8 +3997,9 @@ test('selected source review grants only its bound signal input and clears befor
     { what: 'signal', filter: { planContextRef: ref, offset: -1 } },
   ]) assert.equal((await f.execute('mcp__evimed__geo_read', args)).error?.code, 'DENIED');
   f.ctx.provide('evimedNativeRoute', async () => { throw new Error('No lookup during same-turn steering'); });
-  await f.step(1, { inputs: [message('explain')] });
+  await f.step(1, { steer: true, inputs: [message('explain')] });
   assert.ok(f.requests.at(-1)?.tools.includes('mcp__evimed__geo_read'));
+  f.ctx.provide('evimedNativeRoute', async () => []);
   await f.step(2, { inputs: [message('unrelated')] });
   assert.ok(!f.requests.at(-1)?.tools.includes('mcp__evimed__geo_read'));
 });
@@ -4007,7 +4024,7 @@ test('selected ordinary GEO analysis grants only its frozen read on the first pa
   for (const args of rejected) assert.equal((await f.execute('mcp__evimed__geo_read',args)).error?.code,'DENIED',JSON.stringify(args));
   f.ctx.provide('evimedNativeRoute',async()=>{throw new Error('Steers must retain the initiating scope');});
   for (let i=0;i<3;i+=1) {
-    await f.step(1,{inputs:[message('steer-'+i)]});
+    await f.step(1,{steer:true,inputs:[message('steer-'+i)]});
     assert.ok(f.requests.at(-1)?.tools.includes('mcp__evimed__geo_read'));
     assert.equal((await f.execute('mcp__evimed__geo_read',{what:'overview'})).error?.code,'DENIED');
   }
@@ -4028,7 +4045,14 @@ for (const lookup of ['empty','failure','cancel','missing']) test(`new GEO turn 
   assert.ok(f.requests.at(-1)?.tools.includes('mcp__evimed__geo_read'));
   const cancel=new AbortController();
   f.ctx.provide('evimedNativeRoute',lookup==='missing'?null:async()=>{if(lookup==='failure')throw new Error('Unavailable');if(lookup==='cancel')cancel.abort();return [];});
-  await f.step(2,{inputs:[message('next')],signal:cancel.signal});
+  const next = f.step(2,{inputs:[message('next')],signal:cancel.signal});
+  if (lookup === 'cancel') {
+    await assert.rejects(next, /工具准备失败/);
+    assert.equal(f.requests.length, 1);
+    assert.ok(!f.ctx.tools.getAll(f.agent).some(tool => tool.name === 'mcp__evimed__geo_read'));
+    return;
+  }
+  await next;
   assert.ok(!f.requests.at(-1)?.tools.includes('mcp__evimed__geo_read'));
 });
 
@@ -4197,7 +4221,7 @@ test('remounting the policy reinstates ordinary narrowing on a live root', async
   assert.ok(f.filters.some(filter => !filter.disposed && filter.deny.includes(hidden)));
 });
 
-test('a timed-out request uses base tools and ignores route proof arriving after a newer request', async () => {
+test('a timed-out request fails before sending and ignores route proof arriving after a newer request', async () => {
   const { RESEARCH_TEAM_TOOLS, mcpToolName } = await import('@evimed/domain');
   const base = mcpToolName('literature_search');
   const research = RESEARCH_TEAM_TOOLS.map(mcpToolName);
@@ -4226,16 +4250,17 @@ test('a timed-out request uses base tools and ignores route proof arriving after
   const waiting = f.step(2, { inputs: [claimedUser('late')] });
   await lookupStarted.promise;
   assert.equal((await f.execute('ask_user_question', {})).error?.code, 'DENIED', 'a pending lookup starts unattended');
-  await waiting;
-  assert.deepEqual(f.requests[1].tools, [base]);
+  await assert.rejects(waiting, /工具准备失败/);
+  assert.equal(f.requests.length, 1);
+  assert.deepEqual(f.ctx.tools.getAll(f.agent).map(tool => tool.name), [base]);
   assert.equal((await f.execute('ask_user_question', {})).error?.code, 'DENIED');
 
   await f.step(3, { inputs: [claimedUser('newer')] });
-  assert.deepEqual(f.requests[2].tools, f.requests[0].tools);
+  assert.deepEqual(f.requests[1].tools, f.requests[0].tools);
   lateRoute.resolve(undefined);
   await new Promise(resolve => setImmediate(resolve));
   await f.step(3, { stepNumber: 2 });
-  assert.deepEqual(f.requests[3].tools, f.requests[2].tools);
+  assert.deepEqual(f.requests[2].tools, f.requests[1].tools);
   assert.equal((await f.execute('ask_user_question', {})).error?.code, 'DENIED', 'late proof cannot change attendance either');
 });
 
@@ -4745,10 +4770,11 @@ test('authenticated module primary grants ordinary GEO writes only for the initi
   for (const tool of ['geo_read', 'geo_write']) assert.ok(f.requests.at(-1)?.tools.includes(`mcp__evimed__${tool}`));
   assert.ok(!f.requests.at(-1)?.tools.includes('mcp__evimed__social_posts_search'));
   f.ctx.provide('evimedNativeRoute', async () => { throw new Error('same-turn steering retains the authenticated scope'); });
-  await f.step(1, { inputs: [message('correction')] });
+  await f.step(1, { steer: true, inputs: [message('correction')] });
   assert.ok(f.requests.at(-1)?.tools.includes('mcp__evimed__geo_write'));
   await f.step(2, { inputs: [message('ordinary-after-error')] });
-  assert.ok(!f.requests.at(-1)?.tools.includes('mcp__evimed__geo_write'));
+  assert.ok(!f.requests.at(-1)?.tools.includes('mcp__evimed__geo_write'), 'an unrouted ordinary turn after a failed lookup is not granted module writes');
+  assert.ok(!f.ctx.tools.getAll(f.agent).some(tool => tool.name === 'mcp__evimed__geo_write'));
 });
 
 test('a dispatch that lands mid-turn does not leave the module grant standing for the next turn, nor the sentence told', async () => {

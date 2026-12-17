@@ -292,7 +292,7 @@ test("the one-shot never changes a mode it can no longer change", () => {
 
 test("ordinary init writes only a root-readable configuration digest for offline historical verification", async t => {
   const directory = await realpath(await mkdtemp(path.join(process.env.TMPDIR || "/tmp", "ovreceipt-")));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const input = path.join(directory, "input"), output = path.join(directory, "output");
   await mkdir(input);
   const bytes = Buffer.from(JSON.stringify(rendered));

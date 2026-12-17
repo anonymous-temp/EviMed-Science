@@ -46,5 +46,5 @@ test("actual hosted APIs download, preview, import and revoke a portable snapsho
     assert.ok((await shelf()).some(item=>item.id===importedCapsule.id),"a pack the account took in stays on its shelf when its sender's account is gone");
     assert.equal((await request("/transfers/preview",{"content-type":"application/json"},{archive:result.archive,password})).status,401);
     assert.equal((await request("/transfers/preview",{...recipient,"x-open-science-csrf":""},{archive:result.archive,password})).status,403);
-  }finally{await app.store.database.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])",[users]);await app.close();await rm(dataDir,{recursive:true,force:true});}
+  }finally{await app.store.database.query("DELETE FROM evimed_control.users WHERE id=ANY($1::text[])",[users]);await app.close();await rm(dataDir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });

@@ -101,7 +101,7 @@ test('the lab safety templates alone change; default and deployed bytes are iden
     assert.match(refused.stderr, /never over the deployed templates/);
   }
   const dir = await mkdtemp(path.join(os.tmpdir(), 'memory-safety-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const built = spawnSync(process.execPath, [build, '--safety-notes', '--decide', 'purpose', '--out', dir], { encoding: 'utf8' });
   assert.equal(built.status, 0, built.stderr);
   assert.equal(await readFile(path.join(dir, 'people.yaml'), 'utf8'), renderMemoryTemplates({ safetyNotes: true, decide: 'purpose' })['people.yaml']);

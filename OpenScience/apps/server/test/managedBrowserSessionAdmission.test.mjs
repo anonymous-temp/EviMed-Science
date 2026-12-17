@@ -20,5 +20,5 @@ test('managed open uses current native project inventory without requiring resea
  await app.researchSessions.put(project,'native-owned',{mode:'specialist',agentId:'source-understanding',agentVersion:(await app.agentRegistry).get('source-understanding').version});const privateSession=await request('open',body);assert.equal(privateSession.status,403);assert.equal(privateSession.value.code,'agent_background_only');assert.equal(opens,1);
  for(const method of['snapshot','command']){const blocked=await request(method,{id:'captured',sessionId:'native-owned',tabId:'owned',...(method==='command'?{sequence:1,command:{type:'back'}}:{})});assert.equal(blocked.status,403);assert.equal(blocked.value.code,'agent_background_only');}
  app.runtimeManager.runtimes.clear();assert.equal((await request('close',{sessionId:'native-owned',tabId:'owned'})).status,200);assert.equal(lists,before);assert.equal((await request('open',{...body,sessionId:'native-unbound'})).status,503);assert.equal(opens,1);
- }finally{app?.runtimeManager.runtimes.clear();await app?.close();await fs.rm(root,{recursive:true,force:true});}
+ }finally{app?.runtimeManager.runtimes.clear();await app?.close();await fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });

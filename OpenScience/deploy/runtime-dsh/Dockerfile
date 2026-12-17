@@ -76,10 +76,10 @@ RUN bash /usr/local/lib/evimed/install-runtime.sh renderer
 # `if [ -n "$NODE_SHA256" ]`, so an arm64 image fetched Node over the network
 # and untarred it into /usr/local unverified -- and did so silently, because a
 # skipped check and a passed one look identical in a build log.
-ARG NODE_VERSION=24.22.2
+ARG NODE_VERSION=24.24.0
 ARG NODE_DIST_BASE=https://nodejs.org/dist
-ARG NODE_SHA256_AMD64=48cc0e21e048790e54c0cf5749c2725005313d652651c40b7a21feb9697aaf75
-ARG NODE_SHA256_ARM64=eb187837a2230d4047161ac0be008584e16b46f726e9c9490ee35dc6b17d9ba8
+ARG NODE_SHA256_AMD64=e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
+ARG NODE_SHA256_ARM64=1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31
 ARG UV_VERSION=0.11.26
 ARG UV_SHA256_AMD64=6426a73c3837e6e2483ee344cbc00f36394d179afcba6183cb77437e67db4af0
 ARG UV_SHA256_ARM64=befa1a59c91e96eb601b0fd9a97c03dd666f17baba644b2b4db9c59a767e387e
@@ -131,9 +131,9 @@ RUN bash /usr/local/lib/evimed/install-runtime.sh analysis
 # the whole-tree version assertion below verifies the resulting kernel closure
 # rather than trusting the date.
 ARG NPM_REGISTRY=https://registry.npmjs.org
-ARG DSH_VERSION=0.2.2-rc.1
-ARG DSH_CORDIS_VERSION=4.1.0
-ARG DSH_PUBLISHED_BEFORE=2026-11-04T09:23:20.561Z
+ARG DSH_VERSION=0.3.0-rc.2
+ARG DSH_CORDIS_VERSION=4.2.0
+ARG DSH_PUBLISHED_BEFORE=2026-12-14T08:57:14.117Z
 COPY --from=install-phases /phases/kernel.sh /usr/local/lib/evimed/install-runtime.sh
 RUN bash /usr/local/lib/evimed/install-runtime.sh kernel
 

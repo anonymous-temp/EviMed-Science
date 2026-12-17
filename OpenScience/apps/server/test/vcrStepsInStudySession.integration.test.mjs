@@ -95,7 +95,7 @@ after(async () => {
   if (context) {
     context.app.runtimeManager.runtimes.clear();
     await context.app.close();
-    await rm(context.dataDir, { recursive: true, force: true });
+    await rm(context.dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
   await isolated?.drop();
 });

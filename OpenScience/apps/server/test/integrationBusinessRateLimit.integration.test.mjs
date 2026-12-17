@@ -30,7 +30,7 @@ for (const [route, expected] of [["/api/agent-memory/v1", 200], ["/api/data-anal
       const revoked = await keys.create(user.id, { name: "Revoked", scopes: ["memory.read", "analysis.read"] });
       await keys.revoke(user.id, revoked.id);
       const address = await app.listen(0, "127.0.0.1");
-      t.after(async () => { await app.store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [user.id]); await app.close(); await rm(dataDir, { recursive: true, force: true }); });
+      t.after(async () => { await app.store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [user.id]); await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
       const call = token => fetch(`http://127.0.0.1:${address.port}${route}`, { headers: { authorization: `Bearer ${token}`, cookie: "unrelated=browser" } });
       if (enabled) {
         assert.equal((await call(key.key)).status, expected);

@@ -119,7 +119,7 @@ async function withRun(agent, body, { children = {} } = {}) {
       await store.closeAll();
     }
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -627,7 +627,7 @@ test("a conversation-window turn the platform adopted is decided the same way: a
     ]);
   } finally {
     await store.closeAll();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

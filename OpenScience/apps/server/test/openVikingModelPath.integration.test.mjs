@@ -54,7 +54,7 @@ async function application(t, { budget }) {
     // Only this test's rows: the platform account is every test's, its engine project is this subject's alone.
     await app.store.database.query("DELETE FROM evimed_usage.model_requests WHERE user_id=$1 AND project_id=$2", [PLATFORM_PUBLISHER_USER_ID, OPENVIKING_PROJECT_ID]).catch(() => {});
     await app.close();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const call = (bearer) => fetch(`${base}/internal/model/v1/chat/completions`, {
     method: "POST", headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },

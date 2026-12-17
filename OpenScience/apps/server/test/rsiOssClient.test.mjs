@@ -22,5 +22,5 @@ test('credentials require private regular bounded JSON and reject links and extr
     await symlink(file, link); await assert.rejects(readRsiOssCredentialFile(link));
     await writeFile(file, JSON.stringify({ accessKeyId: 'fixture', accessKeySecret: 'fixture-secret', endpoint: 'https://evil.example' }));
     await assert.rejects(readRsiOssCredentialFile(file), /credentials_invalid/);
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

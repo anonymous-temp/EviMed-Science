@@ -27,7 +27,7 @@ function rowLines(table) {
 
 async function world(t, extra = {}) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "materials-")));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const config = { dataDir: path.join(root, "data"), runtimeContainerBin: "docker", runtimeContainerImage: "open-science-runtime:test", runtimeContainerUser: "1000:1000",
     runtimeDataVolume: "", vcrIntakeMemory: "768m", vcrIntakeTimeoutMs: 60_000, vcrIntakeMaxBytes: 25 * 1024 * 1024, sourceMaterialsEnabled: true, ...extra };
   await fs.mkdir(config.dataDir, { recursive: true });

@@ -146,7 +146,7 @@ function finishedRun(runId, method) {
 
 test("a distilled method reaches a container, earns observations, is left alone by the nightly pass, and leaves when retired", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "evimed-learning-chain-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = { id: PROJECT, userId: USER, rootDir: root, workspaceDir: path.join(root, "workspace") };
   const documents = fakeDocuments();
   /** @type {any[]} */ const enqueued = [];

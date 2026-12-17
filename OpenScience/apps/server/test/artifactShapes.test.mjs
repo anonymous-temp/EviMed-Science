@@ -103,7 +103,7 @@ test("two weekly reports of the same sections are one shape, a differently built
 
 test("a run's files are read from its workspace, and a link, a missing file or an escape has no shape", async (t) => {
   const workspace = await mkdtemp(path.join(os.tmpdir(), "shapes-"));
-  t.after(() => rm(workspace, { recursive: true, force: true }));
+  t.after(() => rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   await mkdir(path.join(workspace, "out"), { recursive: true });
   await writeFile(path.join(workspace, "out/plan.md"), "# Plan\n## Risks\n");
   await symlink("/etc/hostname", path.join(workspace, "out/link.md"));

@@ -20,7 +20,7 @@ async function withProject(fn) {
   try {
     await fn(project);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

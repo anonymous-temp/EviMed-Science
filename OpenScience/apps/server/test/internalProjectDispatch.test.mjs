@@ -24,7 +24,7 @@ async function withApp(run, overrides = {}) {
     await run({ app, base, user: await app.store.userById(me.data.user.id) });
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

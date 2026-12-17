@@ -18,9 +18,9 @@ test('the published native scanner discovers the socket client from the fresh ho
   // metadata, source identity, bundle reading and graph composition below are
   // the published pinned implementation, not a transcription of its filters.
   const entries = rows.map((/** @type {any} */ options) => ({
-    options, fiber: {}, disabled: false, parent: { tree: { ctx: { baseUrl: new URL('package.json', socketRoot).href } } },
+    options, fiber: { ctx: context }, disabled: false, parent: { tree: { ctx: { baseUrl: new URL('package.json', socketRoot).href } } },
   }));
-  entries.push({ options: { name: '@deepseek-ai/dsh-client-modules' }, fiber: {}, disabled: false,
+  entries.push({ options: { name: '@deepseek-ai/dsh-client-modules' }, fiber: { ctx: context }, disabled: false,
     parent: { tree: { ctx: { baseUrl: new URL('../package.json', import.meta.url).href } } } });
   context.provide('loader', { entries: () => entries });
   context.provide('webServer', { register: () => () => {} });

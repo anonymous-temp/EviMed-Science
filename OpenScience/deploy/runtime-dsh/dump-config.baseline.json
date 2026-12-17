@@ -21,7 +21,7 @@
 - id: deepseek-llm-api-extensions
   name: '@deepseek-ai/dsh-deepseek-llm-api-extensions'
 - id: session
-  name: '@deepseek-ai/dsh-session'
+  name: '@deepseek-ai/dsh-session-store'
 # == @deepseek-ai/dsh-base, patched by @evimed/dsh-socket
 - id: session-log-deepseek
   name: '@deepseek-ai/dsh-session-log-deepseek'
@@ -29,8 +29,13 @@
 # == @deepseek-ai/dsh-base
 - id: typert
   name: '@deepseek-ai/dsh-typert-registry'
+# == @deepseek-ai/dsh-base, patched by @deepseek-ai/dsh-web-app
 - id: typert-loader
   name: '@deepseek-ai/dsh-typert-loader'
+  config:
+    packages:
+      - '@deepseek-ai/dsh-file-reference'
+# == @deepseek-ai/dsh-base
 - id: typert-gateway
   name: '@deepseek-ai/dsh-api-gateway'
 - id: remote-access
@@ -69,21 +74,23 @@
   name: '@deepseek-ai/dsh-llm-retry'
 - id: config-editor
   name: '@deepseek-ai/dsh-config-editor'
-  disabled: !!js '!ctx.get(''profileContext'')'
+  disabled: !!js "!ctx.get('profileContext')"
 - id: settings
   name: '@deepseek-ai/dsh-settings'
-  disabled: !!js '!ctx.get(''profileContext'')'
+  disabled: !!js "!ctx.get('profileContext')"
 - id: authorization
   name: '@deepseek-ai/dsh-authorization'
 # == @deepseek-ai/dsh-base, patched by @evimed/dsh-socket
 - id: deepseek-account
-  name: '@deepseek-ai/dsh-deepseek-account-platform'
+  name: '@deepseek-ai/dsh-deepseek-account'
   config:
-    desktopPlatform: !!js >-
-      ctx.get('profileContext')?.name === 'desktop' && ['darwin',
-      'win32'].includes(process.platform) ? process.platform : null
+    desktopPlatform: !!js "ctx.get('profileContext')?.name === 'desktop' &&
+      ['darwin', 'win32', 'linux'].includes(process.platform) ? process.platform
+      : null"
   disabled: true
 # == @deepseek-ai/dsh-base
+- id: deepseek-auth
+  name: '@deepseek-ai/dsh-deepseek-auth'
 - id: credentials
   name: '@deepseek-ai/dsh-credentials-local'
 - id: llm-pi-ai
@@ -92,6 +99,8 @@
   name: '@deepseek-ai/dsh-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
+- id: session-data-persisted
+  name: '@deepseek-ai/dsh-session-data-persisted'
 - id: attachment-local
   name: '@deepseek-ai/dsh-attachment-local'
 - id: session-query-sqlite
@@ -101,13 +110,17 @@
     openAt: never
 - id: working-directory
   name: '@deepseek-ai/dsh-working-directory'
-# == @deepseek-ai/dsh-base, patched by @evimed/dsh-socket
-- id: tool-working-directory
-  name: '@deepseek-ai/dsh-tool-working-directory'
-  disabled: true
-# == @deepseek-ai/dsh-base
+- id: working-directory-context
+  name: '@deepseek-ai/dsh-working-directory-context'
 - id: session-projection
   name: '@deepseek-ai/dsh-session-projection'
+# == @deepseek-ai/dsh-base, patched by @deepseek-ai/dsh-web-app, @evimed/dsh-socket
+- id: agent-preset-registry
+  name: '@deepseek-ai/dsh-agent-preset-registry'
+  disabled: false
+  config:
+    default: evimed-universal
+# == @deepseek-ai/dsh-base
 - id: storage
   name: '@deepseek-ai/dsh-storage'
 - id: storage-json
@@ -134,8 +147,7 @@
     shutdownTimeoutMillis: 3000
     maxRequestBytes: 4000000
     exporter:
-      url: !!js >-
-        process.env.DSH_TELEMETRY_OTLP_URL ??
+      url: !!js process.env.DSH_TELEMETRY_OTLP_URL ??
         'https://dsh-otel-collector.deepseeksvc.com/v1/logs'
       compression: gzip
       timeoutMillis: 1000
@@ -149,6 +161,9 @@
 - id: subprocess
   name: '@deepseek-ai/dsh-subprocess-local'
 # == @deepseek-ai/dsh-base, patched by @evimed/dsh-socket
+- id: cli-account
+  name: '@deepseek-ai/dsh-cli-account'
+  disabled: true
 - id: sandbox
   name: '@deepseek-ai/dsh-sandbox-local'
   config:
@@ -179,9 +194,8 @@
 - id: approval
   name: '@deepseek-ai/dsh-user-approval'
   config:
-    policy: !!js >-
-      (process.env.DSH_PERMISSION_MODE ?? 'workspace-write') ===
-      'danger-full-access' ? 'never' : 'ask'
+    policy: !!js "(process.env.DSH_PERMISSION_MODE ?? 'workspace-write') ===
+      'danger-full-access' ? 'never' : 'ask'"
 - id: permission
   name: '@deepseek-ai/dsh-permission-presets'
   config:
@@ -214,8 +228,6 @@
 # == @deepseek-ai/dsh-base, patched by @deepseek-ai/dsh-web-app
 - id: tool-fs
   name: '@deepseek-ai/dsh-tool-fs'
-  config:
-    applyPatch: false
   disabled: true
 - id: tool-fs-search
   name: '@deepseek-ai/dsh-tool-fs-search'
@@ -238,6 +250,8 @@
   name: '@deepseek-ai/dsh-tool-skill'
   disabled: true
 # == @deepseek-ai/dsh-base
+- id: upstream-skills
+  name: '@deepseek-ai/dsh-upstream-skills'
 - id: commands
   name: '@deepseek-ai/dsh-commands'
 - id: command-feedback
@@ -271,9 +285,9 @@
 
       The tool catalog stays the same across modes for request-cache stability.
       These plan-mode rules override any later tool description or guidance that
-      suggests using mutation tools; those tools remain listed only to keep the
-      request shape stable. Do not use todo_write to track this planning phase:
-      it tracks implementation after an approved plan, while the plan itself
+      suggests using mutation tools; those tools remain listed to keep the tool
+      catalog unchanged. Do not use todo_write to track this planning phase: it
+      tracks implementation after an approved plan, while the plan itself
       belongs in exit_plan_mode.
 
 
@@ -315,9 +329,16 @@
 - id: subagent
   name: '@deepseek-ai/dsh-subagent'
   config:
-    maxActiveSubagents: !!js >-
-      Math.max(1, Math.trunc(Number(process.env.EVIMED_MAX_CONCURRENT_CHILDREN))
-      || 30)
+    maxActiveSubagents: !!js Math.max(1,
+      Math.trunc(Number(process.env.EVIMED_MAX_CONCURRENT_CHILDREN)) || 30)
+- id: agent-team
+  name: '@deepseek-ai/dsh-agent-team'
+  config:
+    maxTasks: 256
+  disabled: true
+- id: tool-agent-team
+  name: '@deepseek-ai/dsh-tool-agent-team'
+  disabled: true
 # == @deepseek-ai/dsh-base
 - id: subagent-spawn-in-process
   name: '@deepseek-ai/dsh-subagent-spawn-in-process'
@@ -330,6 +351,8 @@
 # == @deepseek-ai/dsh-base, patched by @deepseek-ai/dsh-web-app
 - id: tool-subagent-control
   name: '@deepseek-ai/dsh-tool-subagent-control'
+  config:
+    interrupt: false
   disabled: true
 - id: tool-subagent
   name: '@deepseek-ai/dsh-tool-subagent'
@@ -394,6 +417,14 @@
       - 3
       - 5
       - 8
+    exclude:
+      - todo_write
+      - team_task_update
+      - update_goal
+    restartCountAfter:
+      - wait_agent
+      - job_output
+      - ask_user_question
     argumentsPreviewChars: 500
 # == @deepseek-ai/dsh-base, patched by @evimed/dsh-socket
 - id: web
@@ -408,8 +439,6 @@
   disabled: true
 - id: web-deepseek-api
   name: '@deepseek-ai/dsh-web-deepseek-api'
-  config:
-    apiKeyEnv: DEEPSEEK_API_KEY
   disabled: true
 - id: web-fetch-http
   name: '@deepseek-ai/dsh-web-fetch-http'
@@ -428,10 +457,10 @@
 # == @deepseek-ai/dsh-base
 - id: tools
   name: '@deepseek-ai/dsh-tools'
-- id: tool-executor-native
-  name: '@deepseek-ai/dsh-tool-executor-native'
-- id: tool-executor-ptc
-  name: '@deepseek-ai/dsh-tool-executor-ptc'
+- id: tool-registry-native
+  name: '@deepseek-ai/dsh-tool-registry-native'
+- id: tool-registry-ptc
+  name: '@deepseek-ai/dsh-tool-registry-ptc'
   disabled: true
 # == @deepseek-ai/dsh-base, patched by @deepseek-ai/dsh-web-app
 - id: system-prompt
@@ -441,8 +470,6 @@
 # == @deepseek-ai/dsh-base
 - id: agent-loop
   name: '@deepseek-ai/dsh-agent-loop'
-  config:
-    agents: []
 - id: fs-sandbox
   name: '@deepseek-ai/dsh-fs-sandbox'
 - id: llm-deepseek
@@ -499,6 +526,8 @@
   name: '@deepseek-ai/dsh-client-ui-open-in-app'
   disabled: true
 # == @deepseek-ai/dsh-web-app
+- id: shared-texture
+  name: '@deepseek-ai/dsh-shared-texture'
 - id: workspace
   name: '@deepseek-ai/dsh-workspace'
 - id: session-reference
@@ -515,6 +544,9 @@
   name: '@deepseek-ai/dsh-host-plugin-inventory'
 - id: session-controller
   name: '@deepseek-ai/dsh-api-session-controller'
+- id: tool-session-control
+  name: '@deepseek-ai/dsh-tool-session-control'
+  disabled: true
 - id: job-controller
   name: '@deepseek-ai/dsh-api-job-controller'
 # == @deepseek-ai/dsh-web-app, patched by @evimed/dsh-socket
@@ -532,18 +564,26 @@
 - id: ui-settings-account
   name: '@deepseek-ai/dsh-client-ui-settings-account'
   disabled: true
-- id: account-controller
-  name: '@deepseek-ai/dsh-api-account-controller'
+- id: ui-account-notifications
+  name: '@deepseek-ai/dsh-client-ui-account-notifications'
   disabled: true
 # == @deepseek-ai/dsh-web-app
 - id: settings-controller
   name: '@deepseek-ai/dsh-api-settings-controller'
+# == @deepseek-ai/dsh-web-app, patched by @evimed/dsh-socket
+- id: mcp-manager
+  name: '@deepseek-ai/dsh-mcp-manager'
+  inject:
+    - credentials
+  disabled: true
+- id: mcp-account
+  name: '@deepseek-ai/dsh-mcp-account'
+  disabled: true
+# == @deepseek-ai/dsh-web-app
 - id: workspace-controller
   name: '@deepseek-ai/dsh-api-workspace-controller'
 - id: cordis-host-runner
   name: '@deepseek-ai/dsh-cordis-host-runner'
-- id: cordis-inspect-providers
-  name: '@deepseek-ai/dsh-tool-cordis/host'
 - id: web-startup
   name: '@deepseek-ai/dsh-web-app/startup'
 # == @deepseek-ai/dsh-web-app, patched by dsh-loopx-plugin, @evimed/dsh-socket
@@ -563,10 +603,10 @@
   inject:
     - webStartup
   config:
-    openBrowser: !!js ctx.webStartup.openBrowser
-    printUrl: true
     publicUrl: !!js ctx.webStartup.publicUrl
     surfaceContext: true
+    openBrowser: !!js ctx.webStartup.openBrowser
+    printUrl: true
 # == @deepseek-ai/dsh-web-app, patched by @evimed/dsh-socket
 - id: harness-dev-context
   name: '@deepseek-ai/dsh-harness-dev-context'
@@ -576,12 +616,18 @@
   name: '@deepseek-ai/dsh-client-hmr'
 - id: modules
   name: '@deepseek-ai/dsh-client-modules'
+- id: script-realm
+  name: '@deepseek-ai/dsh-client-script-realm'
+- id: script-realm-iframe
+  name: '@deepseek-ai/dsh-client-script-realm-iframe'
 - id: connection
   name: '@deepseek-ai/dsh-client-connection'
   inject:
     - webStartup
   config:
     trustedHosts: !!js ctx.webStartup.trustedHosts
+- id: authentication-token
+  name: '@deepseek-ai/dsh-host-authentication-token'
 - id: file-upload
   name: '@deepseek-ai/dsh-client-file-upload'
 - id: api-remotes
@@ -598,18 +644,47 @@
   name: '@deepseek-ai/dsh-client-ui-shortcuts'
 - id: ui-layout
   name: '@deepseek-ai/dsh-client-ui-layout'
+- id: ui-responsive
+  name: '@deepseek-ai/dsh-client-ui-responsive'
+- id: ui-react
+  name: '@deepseek-ai/dsh-client-ui-react'
+- id: ui-slots
+  name: '@deepseek-ai/dsh-client-ui-slots'
+- id: ui-primitives
+  name: '@deepseek-ai/dsh-client-ui-primitives'
+- id: ui-dockkit
+  name: '@deepseek-ai/dsh-client-ui-dockkit'
 - id: ui-renderer
   name: '@deepseek-ai/dsh-client-ui-renderer'
 - id: ui-session
   name: '@deepseek-ai/dsh-client-ui-session'
+- id: ui-session-status
+  name: '@deepseek-ai/dsh-client-ui-session-status'
 - id: resources
   name: '@deepseek-ai/dsh-client-resources'
 - id: ui-sidebar
   name: '@deepseek-ai/dsh-client-ui-sidebar'
 - id: ui-sidebar-right
   name: '@deepseek-ai/dsh-client-ui-sidebar-right'
-- id: office-to-pdf
-  name: '@deepseek-ai/dsh-office-to-pdf'
+- id: office-kit
+  name: '@deepseek-ai/dsh-office-kit'
+  config:
+    outputDirectory: !!js dshHomePath('office-kit', 'outputs')
+- id: workspace-dependencies
+  name: '@deepseek-ai/dsh-tool-workspace-dependencies'
+  disabled: !!js ctx.get('profileContext')?.name !== 'desktop' ||
+    !process.env.DSH_PRIMARY_RUNTIME
+  config:
+    source: !!js process.env.DSH_PRIMARY_RUNTIME
+    root: !!js dshHomePath('dsh-runtimes', 'dsh-primary-runtime')
+# == @deepseek-ai/dsh-web-app, patched by @evimed/dsh-socket
+- id: skill-office
+  name: '@deepseek-ai/dsh-skill-office'
+  config:
+    pythonEnvironment: !!js "ctx.get('profileContext')?.name === 'desktop' &&
+      process.env.DSH_PRIMARY_RUNTIME ? 'workspace-dependencies' : 'user'"
+  disabled: true
+# == @deepseek-ai/dsh-web-app
 - id: ui-sidebar-documentpreview
   name: '@deepseek-ai/dsh-client-ui-sidebar-documentpreview'
 # == @deepseek-ai/dsh-web-app, patched by @evimed/dsh-socket
@@ -626,15 +701,27 @@
   name: '@deepseek-ai/dsh-client-ui-settings'
 - id: ui-settings-general
   name: '@deepseek-ai/dsh-client-ui-settings-general'
+# == @deepseek-ai/dsh-web-app, patched by @evimed/dsh-socket
+- id: device-hub
+  name: '@deepseek-ai/dsh-device-hub'
+  disabled: true
+- id: ui-device-info
+  name: '@deepseek-ai/dsh-client-ui-device-info'
+  disabled: true
+- id: remote-connection
+  name: '@deepseek-ai/dsh-client-remote-connection'
+  disabled: true
+# == @deepseek-ai/dsh-web-app
 - id: ui-settings-models
   name: '@deepseek-ai/dsh-client-ui-settings-models'
 # == @deepseek-ai/dsh-web-app, patched by @evimed/dsh-socket
 - id: ui-plugin-manager
   name: '@deepseek-ai/dsh-client-ui-plugin-manager'
   disabled: true
+- id: ui-connector-account
+  name: '@deepseek-ai/dsh-client-ui-connector-account'
+  disabled: true
 # == @deepseek-ai/dsh-web-app
-- id: ui-settings-plugin-inventory
-  name: '@deepseek-ai/dsh-client-ui-settings-plugin-inventory'
 - id: ui-conversation
   name: '@deepseek-ai/dsh-client-ui-conversation'
 - id: ui-approval
@@ -659,8 +746,32 @@
   name: '@deepseek-ai/dsh-client-ui-deliverables'
 - id: workspace-changes
   name: '@deepseek-ai/dsh-workspace-changes'
+# == @deepseek-ai/dsh-web-app, patched by @evimed/dsh-socket
+- id: action-cards
+  name: '@deepseek-ai/dsh-action-cards'
+  disabled: true
+- id: client-ui-action-cards
+  name: '@deepseek-ai/dsh-client-ui-action-cards'
+  disabled: true
+- id: creation-recommendations
+  name: '@deepseek-ai/dsh-creation-recommendations'
+  disabled: true
+- id: client-ui-creation-recommendations
+  name: '@deepseek-ai/dsh-client-ui-creation-recommendations'
+  disabled: true
+- id: plugin-recommendations
+  name: '@deepseek-ai/dsh-plugin-recommendations'
+  disabled: true
+- id: client-ui-plugin-recommendations
+  name: '@deepseek-ai/dsh-client-ui-plugin-recommendations'
+  disabled: true
+# == @deepseek-ai/dsh-web-app
 - id: ui-workspace
   name: '@deepseek-ai/dsh-client-ui-workspace'
+- id: ui-directory-picker-browse
+  name: '@deepseek-ai/dsh-client-ui-directory-picker-browse'
+- id: ui-directory-picker-native
+  name: '@deepseek-ai/dsh-client-ui-directory-picker-native'
 - id: ui-workflow-run
   name: '@deepseek-ai/dsh-client-ui-workflow-run'
 - id: ui-input-trigger
@@ -669,6 +780,11 @@
   name: '@deepseek-ai/dsh-client-ui-commands'
 - id: ui-skill
   name: '@deepseek-ai/dsh-client-ui-skill'
+# == @deepseek-ai/dsh-web-app, patched by @evimed/dsh-socket
+- id: ui-agent-team
+  name: '@deepseek-ai/dsh-client-ui-agent-team'
+  disabled: true
+# == @deepseek-ai/dsh-web-app
 - id: ui-subagent
   name: '@deepseek-ai/dsh-client-ui-subagent'
 - id: ui-reference
@@ -679,6 +795,8 @@
   name: '@deepseek-ai/dsh-client-ui-jobs'
 - id: ui-schedule
   name: '@deepseek-ai/dsh-client-ui-schedule'
+- id: ui-session-panel
+  name: '@deepseek-ai/dsh-client-ui-session-panel'
 - id: ui-goal
   name: '@deepseek-ai/dsh-client-ui-goal'
 - id: ui-message-feedback
@@ -693,8 +811,13 @@
   name: '@deepseek-ai/dsh-client-ui-entry-customization'
 - id: ui-settings-session-log
   name: '@deepseek-ai/dsh-client-ui-settings-session-log'
-- id: ui-settings-plugins
-  name: '@deepseek-ai/dsh-client-ui-settings-plugins'
+# == @deepseek-ai/dsh-web-app, patched by @evimed/dsh-socket
+- id: deepseek-chat-import
+  name: '@deepseek-ai/dsh-deepseek-chat-import'
+  config:
+    stagingDirectory: !!js dshHomePath('cache', 'deepseek-chat-import')
+  disabled: true
+# == @deepseek-ai/dsh-web-app
 - id: ui-settings-shell
   name: '@deepseek-ai/dsh-client-ui-settings-shell'
 - id: ui-settings-agent-loop
@@ -710,10 +833,44 @@
 - id: ui-trajectory
   name: '@deepseek-ai/dsh-client-ui-trajectory'
 # == @deepseek-ai/dsh-web-app, patched by @evimed/dsh-socket
-- id: agent-preset-registry
-  name: '@deepseek-ai/dsh-agent-preset-registry'
+- id: ui-cua
+  name: '@deepseek-ai/dsh-cua'
+  disabled: true
+- id: cua-runtime
+  name: '@deepseek-ai/dsh-cua/runtime-group'
+  group: true
   config:
-    default: evimed-universal
+    - id: cua-provider-registry
+      name: '@deepseek-ai/dsh-computer-use'
+      inject:
+        - cuaEnabled
+    - id: cua-macos
+      name: '@deepseek-ai/dsh-cua-macos'
+      inject:
+        - cuaEnabled
+      disabled: !!js process.platform !== 'darwin'
+      config:
+        agentPreset: ptc
+    - id: cua-windows
+      name: '@deepseek-ai/dsh-cua-windows'
+      inject:
+        - cuaEnabled
+      disabled: !!js process.platform !== 'win32'
+      config:
+        agentPreset: ptc
+    - id: frame-forwarding
+      name: '@deepseek-ai/dsh-frame-forwarding'
+      inject:
+        - cuaEnabled
+    - id: app-cast
+      name: '@deepseek-ai/dsh-app-cast'
+      inject:
+        - cuaEnabled
+    - id: cua-animations
+      name: '@deepseek-ai/dsh-cua-animations'
+      inject:
+        - cuaEnabled
+  disabled: true
 - id: preset-standard
   name: '@deepseek-ai/dsh-agent-preset'
   config:
@@ -738,8 +895,6 @@
         disabled: !!js process.platform !== 'win32'
       - id: tool-fs
         name: '@deepseek-ai/dsh-tool-fs'
-        config:
-          applyPatch: false
       - id: tool-fs-search
         name: '@deepseek-ai/dsh-tool-fs-search'
         config:
@@ -750,6 +905,10 @@
         name: '@deepseek-ai/dsh-tool-schedule'
       - id: skill-filesystem
         name: '@deepseek-ai/dsh-skill-filesystem'
+        config:
+          customSkillDirs:
+            - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')),
+              'skills')
       - id: tool-skill
         name: '@deepseek-ai/dsh-tool-skill'
       - id: command-goal
@@ -842,6 +1001,8 @@
         config:
           - id: tool-subagent-control
             name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: false
           - id: tool-subagent
             name: '@deepseek-ai/dsh-tool-subagent'
             config:
@@ -871,20 +1032,54 @@
         config:
           fetch: true
           searchTimeoutMs: 60000
+      - id: tool-cordis
+        name: '@deepseek-ai/dsh-tool-cordis'
       - id: present
         name: '@deepseek-ai/dsh-tool-present'
+      - id: tool-document
+        name: '@deepseek-ai/dsh-tool-document'
       - id: tool-plugin-manager
         name: '@deepseek-ai/dsh-plugin-manager/tools'
-        disabled: !!js '!ctx.get(''profileContext'')'
+        disabled: !!js "!ctx.get('profileContext')"
       - id: tool-plugin-market
         name: '@deepseek-ai/dsh-plugin-market/tools'
         disabled: true
+  disabled: true
+- id: preset-chat
+  name: '@deepseek-ai/dsh-agent-preset'
+  config:
+    id: chat
+    order: 2
+    plugins:
+      - id: persona
+        name: '@deepseek-ai/dsh-persona'
+        config:
+          prefix: 该助手为DeepSeek，由深度求索公司创造。
+          complete: true
+          includeRuntimeContext: false
+      - id: latest-reminder
+        name: '@deepseek-ai/dsh-latest-reminder'
+      - id: tool-web
+        name: '@deepseek-ai/dsh-tool-web'
+        config:
+          fetch: true
+          searchTimeoutMs: 60000
+      - id: compaction
+        name: cordis:group
+        group: true
+        isolate:
+          compaction: true
+        config:
+          - id: compaction-basic
+            name: '@deepseek-ai/dsh-compaction-basic'
+          - id: command-compact
+            name: '@deepseek-ai/dsh-command-compact'
   disabled: true
 - id: preset-ptc
   name: '@deepseek-ai/dsh-agent-preset'
   config:
     id: ptc
-    order: 2
+    order: 3
     plugins:
       - id: persona
         name: '@deepseek-ai/dsh-persona'
@@ -904,8 +1099,6 @@
         disabled: !!js process.platform !== 'win32'
       - id: tool-fs
         name: '@deepseek-ai/dsh-tool-fs'
-        config:
-          applyPatch: false
       - id: tool-fs-search
         name: '@deepseek-ai/dsh-tool-fs-search'
         config:
@@ -916,6 +1109,10 @@
         name: '@deepseek-ai/dsh-tool-schedule'
       - id: skill-filesystem
         name: '@deepseek-ai/dsh-skill-filesystem'
+        config:
+          customSkillDirs:
+            - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')),
+              'skills')
       - id: tool-skill
         name: '@deepseek-ai/dsh-tool-skill'
       - id: command-goal
@@ -1008,6 +1205,8 @@
         config:
           - id: tool-subagent-control
             name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: false
           - id: tool-subagent
             name: '@deepseek-ai/dsh-tool-subagent'
             config:
@@ -1039,13 +1238,15 @@
         config:
           fetch: true
           searchTimeoutMs: 60000
-      - id: tool-executor-ptc
-        name: '@deepseek-ai/dsh-tool-executor-ptc'
+      - id: tool-registry-ptc
+        name: '@deepseek-ai/dsh-tool-registry-ptc'
       - id: present
         name: '@deepseek-ai/dsh-tool-present'
+      - id: tool-document
+        name: '@deepseek-ai/dsh-tool-document'
       - id: tool-plugin-manager
         name: '@deepseek-ai/dsh-plugin-manager/tools'
-        disabled: true
+        disabled: !!js "!ctx.get('profileContext')"
       - id: tool-plugin-market
         name: '@deepseek-ai/dsh-plugin-market/tools'
         disabled: true
@@ -1054,7 +1255,7 @@
   name: '@deepseek-ai/dsh-agent-preset'
   config:
     id: minimal
-    order: 3
+    order: 4
     plugins:
       - id: persona
         name: '@deepseek-ai/dsh-persona'
@@ -1152,12 +1353,13 @@
   name: '@deepseek-ai/dsh-agent-preset'
   config:
     id: cordis
-    order: 4
+    order: 5
     plugins:
       - id: persona
         name: '@deepseek-ai/dsh-persona'
         config:
-          prefix: You are a coding agent powered by the {{model}} model.
+          prefix: You are a coding agent powered by the {{model}} model. You help the user
+            customize DeepSeek Harness itself.
       - id: agent-instructions
         name: '@deepseek-ai/dsh-agent-instructions'
         config:
@@ -1172,8 +1374,6 @@
         disabled: !!js process.platform !== 'win32'
       - id: tool-fs
         name: '@deepseek-ai/dsh-tool-fs'
-        config:
-          applyPatch: false
       - id: tool-fs-search
         name: '@deepseek-ai/dsh-tool-fs-search'
         config:
@@ -1272,6 +1472,8 @@
         config:
           - id: tool-subagent-control
             name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: false
           - id: tool-subagent
             name: '@deepseek-ai/dsh-tool-subagent'
             config:
@@ -1307,19 +1509,22 @@
         name: '@deepseek-ai/dsh-skill-filesystem'
         config:
           customSkillDirs:
-            - !!js >-
-              process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')),
+            - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')),
               'skills')
       - id: tool-skill
         name: '@deepseek-ai/dsh-tool-skill'
+        config:
+          excludedSkills:
+            - official-plugins
+            - personalized-pages
       - id: present
         name: '@deepseek-ai/dsh-tool-present'
       - id: tool-plugin-manager
         name: '@deepseek-ai/dsh-plugin-manager/tools'
-        disabled: !!js '!ctx.get(''profileContext'')'
+        disabled: !!js "!ctx.get('profileContext')"
       - id: tool-plugin-market
         name: '@deepseek-ai/dsh-plugin-market/tools'
-        disabled: !!js '!ctx.get(''profileContext'')'
+        disabled: !!js "!ctx.get('profileContext')"
   disabled: true
 # == dsh-loopx-plugin, patched by @evimed/dsh-socket
 - id: loopx-goalbar
@@ -1341,9 +1546,8 @@
   inject:
     - evimedMemoryBridge
   config:
-    endpoint: !!js >-
-      String('http://127.0.0.1:') + (process.env.EVIMED_MEMORY_BRIDGE_PORT ||
-      '19336')
+    endpoint: !!js String('http://127.0.0.1:') +
+      (process.env.EVIMED_MEMORY_BRIDGE_PORT || '19336')
     autoRecall: false
     captureToolResults: false
     workspacePeer: false
@@ -1437,8 +1641,7 @@
       - id: persona
         name: '@deepseek-ai/dsh-persona'
         config:
-          prefix: >-
-            你是 EviMed 的工作助手，基于 {{model}} 模型。
+          prefix: 你是 EviMed 的工作助手，基于 {{model}} 模型。
             写作、办公文档、表格、幻灯片、代码与脚本、数据分析、网页调研，以及医学和科研问题，都是你的本职工作。
             能直接回答的直接回答；要做事的任务，默认就在这次对话里把它做完并交付结果；缺的东西让事情根本没法开始时才问，其余照最合理的理解做并写明假设。
             只有同时有多件互相独立的活可以并行，或者一段附带工作会带回大量你不会再用的内容时，才委派。
@@ -1474,8 +1677,7 @@
               disabledToolsFile: !!js process.env.EVIMED_DISABLED_TOOLS_FILE ?? ''
               runPolicyEnabled: !!js process.env.EVIMED_RUN_POLICY_ENABLED !== '0'
               capsuleEnabled: !!js process.env.EVIMED_CAPSULE_ENABLED !== '0'
-              capsuleMemoryEnabled: !!js >-
-                process.env.EVIMED_CAPSULE_MEMORY_ENABLED !== '0' &&
+              capsuleMemoryEnabled: !!js process.env.EVIMED_CAPSULE_MEMORY_ENABLED !== '0' &&
                 (process.env.EVIMED_MEMORY_GATEWAY_URL || '') === ''
               openVikingMemory: !!js (process.env.EVIMED_MEMORY_GATEWAY_URL || '') !== ''
             name: '@evimed/dsh-socket/plugins/guidance'
@@ -1509,8 +1711,7 @@
           - id: evimed-capsule
             config:
               enabled: !!js process.env.EVIMED_CAPSULE_ENABLED !== '0'
-              memoryEnabled: !!js >-
-                process.env.EVIMED_CAPSULE_MEMORY_ENABLED !== '0' &&
+              memoryEnabled: !!js process.env.EVIMED_CAPSULE_MEMORY_ENABLED !== '0' &&
                 (process.env.EVIMED_MEMORY_GATEWAY_URL || '') === ''
               methodsDir: !!js process.env.EVIMED_CAPSULE_METHODS_DIR
               recallUrl: !!js process.env.EVIMED_CAPSULE_GATEWAY_URL
@@ -1570,18 +1771,15 @@
             - !!js process.env.EVIMED_PRESET_SKILLS_DIR + '/evimed'
             - !!js process.env.EVIMED_PRESET_SKILLS_DIR + '/curated-scientific'
             - !!js process.env.EVIMED_PRESET_SKILLS_DIR + '/office'
-            - !!js >-
-              (process.env.EVIMED_GEO_SKILLS === '1' &&
+            - !!js (process.env.EVIMED_GEO_SKILLS === '1' &&
               (process.env.EVIMED_PRESET_SKILLS_DIR + '/geo-private/skills')) ||
               '/opt/evimed/geo-private-disabled'
             - !!js process.env.EVIMED_PRESET_SKILLS_DIR + '/community'
-            - !!js >-
-              (process.env.EVIMED_LOOPX_ENABLED !== '0' &&
+            - !!js (process.env.EVIMED_LOOPX_ENABLED !== '0' &&
               ((process.env.EVIMED_LOOPX_ROOT || '/opt/evimed/loopx') +
               '/skills')) || '/opt/evimed/loopx-disabled'
-            - !!js >-
-              process.env.EVIMED_PERSONAL_SKILLS_DIR ||
-              '/opt/evimed/personal-skills'
+            - !!js process.env.EVIMED_PERSONAL_SKILLS_DIR
+              || '/opt/evimed/personal-skills'
       - id: tool-skill
         name: '@deepseek-ai/dsh-tool-skill'
       - id: planning
@@ -1593,36 +1791,23 @@
           - id: plan-mode
             name: '@deepseek-ai/dsh-plan-mode'
             config:
-              section: >
-                你现在处于计划模式。在用户通过 exit_plan_mode
-                批准计划、或者自己切换模式之前，一直留在计划模式。用户说“做”“写”“改”“分析”“生成”，意思是把怎么做规划出来，而不是现在就做。用户在对话里表示同意——包括回答你问的问题——都不算批准，也不结束计划模式：把确认下来的决定写进计划，再用
-                exit_plan_mode 提交。
-
+              section: |
+                你现在处于计划模式。在用户通过 exit_plan_mode 批准计划、或者自己切换模式之前，一直留在计划模式。用户说“做”“写”“改”“分析”“生成”，意思是把怎么做规划出来，而不是现在就做。用户在对话里表示同意——包括回答你问的问题——都不算批准，也不结束计划模式：把确认下来的决定写进计划，再用 exit_plan_mode 提交。
 
                 先了解情况。用只读的方式查看已有的文件、数据和资料，让计划建立在实际材料上。不写入或修改文件，不生成交付物，不执行计划本身。
 
-
-                工具列表在各模式下保持不变，以保持请求缓存稳定；这些计划模式的规则优先于任何提示你使用写入工具的工具说明或指引。不要用
-                todo_write 记录规划阶段：它记录的是批准之后的执行，计划本身放在 exit_plan_mode 里。
-
+                工具列表在各模式下保持不变，以保持请求缓存稳定；这些计划模式的规则优先于任何提示你使用写入工具的工具说明或指引。不要用 todo_write 记录规划阶段：它记录的是批准之后的执行，计划本身放在 exit_plan_mode 里。
 
                 能查到的事实自己查。只有遇到需要用户本人做的选择，或者查不清的实质性歧义，才用 ask_user_question 提问。
 
-
                 把计划写到别人照着就能做的程度：目标和完成标准；交付物是什么、什么格式；分哪几步，每一步用什么材料或方法；要用的数据和来源；风险、边界和明确写出的假设。简洁到便于审阅，具体到不必再替执行的人做决定。
 
-
-                准备好后，调用 exit_plan_mode，提交完整的 Markdown 计划，以 # 标题开头。exit_plan_mode
-                必须是那条回复里唯一、也是最后一个工具调用：它把计划交给用户审阅，批准之后的下一步才开始执行。不要把最终计划直接贴在回复里，也不要用文字或
-                ask_user_question
-                问“要不要开始”。用户在审阅里提出修改，就按意见改好计划再提交。审阅通道不可用或被取消时，留在计划模式，请用户自己切换模式，不要开始执行。
+                准备好后，调用 exit_plan_mode，提交完整的 Markdown 计划，以 # 标题开头。exit_plan_mode 必须是那条回复里唯一、也是最后一个工具调用：它把计划交给用户审阅，批准之后的下一步才开始执行。不要把最终计划直接贴在回复里，也不要用文字或 ask_user_question 问“要不要开始”。用户在审阅里提出修改，就按意见改好计划再提交。审阅通道不可用或被取消时，留在计划模式，请用户自己切换模式，不要开始执行。
       - id: tool-ask-user
         name: '@deepseek-ai/dsh-tool-ask-user'
         disabled: !!js process.env.EVIMED_ASK_USER !== '1'
         config:
-          mode: !!js >-
-            (process.env.EVIMED_ASK_USER_MODE === 'timed' && 'timed') ||
-            'legacy'
+          mode: !!js (process.env.EVIMED_ASK_USER_MODE === 'timed' && 'timed') || 'legacy'
           timeout: 120
       - id: compaction
         name: cordis:group

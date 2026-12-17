@@ -507,7 +507,7 @@ async function composedApp(t, overrides = {}, { beforeListen = null } = {}) {
     try { await close(); } catch { /* a failed listen leaves nothing to close */ }
     restoreIntervals();
     CapsuleTransferService.prototype.recoverPendingDeletions = cleanup;
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   await app.listen(0, "127.0.0.1");
@@ -909,7 +909,7 @@ test("a deployment without the learning loop records the fact and queues nothing
 /** The composition with the frontier feed on, against an in-memory plugin. */
 async function frontierComposition(t, overrides = {}) {
   const secrets = await mkdtemp(path.join(tmpdir(), "evimed-composition-frontier-"));
-  t.after(() => rm(secrets, { recursive: true, force: true }));
+  t.after(() => rm(secrets, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const tokenFile = path.join(secrets, "knowledge-plugin.token");
   await writeFile(tokenFile, "test-only-composition-token\n", { mode: 0o600 });
   const plugin = memoryPlugin({ sources: [pluginSource("nejm")], entries: [pluginEntry("nejm", 1)] });

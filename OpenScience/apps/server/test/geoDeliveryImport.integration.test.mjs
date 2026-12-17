@@ -137,7 +137,7 @@ test("an older insight folder is never read over a newer claim, at another run's
     await restarted(project, { id: "insight_new_2", status: "succeeded", deliverables: [{ id: "insight-new", capability: "geo-insight" }] });
     assert.equal((await latest())?.statement, "运行里再改的说法");
   } finally {
-    await rm(workspace, { recursive: true, force: true });
+    await rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -160,7 +160,7 @@ test("the default reader finds a deliverable by its path in the workspace, from 
     assert.equal(JSON.parse(text).claims.length, 1);
     await assert.rejects(readWorkspaceFile(workspace, "../outside.json"), { code: "path_forbidden" });
   } finally {
-    await rm(workspace, { recursive: true, force: true });
+    await rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

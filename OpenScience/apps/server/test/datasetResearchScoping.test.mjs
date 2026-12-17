@@ -209,7 +209,7 @@ test("the profiler reports the traps and never emits an identifier", { skip: !ha
       );
     }
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -222,7 +222,7 @@ test("a complete scoping package passes preflight", { skip: !hasPython3 }, async
     assert.equal(result.metrics.profileRecomputable, true);
     assert.equal(result.metrics.identifierLeaks, 0);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -235,14 +235,14 @@ test("identifier leakage targets the affected artifact without exposing identifi
     assert.ok(result.issues.some((issue) => /tdm-derived.json: carries the source identifier/.test(issue)));
     assert.ok(!JSON.stringify(result).includes("P90000001"));
     assert.ok((await readFile(path.join(root, "research-portfolio.md"), "utf8")).length > 0);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("small useful corpus and incomplete stages preserve the data investigation", { skip: !hasPython3 }, async () => {
   const root = await buildWorkspace();
   try {
     await writeFile(path.join(root, "evidence-map.md"), evidenceMap(2));
-    await rm(path.join(root, ".evimed-sources"), { recursive: true, force: true });
+    await rm(path.join(root, ".evimed-sources"), { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await writeFile(path.join(root, "research-portfolio.md"), "One supported comparison; literature access failed for the remaining question.");
     await writeFile(path.join(root, "feasibility-matrix.md"), "Repeated admissions cannot identify independent patients because the person key is absent.");
     await rm(path.join(root, "study-protocol.md"));
@@ -251,7 +251,7 @@ test("small useful corpus and incomplete stages preserve the data investigation"
     assert.equal(result.ok, true);
     assert.equal(result.metrics.profileRecomputable, true);
     assert.ok(!JSON.stringify(result).includes("floor is 30"));
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("profile mismatch and unavailable recomputation are traceable notices, not discarded results", { skip: !hasPython3 }, async () => {
@@ -266,7 +266,7 @@ test("profile mismatch and unavailable recomputation are traceable notices, not 
     result = await preflight(root);
     assert.equal(result.ok, true);
     assert.ok(result.warnings.some((notice) => notice.includes('exited')));
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test("both research-planning skills carry the same evidence floor", async () => {
@@ -340,6 +340,6 @@ test("the topic preflight reports proportional coverage without fixed count bloc
       assert.equal(check.warnings.some((warning) => warning.includes("metadata only")), !kept);
     }
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

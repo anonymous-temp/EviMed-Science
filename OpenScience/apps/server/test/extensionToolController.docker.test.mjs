@@ -21,7 +21,7 @@ before(async()=>{if(options.skip)return;const parent=path.join(root,'.evimed-loc
   descriptor=await containedExtensionDescriptor();image=descriptor.imageId;
   controller=new ExtensionToolController({admittedDescriptors:[descriptor],stateRoot,adapterRoot:adapter,inputRoot,resolvePreparation:async(identity,descriptor)=>({identity,descriptorId:descriptor.id,artifactDigest:descriptor.artifactDigest}),resolveOperation:async id=>id==='owned-operation'?{descriptorId:descriptor.id,artifactDigest:descriptor.artifactDigest}:null,resolveInputSnapshot:async(_id,resourceId)=>resources[resourceId]?{...resources[resourceId],filePath:path.join(inputRoot,resources[resourceId].file)}:null});
 });
-after(async()=>{if(directory)await fs.rm(directory,{recursive:true,force:true});});
+after(async()=>{if(directory)await fs.rm(directory,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });});
 test('actual controller independently inventories artifact, then reads Chinese DOCX and roundtrips XLSX',options,async()=>{
   const prepared=await controller.prepare({descriptorId:descriptor.id,identity});assert.equal(prepared.artifactDigest,descriptor.artifactDigest);assert.equal(prepared.qualified,false);
   const run=request=>controller.execute({descriptorId:descriptor.id,operationId:'owned-operation',request,identity:executionIdentity()});
@@ -109,7 +109,7 @@ test('real Unix protocol carries execute/status/cancel bound to the actual Docke
     assert.equal((await client.executionStatus(identity)).state,'absent');assert.deepEqual((await client.cancelExecution(identity)).identity,identity);
     assert.equal((await client.extensionToolAdmission()).available,true);assert.equal(await client.admissionAvailable(),true);
     await assert.rejects(client.execute({...{descriptorId:descriptor.id,operationId:identity.operationId,request:{operation:'doc_read',resourceId:'res_docx'},identity},path:'/private-input'}),{code:'extension_contract_invalid',joined:true});
-  }finally{await server.close();await fs.rm(socketRoot,{recursive:true,force:true});}
+  }finally{await server.close();await fs.rm(socketRoot,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 
 test('restart cancellation cannot acknowledge a new lease while the original immutable attempt remains physically live',options,async()=>{
@@ -123,7 +123,7 @@ test('restart cancellation cannot acknowledge a new lease while the original imm
     await assert.rejects(restarted.cancelPreparation(replacementIdentity),{status:503});assert.equal(execFileSync('docker',['inspect','--format','{{.Id}}',containerId],{encoding:'utf8'}).trim(),containerId);
     assert.equal((await restarted.cancelPreparation(originalIdentity)).joined,true);assert.throws(()=>execFileSync('docker',['inspect',containerId],{stdio:'ignore'}));assert.equal(await restarted.admissionAvailable(),true);
     assert.equal((await restarted.cancelPreparation(replacementIdentity)).physicallyAbsent,true);
-  }finally{if(containerId)execFileSync('docker',['rm','-f',containerId],{stdio:'ignore'});await fs.rm(marker,{force:true});await fs.rm(directory,{recursive:true,force:true});}
+  }finally{if(containerId)execFileSync('docker',['rm','-f',containerId],{stdio:'ignore'});await fs.rm(marker,{force:true});await fs.rm(directory,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
 });
 
 test('preparation refuses missing/current-lease authority and protected GC independently requires immutable physical absence',options,async()=>{

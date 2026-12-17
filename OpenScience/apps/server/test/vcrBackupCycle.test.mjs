@@ -33,7 +33,7 @@ const NAMED = [{ location: `studies/s1/sources/a/${'a'.repeat(64)}.csv`, sha256:
  */
 async function fixture(t, { drillFails = false, drills = [{ checked: NAMED.length, missing: 0, mismatched: 0 }], fenceFails = false } = {}) {
   const root = await mkdtemp(path.join(await realpath(os.tmpdir()), 'vcr-backup-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const config = { enabled: true, dataPlaneDir: path.join(root, 'plane'), backupDir: path.join(root, 'backups'),
     statusDir: path.join(root, 'status'), jobsVolume: 'web_evimed-vcr-jobs', passphraseFile: path.join(root, 'phrase') };
   await mkdir(config.dataPlaneDir, { mode: 0o700 });

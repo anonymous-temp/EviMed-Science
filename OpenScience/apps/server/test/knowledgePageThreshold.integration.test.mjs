@@ -96,7 +96,7 @@ test("a manual round below the threshold says how many documents it still takes,
   } finally {
     if (user) { try { await app.store.deleteUser(await app.store.userById(user.id)); } catch { /* the next run starts from a fresh account anyway */ } }
     if (listening) await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await isolated.drop();
   }
 });

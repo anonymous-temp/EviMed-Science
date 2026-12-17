@@ -51,7 +51,7 @@ before(async () => {
 
 after(async () => {
   await database?.close().catch(() => {});
-  if (scratch) await fs.rm(scratch, { recursive: true, force: true }).catch(() => {});
+  if (scratch) await fs.rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }).catch(() => {});
   if (admin) {
     await admin.query(`DROP DATABASE IF EXISTS "${isolatedName}" WITH (FORCE)`).catch(() => {});
     await admin.end().catch(() => {});

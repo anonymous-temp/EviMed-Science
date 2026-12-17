@@ -26,12 +26,12 @@ test('stored Linux generation rejects an extra same-byte NFD entry instead of de
     await fs.writeFile(path.join(root,'skills',nativeName,'data','cafe\u0301.csv'),csv,{mode:0o444})
     assert.equal((await fs.readdir(path.join(root,'skills',nativeName,'data'))).length,2)
     await assert.rejects(verifyPersonalSkillGeneration({dataDir},project,reference),{code:'extension_contract_invalid'})
-  }finally{await fs.rm(dataDir,{recursive:true,force:true})}
+  }finally{await fs.rm(dataDir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 })}
 })
 
 test('stored Linux validator rejects raw NFD alias before image lookup or projection publication',options,async()=>{
   const dataDir=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'validator-physical-'))),config={dataDir,runtimeContainerBin:'/must-not-execute',runtimeContainerImage:'unused'},reference={ownerHash:'a'.repeat(64),contentId:'b'.repeat(64),kind:'imports',expectedName:null},root=skillValidationRoot(config,reference)
   const controller=createSkillValidationController(config)
   try{await fs.mkdir(path.join(root,'bundle','data'),{recursive:true,mode:0o700});await fs.writeFile(path.join(root,'bundle','SKILL.md'),'---\nname: fixture\ndescription: fixture\n---\nbody',{mode:0o400});for(const name of ['café.csv','cafe\u0301.csv'])await fs.writeFile(path.join(root,'bundle','data',name),'same bytes',{mode:0o400});assert.equal((await fs.readdir(path.join(root,'bundle','data'))).length,2);await assert.rejects(controller.validate(reference),{code:'extension_contract_invalid',status:400});await assert.rejects(fs.stat(path.join(dataDir,'.openscience','skill-validation-state','projections')),{code:'ENOENT'})}
-  finally{await controller.close();await fs.rm(dataDir,{recursive:true,force:true})}
+  finally{await controller.close();await fs.rm(dataDir,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 })}
 })

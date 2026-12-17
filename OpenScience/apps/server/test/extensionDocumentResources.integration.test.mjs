@@ -60,5 +60,5 @@ test('actual product ledger binds public documents to current account/project, r
       await assert.rejects(resources.target(scope, '../foreign'), { code: 'extension_access_denied' });
       await database.query("UPDATE evimed_product.documents SET payload=jsonb_set(payload,'{signature}',to_jsonb(repeat('0',64))) WHERE kind='extension-resource'");
       await assert.rejects(resources.resolver.snapshot(scope, result.resourceId), { code: 'extension_access_denied' });
-    } finally { await database?.close(); await isolated.drop(); await fs.rm(directory, { recursive: true, force: true }); }
+    } finally { await database?.close(); await isolated.drop(); await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
   });

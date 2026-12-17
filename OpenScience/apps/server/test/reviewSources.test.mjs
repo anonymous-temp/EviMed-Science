@@ -13,7 +13,7 @@ import { claimsWithSources } from "../src/reviewService.mjs";
 
 test("each source is shown once, whole when short, and around its quotes when long", async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "review-sources-"));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const short = ".evimed-sources/pubmed/PMID41569211/a/abstract.md";
   const long = ".evimed-sources/pubmed/PMID1/b/fulltext.md";
   const abstract = "METHODS: This prospective multicenter randomized controlled trial included patients ≥65 years with elevated stroke risk from 2 secondary care centers in the Netherlands. RESULTS: Between November 2022 and December 2023, 437 patients were randomized (219 intervention, 218 control).";

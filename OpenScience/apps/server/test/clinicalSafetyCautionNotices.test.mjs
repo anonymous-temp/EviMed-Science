@@ -102,6 +102,6 @@ test("a caution the report owes its reader is delivered as a SAFETY notice, and 
     assert.ok(finished.artifacts.includes("clinical-evidence-report.md"));
     await store.closeProject(project, "canceled");
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

@@ -34,7 +34,7 @@ async function withStore(fn, options = {}) {
     await fn({ store, project, binding, states });
   } finally {
     await store.closeAll();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 
@@ -200,7 +200,7 @@ test("the run routes take archived or deleted one at a time, and the desk and th
     assert.deepEqual(await ids("?archived=1"), [], "not even the shelf");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -264,6 +264,6 @@ test("the rename route takes a title and nothing else, and the list names every 
     assert.equal(listed.title, "奥希替尼心脏安全性");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

@@ -60,7 +60,7 @@ before(async () => {
   }
   await fs.chmod(plane, 0o700);
 });
-after(async () => { await fs.rm(plane, { recursive: true, force: true }); clearRowTableCache(); });
+after(async () => { await fs.rm(plane, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); clearRowTableCache(); });
 
 /** The module over doubles of the store: one patient set, one population, one real cohort, and one table whose bytes changed. */
 function records() {

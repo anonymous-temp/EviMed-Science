@@ -114,7 +114,7 @@ async function cli(directory, base, extra = [], { out = path.join(directory, 'ev
 test('actual CLI uses native HTTP fetch properties, preserves an unverified binary delivery with findings, and deletes its account', async t => {
   // Real local HTTP/CLI transport; response fixtures measure the driver, not hosted VCR qualification.
   const directory = await mkdtemp(path.join(os.tmpdir(), 'vcr-acceptance-cli-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const plane = await controlPlane(t);
   const result = await cli(directory, plane.base);
   assert.equal(result.code, 0, result.stderr + result.stdout);
@@ -137,7 +137,7 @@ test('actual CLI uses native HTTP fetch properties, preserves an unverified bina
 });
 test('a run still going when the observation ends is cancelled before its account is deleted, and the evidence stays', async t => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'vcr-acceptance-cli-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const plane = await controlPlane(t, { status: 'running' });
   const result = await cli(directory, plane.base, ['--timeout-ms', '300']);
   assert.equal(result.code, 3, result.stderr + result.stdout);
@@ -146,7 +146,7 @@ test('a run still going when the observation ends is cancelled before its accoun
 });
 test('an account that cannot be deleted is exit 4 and a FAIL line naming it, whatever the observation found', async t => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'vcr-acceptance-cli-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const plane = await controlPlane(t, { deleteStatus: 403 });
   const result = await cli(directory, plane.base);
   assert.equal(result.code, 4, result.stderr + result.stdout);
@@ -156,7 +156,7 @@ test('an account that cannot be deleted is exit 4 and a FAIL line naming it, wha
 });
 test('a wrong release creates no account', async t => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'vcr-acceptance-cli-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const plane = await controlPlane(t);
   const result = await cli(directory, plane.base, ['--expected-revision', 'f'.repeat(40)]);
   assert.equal(result.code, 2);
@@ -164,7 +164,7 @@ test('a wrong release creates no account', async t => {
 });
 test('actual CLI names a study that does not exist in a new account, and an output that holds an earlier observation, before any request', async t => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'vcr-acceptance-cli-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const plane = await controlPlane(t);
   const named = await cli(directory, plane.base, ['--study', 'actual-study']);
   assert.equal(named.code, 2); assert.match(named.stderr, /holds no study.*--study-input/);

@@ -38,7 +38,7 @@ async function close(server) {
 
 async function keyFixture(t, value = "fake-provider-key") {
   const root = await mkdtemp(path.join(tmpdir(), "deepseek-compatibility-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const file = path.join(root, "deepseek.key");
   await writeFile(file, `${value}\n`, { mode: 0o600 });
   await chmod(file, 0o600);

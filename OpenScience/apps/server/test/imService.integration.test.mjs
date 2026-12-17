@@ -99,7 +99,7 @@ after(async () => {
   await service.close();
   await database.query("DELETE FROM evimed_control.users WHERE id=$1", [userId]);
   await database.close();
-  await rm(workspace, { recursive: true, force: true });
+  await rm(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 test("scanning creates the bot, keeps its secret, turns pushes on, connects, and says hello", options, async () => {

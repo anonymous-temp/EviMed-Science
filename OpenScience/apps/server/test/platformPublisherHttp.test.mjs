@@ -11,7 +11,7 @@ async function withAuthApp(/** @type {(context: { base: string }) => Promise<voi
   const dataDir = await mkdtemp(path.join(tmpdir(), "os-platform-http-"));
   const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: false, bootstrapUser: "alice", bootstrapPassword: "correct horse battery staple" });
   const address = await app.listen(0, "127.0.0.1");
-  try { await run({ base: `http://127.0.0.1:${address.port}` }); } finally { await app.close(); await rm(dataDir, { recursive: true, force: true }); }
+  try { await run({ base: `http://127.0.0.1:${address.port}` }); } finally { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 }
 const post = (/** @type {string} */ url, /** @type {unknown} */ body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -55,5 +55,5 @@ test("an account cannot make the platform's evidence project by typing its id", 
     assert.equal((await refused.json()).code, "project_id_reserved");
     const made = await post(`${base}/api/projects`, { id: "evimed-evidence-notes", name: "Notes" });
     assert.equal(made.status, 200, "a lookalike name is an ordinary project");
-  } finally { await app.close(); await rm(dataDir, { recursive: true, force: true }); }
+  } finally { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

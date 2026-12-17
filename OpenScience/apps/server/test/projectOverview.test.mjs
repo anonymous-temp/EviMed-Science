@@ -170,7 +170,7 @@ test("the server composes the overview route over the project's own run ledger; 
     assert.equal(missing.status, 404);
   } finally {
     await app.close?.();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

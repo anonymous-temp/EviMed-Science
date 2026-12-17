@@ -98,7 +98,7 @@ async function tree(dir) {
 test("a verified archive is unpacked — skills and shared only — and a second run changes nothing", async (t) => {
   const source = await dist(PACK);
   const target = await root();
-  t.after(() => Promise.all([rm(source, { recursive: true, force: true }), rm(target, { recursive: true, force: true })]));
+  t.after(() => Promise.all([rm(source, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }), rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })]));
 
   const first = await vendorGeoSkills({ dist: source, target });
   assert.equal(first.status, "vendored");
@@ -125,7 +125,7 @@ test("a verified archive is unpacked — skills and shared only — and a second
 test("an archive whose sha256 does not match SHA256SUMS is refused before anything is written", async (t) => {
   const source = await dist(PACK, { tamper: true });
   const target = await root();
-  t.after(() => Promise.all([rm(source, { recursive: true, force: true }), rm(target, { recursive: true, force: true })]));
+  t.after(() => Promise.all([rm(source, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }), rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })]));
   await assert.rejects(vendorGeoSkills({ dist: source, target }), /does not match SHA256SUMS/);
   assert.deepEqual(await tree(target), ["README.md"]);
 
@@ -141,7 +141,7 @@ test("an archive whose sha256 does not match SHA256SUMS is refused before anythi
 test("an entry that would leave the root is refused, and a damaged entry is caught by its CRC", async (t) => {
   const source = await dist({ ...PACK, "geo-skills-3.0.0/skills/../../../escape.md": "x" });
   const target = await root();
-  t.after(() => Promise.all([rm(source, { recursive: true, force: true }), rm(target, { recursive: true, force: true })]));
+  t.after(() => Promise.all([rm(source, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }), rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })]));
   await assert.rejects(vendorGeoSkills({ dist: source, target }), /would leave the root/);
   assert.equal(existsSync(path.join(target, "skills")), false);
 
@@ -160,7 +160,7 @@ test("a new version replaces the old tree whole: a skill the new pack dropped is
     "geo-skills-3.1.0/skills/geo-care-nodes/SKILL.md": "---\nname: geo-care-nodes\ndescription: d2\n---\n",
     "geo-skills-3.1.0/shared/references/evimed-platform.md": "# v3.1\n",
   }, { version: "3.1.0" });
-  t.after(() => Promise.all([old, next, target].map((dir) => rm(dir, { recursive: true, force: true }))));
+  t.after(() => Promise.all([old, next, target].map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }))));
   await vendorGeoSkills({ dist: old, target });
   assert.equal((await vendorGeoSkills({ dist: next, target })).status, "vendored");
   assert.deepEqual(await tree(target), ["README.md", VENDOR_STAMP, GEO_PACK_INDEX_FILE, "shared/references/evimed-platform.md", "skills/geo-care-nodes/SKILL.md"]);
@@ -178,7 +178,7 @@ test("the index holds each skill's name and the first sentence of its descriptio
     "geo-skills-3.0.0/shared/references/evimed-platform.md": "# a shared reference the index must not hold\n",
   });
   const target = await root();
-  t.after(() => Promise.all([rm(source, { recursive: true, force: true }), rm(target, { recursive: true, force: true })]));
+  t.after(() => Promise.all([rm(source, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }), rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })]));
 
   await vendorGeoSkills({ dist: source, target });
   const text = await readFile(path.join(target, GEO_PACK_INDEX_FILE), "utf8");
@@ -202,7 +202,7 @@ test("the index holds each skill's name and the first sentence of its descriptio
 
   // A tree with no pack gets an index of no skills, so the image's one COPY of it never fails and the group is not drawn.
   const bare = await root();
-  t.after(() => rm(bare, { recursive: true, force: true }));
+  t.after(() => rm(bare, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   assert.deepEqual((await buildGeoPackIndex(bare)).skills, []);
   await execFile(process.execPath, [script, "--index", "--target", bare]);
   assert.deepEqual(JSON.parse(await readFile(path.join(bare, GEO_PACK_INDEX_FILE), "utf8")).skills, []);
@@ -223,7 +223,7 @@ test("with two versions shipped side by side, the newest one present is taken, a
   // 2026-09-25), with both in SHA256SUMS.
   const dir = await mkdtemp(path.join(tmpdir(), "geo-dist-two-"));
   const target = await root();
-  t.after(() => Promise.all([rm(dir, { recursive: true, force: true }), rm(target, { recursive: true, force: true })]));
+  t.after(() => Promise.all([rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }), rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })]));
   const archives = {
     "3.0.0": zip({ "geo-skills-3.0.0/skills/geo-care-nodes/SKILL.md": "---\nname: geo-care-nodes\ndescription: old\n---\n" }),
     "3.0.1": zip({ "geo-skills-3.0.1/skills/geo-care-nodes/SKILL.md": "---\nname: geo-care-nodes\ndescription: new\n---\n" }),
@@ -345,5 +345,5 @@ test("the release script is not part of the repository; the vendored root is wha
   const tmp = await mkdtemp(path.join(tmpdir(), "geo-empty-"));
   await mkdir(path.join(tmp, "dist"));
   await assert.rejects(vendorGeoSkills({ dist: path.join(tmp, "dist"), target: path.join(tmp, "root") }), /no SHA256SUMS/);
-  await rm(tmp, { recursive: true, force: true });
+  await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });

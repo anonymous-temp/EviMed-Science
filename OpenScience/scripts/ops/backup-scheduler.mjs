@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runVcrBackupCycle, vcrBackupConfig } from "./vcr-backup.mjs";
@@ -138,6 +139,9 @@ function runProcess(command, args) {
     let settled = false;
     const child = spawn(command, args, { env: process.env, stdio: ["ignore", "pipe", "pipe"] });
     activeChild = child;
+    // A backup is never more urgent than the requests it shares four cores with (2026-12-16: a full archive at normal
+    // priority beside the release walk left runtime starts timing out at 120 s). Its children inherit the lowest priority.
+    try { os.setPriority(child.pid, 19); } catch { /* not permitted here: the backup still runs */ }
     const append = (current, chunk) => {
       const next = current + chunk.toString("utf8");
       if (Buffer.byteLength(next) > outputLimit) {
@@ -363,6 +367,15 @@ async function run() {
   if (config.initialDelaySeconds > 0) await sleep(config.initialDelaySeconds);
 
   let state = await readState(config.stateFile);
+  // A restart is not a reason for a backup. Every release switch recreates this container, and each start took a full
+  // archive at once: on 2026-12-16 one finished at 17:24Z and the 18:20Z switch began the next, over an hour of the
+  // host's CPU while the release was walked and checked. The cadence is the interval since the last success.
+  const sinceLastSuccess = Date.now() - Date.parse(state?.lastSuccessAt ?? "");
+  if (!config.runOnce && Number.isFinite(sinceLastSuccess) && sinceLastSuccess >= 0 && sinceLastSuccess < config.intervalSeconds * 1000) {
+    const waitSeconds = Math.ceil(config.intervalSeconds - sinceLastSuccess / 1000);
+    log("backup.not_due", { lastSuccessAt: state.lastSuccessAt, nextInSeconds: waitSeconds });
+    await sleep(waitSeconds);
+  }
   while (!stopping) {
     try {
       state = await runCycle(config, state);

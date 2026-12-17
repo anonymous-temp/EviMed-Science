@@ -90,7 +90,7 @@ jobs:
       - name: Install Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22.22.0
+          node-version: 24.24.0
           cache: pnpm
           cache-dependency-path: OpenScience/pnpm-lock.yaml
 
@@ -457,7 +457,7 @@ jobs:
       - name: Install Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22.22.0
+          node-version: 24.24.0
           cache: pnpm
           cache-dependency-path: OpenScience/pnpm-lock.yaml
 
@@ -717,7 +717,7 @@ jobs:
       - name: Install Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22.22.0
+          node-version: 24.24.0
           cache: pnpm
           cache-dependency-path: OpenScience/pnpm-lock.yaml
 
@@ -834,7 +834,7 @@ jobs:
       - name: Install Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22.22.0
+          node-version: 24.24.0
 
       - name: Prepare the disposable Docker host operator shell
         shell: bash
@@ -1802,7 +1802,7 @@ jobs:
       - name: Install Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22.22.0
+          node-version: 24.24.0
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

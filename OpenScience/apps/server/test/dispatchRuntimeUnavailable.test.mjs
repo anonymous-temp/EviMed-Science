@@ -163,7 +163,7 @@ test("a defect inside the dispatch is no outage: the run is handed to the monito
 
 test("the runtime controller being replaced is a 503 runtime_controller_unavailable whichever way its socket fails", async (t) => {
   const dir = await mkdtemp(path.join("/tmp", "p01-rc-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const refused = { status: 503, code: "runtime_controller_unavailable" };
 
   // The socket file is gone: the controller container was removed and its replacement has not bound yet.

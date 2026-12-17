@@ -205,6 +205,6 @@ test("in the composed app the route is reached without a session, before the CSR
     assert.ok(metrics.split("\n").includes('open_science_ops_alerts_total{status="probe",outcome="received"} 1'), metrics.split("\n").filter((line) => line.includes("ops_alert")).join("\n"));
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

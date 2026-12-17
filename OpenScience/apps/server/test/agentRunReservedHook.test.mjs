@@ -16,7 +16,7 @@ async function fixture(options) {
   await mkdir(project.metaDir, { recursive: true });
   const store = new AgentRunStore({ get: async () => binding }, { model: "deepseek/deepseek-v4-flash", readSessionHistory: async () => [], monitorIntervalMs: 60_000, ...options });
   const route = { sessionId: binding.sessionId, effectiveAgentId: binding.agentId, effectiveAgentVersion: binding.agentVersion, effectiveRuntimeAgent: binding.runtimeAgent };
-  return { root, project, binding, store, route, close: async () => { await store.cancelSession(project, binding.sessionId); await store.closeProject(project); await rm(root, { recursive: true, force: true }); } };
+  return { root, project, binding, store, route, close: async () => { await store.cancelSession(project, binding.sessionId); await store.closeProject(project); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } };
 }
 
 test("the run's reservation is announced once, with the run, before its prompt is sent", async () => {

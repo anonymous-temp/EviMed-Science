@@ -113,7 +113,7 @@ test("switching web reading off also stops offering the tool to the runtime", as
     assert.equal(disabledTools({ ...base, webReadEnabled: true, stateStore: "postgres", resultsEnabled: true,
       resultEngineUrl: "http://result-replay:8031", publicSourceGatewayInternalUrl: "http://127.0.0.1:8787/internal/sources/v1/fetch" }).split(",").includes("research_calculate"), false);
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 

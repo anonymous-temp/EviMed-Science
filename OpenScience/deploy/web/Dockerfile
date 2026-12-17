@@ -1,5 +1,6 @@
 ARG NODE_BASE_IMAGE=docker.m.daocloud.io/library/node:22.22.0-alpine
-FROM ${NODE_BASE_IMAGE} AS build
+ARG NODE_BUILD_IMAGE=docker.m.daocloud.io/library/node:24.24.0-alpine
+FROM ${NODE_BUILD_IMAGE} AS build
 
 ARG NPM_REGISTRY=https://registry.npmjs.org
 ENV COREPACK_NPM_REGISTRY=${NPM_REGISTRY}

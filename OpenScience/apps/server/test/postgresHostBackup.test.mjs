@@ -81,7 +81,7 @@ child.on('exit', (code) => process.exit(code === 0 && tool === 'createdb' && pro
       }
     }
     await execute(realDocker, ["exec", container, "dropdb", "--if-exists", "--force", "-U", role, database]);
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   return { root, backupDir, scratch, env, query, run: () => execute(command, [runner], { env, timeout: 35_000 }) };
 }

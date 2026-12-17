@@ -34,7 +34,7 @@ async function fixture(t) {
   t.after(async () => {
     for (const user of created) await app.store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [user.id]);
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   /** A new account and a signed-in browser's headers. */
   const account = async () => {

@@ -321,7 +321,7 @@ const MACHINE_VALUES = [{ key: "pooled.estimate", value: 0.42, unit: "log-odds" 
  */
 async function resultFixture(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), "evimed-export-kinds-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const project = {
     userId: OWNER,
     id: "one",

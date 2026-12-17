@@ -85,7 +85,7 @@ test("the operator metrics say whether the switch is on, and export no loop coun
     const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, operatorMetricsToken: "test-only-metrics-token", ...overrides });
     const address = await app.listen(0, "127.0.0.1");
     try { return await (await fetch(`http://127.0.0.1:${address.port}/api/ops/metrics`, { headers: { authorization: "Bearer test-only-metrics-token" } })).text(); }
-    finally { await app.close(); await rm(dataDir, { recursive: true, force: true }); }
+    finally { await app.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
   }
   assert.match(await scrape({}), /^open_science_evidence_upkeep_enabled 0$/m);
   const on = await scrape({ evidenceUpkeepEnabled: true });

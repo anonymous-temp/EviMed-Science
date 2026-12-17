@@ -60,7 +60,7 @@ before(async () => {
   const key = await studyPseudonymKey(root,study.id);
   indexOf = new Map(Array.from({length:100},(_,i) => [pseudonymOf(key,id(i)),i]));
 });
-after(async () => {await database?.close();await isolated?.drop();if(root)await fs.rm(root,{recursive:true,force:true});});
+after(async () => {await database?.close();await isolated?.drop();if(root)await fs.rm(root,{ recursive: true, force: true, maxRetries: 5, retryDelay: 50 });});
 
 const respond = (body,rowOf) => new Response(JSON.stringify({schema:1,origin:body.origin,endpoint:body.endpoint,model:'synthetic',version:'1',
   rows:body.subjects.flatMap(key => rowOf(key) ?? [])}));

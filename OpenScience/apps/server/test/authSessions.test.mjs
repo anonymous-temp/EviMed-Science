@@ -20,7 +20,7 @@ async function fixture(t, mode) {
   t.after(async () => {
     for (const app of apps.reverse()) await app.close();
     await isolated?.drop();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   const start = async () => {
     const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: false, authMode: "local",

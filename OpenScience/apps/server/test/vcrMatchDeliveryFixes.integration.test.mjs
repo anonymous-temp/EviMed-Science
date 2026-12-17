@@ -51,7 +51,7 @@ before(async () => {
   study = await vcr.store.createStudy({ userId: "owner", projectId: "project", name: "S", question: "q", dataTier: "T0" });
 });
 after(async () => {
-  if (!url) return; await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true }); });
+  if (!url) return; await database?.close(); await isolated?.drop(); if (directory) await fs.rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 const conv = () => ({ ...study, cloudContext: { runId: "run", sessionId: "root" } });
 let seq = 0; const say = (text) => { seq += 2; messages.push({ seq, text }); return seq; };
 const viewer = { id: "owner" };

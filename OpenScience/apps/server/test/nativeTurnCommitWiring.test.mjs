@@ -50,7 +50,7 @@ async function finishOneRun({ automated = false } = {}) {
   } finally {
     app.nativeTurnCommit.close();
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
 

@@ -92,7 +92,7 @@ test("the dispatch route and a channel's question read the person's message once
     assert.equal(opened.length, 2, "the base directory holds no run's deliveries and a missing file was not opened");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await database.drop();
   }
 });

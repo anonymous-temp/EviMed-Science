@@ -37,7 +37,7 @@ before(async () => {
   composed = composeVcr({ config: { ...config, vcrDataPlaneDir: plane }, productDatabase: database });
   await composed.store.ready();
 });
-after(async () => { await database?.close(); if (isolated) await isolated.drop(); if (plane) await fs.rm(plane, { recursive: true, force: true }); });
+after(async () => { await database?.close(); if (isolated) await isolated.drop(); if (plane) await fs.rm(plane, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 async function request(url, method = 'GET', body = null, who = user) {
   const routes = createVcrRoutes({ store: { async ensureSessionUser() { return { user: who }; }, async assertCsrf() {} },

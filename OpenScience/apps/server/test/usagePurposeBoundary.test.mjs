@@ -64,7 +64,7 @@ test("a run the dispatch route records is the kernel's whatever dispatch id or f
     assert.equal(isChargeableResearchRun(claimedAutomated), true, "but its own statement is not a waiver");
   } finally {
     await app.close();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -86,7 +86,7 @@ test("an account cannot name a project into the evolution module's own class; an
       assert.equal((await fetch(`${base}/api/projects`, { method: "POST", headers, body: JSON.stringify({ id: "my-study", name: "my study" }) })).status, 200);
     } finally {
       await app.close();
-      await rm(dataDir, { recursive: true, force: true });
+      await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   }
 });

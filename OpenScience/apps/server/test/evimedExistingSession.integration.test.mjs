@@ -23,7 +23,7 @@ async function fixture(t) {
     sessionCookieName: "session", sessionTtlMs: 60_000 });
   const id = `evimed_${randomUUID().replaceAll("-", "").slice(0, 30)}`;
   await store.upsertEvimedUser(id, "Doctor", "1234567890123456789");
-  t.after(async () => { await store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [id]); await store.database.close(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { await store.database.query("DELETE FROM evimed_control.users WHERE id=$1", [id]); await store.database.close(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   return { store, id, dataDir };
 }
 
@@ -121,7 +121,7 @@ test("a transaction failure after session insertion sends no cookie and rolls th
 test("directory verification still refuses a symlink before issuing a session", { ...options, skip: options.skip || process.platform === "win32" && "POSIX symlink test" }, async t => {
   const { store, id, dataDir } = await fixture(t);
   const outside = await mkdtemp(path.join(tmpdir(), "evimed-outside-"));
-  t.after(() => rm(outside, { recursive: true, force: true }));
+  t.after(() => rm(outside, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const userRoot = path.join(dataDir, "users", id);
   await rm(userRoot, { recursive: true });
   await symlink(outside, userRoot, "dir");

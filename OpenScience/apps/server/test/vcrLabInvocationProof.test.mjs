@@ -87,7 +87,7 @@ async function controlPlane(t) {
   const tokenFile = path.join(directory, "gateway-token");
   await writeFile(tokenFile, "runtime-token\n");
   await chmod(tokenFile, 0o600);
-  t.after(async () => { await new Promise((done) => server.close(() => done(undefined))); await rm(directory, { recursive: true, force: true }); });
+  t.after(async () => { await new Promise((done) => server.close(() => done(undefined))); await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const base = `http://127.0.0.1:${/** @type {import("node:net").AddressInfo} */ (server.address()).port}`;
   /** The research MCP server's `call_tool`, run as the runtime runs it, with the context the kernel-side wrapper attaches. */
   const callTool = async (/** @type {Record<string, any>} */ args) => {
