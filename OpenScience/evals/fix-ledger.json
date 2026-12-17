@@ -5325,6 +5325,19 @@
   "test": "scripts/ops/test/uiWalkPlaywrightHttpsAgent.test.mjs::adaptPlaywrightHttpsAgent replaces Playwright's async connect-event TLS handoff with synchronous tls.connect (2026-12-17: Node 24.24 hasPendingRead socket hang up)",
   "note": "adaptPlaywrightHttpsAgent replaces Playwright's HttpsHappyEyeballsAgent.createConnection with synchronous tls.connect (avoiding https.Agent TLS session-cache resumption, whose empty peerCertificate.subject crashes Playwright fetch.js securityDetails). Keeps Node 24's autoSelectFamily Happy Eyeballs and hasPendingRead guard on reused keep-alive sockets intact; EVIMED_SWITCH_WALK_IMAGE remains available as an operator lever.",
   "class": "dependency"
+ },
+ {
+  "id": "MEM-1217-NOOP-WRITE-FENCE",
+  "commit": null,
+  "date": "2026-12-17",
+  "subject": "fix(memory): check for eligible holds and consolidation work before taking native writer leases",
+  "source": [
+   "CI web job 2026-12-17 (run 50007745897), 'Test durable product state': apps/server/test/conversationSourceDeletionApp.integration.test.mjs:130 failed at line 138 (sessions.replace) with 409 memory_source_cleanup_busy from nativeMemoryWriteFence.mjs:34. NativeMemoryWorker.pass() (started on app.listen and every scan tick) calls reviewPendingInstructionWrites -> releaseUnfoundedInstructionHolds for every known account, which acquired an exclusive native_writer_leases row BEFORE checking unfoundedInstructionRevisions(userId), rejecting concurrent shared user/engine writes even when the account had zero held revisions. NativeMemoryConsolidation.tick() had the same defect, taking a shared or exclusive lease before checking applicable, not_due or held_back."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/nativeMemoryWriteFence.integration.test.mjs::no-op background maintenance (instruction hold release and idle consolidation) takes no native writer lease, while real work still fences exclusively",
+  "note": "releaseUnfoundedInstructionHolds now checks eligible unfounded holds outside the fence and re-reads under the exclusive lease only when eligible work exists; NativeMemoryConsolidation.tick checks applicable, timing and activity gates outside the fence before taking a lease and re-checks inside #tickOwned. Both paths retain positive controls proving real work still holds the exclusive lease and rejects concurrent writers with 409 memory_source_cleanup_busy.",
+  "class": "concurrency"
  }
  ]
 }

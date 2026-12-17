@@ -1133,22 +1133,33 @@ export class NativeMemoryStore {
     })];
   }
 
+  /** Group eligible historical no-source holds by URI; revisions with any non-unfounded missing line stay held.
+   * @param {readonly any[]} revisions */
+  #eligibleUnfoundedInstructionHolds(revisions) {
+    /** @type {Map<string, any[]>} */
+    const groups = new Map();
+    for (const revision of revisions) {
+      const after = new Set(removalLines(revision.after ?? '').map(lineFingerprint));
+      const missing = removalLines(revision.before ?? '').filter(line => !after.has(lineFingerprint(line)));
+      if (!missing.length || !missing.every(line => revision.unfoundedFingerprints.has(lineFingerprint(line)))) continue;
+      groups.set(revision.uri, [...(groups.get(revision.uri) ?? []), revision]);
+    }
+    return groups;
+  }
+
   /** Release only fully evidenced historical no-source holds, grouped per file and bounded by the overlay's page.
    * Reuse restore's engine/summary/provenance path, but never turn this automatic repair into a person's adoption or unforget.
    * @param {string} userId
    */
   async releaseUnfoundedInstructionHolds(userId) {
     if (typeof this.overlay.unfoundedInstructionRevisions !== 'function') return;
+    // Check outside the exclusive fence first: every worker pass calls this for every known account,
+    // so an account with no eligible holds must not acquire an exclusive writer lease that turns
+    // concurrent user or engine writes away with 409 memory_source_cleanup_busy.
+    if (!this.#eligibleUnfoundedInstructionHolds(await this.overlay.unfoundedInstructionRevisions(userId)).size) return;
     return withNativeMemoryWrite(this.overlay.database, userId, async () => {
-      const revisions = await this.overlay.unfoundedInstructionRevisions(userId);
-      /** @type {Map<string, typeof revisions>} */
-      const groups = new Map();
-      for (const revision of revisions) {
-        const after = new Set(removalLines(revision.after ?? '').map(lineFingerprint));
-        const missing = removalLines(revision.before ?? '').filter(line => !after.has(lineFingerprint(line)));
-        if (!missing.length || !missing.every(line => revision.unfoundedFingerprints.has(lineFingerprint(line)))) continue;
-        groups.set(revision.uri, [...(groups.get(revision.uri) ?? []), revision]);
-      }
+      const groups = this.#eligibleUnfoundedInstructionHolds(await this.overlay.unfoundedInstructionRevisions(userId));
+      if (!groups.size) return;
       for (const [uri, holds] of groups) {
         const context = await this.#fileContext(userId, uri);
         const latest = holds[0];
