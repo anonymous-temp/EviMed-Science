@@ -991,7 +991,7 @@ def capture_member(output_dir: Path) -> dict:
             references = file_references(session)
             descriptor = temporary.open_file("snapshot.dump", os.O_WRONLY | os.O_CREAT | os.O_EXCL)
             with os.fdopen(descriptor, "wb") as dump:
-                command(base + ["pg_dump", "--format=custom", "--compress=9", "--no-owner", "--no-acl",
+                command(base + ["nice", "-n", "19", "pg_dump", "--format=custom", "--compress=9", "--no-owner", "--no-acl",
                                 "--lock-wait-timeout=30000", *exclusion_arguments(excluded), "--snapshot=" + snapshot,
                                 "-U", role, "-d", database], target=dump)
         finally:
@@ -1307,7 +1307,7 @@ def backup(backups: Path, state_file: Path, previous: dict) -> dict:
                 expected, excluded = exclude_derived_data(expected)
                 stage = "dump"
                 with plain.open("xb") as output:
-                    command(base + ["pg_dump", "--format=custom", "--compress=9", "--no-owner", "--no-acl",
+                    command(base + ["nice", "-n", "19", "pg_dump", "--format=custom", "--compress=9", "--no-owner", "--no-acl",
                                     "--lock-wait-timeout=30000", *exclusion_arguments(excluded), "--snapshot=" + snapshot,
                                     "-U", role, "-d", database], target=output)
             finally:
