@@ -114,11 +114,12 @@ export class MemoryIndexWithdrawals {
    */
   async drain({ limit = 25, leaseMs = 120_000 } = {}) {
     await this.migrate();
+    // `next_attempt_at` is timestamptz(3); compare at that precision (`::timestamptz(3)`, monotonic rounding) so rows made due now in the same millisecond are never skipped.
     const claimed = await this.database.query(`UPDATE evimed_memory.index_withdrawals
       SET lease_until = clock_timestamp() + ($2::int * interval '1 millisecond')
       WHERE id IN (
         SELECT id FROM evimed_memory.index_withdrawals
-        WHERE stalled_at IS NULL AND next_attempt_at <= clock_timestamp() AND (lease_until IS NULL OR lease_until < clock_timestamp())
+        WHERE stalled_at IS NULL AND next_attempt_at <= clock_timestamp()::timestamptz(3) AND (lease_until IS NULL OR lease_until < clock_timestamp())
         ORDER BY created_at, id LIMIT $1 FOR UPDATE SKIP LOCKED)
       RETURNING id`, [Math.max(1, Math.min(100, Number(limit) || 25)), Math.max(1000, Number(leaseMs) || 120_000)]);
     // Oldest first, in the database's own order: an UPDATE ... RETURNING has none, and two rows written in
