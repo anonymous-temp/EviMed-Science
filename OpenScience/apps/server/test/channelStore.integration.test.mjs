@@ -214,6 +214,58 @@ test("a task is one per run, leased, checkpointed by its holder and settled", op
   assert.equal(await store.openTaskForChat(binding.id, "oc_p2p"), null);
 });
 
+test("a created or woken task is immediately claimable without timestamptz(3) rounding pushing it past clock_timestamp()", options, async () => {
+  // CI 2026-12-17: evimed_channels.tasks.next_check_at is timestamptz(3), which rounds
+  // clock_timestamp() half-up by up to 500 us into the future; claimTasks compares
+  // against unrounded clock_timestamp(), missing a freshly created or woken task when
+  // the claim runs in the same millisecond. Running inside one transaction removes
+  // commit-fsync delay so the sub-millisecond window is hit reliably on any disk.
+  const [binding] = await store.bindingsFor(owner, "feishu");
+  await database.transaction(async (/** @type {any} */ client) => {
+    const txDb = {
+      query: (/** @type {string} */ text, /** @type {unknown[]} */ values = []) => client.query(text, values),
+      transaction: async (/** @type {(c: any) => Promise<any>} */ fn) => fn(client),
+    };
+    const txStore = new ChannelStore(txDb);
+    await txStore.migrate();
+    let createMisses = 0;
+    let wakeMisses = 0;
+    let defaultFuture = 0;
+    const trials = 100;
+    for (let i = 0; i < trials; i += 1) {
+      const runId = `run_due_${i}_${randomUUID().slice(0, 8)}`;
+      const task = await txStore.createTask({
+        bindingId: binding.id, userId: owner, projectId: "default", chatId: "oc_p2p",
+        sessionId: "im-due", runId, card: { cardId: "c1", sequence: 0 },
+      });
+      const claimed = await txStore.claimTasks({ owner: "worker-a", leaseMs: 60_000, limit: 10 });
+      if (!claimed.some((item) => item.id === task.id)) {
+        createMisses += 1;
+      } else {
+        // Positive control: a task scheduled in the future is NOT claimed early.
+        await txStore.settleTask(task.id, "worker-a", { nextCheckAt: new Date(Date.now() + 60_000) });
+        const premature = await txStore.claimTasks({ owner: "worker-a", leaseMs: 60_000, limit: 10 });
+        assert.equal(premature.some((item) => item.id === task.id), false, "a future-scheduled task must not be claimed early");
+        await txStore.wakeTask(owner, "default", runId);
+        const woken = await txStore.claimTasks({ owner: "worker-a", leaseMs: 60_000, limit: 10 });
+        if (!woken.some((item) => item.id === task.id)) wakeMisses += 1;
+      }
+      await client.query("DELETE FROM evimed_channels.tasks WHERE id=$1", [task.id]);
+
+      // Also verify the column DEFAULT itself never stores a future next_check_at.
+      const { rows } = await client.query(`INSERT INTO evimed_channels.tasks
+        (id,binding_id,user_id,project_id,chat_id,session_id,run_id)
+        VALUES($1,$2,$3,'default','oc_p2p','im-due',$4)
+        RETURNING next_check_at <= clock_timestamp() AS due`, [`cht_def_${i}_${randomUUID().slice(0, 8)}`, binding.id, owner, `${runId}_def`]);
+      if (!rows[0].due) defaultFuture += 1;
+      await client.query("DELETE FROM evimed_channels.tasks WHERE user_id=$1 AND project_id='default' AND run_id=$2", [owner, `${runId}_def`]);
+    }
+    assert.equal(createMisses, 0, `createTask missed ${createMisses}/${trials} immediate claims`);
+    assert.equal(wakeMisses, 0, `wakeTask missed ${wakeMisses}/${trials} immediate claims`);
+    assert.equal(defaultFuture, 0, `column default produced future next_check_at in ${defaultFuture}/${trials} inserts`);
+  });
+});
+
 test("a push is queued once per item event and binding, and settled by its holder", options, async () => {
   const [binding] = await store.bindingsFor(owner, "feishu");
   const notifications = new NotificationService(database);
