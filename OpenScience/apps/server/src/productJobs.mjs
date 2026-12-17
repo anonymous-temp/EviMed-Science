@@ -92,8 +92,9 @@ export class ProductJobs {
    */
   async bringForward(userId, idempotencyKey) {
     await migrateProductStore(this.database);
+    // `run_after` is timestamptz(3); compare at that precision so a row already written from clock_timestamp() in the same millisecond is not treated as future.
     const result = await this.database.query(`UPDATE evimed_product.jobs SET run_after=LEAST(run_after,clock_timestamp()),updated_at=clock_timestamp()
-      WHERE user_id=$1 AND idempotency_key=$2 AND status='queued' AND run_after>clock_timestamp()`, [productId(userId, "user"), productId(idempotencyKey, "idempotency key")]);
+      WHERE user_id=$1 AND idempotency_key=$2 AND status='queued' AND run_after>clock_timestamp()::timestamptz(3)`, [productId(userId, "user"), productId(idempotencyKey, "idempotency key")]);
     return (result.rowCount ?? 0) > 0;
   }
 
@@ -128,9 +129,12 @@ export class ProductJobs {
         error='{"code":"product_job_attempts_exhausted","message":"The job exhausted its retry limit."}'::jsonb
         FROM exhausted e WHERE j.id=e.id`, [allowed, ownerId]);
       // Separate ranges prevent a mixed OR plus ORDER BY from walking every future job.
+      // Compare `run_after` (timestamptz(3)) against the clock rounded to the same precision (`::timestamptz(3)`):
+      // PostgreSQL half-up rounds microsecond timestamps into timestamptz(3) by up to 500 us, and rounding is monotonic,
+      // so a due-now value stored earlier can never compare greater than the rounded claim clock regardless of writer.
       const result = await client.query(`WITH queued AS MATERIALIZED (
         SELECT id,run_after AS due FROM evimed_product.jobs WHERE kind=ANY($1::text[]) AND ($5::text IS NULL OR user_id=$5) AND attempts<max_attempts
-        AND status='queued' AND run_after<=statement_timestamp()
+        AND status='queued' AND run_after<=statement_timestamp()::timestamptz(3)
         ORDER BY run_after,id FOR UPDATE SKIP LOCKED LIMIT 1
       ), expired AS MATERIALIZED (
         SELECT id,lease_expires_at AS due FROM evimed_product.jobs WHERE kind=ANY($1::text[]) AND ($5::text IS NULL OR user_id=$5) AND attempts<max_attempts
@@ -152,7 +156,7 @@ export class ProductJobs {
    */
   async #anythingToClaim(kinds, ownerId) {
     const found = await this.database.query(`SELECT 1 FROM evimed_product.jobs WHERE kind=ANY($1::text[]) AND ($2::text IS NULL OR user_id=$2)
-      AND ((status='queued' AND attempts<max_attempts AND run_after<=statement_timestamp()) OR (status='running' AND lease_expires_at<=statement_timestamp()))
+      AND ((status='queued' AND attempts<max_attempts AND run_after<=statement_timestamp()::timestamptz(3)) OR (status='running' AND lease_expires_at<=statement_timestamp()))
       LIMIT 1`, [kinds, ownerId]);
     return found.rows.length > 0;
   }
