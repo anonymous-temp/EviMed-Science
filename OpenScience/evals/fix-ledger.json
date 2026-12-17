@@ -5299,6 +5299,19 @@
   "test": "scripts/ops/test/test_postgres_backup.py::test_pg_dump_runs_at_lowest_cpu_priority_and_pg_restore_is_not_niced",
   "note": "Prefixes both pg_dump call sites (timer backup and capture_member, covering both plain docker exec and the VCR managed-capture base) with nice -n 19 inside the container without changing any pg_dump argument; pg_restore stays at normal priority.",
   "class": "lifecycle"
+ },
+ {
+  "id": "GEO-1217-LEGACY-MARKER-RACE",
+  "commit": null,
+  "date": "2026-12-17",
+  "subject": "fix(geo): subscribe to cross-tab creation markers before identity resolves",
+  "source": [
+   "PR #44 web CI 2026-12-17 (run 49973396612): GeoHomePage.test.tsx failed intermittently on 'blocks new creation when an old tab publishes a legacy marker after identity loaded' with Unable to find /项目创建结果未知/ while 新建项目 was enabled (reproduced locally 2/50 sequential runs before fix, and 100% deterministically in the post-fetchWebMe, pre-passive-effect window)."
+  ],
+  "kind": "property",
+  "test": "apps/web/src/app/routes/GeoHomePage.test.tsx::applies cross-tab markers published before identity resolves or before passive effects flush, and ignores other accounts",
+  "note": "Registers the pending-marker storage listener on mount alongside session sync instead of in a separate useEffect([accountKey]), removing the subscribe-after-read gap between fetchWebMe reading localStorage and React flushing passive effects; skips fetchWebMe when the GEO feature is off and clears accountRef on identity/storage read failure.",
+  "class": "concurrency"
  }
  ]
 }

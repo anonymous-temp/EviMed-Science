@@ -63,19 +63,30 @@ export function GeoHomePage() {
   const generation = useRef(0);
   const createdId = pending?.kind === "created" ? pending.id : null;
 
+  const featureOff = feature === "off";
+
   useEffect(() => {
     const reset = () => { generation.current += 1; inFlight.current = false; accountRef.current = null; setAccountKey(null); setPending(null); setCreating(false); setListing({ kind: "loading" }); setAccountRevision((n) => n + 1); };
-    const sync = (event: StorageEvent) => {
-      if (event.key !== WEB_SESSION_SYNC_STORAGE_KEY && event.key !== null) return;
-      invalidateWebMe();
-      reset();
+    // Subscribe on mount before fetchWebMe resolves so a cross-tab marker
+    // published between reading localStorage and flushing passive effects is never missed.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === WEB_SESSION_SYNC_STORAGE_KEY || event.key === null) {
+        invalidateWebMe();
+        reset();
+        return;
+      }
+      const account = accountRef.current;
+      if (!account || (event.key !== account.key && event.key !== account.legacyKey)) return;
+      try { setPending(readPending(account.key) ?? readLegacyPending(account.legacyKey)); }
+      catch { setIdentityError("unavailable"); }
     };
     window.addEventListener(WEB_SESSION_STARTED_EVENT, reset);
     window.addEventListener(WEB_SESSION_ENDED_EVENT, reset);
-    window.addEventListener("storage", sync);
-    return () => { generation.current += 1; accountRef.current = null; window.removeEventListener(WEB_SESSION_STARTED_EVENT, reset); window.removeEventListener(WEB_SESSION_ENDED_EVENT, reset); window.removeEventListener("storage", sync); };
+    window.addEventListener("storage", onStorage);
+    return () => { generation.current += 1; accountRef.current = null; window.removeEventListener(WEB_SESSION_STARTED_EVENT, reset); window.removeEventListener(WEB_SESSION_ENDED_EVENT, reset); window.removeEventListener("storage", onStorage); };
   }, []);
   useEffect(() => {
+    if (featureOff) return undefined;
     const epoch = generation.current;
     let live = true;
     setIdentityError(null);
@@ -95,21 +106,21 @@ export function GeoHomePage() {
         accountRef.current = { key, legacyKey: oldKey, generation: me.user.accountGeneration };
         setPending(value);
         setAccountKey(key);
-      } catch { setIdentityError("unavailable"); }
-    }).catch(() => { if (live && generation.current === epoch) setIdentityError("unavailable"); });
+      } catch {
+        accountRef.current = null;
+        setAccountKey(null);
+        setPending(null);
+        setIdentityError("unavailable");
+      }
+    }).catch(() => {
+      if (!live || generation.current !== epoch) return;
+      accountRef.current = null;
+      setAccountKey(null);
+      setPending(null);
+      setIdentityError("unavailable");
+    });
     return () => { live = false; };
-  }, [accountRevision]);
-  useEffect(() => {
-    if (!accountKey) return undefined;
-    const changed = (event: StorageEvent) => {
-      const account = accountRef.current;
-      if (account?.key !== accountKey || (event.key !== account.key && event.key !== account.legacyKey)) return;
-      try { setPending(readPending(account.key) ?? readLegacyPending(account.legacyKey)); }
-      catch { setIdentityError("unavailable"); }
-    };
-    window.addEventListener("storage", changed);
-    return () => window.removeEventListener("storage", changed);
-  }, [accountKey]);
+  }, [accountRevision, featureOff]);
   const [query, setQuery] = useState("");
   const [params, setParams] = useSearchParams();
   const sort: Sort = params.get("sort") === "state" ? "state" : "recent";
