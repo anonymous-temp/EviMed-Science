@@ -151,8 +151,11 @@
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import https from "node:https";
 import { createRequire } from "node:module";
+import { isIP } from "node:net";
 import path from "node:path";
+import { connect as tlsConnect } from "node:tls";
 import { fileURLToPath } from "node:url";
 import { brotliDecompressSync } from "node:zlib";
 import { contextTransport, openThrowawayAccount } from "./throwaway-account.mjs";
@@ -4062,6 +4065,93 @@ async function walkCleanupCover(context, base, waitMs) {
   }
 }
 
+const PLAYWRIGHT_HTTPS_AGENT_ADAPTED = Symbol("evimed.playwrightHttpsAgentAdapted");
+
+/**
+ * Compatibility adaptation for Playwright's `HttpsHappyEyeballsAgent` on Node >= 24.24.0
+ * (CVE-2026-105481 / `Agent.hasPendingRead` in `node:_http_client` `onSocketNT`).
+ *
+ * Why upstream breaks:
+ * - Playwright 1.58's `HttpsHappyEyeballsAgent.createConnection` (`lib/server/utils/happyEyeballs.js`)
+ *   resolves DNS asynchronously, starts `tls.connect(...)`, and passes the `TLSSocket` to Node's
+ *   agent (`oncreate(null, socket)`) inside the TCP `"connect"` event — after `socket.connecting`
+ *   has turned `false` and `ClientHello` has been sent, while the TLS handshake is still in
+ *   progress (`_secureEstablished === false`).
+ * - Node 24.24.0 checks `Agent.hasPendingRead(socket)` in `onSocketNT` to reject poisoned idle
+ *   keep-alive sockets. Because `socket.connecting` is already `false`, a fast TLS `ServerHello`
+ *   in the kernel receive buffer triggers `hasPendingRead() === true`, destroying the fresh socket
+ *   with `ECONNRESET` (`socket hang up`) before any HTTP request bytes are sent.
+ * - Delegating `httpsHappyEyeballsAgent.createConnection` to synchronous `tls.connect(...)`
+ *   (matching Playwright's own IP-literal branch without enabling `https.Agent`'s TLS session
+ *   cache, whose resumed sessions yield an empty `getPeerCertificate().subject` and crash
+ *   Playwright's `lib/server/fetch.js` `securityDetails` reader) returns the `TLSSocket` while
+ *   `socket.connecting === true`. Node 24's built-in `autoSelectFamily: true` keeps Happy Eyeballs
+ *   active, and `Agent.hasPendingRead` remains fully enforced on reused keep-alive sockets.
+ *
+ * Probe:
+ * - Resolves `<playwright-core>/lib/server/utils/happyEyeballs.js` from `playwrightCoreSpec` and
+ *   adapts only when `httpsHappyEyeballsAgent` is Playwright's `HttpsHappyEyeballsAgent`
+ *   overriding `https.Agent.prototype.createConnection`.
+ *
+ * Removal condition:
+ * - Remove once the runtime image's Playwright driver and Node.js handle TLS handshake bytes on
+ *   fresh `HttpsHappyEyeballsAgent` sockets without `onSocketNT` / `hasPendingRead` rejecting
+ *   them (verified by running fresh `context.request.post` calls against a fast TLS server on
+ *   Node >= 24.24 with this adaptation removed).
+ *
+ * @param {string} playwrightCoreSpec
+ * @param {{ require?: NodeRequire, connect?: typeof tlsConnect, isIP?: typeof isIP }} [options]
+ * @returns {{ adapted: boolean, reason: string }}
+ */
+export function adaptPlaywrightHttpsAgent(
+  playwrightCoreSpec,
+  { require: req = createRequire(import.meta.url), connect = tlsConnect, isIP: checkIP = isIP } = {},
+) {
+  let happyPath;
+  try {
+    const entry = req.resolve(playwrightCoreSpec);
+    happyPath = path.join(path.dirname(entry), "lib", "server", "utils", "happyEyeballs.js");
+  } catch {
+    return { adapted: false, reason: "playwright_unresolvable" };
+  }
+  let happy;
+  try {
+    happy = req(happyPath);
+  } catch (error) {
+    if (/** @type {any} */ (error)?.code === "MODULE_NOT_FOUND") {
+      return { adapted: false, reason: "happy_eyeballs_absent" };
+    }
+    throw error;
+  }
+  const agent = happy?.httpsHappyEyeballsAgent;
+  if (!agent || typeof agent.createConnection !== "function") {
+    return { adapted: false, reason: "https_agent_absent" };
+  }
+  if (agent.createConnection[PLAYWRIGHT_HTTPS_AGENT_ADAPTED]) {
+    return { adapted: true, reason: "already_adapted" };
+  }
+  if (agent.constructor?.name !== "HttpsHappyEyeballsAgent" || agent.createConnection === https.Agent.prototype.createConnection) {
+    return { adapted: false, reason: "not_happy_eyeballs_agent" };
+  }
+  /** @param {any} options */
+  const createConnection = function syncPlaywrightTlsConnection(options) {
+    if (!options || typeof options !== "object" || options.path || options.socket) {
+      return connect(options);
+    }
+    const host = options.host || options.hostname;
+    const bareHost = typeof host === "string" && host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+    const connectOptions = {
+      ...options,
+      ...(bareHost ? { host: bareHost } : {}),
+      ...(typeof bareHost === "string" && bareHost && !checkIP(bareHost) && options.servername === undefined ? { servername: bareHost } : {}),
+    };
+    return connect(connectOptions);
+  };
+  createConnection[PLAYWRIGHT_HTTPS_AGENT_ADAPTED] = true;
+  agent.createConnection = createConnection;
+  return { adapted: true, reason: "adapted" };
+}
+
 async function main() {
   const base = required("OPEN_SCIENCE_WALK_BASE_URL").replace(/\/+$/, "");
   const setting = await walkSetting();
@@ -4075,7 +4165,9 @@ async function main() {
   // production walk has none: its account's password is made and held by `throwaway-account.mjs`.
   const password = signIn.mode === "seeded" ? (await readFile(signIn.passwordFile, "utf8")).trim() : "";
   const require = createRequire(import.meta.url);
-  const playwright = require(required("OPEN_SCIENCE_PLAYWRIGHT_CORE"));
+  const playwrightCore = required("OPEN_SCIENCE_PLAYWRIGHT_CORE");
+  const playwright = require(playwrightCore);
+  const httpsAgentCompat = adaptPlaywrightHttpsAgent(playwrightCore, { require });
   const out = process.env.OPEN_SCIENCE_WALK_OUT?.trim() || "/tmp/evimed-ui-walk";
   await mkdir(out, { recursive: true });
 
@@ -4090,6 +4182,9 @@ async function main() {
   /** @type {string[]} */ const failures = [];
   /** @type {Array<string | Finding>} */ const notices = [];
   const report = { base, startedAt: new Date().toISOString(), profile: setting.profile, pages: {}, info: /** @type {string[]} */ ([]) };
+  if (httpsAgentCompat.adapted) {
+    report.info.push(`playwright https agent: synchronous tls.connect enabled (${process.version} hasPendingRead compatibility)`);
+  }
   /** Per page view, the `start_runtime` calls the browser refused. */
   const runtimeStartsRefused = {};
   let current = "";
