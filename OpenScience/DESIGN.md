@@ -1134,6 +1134,17 @@ activation guard against a second effect, and native `disabled` stays for a genu
 prerequisite, which the control explains nearby (a missing permission, a missing configuration and
 no selection are different reasons).
 
+**Merged reads and cross-tab signals** (2026-12-17). A row whose status comes from two reads (a
+preview recall merged with a zone's current memberships) shows the loading state until every read
+that status depends on has answered; it never shows a provisional status from the first read alone
+(an admitted item briefly labelled 条件召回 was a defect, `PlatformEvidenceZones`). Counts and
+export wait for the same reads. If the second read fails, keep the rows the first one gave, say
+which status is unconfirmed and put the retry beside it. A drawer or detail opened from such a row
+reads the merged status, not the one captured at the click. A page that guards an action with a
+cross-tab marker (`localStorage` plus the `storage` event) subscribes before it reads the marker,
+so a marker written between the read and the subscription cannot be missed (`GeoHomePage`'s
+creation marker left 新建项目 enabled in that gap).
+
 **Layout stability** (owner, 2026-10-30). Across the frontend, routine changes in conditional
 controls, status/error visibility, selection, counts and loading must not unexpectedly move
 surrounding content vertically or horizontally. Prefer stable shared slots, reserved geometry or
