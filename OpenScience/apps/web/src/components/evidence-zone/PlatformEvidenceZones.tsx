@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ArrowLeft, ArrowRight, ListTree, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
@@ -219,20 +219,32 @@ function PlatformZoneWorkspace({ zone, view, onView }: { zone: ZoneSummary; view
   const [error, setError] = useState<unknown>();
   const [resultFilter, setResultFilter] = useState<string | null>(null);
   const [reading, setReading] = useState<ResultRow | null>(null);
+  const previewRun = useRef(0);
   const run = async () => {
     if (!definition || busy) return;
-    const current = capture(); const submitted = structuredClone({ ...definition, keywords: editedKeywords });
+    const current = capture();
+    const request = ++previewRun.current;
+    const submitted = structuredClone({ ...definition, keywords: editedKeywords });
     setBusy(true); setError(undefined);
-    try { const data = await previewZone(submitted); if (current()) { setPreview({ data, definition: submitted }); setResultFilter(null); onView("results"); } }
-    catch (reason) { if (current()) setError(reason); }
-    finally { if (current()) setBusy(false); }
+    try {
+      const data = await previewZone(submitted);
+      if (current() && previewRun.current === request) { setPreview({ data, definition: submitted }); setResultFilter(null); onView("results"); }
+    }
+    catch (reason) { if (current() && previewRun.current === request) setError(reason); }
+    finally { if (current() && previewRun.current === request) setBusy(false); }
   };
+  const membershipsPending = news.loading && !news.data;
+  const membershipsUnavailable = Boolean(news.error) && !news.data;
   const resultMap = new Map<string, ResultRow>();
-  for (const item of preview?.data.borderline ?? []) resultMap.set(item.id, { item, status: "borderline" });
-  for (const item of preview?.data.recent ?? []) resultMap.set(item.id, { item, status: "candidate" });
-  for (const item of news.data?.items ?? []) resultMap.set(item.id, { item, status: "current" });
+  // Wait for initial zone memberships before merging preview recall so already-admitted items are never labeled as unverified candidates.
+  if (!membershipsPending) {
+    for (const item of preview?.data.borderline ?? []) resultMap.set(item.id, { item, status: "borderline" });
+    for (const item of preview?.data.recent ?? []) resultMap.set(item.id, { item, status: "candidate" });
+    for (const item of news.data?.items ?? []) resultMap.set(item.id, { item, status: "current" });
+  }
   const results = [...resultMap.values()];
   const shown = results.filter(row => !resultFilter || row.status === resultFilter);
+  const activeReading = reading ? resultMap.get(reading.item.id) ?? reading : null;
   const clues = (item: FrontierItem) => {
     const words = (preview?.definition ?? definition)?.keywords.flatMap(keyword => [keyword.label, ...keyword.terms]) ?? zone.keywords;
     const text = `${item.title} ${item.summary ?? ""}`.toLowerCase();
@@ -263,10 +275,10 @@ function PlatformZoneWorkspace({ zone, view, onView }: { zone: ZoneSummary; view
       <Note action={<Link className={buttonClasses({ variant: "text", size: "sm" })} to={zonePath(zone)}>打开原专区</Link>}>{detail.data.definition ? "依据专区当前规则进行匹配召回校验。" : "依据公开主题与范围整理条件，完整规则尚未公开。"}本页调整只用于本次校验，不修改已有收录与关注关系；召回线索需结合原文核对主体与背景。</Note>
       <Disclosure summary="通用术语对照"><DataTable label="术语对照表" rows={PLATFORM_ZONE_TERMS} rowKey={term => term.name} columns={[{ key: "name", header: "统一主题", rowHeader: true, cell: term => term.name }, { key: "aliases", header: "别名与缩写", cell: term => term.aliases.join("、") }, { key: "parent", header: "上位主题", cell: term => term.parent ? `${term.parent}（包含关系）` : "独立主题" }]} /></Disclosure>
     </> : <>
-      <Section title={`${zone.title} · 资讯`} count={shown.length} toolbar={<Toolbar label="内容归属筛选" filters={[{ kind: "select", label: "归属状态", allLabel: "全部资讯", value: resultFilter, options: Object.entries(RESULT_LABELS).map(([value, label]) => ({ value, label })), onChange: setResultFilter, pinned: true }]} actionPlan={{ secondary: [{ id: "export-matches", label: "导出匹配结果", onSelect: exportResults, disabled: !news.data && !cards.data }] }} />}>
-        <Note action={<Button variant="text" size="sm" onClick={() => onView("rules")}>调整匹配条件</Button>}>{preview ? `近 30 天匹配召回 ${preview.data.count30} 条，下面展示最新匹配结果与当前已收录资讯。` : "当前已收录资讯使用专区原有匹配结果。"}标题与摘要中的命中词仅作为核对线索。</Note>
-        {Boolean(news.error) && <EvidenceZoneError error={news.error} retry={news.reload} retained={Boolean(news.data)} />}
-        <DataTable label="专区内容匹配结果" columns={columns} rows={shown} rowKey={row => row.item.id} state={news.loading && !news.data ? "loading" : "content"} emptyText="当前条件下暂无资讯，可调整匹配条件或到原专区查看。" />
+      <Section title={`${zone.title} · 资讯`} count={membershipsPending ? undefined : shown.length} toolbar={<Toolbar label="内容归属筛选" filters={[{ kind: "select", label: "归属状态", allLabel: "全部资讯", value: resultFilter, options: Object.entries(RESULT_LABELS).map(([value, label]) => ({ value, label })), onChange: setResultFilter, pinned: true }]} actionPlan={{ secondary: [{ id: "export-matches", label: "导出匹配结果", onSelect: exportResults, disabled: membershipsPending || (!news.data && !cards.data) }] }} />}>
+        <Note action={<Button variant="text" size="sm" onClick={() => onView("rules")}>调整匹配条件</Button>}>{preview ? membershipsPending ? `近 30 天匹配召回 ${preview.data.count30} 条，正在核对专区当前已收录资讯。` : membershipsUnavailable ? `近 30 天匹配召回 ${preview.data.count30} 条；当前已收录资讯暂未加载，下方仅展示本次召回结果，收录状态待重新加载核对。` : `近 30 天匹配召回 ${preview.data.count30} 条，下面展示最新匹配结果与当前已收录资讯。` : "当前已收录资讯使用专区原有匹配结果。"}标题与摘要中的命中词仅作为核对线索。</Note>
+        {Boolean(news.error) && !membershipsPending && <EvidenceZoneError error={news.error} retry={news.reload} retained={Boolean(news.data || preview)} />}
+        <DataTable label="专区内容匹配结果" columns={columns} rows={shown} rowKey={row => row.item.id} state={membershipsPending ? "loading" : "content"} emptyText="当前条件下暂无资讯，可调整匹配条件或到原专区查看。" />
         {news.data?.nextCursor && <div className="mt-3"><Link to={`${zonePath(zone)}?tab=items`} className={buttonClasses({ variant: "text", size: "sm" })}>查看专区全部资讯<ArrowRight size={16} aria-hidden="true" /></Link></div>}
       </Section>
       <Section title="证据卡片" count={cards.data?.length}>
@@ -274,6 +286,6 @@ function PlatformZoneWorkspace({ zone, view, onView }: { zone: ZoneSummary; view
         {cards.loading && !cards.data ? <EvidenceZoneSkeleton variant="cards" count={2} /> : cards.data?.length ? <ul className="space-y-3">{cards.data.map(card => <ZoneCardBlock key={`${card.provider}:${card.id}`} card={card} from={{ to: `/app/frontier?view=zones&scope=recommended&platformView=results&platformZone=${encodeURIComponent(zone.id)}`, label: "证据专区" }} />)}</ul> : !cards.error && <Note action={<Button variant="text" size="sm" onClick={cards.reload}>刷新卡片</Button>}>当前专区暂无可展示的证据卡片。</Note>}
       </Section>
     </>}
-    {reading && <Drawer title="匹配依据" onClose={() => setReading(null)}><div className="space-y-5 text-ui"><h2 className="text-section font-semibold">{reading.item.title}</h2><Tag>{RESULT_LABELS[reading.status]}</Tag><p>{reading.item.summary || "暂无摘要，请查看原文。"}</p><Section title="标题与摘要中的主题词"><div className="flex flex-wrap gap-2">{clues(reading.item).map(term => <Tag key={term}>{term}</Tag>)}</div>{!clues(reading.item).length && <p>未发现直接命中词，需要查看原文中的研究对象与干预措施。</p>}</Section><InlineAlert tone="info">{reading.status === "current" ? "该资讯已由专区原有流程收录，暂无单条匹配的详细说明。" : "这是本次条件召回的匹配内容，完整收录状态请在原专区核对；本次校验不会修改收录。"}主题词出现不等于内容主体符合条件。</InlineAlert><Link to={`/app/frontier/items/${encodeURIComponent(reading.item.id)}`} className={buttonClasses({ variant: "primary" })}>阅读资讯<ArrowRight size={16} aria-hidden="true" /></Link></div></Drawer>}
+    {activeReading && <Drawer title="匹配依据" onClose={() => setReading(null)}><div className="space-y-5 text-ui"><h2 className="text-section font-semibold">{activeReading.item.title}</h2><Tag>{RESULT_LABELS[activeReading.status]}</Tag><p>{activeReading.item.summary || "暂无摘要，请查看原文。"}</p><Section title="标题与摘要中的主题词"><div className="flex flex-wrap gap-2">{clues(activeReading.item).map(term => <Tag key={term}>{term}</Tag>)}</div>{!clues(activeReading.item).length && <p>未发现直接命中词，需要查看原文中的研究对象与干预措施。</p>}</Section><InlineAlert tone="info">{activeReading.status === "current" ? "该资讯已由专区原有流程收录，暂无单条匹配的详细说明。" : "这是本次条件召回的匹配内容，完整收录状态请在原专区核对；本次校验不会修改收录。"}主题词出现不等于内容主体符合条件。</InlineAlert><Link to={`/app/frontier/items/${encodeURIComponent(activeReading.item.id)}`} className={buttonClasses({ variant: "primary" })}>阅读资讯<ArrowRight size={16} aria-hidden="true" /></Link></div></Drawer>}
   </div>;
 }
