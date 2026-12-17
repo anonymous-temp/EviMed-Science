@@ -5338,6 +5338,58 @@
   "test": "apps/server/test/productStore.integration.test.mjs::a product job made due now (default, rearm, bringForward) is immediately claimable without timestamptz(3) rounding pushing it past the claim clock",
   "note": "All timestamptz(3) due-time claim queries (ProductJobs.claim/#anythingToClaim/bringForward, ExtensionOperationService.claim, MemoryIndexWithdrawals.drain, NativeMemoryOverlay.openCommits, and ChannelStore.claimTasks) now cast the comparison clock to ::timestamptz(3); monotonic rounding guarantees no earlier write compares greater without requiring DDL migrations or per-writer truncation. Covered by deterministic PG property tests across productStore, extensionOperation, memoryIndexWithdrawals, nativeMemory, and channelStore (each with a future-scheduled positive control).",
   "class": "time"
+ },
+ {
+  "id": "GEO-1217-LEGACY-MARKER-RACE",
+  "commit": null,
+  "date": "2026-12-17",
+  "subject": "fix(geo): subscribe to cross-tab creation markers before identity resolves",
+  "source": [
+   "PR #44 web CI 2026-12-17 (run 49973396612): GeoHomePage.test.tsx failed intermittently on 'blocks new creation when an old tab publishes a legacy marker after identity loaded' with Unable to find /项目创建结果未知/ while 新建项目 was enabled (reproduced locally 2/50 sequential runs before fix, and 100% deterministically in the post-fetchWebMe, pre-passive-effect window)."
+  ],
+  "kind": "property",
+  "test": "apps/web/src/app/routes/GeoHomePage.test.tsx::applies cross-tab markers published before identity resolves or before passive effects flush, and ignores other accounts",
+  "note": "Registers the pending-marker storage listener on mount alongside session sync instead of in a separate useEffect([accountKey]), removing the subscribe-after-read gap between fetchWebMe reading localStorage and React flushing passive effects; skips fetchWebMe when the GEO feature is off and clears accountRef on identity/storage read failure.",
+  "class": "concurrency"
+ },
+ {
+  "id": "SKILL-1217-VALIDATOR-ERROR-MAPPING",
+  "commit": null,
+  "date": "2026-12-17",
+  "subject": "fix(skills): map validator infrastructure failures to 503 unavailable instead of 400 invalid format",
+  "source": [
+   "Web CI run 49973814687 (2026-12-17): personalSkillTransfer.integration.test.mjs failed after 36.9 s with 400 extension_contract_invalid ('The native skill format is invalid.') on valid rendered skills because SkillLibraryArtifacts.parse mapped every non-5xx error from parseSkill to 400, skillValidationController mapped spawn/non-verdict exit/oversize/unparseable output to 400 and left availableMemory() errors uncaught, and nativeSkillValidationFixture ran an extra 5 s / 128 MiB Docker container for /proc/meminfo on every Linux validation plus a 1 s docker create cap."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/skillValidationErrorMapping.test.mjs::every skill validator infrastructure failure kind maps to 503 product_state_unavailable while genuine invalid-format verdicts map to 400 and valid skills pass",
+  "note": "Only genuine validator format verdicts (400 extension_contract_invalid from the fixed verdict stderr line / format checks, or known parsePersonalSkill format codes) map to 400; spawn, Docker, timeout, memory-probe, non-verdict exit, oversize/unparseable output, missing image, controller transport and unexpected errors map to 503 product_state_unavailable with the fixed public message. Also fixes nativeSkillValidationFixture to read /proc/meminfo natively on Linux and removes the 1 s docker create cap.",
+  "class": "error-mapping"
+ },
+ {
+  "id": "WEB-1217-ZONE-PREVIEW-MEMBERSHIP-RACE",
+  "commit": null,
+  "date": "2026-12-17",
+  "subject": "fix(web): wait for initial zone memberships before rendering preview recall statuses",
+  "source": [
+   "CI web job 2026-12-17 (run 49991060580), 'Test frontend': apps/web/src/components/evidence-zone/PlatformEvidenceZones.test.tsx failed 'Unable to find an element with the text: 专区已收录' on the row for 已收录的登记研究综述 (reproduced locally 2/50 sequential and 1/30 at P=2 on the exact line-120 race). When previewZone resolved from the rules view and switched to results, news (fetchZoneItems) was enabled for the first time with news.loading=true and news.data=undefined, yet PlatformZoneWorkspace populated resultMap with preview recall items anyway, so DataTable saw rows.length > 0 and rendered already-admitted items as 条件召回 until fetchZoneItems resolved."
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/evidence-zone/PlatformEvidenceZones.test.tsx::retains existing zone membership regardless of whether preview or zone items resolve first",
+  "note": "PlatformZoneWorkspace now withholds merging preview recall rows while initial zone memberships are still in flight (news.loading && !news.data), letting DataTable display its loading state instead of mislabeling admitted items as 条件召回, while still rendering immediately when cached memberships exist and preserving preview rows with explicit recovery if fetchZoneItems fails. Deterministic tests cover both resolution orders and the non-member 条件召回 positive control.",
+  "class": "concurrency"
+ },
+ {
+  "id": "MEM-1217-NOOP-WRITE-FENCE",
+  "commit": null,
+  "date": "2026-12-17",
+  "subject": "fix(memory): check for eligible holds and consolidation work before taking native writer leases",
+  "source": [
+   "CI web job 2026-12-17 (run 50007745897), 'Test durable product state': apps/server/test/conversationSourceDeletionApp.integration.test.mjs:130 failed at line 138 (sessions.replace) with 409 memory_source_cleanup_busy from nativeMemoryWriteFence.mjs:34. NativeMemoryWorker.pass() (started on app.listen and every scan tick) calls reviewPendingInstructionWrites -> releaseUnfoundedInstructionHolds for every known account, which acquired an exclusive native_writer_leases row BEFORE checking unfoundedInstructionRevisions(userId), rejecting concurrent shared user/engine writes even when the account had zero held revisions. NativeMemoryConsolidation.tick() had the same defect, taking a shared or exclusive lease before checking applicable, not_due or held_back."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/nativeMemoryWriteFence.integration.test.mjs::no-op background maintenance (instruction hold release and idle consolidation) takes no native writer lease, while real work still fences exclusively",
+  "note": "releaseUnfoundedInstructionHolds now checks eligible unfounded holds outside the fence and re-reads under the exclusive lease only when eligible work exists; NativeMemoryConsolidation.tick checks applicable, timing and activity gates outside the fence before taking a lease and re-checks inside #tickOwned. Both paths retain positive controls proving real work still holds the exclusive lease and rejects concurrent writers with 409 memory_source_cleanup_busy.",
+  "class": "concurrency"
  }
  ]
 }

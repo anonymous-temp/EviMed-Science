@@ -194,6 +194,9 @@ describe("循证 GEO home — creating, empty, and failing", () => {
     const header = within(container.querySelector<HTMLElement>("[data-page-header]")!).getByRole("button", { name: "新建项目" });
     expect(header).toBeDisabled();
     expect(screen.getAllByRole("button", { name: "新建项目" })).toHaveLength(1);
+    await act(async () => { await client.me.mock.results[0]?.value; });
+    expect(header).toBeDisabled();
+    expect(screen.getAllByRole("button", { name: "新建项目" })).toHaveLength(1);
   });
 
   it("offers a retry in the pane when the list cannot be read", async () => {
@@ -484,6 +487,7 @@ it("keeps a same-key retry recoverable when another tab's initial request receiv
 
 it("blocks new creation when an old tab publishes a legacy marker after identity loaded", async () => {
   renderHome(); await list();
+  await waitFor(() => expect(screen.getByRole("button", { name: "新建项目" })).toBeEnabled());
   const key = "evimed.geo.create.v1:tenant:alice";
   const marker = JSON.stringify({ kind: "unknown" });
   await act(async () => {
@@ -494,6 +498,90 @@ it("blocks new creation when an old tab publishes a legacy marker after identity
   expect(screen.getByRole("button", { name: "新建项目" })).toBeDisabled();
   expect(screen.queryByRole("button", { name: "重试同一创建请求" })).toBeNull();
   expect(client.createGeoProject).not.toHaveBeenCalled();
+});
+
+it("applies cross-tab markers published before identity resolves or before passive effects flush, and ignores other accounts", async () => {
+  const identity = { user: { id: "alice", name: "Alice", accountGeneration: "generation-a" }, tenant: { id: "tenant" } };
+  const legacyKey = "evimed.geo.create.v1:tenant:alice";
+  const currentKey = "evimed.geo.create.v1:tenant:alice:generation-a";
+
+  // 1. Legacy marker published after mount, before identity resolves.
+  const beforeMe = deferred<typeof identity>();
+  client.me.mockReturnValueOnce(beforeMe.promise);
+  const first = renderHome();
+  await list();
+  await act(async () => {
+    const marker = JSON.stringify({ kind: "unknown" });
+    localStorage.setItem(legacyKey, marker);
+    window.dispatchEvent(new StorageEvent("storage", { key: legacyKey, newValue: marker }));
+    beforeMe.resolve(identity);
+    await Promise.resolve();
+  });
+  expect(await screen.findByText(/项目创建结果未知/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "新建项目" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "重试同一创建请求" })).toBeNull();
+  first.unmount();
+  localStorage.clear();
+
+  // 2. Legacy marker published after fetchWebMe reads localStorage, before passive effects flush.
+  const duringGapLegacy = deferred<typeof identity>();
+  client.me.mockReturnValueOnce(duringGapLegacy.promise);
+  const second = renderHome();
+  await list();
+  await act(async () => {
+    duringGapLegacy.resolve(identity);
+    await Promise.resolve();
+    await Promise.resolve();
+    const marker = JSON.stringify({ kind: "unknown" });
+    localStorage.setItem(legacyKey, marker);
+    window.dispatchEvent(new StorageEvent("storage", { key: legacyKey, newValue: marker }));
+  });
+  expect(await screen.findByText(/项目创建结果未知/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "新建项目" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "重试同一创建请求" })).toBeNull();
+  second.unmount();
+  localStorage.clear();
+
+  // 3. Generation-scoped marker published in the same post-identity, pre-passive-effect window.
+  const duringGapCurrent = deferred<typeof identity>();
+  client.me.mockReturnValueOnce(duringGapCurrent.promise);
+  const third = renderHome();
+  await list();
+  await act(async () => {
+    duringGapCurrent.resolve(identity);
+    await Promise.resolve();
+    await Promise.resolve();
+    const marker = JSON.stringify({ kind: "unknown", requestKey: "cross-tab-request-key-01" });
+    localStorage.setItem(currentKey, marker);
+    window.dispatchEvent(new StorageEvent("storage", { key: currentKey, newValue: marker }));
+  });
+  expect(await screen.findByText(/项目创建结果未知/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "新建项目" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "重试同一创建请求" })).toBeEnabled();
+  third.unmount();
+  localStorage.clear();
+
+  // 4. Positive control: other account or other generation markers in the same window do not block creation.
+  const control = deferred<typeof identity>();
+  client.me.mockReturnValueOnce(control.promise);
+  const fourth = renderHome();
+  await list();
+  await act(async () => {
+    control.resolve(identity);
+    await Promise.resolve();
+    await Promise.resolve();
+    const otherUserKey = "evimed.geo.create.v1:tenant:bob";
+    const otherGenKey = "evimed.geo.create.v1:tenant:alice:generation-b";
+    const marker = JSON.stringify({ kind: "unknown", requestKey: "other-account-request-key" });
+    localStorage.setItem(otherUserKey, marker);
+    localStorage.setItem(otherGenKey, marker);
+    window.dispatchEvent(new StorageEvent("storage", { key: otherUserKey, newValue: marker }));
+    window.dispatchEvent(new StorageEvent("storage", { key: otherGenKey, newValue: marker }));
+  });
+  await waitFor(() => expect(screen.getByRole("button", { name: "新建项目" })).toBeEnabled());
+  expect(screen.queryByText(/项目创建结果未知/)).toBeNull();
+  expect(client.createGeoProject).not.toHaveBeenCalled();
+  fourth.unmount();
 });
 
 it("keeps the project list available when an old server omits account generation", async () => {

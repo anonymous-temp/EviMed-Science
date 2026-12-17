@@ -149,6 +149,31 @@ export class NativeMemoryConsolidation {
    */
   async tick(userId, { force = false, mode = this.modes.get(userId) ?? this.config.nativeMemoryConsolidationMode ?? 'merge' } = {}) {
     mode = parseNativeMemoryConsolidationMode(mode);
+    // Check applicability, schedule and quiet/activity gates outside the writer fence: every worker pass
+    // ticks every account, and an off, not-due or held-back account must not take a native writer lease
+    // (especially an exclusive one) that turns concurrent writes or cleanups away with 409 busy.
+    if (!this.applicable) return "off";
+    try {
+      const state = await this.overlay.consolidationState(userId);
+      if (!state.task) {
+        const now = this.now();
+        const timing = this.#timing(state, now);
+        if (!force && (timing.intervalRemainingMs || timing.recheckRemainingMs)) {
+          recordNativeConsolidation("not_due");
+          return "not_due";
+        }
+        const activity = await this.#activity(userId, now);
+        if (activity.learningPaused || activity.sourceCleanupPending || activity.summaryCleanupPending
+          || activity.extractionPending || (!force && activity.quietRemainingMs)) {
+          recordNativeConsolidation("held_back");
+          return "held_back";
+        }
+      }
+    } catch (error) {
+      this.report(`native memory consolidation: ${userId.slice(0, 8)}… ${String(/** @type {any} */ (error)?.code ?? /** @type {any} */ (error)?.message ?? error).slice(0, 120)}`);
+      recordNativeConsolidation("failed");
+      return "failed";
+    }
     return withNativeMemoryWrite(this.overlay.database,userId,()=>this.#tickOwned(userId, { force, mode }),
       { exclusive: this.config.memoryProfileNameDedupeEnabled === true || this.config.memoryPreferenceReconcileEnabled === true });
   }
