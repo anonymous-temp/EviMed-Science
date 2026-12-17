@@ -5351,6 +5351,19 @@
   "test": "apps/web/src/app/routes/GeoHomePage.test.tsx::applies cross-tab markers published before identity resolves or before passive effects flush, and ignores other accounts",
   "note": "Registers the pending-marker storage listener on mount alongside session sync instead of in a separate useEffect([accountKey]), removing the subscribe-after-read gap between fetchWebMe reading localStorage and React flushing passive effects; skips fetchWebMe when the GEO feature is off and clears accountRef on identity/storage read failure.",
   "class": "concurrency"
+ },
+ {
+  "id": "SKILL-1217-VALIDATOR-ERROR-MAPPING",
+  "commit": null,
+  "date": "2026-12-17",
+  "subject": "fix(skills): map validator infrastructure failures to 503 unavailable instead of 400 invalid format",
+  "source": [
+   "Web CI run 49973814687 (2026-12-17): personalSkillTransfer.integration.test.mjs failed after 36.9 s with 400 extension_contract_invalid ('The native skill format is invalid.') on valid rendered skills because SkillLibraryArtifacts.parse mapped every non-5xx error from parseSkill to 400, skillValidationController mapped spawn/non-verdict exit/oversize/unparseable output to 400 and left availableMemory() errors uncaught, and nativeSkillValidationFixture ran an extra 5 s / 128 MiB Docker container for /proc/meminfo on every Linux validation plus a 1 s docker create cap."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/skillValidationErrorMapping.test.mjs::every skill validator infrastructure failure kind maps to 503 product_state_unavailable while genuine invalid-format verdicts map to 400 and valid skills pass",
+  "note": "Only genuine validator format verdicts (400 extension_contract_invalid from the fixed verdict stderr line / format checks, or known parsePersonalSkill format codes) map to 400; spawn, Docker, timeout, memory-probe, non-verdict exit, oversize/unparseable output, missing image, controller transport and unexpected errors map to 503 product_state_unavailable with the fixed public message. Also fixes nativeSkillValidationFixture to read /proc/meminfo natively on Linux and removes the 1 s docker create cap.",
+  "class": "error-mapping"
  }
  ]
 }
