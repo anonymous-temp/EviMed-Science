@@ -13,6 +13,21 @@ const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_PACKAGE_BYTES = 16 * 1024 * 1024;
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 const writes = new Map();
+const GENUINE_NATIVE_SKILL_FORMAT_ERRORS = new Set([
+  "personal_skill_root_invalid",
+  "personal_skill_root_link",
+  "personal_skill_resource_limit",
+  "personal_skill_resource_type",
+  "personal_skill_bundle_invalid",
+  "personal_skill_identity_invalid",
+]);
+/** Only a genuine validator verdict (400 extension_contract_invalid or a known parsePersonalSkill format rejection)
+ * indicates a malformed skill; transport, spawn, Docker, timeout, memory-probe and unexpected errors are unavailable.
+ * @param {unknown} error */
+export function isGenuineSkillFormatError(error) {
+  if (error instanceof HttpError) return error.status === 400 && error.code === "extension_contract_invalid";
+  return error instanceof Error && GENUINE_NATIVE_SKILL_FORMAT_ERRORS.has(error.message);
+}
 /** Skill imports are data. Archive extraction supplies regular-file entries only; it never runs a script. @param {string} value */
 function resourcePath(value) {
   try { return canonicalPersonalSkillResourcePath(value).path }
@@ -293,14 +308,23 @@ export class SkillLibraryArtifacts {
     if (!["zip", "tar-gzip"].includes(metadata.kind) || !this.decodeArchive) throw new HttpError(503, "product_state_unavailable", "Archive skill preparation is unavailable.");
     return this.decodeArchive(bytes, metadata.kind);
   }
-  /** Native diagnostics can contain imported text and local paths; retain a fixed public refusal. @param {string} root @param {any} options */
+  /** Native diagnostics can contain imported text and local paths; retain a fixed public refusal.
+   * Only a genuine validator verdict maps to 400; any infrastructure, transport, timeout or unexpected failure maps to 503.
+   * @param {string} root @param {any} options */
   async parse(root, options) {
     if (typeof this.parseSkill !== "function") throw new HttpError(503, "product_state_unavailable", "Native skill validation is unavailable.");
-    try { return await this.parseSkill(root, options); }
+    let parsed;
+    try { parsed = await this.parseSkill(root, options); }
     catch (error) {
-      if (error instanceof HttpError && error.status >= 500) throw new HttpError(503, "product_state_unavailable", "Native skill validation is unavailable.");
-      throw new HttpError(400, "extension_contract_invalid", "The native skill format is invalid.");
+      if (isGenuineSkillFormatError(error)) {
+        throw new HttpError(400, "extension_contract_invalid", "The native skill format is invalid.");
+      }
+      throw new HttpError(503, "product_state_unavailable", "Native skill validation is unavailable.");
     }
+    if (!parsed || typeof parsed !== "object" || typeof parsed.name !== "string") {
+      throw new HttpError(503, "product_state_unavailable", "Native skill validation is unavailable.");
+    }
+    return parsed;
   }
   /** Trusted controller materialization revalidates the manifest before mounting a read-only root. @param {any} user @param {any} input */
   async preparedRoot(user, { nativeName, digest, resources }) {

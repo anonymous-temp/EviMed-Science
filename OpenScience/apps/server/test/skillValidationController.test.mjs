@@ -51,7 +51,7 @@ if(args[0]==='start'){
   const capturedArgs=JSON.parse(fs.readFileSync(captured,'utf8'));
   const mount=capturedArgs[capturedArgs.indexOf('--mount')+1];
   const source=mount.split(',').find(part=>part.startsWith('src=')).slice(4)+'/bundle/SKILL.md';
-  const original=fs.readFileSync(source);fs.writeFileSync(source,'changed');fs.writeFileSync(source,original);
+  const original=fs.readFileSync(source);fs.chmodSync(source,0o644);fs.writeFileSync(source,'changed');fs.writeFileSync(source,original);fs.chmodSync(source,0o444);
   console.log(${JSON.stringify(JSON.stringify(output))});process.exit(0);
  }
  if(behavior==='output-path'){console.log(JSON.stringify({...${JSON.stringify(output)},resourceBase:{path:'/input'}}));process.exit(0);}

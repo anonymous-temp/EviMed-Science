@@ -2,6 +2,17 @@ import process from 'node:process'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
+const GENUINE_SKILL_FORMAT_ERRORS = new Set([
+  'invalid_reference',
+  'output_limit',
+  'personal_skill_root_invalid',
+  'personal_skill_root_link',
+  'personal_skill_resource_limit',
+  'personal_skill_resource_type',
+  'personal_skill_bundle_invalid',
+  'personal_skill_identity_invalid',
+])
+
 // This fixed entry only reads the isolated /input mount. Source scripts stay data.
 try {
   if (process.argv.length !== 3 || (process.argv[2] !== '' && !/^personal-[a-f0-9]{16}-[a-f0-9]{32}$/u.test(process.argv[2]))) throw new Error('invalid_reference')
@@ -16,7 +27,12 @@ try {
   const output = JSON.stringify(normalized)
   if (Buffer.byteLength(output) > 512 * 1024) throw new Error('output_limit')
   process.stdout.write(output)
-} catch {
-  process.stderr.write('Native skill validation failed.\n')
-  process.exitCode = 1
+} catch (error) {
+  if (error instanceof Error && GENUINE_SKILL_FORMAT_ERRORS.has(error.message)) {
+    process.stderr.write('Native skill validation failed.\n')
+    process.exitCode = 1
+  } else {
+    process.stderr.write('Native skill validation is unavailable.\n')
+    process.exitCode = 2
+  }
 }

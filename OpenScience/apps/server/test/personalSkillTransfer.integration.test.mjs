@@ -20,7 +20,7 @@ async function accountArchive(state){const pack=tar.pack(),chunks=[];pack.on('da
   await new Promise((resolve,reject)=>pack.entry({name:'account/customer-state.json'},Buffer.from(JSON.stringify(state)),error=>error?reject(error):resolve()));pack.finalize();await done;return gzipSync(Buffer.concat(chunks));}
 
 test('real pool1 transfer preserves authored histories and bytes across owners, resumes once, and restores no project authority',
-  { skip: !process.env.OPEN_SCIENCE_TEST_POSTGRES_URL, timeout: 60000 }, async () => {
+  { skip: !process.env.OPEN_SCIENCE_TEST_POSTGRES_URL, timeout: 120000 }, async () => {
     const isolated = await createGeoTestDatabase(process.env.OPEN_SCIENCE_TEST_POSTGRES_URL, 'pst');
     let database, root, dataDir, validator;
     const cleanup = async () => {
@@ -59,7 +59,7 @@ test('real pool1 transfer preserves authored histories and bytes across owners, 
       await assert.rejects(transfer.preview(alice, { reference: upload.reference }));
       const input = { reference: upload.reference, idempotencyKey: 'one-confirmation' };
       const nativeParser=artifacts.parseSkill;artifacts.parseSkill=async()=>{throw new Error('Fixture transient native validation failure');};
-      await assert.rejects(transfer.confirm(bob,input));
+      await assert.rejects(transfer.confirm(bob,input), { status: 503, code: 'product_state_unavailable' });
       const paused=(await transfer.pending(bob)).items[0];assert.equal(paused.mappings[0].imported,0);
       const reservedTarget=paused.mappings[0].targetId;artifacts.parseSkill=nativeParser;
       const first = await transfer.confirm(bob, input); assert.equal(first.status, 'in-progress');

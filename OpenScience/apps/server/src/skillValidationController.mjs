@@ -17,6 +17,8 @@ const HEX = /^[a-f0-9]{64}$/u
 const NATIVE = /^personal-[a-f0-9]{16}-[a-f0-9]{32}$/u
 const sha = value => createHash('sha256').update(value).digest('hex')
 const invalid = () => new HttpError(400, 'extension_contract_invalid', 'The skill validation reference or input is invalid.')
+const unavailable = (message = 'Native skill validation is unavailable.') => new HttpError(503, 'product_state_unavailable', message)
+const VALIDATOR_FAILURE_VERDICT = 'Native skill validation failed.\n'
 
 /** Only the control plane supplies an owned opaque reference; never a path/image/command.
  * @param {unknown} value */
@@ -203,7 +205,10 @@ export function createSkillValidationController(config, hooks = {}) {
   let imagePromise
   const image = () => imagePromise ??= Promise.resolve().then(() => {
     const result = docker(['image', 'inspect', '--format', '{{.Id}}', config.runtimeContainerImage])
-    if (result.status !== 0 || !/^sha256:[a-f0-9]{64}$/u.test(result.stdout.trim())) throw new HttpError(503, 'product_state_unavailable', 'The skill validation image is unavailable.')
+    if (result.status !== 0 || !/^sha256:[a-f0-9]{64}$/u.test(result.stdout.trim())) {
+      imagePromise = undefined
+      throw unavailable('The skill validation image is unavailable.')
+    }
     return result.stdout.trim()
   })
   const inventory = (reference = NAME) => {
@@ -252,7 +257,7 @@ export function createSkillValidationController(config, hooks = {}) {
       try {
         const saved = JSON.parse((await readStableFileHandle(marker.handle, marker.stat)).toString('utf8'))
         if (saved.jobId !== job.plan.jobId || saved.identity !== job.plan.identity
-          || (saved.containerId ?? null) !== (job.containerId ?? null)) throw invalid()
+          || (saved.containerId ?? null) !== (job.containerId ?? null)) throw unavailable('Skill validation state marker does not match.')
       } finally { await marker.handle.close() }
       await fs.rm(statePath)
     }
@@ -340,7 +345,10 @@ export function createSkillValidationController(config, hooks = {}) {
       assertDockerDataVolumeSupport(config)
       job.plan = skillValidationPlan(config, checked, imageId, randomUUID())
       if (inventory() || await fs.lstat(statePath).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error })) throw new HttpError(503, 'product_state_unavailable', 'Skill validation is busy or requires recovery.')
-      if (await availableMemory() < 768 * 1024 * 1024) throw new HttpError(503, 'product_state_unavailable', 'Skill validation is waiting for host memory.')
+      let freeMemory
+      try { freeMemory = await availableMemory() }
+      catch { throw unavailable('Skill validation host memory cannot be verified.') }
+      if (!Number.isFinite(freeMemory) || freeMemory < 768 * 1024 * 1024) throw unavailable('Skill validation is waiting for host memory.')
       if (signal?.aborted) throw invalid()
       await writeFileExclusiveNoFollow(config.dataDir, statePath, `${canonicalJson({ jobId: job.plan.jobId, identity: job.plan.identity })}\n`, { mode: 0o600 })
       job.marked = true
@@ -384,12 +392,13 @@ export function createSkillValidationController(config, hooks = {}) {
       if (before.dev !== mounted.dev || before.ino !== mounted.ino || before.digest !== mounted.digest) throw invalid()
       const projected = await snapshot(config, checked, job.plan.projectionRoot)
       if (projection.dev !== projected.dev || projection.ino !== projected.ino || projection.digest !== projected.digest) throw invalid()
-      if (signal?.aborted) throw new HttpError(400, 'extension_contract_invalid', 'Skill validation stopped.')
+      if (signal?.aborted) throw closing ? unavailable('Skill validation is shutting down.') : new HttpError(400, 'extension_contract_invalid', 'Skill validation stopped.')
       const result = await new Promise((resolve, reject) => {
         const child = spawn(config.runtimeContainerBin, ['start', '--attach', createdState.Id], { stdio: ['ignore', 'pipe', 'pipe'] })
         job.child = child
         job.closed = new Promise(joined => child.once('close', joined))
         const chunks = []
+        const stderrChunks = []
         let bytes = 0
         let ended = false
         const finish = (error, value = null) => {
@@ -399,33 +408,60 @@ export function createSkillValidationController(config, hooks = {}) {
           signal?.removeEventListener('abort', onAbort)
           if (error) reject(error); else resolve(value)
         }
-        const onAbort = () => finish(new HttpError(400, 'extension_contract_invalid', 'Skill validation stopped.'))
-        const timer = setTimer(() => finish(new HttpError(504, 'extension_contract_invalid', 'Skill validation timed out.')), SKILL_VALIDATION_TIMEOUT_MS)
+        const onAbort = () => finish(closing ? unavailable('Skill validation is shutting down.') : new HttpError(400, 'extension_contract_invalid', 'Skill validation stopped.'))
+        const timer = setTimer(() => finish(new HttpError(504, 'product_state_unavailable', 'Skill validation timed out.')), SKILL_VALIDATION_TIMEOUT_MS)
         signal?.addEventListener('abort', onAbort, { once: true })
         if (signal?.aborted) onAbort()
         child.stdout.on('data', chunk => {
           bytes += chunk.length
-          if (bytes > SKILL_VALIDATION_OUTPUT_BYTES) { finish(invalid()); return }
+          if (bytes > SKILL_VALIDATION_OUTPUT_BYTES) { finish(unavailable('Skill validation output exceeded the limit.')); return }
           chunks.push(chunk)
         })
         let errors = 0
-        child.stderr.on('data', chunk => { errors += chunk.length; if (errors > 8192) finish(invalid()) })
-        child.once('error', () => finish(invalid()))
-        child.once('close', code => {
-          if (code !== 0) { finish(invalid()); return }
-          try {
-            const output = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-            if (!output || Object.keys(output).some(key => !['name', 'description', 'instructions', 'invocation', 'metadata', 'whenToUse'].includes(key))
-              || typeof output.name !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(output.name)
-              || typeof output.description !== 'string' || Buffer.byteLength(output.description) > 2048
-              || typeof output.instructions !== 'string' || Buffer.byteLength(output.instructions) > 262144
-              || !output.invocation || Object.keys(output.invocation).sort().join(',') !== 'modelInvocable,userInvocable'
-              || typeof output.invocation.modelInvocable !== 'boolean' || typeof output.invocation.userInvocable !== 'boolean'
-              || !output.metadata || typeof output.metadata !== 'object' || Array.isArray(output.metadata) || Buffer.byteLength(JSON.stringify(output.metadata)) > 65536
-              || (output.whenToUse !== undefined && (typeof output.whenToUse !== 'string' || Buffer.byteLength(output.whenToUse) > 4096))
-              || (checked.expectedName !== null && output.name !== checked.expectedName)) throw invalid()
-            finish(null, output)
-          } catch { finish(invalid()) }
+        child.stderr.on('data', chunk => {
+          errors += chunk.length
+          if (errors > 8192) { finish(unavailable('Skill validation diagnostics exceeded the limit.')); return }
+          stderrChunks.push(chunk)
+        })
+        child.once('error', () => finish(unavailable('Skill validation process could not start.')))
+        child.once('close', (code, termSignal) => {
+          if (code !== 0) {
+            const stderrText = Buffer.concat(stderrChunks).toString('utf8')
+            // Only the fixed validator rejection verdict (exit 1, empty stdout, exact fixed stderr line)
+            // proves the skill format is invalid; any other non-zero exit or signal is an infrastructure failure.
+            if (code === 1 && !termSignal && bytes === 0 && stderrText === VALIDATOR_FAILURE_VERDICT) {
+              finish(invalid())
+              return
+            }
+            finish(unavailable('Skill validation failed unexpectedly.'))
+            return
+          }
+          let output
+          try { output = JSON.parse(Buffer.concat(chunks).toString('utf8')) }
+          catch { finish(unavailable('Skill validation returned unreadable output.')); return }
+          if (!output || typeof output !== 'object' || Array.isArray(output)
+            || Object.keys(output).some(key => !['name', 'description', 'instructions', 'invocation', 'metadata', 'whenToUse'].includes(key))
+            || typeof output.name !== 'string'
+            || typeof output.description !== 'string'
+            || typeof output.instructions !== 'string'
+            || !output.invocation || typeof output.invocation !== 'object' || Array.isArray(output.invocation)
+            || Object.keys(output.invocation).sort().join(',') !== 'modelInvocable,userInvocable'
+            || typeof output.invocation.modelInvocable !== 'boolean' || typeof output.invocation.userInvocable !== 'boolean'
+            || !output.metadata || typeof output.metadata !== 'object' || Array.isArray(output.metadata)
+            || (output.whenToUse !== undefined && typeof output.whenToUse !== 'string')) {
+            finish(unavailable('Skill validation returned an unexpected result.'))
+            return
+          }
+          if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(output.name)
+            || Buffer.byteLength(output.description) > 2048
+            || Buffer.byteLength(output.instructions) > 262144
+            || Buffer.byteLength(JSON.stringify(output.metadata)) > 65536
+            || (output.whenToUse !== undefined && Buffer.byteLength(output.whenToUse) > 4096)
+            || (checked.expectedName !== null && output.name !== checked.expectedName)) {
+            finish(invalid())
+            return
+          }
+          finish(null, output)
         })
       })
       const after = await snapshot(config, checked)
