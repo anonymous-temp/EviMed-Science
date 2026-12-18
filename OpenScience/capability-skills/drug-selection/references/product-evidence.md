@@ -2,7 +2,7 @@
 
 ## Coverage
 
-Before describing what labels contain or lack, open every retrieved label for the ingredient or product and read the relevant sections, including cross-references. Match each text to its identifier, jurisdiction and version. Flag inaccessible or partial records separately. For an absence claim, check the complete texts and say only “not found in the labels read” followed by their identifiers. If none could be checked, report the question as unverified.
+Before describing what labels contain or lack, open every retrieved label for the ingredient or product and read its contraindications (【禁忌】) and other relevant sections before scoring, resolving any inline cross-references (such as “参见【禁忌】”) rather than truncating a quotation at the pointer. Match each text to its identifier, jurisdiction and version. Flag inaccessible or partial records separately. For an absence claim, check the complete texts and say only “not found in the labels read” followed by their identifiers. If none could be checked, report the question as unverified.
 
 ## Product identity
 
@@ -10,7 +10,7 @@ Support each product's indication with its own applicable label or registration 
 
 ## Adjustment ranges
 
-For each renal or hepatic adjustment row, give the label's measure and units or classification, full range with inclusive or exclusive boundaries, and action for each band. Include the lower limit of any adjustment, contraindication boundaries and any separate dialysis instructions. Preserve distinctions among contraindicated, use discouraged and evidence unavailable. Mark gaps explicitly and never extend a dose into an uncovered range.
+For each renal or hepatic adjustment row, give the label's measure and units or classification, full range with inclusive or exclusive boundaries, and action for each band. Include the lower limit of any adjustment, contraindication boundaries and any separate dialysis instructions. Preserve distinctions among contraindicated, use discouraged and evidence unavailable. Mark gaps explicitly and never extend a dose into an uncovered range. When a dose-reduction threshold comes from a trial or a label's dosage section without a lower cutoff, check precautions, contraindications and the trial's exclusion criteria and state the lower stop boundary or exclusion cutoff beside the threshold—or mark it as unverified when absent from the sources read.
 
 ## Economic scope
 

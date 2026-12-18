@@ -741,10 +741,10 @@
       "origin": "capability",
       "version": "2.4.1",
       "source": {"kind":"release"},
-      "digest": "sha256:3d7af3689d7d2d33b953461b8d32c90da2240e2334c58859f8af31a93c6b0968",
+      "digest": "sha256:6235fc83dc57e8d321d02493b1474cb604cfd00f196f147f8e8ce4fc1158a78c",
       "digestAlgorithm": "release-directory-v1",
       "references": [
-        {"path":"references/product-evidence.md","sha256":"35dacefc98db4eba43886b2f1b0b6de13cf4a7703e1a23b32645309d9390520e"},
+        {"path":"references/product-evidence.md","sha256":"34df08f1189fca33638cbd861a39931260080764c4fb2def93d93d9c76227d05"},
         {"path":"references/subgroups.md","sha256":"011bb3bf4f0f66b8721ddcdc4517d301ad13ed0315f345d18f68901d1ca6ab93"}
       ],
       "dependencies": [
