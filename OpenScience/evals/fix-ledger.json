@@ -5403,6 +5403,19 @@
   "test": "../项目代码/文献剂量分析/tests/test_report_generation.py::test_author_normalization_method_text_matches_applied_rule_counterexample_and_control",
   "note": "Makes author_normalization an explicit validated parameter of AnalysisPipeline and normalize_articles (default last_fore_or_initials, alternative last_initials), emits the applied cleaning/network methods in data/search_metadata.json and result.json, renders report.md Methods 2.3 from the applied rule in both en and zh instead of a hardcoded initials sentence, and updates bibliometric-analysis SKILL.md to state the engine's applied normalization rule. Covered by a counterexample with two authors sharing surname and initials plus a last_initials positive control, and a runner test verifying result.json methods.",
   "class": "provenance"
+ },
+ {
+  "id": "STAT-1218-COMPUTED-SHARES",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(statistics): emit deterministic group and category shares with denominators",
+  "source": [
+   "R3-statistical-analysis.md C1 (repair-list-1216 #15): candidate answer.json stated an uncomputed, wrong malignant class percentage (56.1% instead of 37.3% for n=212/569, summing to 118.8% with benign 62.7%) because the deterministic comparison output returned counts without percentages and denominators."
+  ],
+  "kind": "property",
+  "test": "evals/statistical-analysis/test_methods_reference.py::test_group_and_category_shares_emit_n_denominator_and_percent_counterexample_and_control",
+  "note": "Emits exact {n, denominator, proportion, percent} shares in analysis_methods.py (groupShares/totalN in compare_groups, rowShares/cellShares in contingency_test, outcomeShares in logistic_regression, groupShares/eventShares in kaplan_meier, per-group shares in log_rank, eventShares in cox_regression) and categoryShares in curated statistical-analysis execute_skill.py, updates statistical-analysis SKILL.md and references/execution.md minimally to read reply and report shares from executed output, and covers absent/mis-derived share counterexamples plus positive controls.",
+  "class": "statistics"
  }
  ]
 }

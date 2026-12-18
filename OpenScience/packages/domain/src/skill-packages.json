@@ -1360,16 +1360,16 @@
       "origin": "capability",
       "version": "1.6.1",
       "source": {"kind":"release"},
-      "digest": "sha256:4a023d03bfb57064889682160902b8593dae9943c4440237dde814df3f13480f",
+      "digest": "sha256:7aa44290c0d1df40337f0eb84990bea36493121c45ac028f8fb8782550852346",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"scripts/analysis_checks.py","sha256":"40adc68ef0f749f8c69859999684be324831bb95917bfc3ee33f21ecbac568c5"},
-        {"path":"scripts/analysis_methods.py","sha256":"442a01c863e7f025a309e9b4113f59b233180087380b739b2a48c19d5178aa2c"},
+        {"path":"scripts/analysis_methods.py","sha256":"44ec920c26cded7cc3fb94f7e0d9b772b33628fb7ad22ab2d9e25cfd4a6adfbe"},
         {"path":"scripts/analysis_session.py","sha256":"2b62a585a569c0eb83b0d8c5e4a5f898ac989f2a3c8d77cd1aa41cbcdd95c5cf"},
         {"path":"scripts/run_analysis.py","sha256":"d4161a3f888a59409e314f8e8c1eb2462f52241efb8083488abbae5f21825198"}
       ],
       "references": [
-        {"path":"references/execution.md","sha256":"6b4701f17483b1e6deaf9cf26fdabff44ef51ea3e63c6efd50e7475f7cf590d5"},
+        {"path":"references/execution.md","sha256":"eaf2a8a993d17ec13e49e0c9e2abdd0c55dba910735f9462e6e715a51b565e17"},
         {"path":"scripts/analysis_method_records.json","sha256":"2d616b0ffaef82999445a384f8c9edb4f6706428976c2c4c242319545a85ddaf"}
       ],
       "dependencies": [
@@ -5233,7 +5233,7 @@
         "file": {"path":"LICENSE.scientific-agent-skills.md","sha256":"09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1"},
         "basis": "inventory"
       },
-      "digest": "sha256:cd9c8ba9addb92ceeac8010ccc8307b35a0d8088ec68af2ddf32cb663aa8b8b6",
+      "digest": "sha256:983f2252c6d1d6289cbcb0f13c4c552ee16097bc635f88f01c173d11f70c76ce",
       "digestAlgorithm": "release-directory-v1",
       "references": [{"path":"agents/openai.yaml","sha256":"8e482a9d9d60ee5f5e67ca3929b25e682f81df981d7eded5e8b824a2e6007bdf"}],
       "dependencies": [

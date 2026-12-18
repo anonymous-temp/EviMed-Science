@@ -742,3 +742,128 @@ def test_contingency_confidence_level_is_validated_before_computation():
         assert result["status"] == "unsupported"
         assert result["reason"] == "invalid_confidence_level"
         assert result["estimate"] is None
+
+
+def test_group_and_category_shares_emit_n_denominator_and_percent_counterexample_and_control(tmp_path):
+    """Counterexample (imbalanced groups + dropped NaNs + fabricated reply %) and positive controls."""
+    import importlib.util
+    import analysis_checks as ac
+
+    # Counterexample 1: imbalanced groups with missing rows excluded from denominator.
+    rng = np.random.default_rng(1218)
+    values = list(rng.normal(17.0, 2.0, 37)) + [float("nan"), float("nan")] + list(rng.normal(12.0, 1.5, 63)) + [float("nan")]
+    groups = ["case"] * 39 + ["control"] * 64
+    imbalanced = am.compare_groups(values, groups, contrast=("case", "control"), test="welch")
+    assert imbalanced["status"] == "complete"
+    assert imbalanced["n"] == {"case": 37, "control": 63}
+    assert imbalanced["values"]["totalN"] == 100
+    shares = imbalanced["values"]["groupShares"]
+    assert shares["case"]["n"] == 37 and shares["case"]["denominator"] == 100
+    assert shares["case"]["proportion"] == pytest.approx(0.37, abs=1e-12)
+    assert shares["case"]["percent"] == pytest.approx(37.0, abs=1e-12)
+    assert shares["control"]["n"] == 63 and shares["control"]["denominator"] == 100
+    assert shares["control"]["percent"] == pytest.approx(63.0, abs=1e-12)
+    assert shares["case"]["percent"] + shares["control"]["percent"] == pytest.approx(100.0, abs=1e-12)
+
+    # Counterexample 2: non-round imbalanced split; compare_reported_numbers marks an
+    # absent share as not_checked, catches fabricated/swapped reply shares as mismatch,
+    # and passes the true rounded share computed by compare_groups.
+    non_round = am.compare_groups(
+        list(rng.normal(15.0, 2.0, 29)) + list(rng.normal(11.0, 1.5, 49)),
+        ["0"] * 29 + ["1"] * 49,
+        contrast=("0", "1"),
+        test="welch",
+    )
+    assert non_round["values"]["groupShares"]["0"]["denominator"] == 78
+    assert non_round["values"]["groupShares"]["0"]["percent"] == pytest.approx(100.0 * 29 / 78, abs=1e-12)
+    without_shares = {
+        **non_round,
+        "values": {k: v for k, v in non_round["values"].items() if k != "groupShares"},
+    }
+    absent_audit = ac.compare_reported_numbers(
+        {"analyses": [without_shares]},
+        [
+            {"id": "absent_reply_share", "source": ["analyses", 0, "values", "groupShares", "0", "percent"], "reported": 37.2, "absoluteTolerance": 0.05},
+        ],
+    )
+    assert absent_audit["status"] == "partial"
+    assert absent_audit["comparisons"][0]["status"] == "not_checked"
+    assert absent_audit["comparisons"][0]["reason"] == "source_or_reported_value_unknown_or_nonfinite"
+    audit = ac.compare_reported_numbers(
+        {"analyses": [non_round]},
+        [
+            {"id": "wrong_uncomputed_share", "source": ["analyses", 0, "values", "groupShares", "0", "percent"], "reported": 54.5, "absoluteTolerance": 0.05},
+            {"id": "swapped_group_share", "source": ["analyses", 0, "values", "groupShares", "0", "percent"], "reported": 62.8, "absoluteTolerance": 0.05},
+            {"id": "true_rounded_share", "source": ["analyses", 0, "values", "groupShares", "0", "percent"], "reported": 37.2, "absoluteTolerance": 0.05},
+        ],
+    )
+    assert audit["status"] == "complete"
+    assert audit["comparisons"][0]["status"] == "mismatch"
+    assert audit["comparisons"][1]["status"] == "mismatch"
+    assert audit["comparisons"][2]["status"] == "match"
+
+    # Positive control: balanced 50/50 split and other deterministic methods emit exact shares summing to 100%.
+    balanced = am.compare_groups(sleep_frame()["extra"], sleep_frame()["group"], contrast=("1", "2"))
+    assert balanced["values"]["totalN"] == 20
+    assert balanced["values"]["groupShares"]["1"]["percent"] == pytest.approx(50.0, abs=1e-12)
+    assert balanced["values"]["groupShares"]["2"]["percent"] == pytest.approx(50.0, abs=1e-12)
+
+    ct = am.contingency_test([[12, 28], [6, 54]])
+    assert ct["values"]["rowShares"][0] == {"row": 0, "n": 40, "denominator": 100, "proportion": pytest.approx(0.4), "percent": pytest.approx(40.0)}
+    assert ct["values"]["cellShares"][0][0]["rowDenominator"] == 40
+    assert ct["values"]["cellShares"][0][0]["rowPercent"] == pytest.approx(30.0)
+    assert ct["values"]["cellShares"][0][0]["totalDenominator"] == 100
+    assert ct["values"]["cellShares"][0][0]["totalPercent"] == pytest.approx(12.0)
+
+    lr = am.logistic_regression(
+        [1] * 15 + [0] * 35,
+        np.concatenate([rng.normal(1.2, 1.0, 15), rng.normal(-0.8, 1.0, 35)]),
+        names=["score"],
+    )
+    assert lr["status"] == "complete"
+    assert lr["values"]["outcomeShares"]["events"]["n"] == 15
+    assert lr["values"]["outcomeShares"]["events"]["denominator"] == 50
+    assert lr["values"]["outcomeShares"]["events"]["percent"] == pytest.approx(30.0, abs=1e-12)
+
+    km = am.kaplan_meier(LUNG["time"], LUNG_EVENT, LUNG["sex"])
+    assert sum(item["percent"] for item in km["values"]["groupShares"].values()) == pytest.approx(100.0, abs=1e-12)
+    assert sum(item["percent"] for item in km["values"]["eventShares"].values()) == pytest.approx(100.0, abs=1e-12)
+
+    lrank = am.log_rank(LUNG["time"], LUNG_EVENT, LUNG["sex"])
+    assert sum(row["percent"] for row in lrank["values"]["groups"]) == pytest.approx(100.0, abs=1e-12)
+    assert all(row["denominator"] == lrank["n"]["rows"] for row in lrank["values"]["groups"])
+
+    cox = am.cox_regression(LUNG["time"], LUNG_EVENT, LUNG[["age", "sex"]])
+    assert sum(item["percent"] for item in cox["values"]["eventShares"].values()) == pytest.approx(100.0, abs=1e-12)
+
+    # Curated deterministic baseline execute_skill.py emits categoryShares with n, denominator, proportion and percent.
+    exec_path = SCRIPTS.parents[2] / "runtime" / "skills" / "curated-scientific" / "_runtime" / "execute_skill.py"
+    spec = importlib.util.spec_from_file_location("curated_execute_skill", exec_path)
+    exec_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(exec_mod)
+    records = [{"group": "A", "x": float(i), "y": float(2 * i)} for i in range(19)] + [
+        {"group": "B", "x": float(i), "y": float(2 * i + 1)} for i in range(31)
+    ] + [{"group": None, "x": 1.0, "y": 2.0}]
+    out_dir = tmp_path / "curated-stat"
+    out_dir.mkdir()
+    exec_mod.execute("statistical-analysis", {"records": records, "target": "group"}, out_dir, None)
+    curated_results = json.loads((out_dir / "results.json").read_text(encoding="utf-8"))
+    group_table = next(item for item in curated_results["categoryShares"] if item["column"] == "group")
+    assert group_table["denominator"] == 50
+    assert group_table["missing"] == 1
+    assert group_table["totalRows"] == 51
+    by_val = {row["value"]: row for row in group_table["categories"]}
+    assert by_val["A"]["n"] == 19 and by_val["A"]["denominator"] == 50 and by_val["A"]["percent"] == pytest.approx(38.0, abs=1e-12)
+    assert by_val["B"]["n"] == 31 and by_val["B"]["denominator"] == 50 and by_val["B"]["percent"] == pytest.approx(62.0, abs=1e-12)
+    # High-cardinality continuous target is excluded from categoryShares; all-missing target reports denominator 0 cleanly.
+    cont_dir = tmp_path / "curated-stat-continuous"
+    cont_dir.mkdir()
+    exec_mod.execute("statistical-analysis", {"records": [{"y": float(i), "x": float(i * 2)} for i in range(25)], "target": "y"}, cont_dir, None)
+    cont_results = json.loads((cont_dir / "results.json").read_text(encoding="utf-8"))
+    assert "categoryShares" not in cont_results
+    miss_dir = tmp_path / "curated-stat-missing"
+    miss_dir.mkdir()
+    exec_mod.execute("statistical-analysis", {"records": [{"g": None, "x": float(i), "y": float(i + 1)} for i in range(5)], "target": "g"}, miss_dir, None)
+    miss_results = json.loads((miss_dir / "results.json").read_text(encoding="utf-8"))
+    miss_table = next(item for item in miss_results["categoryShares"] if item["column"] == "g")
+    assert miss_table == {"column": "g", "denominator": 0, "missing": 5, "totalRows": 5, "categories": []}

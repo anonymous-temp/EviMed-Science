@@ -217,6 +217,54 @@ def numeric_summary(frame: pd.DataFrame) -> tuple[list[dict], dict]:
     return rows, meta
 
 
+def category_shares(frame: pd.DataFrame, target: str = "") -> list[dict]:
+    """Exact counts, denominator, proportion and percentage for target and low-cardinality columns."""
+    selected: list = []
+    seen_names: set[str] = set()
+    if target and target in frame.columns:
+        if int(frame[target].dropna().nunique()) <= 20:
+            selected.append(target)
+            seen_names.add(str(target))
+    for col in frame.columns:
+        col_name = str(col)
+        if col_name in seen_names:
+            continue
+        series = frame[col].dropna()
+        nunique = int(series.nunique())
+        if 2 <= nunique <= 20:
+            selected.append(col)
+            seen_names.add(col_name)
+        if len(selected) >= 20:
+            break
+    tables: list[dict] = []
+    total_rows = int(len(frame))
+    for col in selected:
+        col_name = str(col)
+        series = frame[col]
+        non_missing = series.dropna()
+        denominator = int(len(non_missing))
+        missing = int(total_rows - denominator)
+        counts = non_missing.value_counts(dropna=False)
+        categories = [
+            {
+                "value": str(key),
+                "n": int(count),
+                "denominator": denominator,
+                "proportion": float(int(count) / denominator) if denominator > 0 else None,
+                "percent": float(100.0 * int(count) / denominator) if denominator > 0 else None,
+            }
+            for key, count in sorted(counts.items(), key=lambda item: str(item[0]))
+        ]
+        tables.append({
+            "column": col_name,
+            "denominator": denominator,
+            "missing": missing,
+            "totalRows": total_rows,
+            "categories": categories,
+        })
+    return tables
+
+
 def analyze_table(skill: str, request: dict) -> tuple[dict, list[str]]:
     frame = frame_from_request(request)
     summary, meta = numeric_summary(frame)
@@ -283,11 +331,15 @@ def analyze_table(skill: str, request: dict) -> tuple[dict, list[str]]:
                 findings["geospatial"] = {"validPoints": int(len(valid)), "latitudeRange": [float(valid[lat].min()), float(valid[lat].max())], "longitudeRange": [float(valid[lon].min()), float(valid[lon].max())]}
         else:
             warnings.append("No latitude/longitude columns were detected; only general table QC was performed.")
-    elif skill == "statistical-analysis" and numeric.shape[1] >= 2:
-        pair = numeric.iloc[:, :2].dropna()
-        if len(pair) >= 3:
-            slope, intercept, r_value, p_value, stderr = stats.linregress(pair.iloc[:, 0], pair.iloc[:, 1])
-            findings["association"] = {"x": str(pair.columns[0]), "y": str(pair.columns[1]), "slope": float(slope), "intercept": float(intercept), "r": float(r_value), "pValue": float(p_value), "slopeStandardError": float(stderr), "n": int(len(pair))}
+    elif skill == "statistical-analysis":
+        shares = category_shares(frame, target)
+        if shares:
+            findings["categoryShares"] = shares
+        if numeric.shape[1] >= 2:
+            pair = numeric.iloc[:, :2].dropna()
+            if len(pair) >= 3:
+                slope, intercept, r_value, p_value, stderr = stats.linregress(pair.iloc[:, 0], pair.iloc[:, 1])
+                findings["association"] = {"x": str(pair.columns[0]), "y": str(pair.columns[1]), "slope": float(slope), "intercept": float(intercept), "r": float(r_value), "pValue": float(p_value), "slopeStandardError": float(stderr), "n": int(len(pair))}
     elif skill == "cancer-functional-genomics":
         findings["screenQc"] = {"mostNegativeFeatures": [row["column"] for row in sorted(summary, key=lambda item: item["mean"] if item["mean"] is not None else math.inf)[:10]]}
         warnings.append("Dependency scores are context-specific and are not evidence of clinical efficacy.")
