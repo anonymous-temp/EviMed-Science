@@ -3039,27 +3039,14 @@ def _drug_label_read(arguments):
             ["Check the runtime's workspace configuration before reading labels."],
         )
     hashes = {paths[name]: hashlib.sha256(payload).hexdigest() for name, payload in artifacts.items()}
-    budget = MAX_LABEL_TEXT_CHARS
-    sections = []
-    for entry in label["sections"]:
-        record = {key: value for key, value in entry.items() if key != "text"}
-        # Each file's digest is in data.artifactSha256s, which is what the
-        # control plane reads; the run needs the path to cite.
-        record["artifactPath"] = paths["%s.md" % entry["section"]]
-        if not requested or entry["section"] in requested:
-            if len(entry["text"]) <= budget:
-                record["text"] = entry["text"]
-                budget -= len(entry["text"])
-            else:
-                record["omitted"] = "Longer than what is left of this reply's text budget; read the preserved file."
-        sections.append(record)
-    present = {entry["section"] for entry in label["sections"]}
-    shown = {**label, "currentLabelVerified": False, "sections": sections, "labelFile": paths[drug_label_index.LABEL_METADATA_NAME]}
-    missing = [section for section in requested if section not in present]
-    if missing:
-        shown["missingSections"] = missing
+    shown, extra_warnings = drug_label_index.format_label_read(label, paths, requested, MAX_LABEL_TEXT_CHARS)
+    warnings = list(result.get("warnings") or [])
+    for item in extra_warnings:
+        if item not in warnings:
+            warnings.append(item)
     return {
         **result,
+        "warnings": warnings,
         "data": {**data, "label": shown, "artifactSha256s": hashes},
         "artifacts": sorted(paths.values()),
     }
