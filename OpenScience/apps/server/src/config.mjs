@@ -3127,8 +3127,9 @@ export function loadConfig(overrides = {}) {
     // LLM open-domain routing. On by default: the classifier decides which
     // specialist, if any, an unrouted question commissions, and any error sends
     // it to the ordinary conversation line (see specialistClassifier.mjs). Set
-    // OPEN_SCIENCE_LLM_ROUTING_ENABLED=false and only a structured choice or the
-    // high-risk-medicine report rule routes; everything else is conversation.
+    // OPEN_SCIENCE_LLM_ROUTING_ENABLED=false and only a structured choice routes;
+    // everything else stays in ordinary conversation (safetyMedicineNamed is an
+    // input signal to the classifier, not a standalone router).
     llmRoutingEnabled:
       overrides.llmRoutingEnabled ?? boolEnv("OPEN_SCIENCE_LLM_ROUTING_ENABLED", true),
     llmRoutingConfidenceThreshold: Number(
