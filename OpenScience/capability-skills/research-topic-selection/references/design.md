@@ -10,7 +10,7 @@ Report the interaction estimate and interval on the chosen scale, with stratum s
 
 ## Feasibility
 
-For primary and fallback designs, identify the variables, measurement times and any history the question requires. Match each requirement to what the supplied audit confirms, including continuity of observation. Distinguish missing fields or inadequate history from unchecked coverage. If a requirement fails, describe the needed linkage, collection or redesign and keep feasibility conditional until the gap is resolved.
+Check feasibility independently per question, estimand and fallback, and keep the same rule across study plans, risk tables and next steps. For each estimand, list the required fields, event granularity, linkage keys, measurement times and history (including continuity of observation), and match them to confirmed data; distinguish confirmed shortfalls from unchecked coverage. If a required input is absent, do not keep the estimand under a coarser substitute: drop it, mark it conditional on obtaining that input, or state the redesigned question. A missing field or failed linkage removes only the questions or components that need it; keep every question, outcome, denominator and window that remains computable from available records.
 
 ## Staffing
 

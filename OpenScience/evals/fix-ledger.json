@@ -5404,6 +5404,20 @@
   "test": "packages/socket/test/skillBodies.test.mjs::each paired research case has a reachable method section after skill capping",
   "note": "Adds Analysis population, Off-treatment and post-trial exposure, and Noninferiority and equivalence to shared capability-skills/evidence-numbers/references/comparisons.md (linked inline from both clinical-evidence-synthesis and research-grant-development; packages/domain/src/clinicalEvidence.mjs carries no noninferiority rule and does not govern grant packages). Refines Eligibility and attachments and adds Counting limits and workarounds in capability-skills/research-grant-development/references/call-rules.md, and tightens the corresponding inline skill links without expanding clinical-evidence-synthesis past SKILL_BODY_MAX_CHARS. Five paired synthetic counterexample/control cases added in method-guidance.json and verified reachable after skill capping; live behavior to be checked in one post-integration run per tool.",
   "class": "model-language"
+ },
+ {
+  "id": "R3-1218-TOPIC-PER-QUESTION-FEASIBILITY",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(skills): check research-topic feasibility independently per question and estimand",
+  "source": [
+   "R3 research-topic-selection paired review (2026-12-16, repair-list-1216 rows 3-5): C2 kept Q2 under mode-only transport data despite requiring per-trip events; C3 stopped at Q1 when transport linkage failed despite Q4 attendance-only outcomes; C4 collapsed Q1 to a single prevalence estimate when reason/reschedule fields were absent despite computable windows and denominators."
+  ],
+  "kind": "eval",
+  "eval": "evals/capability-audit/fixtures/topic-feasibility-guidance.json#topic-feasibility-guidance",
+  "test": "packages/socket/test/topicFeasibilityGuidance.test.mjs::per-question topic feasibility cases reach the updated Feasibility section after skill capping",
+  "note": "Replaces Feasibility in capability-skills/research-topic-selection/references/design.md with one coherent per-question, per-estimand rule (exact fields/granularity/linkage/history per estimand; refuse coarser substitutes; drop only dependent questions or components and keep everything still computable across study plans, risk tables and next steps) while keeping repair-list-1214 #19 intact and researchContext bounded. Three paired synthetic cases await independent live verification.",
+  "class": "model-language"
  }
  ]
 }

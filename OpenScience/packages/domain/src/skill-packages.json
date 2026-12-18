@@ -1294,14 +1294,14 @@
       "origin": "capability",
       "version": "1.6.1",
       "source": {"kind":"release"},
-      "digest": "sha256:a1935e5951d48368abe27f26c73360a90d7f73a38827e7f02c56de819cbf417f",
+      "digest": "sha256:0094c343e799cba0f460da2e9e6999769e1b8b735f3fcaa202a310c4bbd018ac",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"scripts/evidence_floor.py","sha256":"93539711a11a4cc733a43b0844a212cfbfd0c574dad8bbf1f224e5a04286dd71"},
         {"path":"scripts/preflight.py","sha256":"42171f57b62dc5f446bea6b01731dbc0ff54eb03c2abb5d93b302c35de65cc6c"},
         {"path":"scripts/topic_coverage.py","sha256":"6b4e86ed3f1c8bcd973e2516417a8b654d41a0909f0fbd1d5bb8c36480551316"}
       ],
-      "references": [{"path":"references/design.md","sha256":"f44cd35c75a5b944d422ae9713b1ebbf6c6175a920263d66f68cb19dcdb39da7"}],
+      "references": [{"path":"references/design.md","sha256":"bc88aae0ecb3d63af7a6ccfc5b1c58421ffba0b42c69a3903efbf58a40de98f6"}],
       "dependencies": [
         {"kind":"platform-tool","name":"bibliometric_analysis","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
