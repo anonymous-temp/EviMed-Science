@@ -123,9 +123,11 @@ as `{"id":"auc","source":["metrics","auc"],"reported":0.923,"absoluteTolerance":
 for the numbers inserted into the report; it certifies no prose. Keep numerical
 results, probabilities and model state at full precision and round only display
 strings. Label every denominator by its population (full data, training,
-held-out, complete cases) and recompute each percentage from that population's
-numerator and denominator, in the reply as well as the report, reusing the
-executed display strings.
+held-out, complete cases), emit each share (`n`, `denominator`, `proportion`,
+`percent` — using `analysis_methods.py`'s `values.groupShares` / `outcomeShares`
+/ `rowShares` / `cellShares` / `eventShares` or computing them in the script)
+in the executed results file, and copy percentages in both the reply and the
+report from those executed values instead of deriving shares in prose.
 
 An unavailable package, invalid model input, failed extra calculation or
 formatting error affects that operation. Preserve existing results and code,

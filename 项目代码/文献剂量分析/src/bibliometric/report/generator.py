@@ -10,6 +10,11 @@ from pathlib import Path
 
 import pandas as pd
 
+from bibliometric.cleaning.normalizer import (
+    DEFAULT_AUTHOR_NORMALIZATION,
+    cleaning_methods_summary,
+    describe_author_normalization,
+)
 from bibliometric.report.results_sections import (
     _next_table,
     _results_bib_laws,
@@ -33,11 +38,21 @@ def generate_report(
     networks: dict,
     output_dir: str,
     lang: str = "en",
+    methods: dict | None = None,
 ) -> str:
     """Generate publication-grade Markdown analysis report.
     lang: 'en' (default) | 'zh' (Chinese output)
     """
-    ctx = _build_context(query, date_from, date_to, articles, stats, networks, output_dir)
+    ctx = _build_context(
+        query,
+        date_from,
+        date_to,
+        articles,
+        stats,
+        networks,
+        output_dir,
+        methods=methods,
+    )
     ctx["lang"] = lang
 
     sections = [
@@ -68,7 +83,7 @@ def generate_report(
     return str(path)
 
 
-def _build_context(query, date_from, date_to, articles, stats, networks, output_dir):
+def _build_context(query, date_from, date_to, articles, stats, networks, output_dir, methods: dict | None = None):
     """Build a context dict for all report sections."""
     years = sorted(set(a.get("year", "") for a in articles if a.get("year")))
     journals = set()
@@ -91,6 +106,7 @@ def _build_context(query, date_from, date_to, articles, stats, networks, output_
     max_records_cfg = 0
     search_sort = ""
     search_strategy = {}
+    methods_meta = {}
     try:
         import json
         meta_path = Path(output_dir) / "data" / "search_metadata.json"
@@ -102,8 +118,13 @@ def _build_context(query, date_from, date_to, articles, stats, networks, output_
             max_records_cfg = meta.get("max_records", 0)
             search_sort = meta.get("esearch_sort", "")
             search_strategy = meta.get("search_strategy", {})
+            methods_meta = meta.get("methods", {}) or {}
     except Exception:
         pass
+    if methods:
+        methods_meta = {**methods_meta, **methods}
+    if not methods_meta.get("cleaning"):
+        methods_meta = {**methods_meta, "cleaning": cleaning_methods_summary()}
 
     search_year_range = f"{date_from or 'inception'}–{date_to or 'present'}"
     observed_year_range = f"{years[0]}–{years[-1]}" if years else search_year_range
@@ -121,6 +142,7 @@ def _build_context(query, date_from, date_to, articles, stats, networks, output_
         "max_records": max_records_cfg,
         "search_sort": search_sort,
         "search_strategy": search_strategy,
+        "methods": methods_meta,
         "years": years,
         "year_range": observed_year_range,
         "search_year_range": search_year_range,
@@ -342,6 +364,16 @@ def _introduction(ctx):
     return heading + fallback
 
 
+def _author_normalization_text(ctx: dict, lang: str) -> str:
+    cleaning = (ctx.get("methods") or {}).get("cleaning") or {}
+    author_norm = cleaning.get("author_normalization") or {}
+    key = "description_zh" if lang == "zh" else "description_en"
+    if isinstance(author_norm.get(key), str) and author_norm[key].strip():
+        return author_norm[key].strip()
+    mode = author_norm.get("mode") or DEFAULT_AUTHOR_NORMALIZATION
+    return describe_author_normalization(mode, lang)
+
+
 def _methods(ctx):
     n = ctx["n"]
     strategy = ctx.get("search_strategy", {})
@@ -413,8 +445,9 @@ def _methods(ctx):
         lines.append("- 述评、评论、信件、勘误等非研究性文献\n")
 
         lines.append("### 2.3 数据处理\n")
+        author_norm_zh = _author_normalization_text(ctx, "zh")
         lines.append(
-            "从PubMed XML格式解析文献记录，作者姓名规范化为「姓 名字首字母」格式，"
+            f"从PubMed XML格式解析文献记录，{author_norm_zh}，"
             "通过模式匹配提取机构信息，合并MeSH主题词与作者自定义关键词，"
             "并剔除「Humans」、「Male」、「Female」等无信息量的人口学限定词，"
             "通过PMID和标准化标题进行去重处理。"
@@ -497,9 +530,10 @@ def _methods(ctx):
         lines.append("- Non-research articles (editorials, commentaries, letters, errata)\n")
 
         lines.append("### 2.3 Data Processing\n")
+        author_norm_en = _author_normalization_text(ctx, "en")
         lines.append(
-            "Records were parsed from PubMed XML format. Author names were normalized "
-            "to \"LastName Initials\" format. Institutional affiliations were extracted "
+            f"Records were parsed from PubMed XML format. {author_norm_en}. "
+            "Institutional affiliations were extracted "
             "using pattern matching. Keywords were merged from both MeSH descriptors "
             "and author-supplied keywords, with non-informative terms (demographic "
             "qualifiers such as \"Humans\", \"Male\", \"Female\") removed. "

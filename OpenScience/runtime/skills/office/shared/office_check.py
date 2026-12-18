@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import posixpath
+import re
 import sys
 import zipfile
 from pathlib import Path
@@ -28,6 +29,13 @@ P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 S = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 PR = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+
+_CELL_REF = re.compile(r"^([A-Za-z]+)([0-9]+)$")
+_HEADER_VALUE_LIMIT = 24
+_EMPTY_LABEL_LIMIT = 20
+_FORMULA_HEAD_LIMIT = 15
+_FORMULA_TAIL_LIMIT = 10
+_FORMULA_TOTAL_LIMIT = _FORMULA_HEAD_LIMIT + _FORMULA_TAIL_LIMIT
 
 
 def _parts(package: zipfile.ZipFile, failures: list[str]) -> dict[str, ElementTree.Element]:
@@ -71,14 +79,249 @@ def _pptx(parts: dict[str, ElementTree.Element]) -> tuple[dict, str]:
     return {"slides": len(slides)}, "\n".join(texts)
 
 
-def _xlsx(parts: dict[str, ElementTree.Element]) -> tuple[dict, str]:
-    book = parts.get("xl/workbook.xml")
-    sheets = [] if book is None else [{"name": sheet.get("name") or ""} for sheet in book.iter(f"{S}sheet")]
+def _col_to_index(letters: str) -> int:
+    index = 0
+    for ch in letters.upper():
+        index = index * 26 + (ord(ch) - ord("A") + 1)
+    return index
+
+
+def _index_to_col(index: int) -> str:
+    letters: list[str] = []
+    while index > 0:
+        index, rem = divmod(index - 1, 26)
+        letters.append(chr(ord("A") + rem))
+    return "".join(reversed(letters))
+
+
+def _parse_ref(ref: str | None) -> tuple[int, int] | None:
+    if not ref:
+        return None
+    match = _CELL_REF.match(ref)
+    if not match:
+        return None
+    return int(match.group(2)), _col_to_index(match.group(1))
+
+
+def _merged_ranges(sheet_root: ElementTree.Element) -> list[tuple[int, int, int, int]]:
+    ranges: list[tuple[int, int, int, int]] = []
+    for merge in sheet_root.iter(f"{S}mergeCell"):
+        ref = merge.get("ref") or ""
+        if ":" not in ref:
+            continue
+        start, end = ref.split(":", 1)
+        p1, p2 = _parse_ref(start), _parse_ref(end)
+        if p1 and p2:
+            ranges.append((min(p1[0], p2[0]), min(p1[1], p2[1]), max(p1[0], p2[0]), max(p1[1], p2[1])))
+    return ranges
+
+
+def _parse_number(raw: str) -> int | float | str:
+    try:
+        num = float(raw)
+    except ValueError:
+        return raw
+    if num.is_integer() and raw.strip().lstrip("+-").isdigit():
+        return int(raw)
+    return num
+
+
+def _inspect_worksheet(name: str, sheet_root: ElementTree.Element | None, shared_strings: list[str]) -> dict:
+    if sheet_root is None:
+        return {
+            "name": name,
+            "rows": 0,
+            "columns": 0,
+            "header_row": None,
+            "empty_label_cells": [],
+            "formula_count": 0,
+            "formula_cells": [],
+        }
+    rows_map: dict[int, dict[int, tuple[str, object]]] = {}
+    all_formulas: list[tuple[str, str]] = []
+    shared_formulas: dict[str, str] = {}
+    last_row = 0
+    for row_el in sheet_root.iter(f"{S}row"):
+        r_attr = row_el.get("r")
+        row_num = int(r_attr) if r_attr and r_attr.isdigit() else last_row + 1
+        last_row = row_num
+        last_col = 0
+        for cell in row_el.findall(f"{S}c"):
+            parsed = _parse_ref(cell.get("r"))
+            if parsed is not None:
+                row_num, col_num = parsed
+            else:
+                col_num = last_col + 1
+            last_col = col_num
+            cell_ref = f"{_index_to_col(col_num)}{row_num}"
+            cell_type = cell.get("t") or ""
+            f_el = cell.find(f"{S}f")
+            v_el = cell.find(f"{S}v")
+            is_el = cell.find(f"{S}is")
+            if f_el is not None:
+                si = f_el.get("si")
+                raw_formula = (f_el.text or "").strip()
+                if raw_formula:
+                    formula_text = raw_formula if raw_formula.startswith("=") else f"={raw_formula}"
+                    if si is not None:
+                        shared_formulas[si] = formula_text
+                elif si is not None and si in shared_formulas:
+                    formula_text = f"=(shared:{si})"
+                else:
+                    formula_text = "="
+                rows_map.setdefault(row_num, {})[col_num] = ("formula", formula_text)
+                all_formulas.append((cell_ref, formula_text))
+                continue
+            if cell_type == "s":
+                if v_el is not None and v_el.text is not None:
+                    try:
+                        text = shared_strings[int(v_el.text)]
+                    except (ValueError, IndexError):
+                        text = v_el.text
+                    if text.strip():
+                        rows_map.setdefault(row_num, {})[col_num] = ("text", text)
+            elif cell_type == "inlineStr":
+                if is_el is not None:
+                    text = "".join(t.text or "" for t in is_el.iter(f"{S}t"))
+                    if text.strip():
+                        rows_map.setdefault(row_num, {})[col_num] = ("text", text)
+            elif cell_type == "str":
+                if v_el is not None and (v_el.text or "").strip():
+                    rows_map.setdefault(row_num, {})[col_num] = ("text", v_el.text or "")
+            elif cell_type == "b":
+                if v_el is not None and v_el.text is not None:
+                    rows_map.setdefault(row_num, {})[col_num] = ("boolean", v_el.text == "1")
+            elif cell_type == "e":
+                if v_el is not None and (v_el.text or "").strip():
+                    rows_map.setdefault(row_num, {})[col_num] = ("error", v_el.text or "")
+            elif v_el is not None and (v_el.text or "").strip():
+                rows_map.setdefault(row_num, {})[col_num] = ("number", _parse_number(v_el.text or ""))
+
+    if not rows_map:
+        return {
+            "name": name,
+            "rows": 0,
+            "columns": 0,
+            "header_row": None,
+            "empty_label_cells": [],
+            "formula_count": 0,
+            "formula_cells": [],
+        }
+
+    sorted_rows = sorted(rows_map)
+    active_cols = sorted({c for row in rows_map.values() for c in row})
+    max_row = sorted_rows[-1]
+    max_col = active_cols[-1]
+    first_col = active_cols[0]
+
+    merges = _merged_ranges(sheet_root)
+    covered_by_populated_merge: set[tuple[int, int]] = set()
+    for r1, c1, r2, c2 in merges:
+        if c1 in rows_map.get(r1, {}):
+            for r in range(r1, r2 + 1):
+                for c in range(c1, c2 + 1):
+                    if (r, c) != (r1, c1):
+                        covered_by_populated_merge.add((r, c))
+
+    min_width = max(2, (len(active_cols) + 1) // 2) if len(active_cols) >= 2 else 1
+    header_row_num = next((r for r in sorted_rows if len(rows_map[r]) >= min_width), None)
+    if header_row_num is None and len(active_cols) >= 2:
+        header_row_num = next((r for r in sorted_rows if len(rows_map[r]) >= 2), None)
+    if header_row_num is None:
+        header_row_num = sorted_rows[0]
+
+    header_cells = rows_map[header_row_num]
+    text_cells = sum(1 for kind, _ in header_cells.values() if kind == "text")
+    numeric_cells = sum(1 for kind, _ in header_cells.values() if kind == "number")
+    formula_cells_in_header = sum(1 for kind, _ in header_cells.values() if kind == "formula")
+    header_values = {
+        f"{_index_to_col(c)}{header_row_num}": val
+        for c, (_, val) in sorted(header_cells.items())[:_HEADER_VALUE_LIMIT]
+    }
+    header_row = {
+        "row": header_row_num,
+        "all_text": bool(header_cells) and text_cells == len(header_cells),
+        "text_cells": text_cells,
+        "numeric_cells": numeric_cells,
+        "formula_cells": formula_cells_in_header,
+        "values": header_values,
+    }
+
+    body_cols = sorted({c for r in sorted_rows if r >= header_row_num for c in rows_map[r]})
+    empty_label_cells: list[str] = []
+    for c in body_cols:
+        if c not in header_cells and (header_row_num, c) not in covered_by_populated_merge:
+            empty_label_cells.append(f"{_index_to_col(c)}{header_row_num}")
+
+    body_rows = [r for r in sorted_rows if r > header_row_num]
+    if len(body_cols) >= 2 and body_rows:
+        if any(first_col in rows_map[r] for r in body_rows):
+            for r in body_rows:
+                if (
+                    first_col not in rows_map[r]
+                    and (r, first_col) not in covered_by_populated_merge
+                    and any(c > first_col for c in rows_map[r])
+                ):
+                    empty_label_cells.append(f"{_index_to_col(first_col)}{r}")
+
+    formula_count = len(all_formulas)
+    if formula_count <= _FORMULA_TOTAL_LIMIT:
+        shown_formulas = all_formulas
+    else:
+        shown_formulas = all_formulas[:_FORMULA_HEAD_LIMIT] + all_formulas[-_FORMULA_TAIL_LIMIT:]
+    formula_cells = [{"cell": ref, "formula": expr} for ref, expr in shown_formulas]
+
+    return {
+        "name": name,
+        "rows": max_row,
+        "columns": max_col,
+        "header_row": header_row,
+        "empty_label_cells": empty_label_cells[:_EMPTY_LABEL_LIMIT],
+        "formula_count": formula_count,
+        "formula_cells": formula_cells,
+    }
+
+
+def inspect_xlsx_parts(parts: dict[str, ElementTree.Element]) -> tuple[list[dict], list[str]]:
+    """Deterministic format-level sheet summaries (header row, empty labels, formulas) and texts."""
     strings = parts.get("xl/sharedStrings.xml")
-    texts = [] if strings is None else ["".join(text.text or "" for text in item.iter(f"{S}t")) for item in strings.iter(f"{S}si")]
+    shared_strings = [] if strings is None else ["".join(text.text or "" for text in item.iter(f"{S}t")) for item in strings.iter(f"{S}si")]
+    rel_map: dict[str, str] = {}
+    wb_rels = parts.get("xl/_rels/workbook.xml.rels")
+    if wb_rels is not None:
+        for rel in wb_rels.iter(f"{PR}Relationship"):
+            rel_id = rel.get("Id")
+            target = rel.get("Target") or ""
+            if rel_id and target:
+                rel_map[rel_id] = target.lstrip("/") if target.startswith("/") else posixpath.normpath(posixpath.join("xl", target))
+
+    book = parts.get("xl/workbook.xml")
+    sheets: list[dict] = []
+    if book is not None:
+        for index, sheet in enumerate(book.iter(f"{S}sheet"), start=1):
+            sheet_name = sheet.get("name") or ""
+            rel_id = sheet.get(f"{R}id") or ""
+            part_name = rel_map.get(rel_id) or f"xl/worksheets/sheet{index}.xml"
+            sheets.append(_inspect_worksheet(sheet_name, parts.get(part_name), shared_strings))
+
+    texts = list(shared_strings)
     for name, root in parts.items():
         if name.startswith("xl/worksheets/") and name.endswith(".xml"):
             texts += ["".join(text.text or "" for text in cell.iter(f"{S}t")) for cell in root.iter(f"{S}is")]
+    return sheets, texts
+
+
+def inspect_xlsx(path: str | Path) -> list[dict]:
+    """Read an .xlsx package without modifying it and return per-sheet format-level summaries."""
+    failures: list[str] = []
+    with zipfile.ZipFile(path) as package:
+        parts = _parts(package, failures)
+    sheets, _ = inspect_xlsx_parts(parts)
+    return sheets
+
+
+def _xlsx(parts: dict[str, ElementTree.Element]) -> tuple[dict, str]:
+    sheets, texts = inspect_xlsx_parts(parts)
     return {"sheets": sheets}, "\n".join(texts)
 
 

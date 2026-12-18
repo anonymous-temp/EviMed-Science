@@ -23,6 +23,7 @@ from pathlib import Path
 import openpyxl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shared"))
+import office_check  # noqa: E402
 import office_kit  # noqa: E402
 
 ERRORS = ("#REF!", "#DIV/0!", "#NAME?", "#VALUE!", "#N/A", "#NUM!", "#NULL!")
@@ -33,9 +34,10 @@ def cell_text(value: object) -> str:
 
 
 def scan(path: Path) -> dict:
-    """Formulas, their cached results, and error cells, sheet by sheet."""
+    """Formulas, their cached results, error cells, and sheet structure, sheet by sheet."""
     formulas = openpyxl.load_workbook(path)
     values = openpyxl.load_workbook(path, data_only=True)
+    structure = {item["name"]: item for item in office_check.inspect_xlsx(path)}
     report: dict = {"sheets": [], "formulas": 0, "without_result": [], "errors": []}
     for sheet in formulas.worksheets:
         result = values[sheet.title]
@@ -50,9 +52,21 @@ def scan(path: Path) -> dict:
                 if isinstance(result[cell.coordinate].value, str) and result[cell.coordinate].value.strip() in ERRORS:
                     report["errors"].append({"cell": f"{sheet.title}!{cell.coordinate}", "value": result[cell.coordinate].value})
         report["formulas"] += count
-        report["sheets"].append({"name": sheet.title, "dimensions": sheet.dimensions, "rows": sheet.max_row, "columns": sheet.max_column,
-                                 "formulas": count, "merged": [str(r) for r in sheet.merged_cells.ranges][:10], "charts": len(sheet._charts), "images": len(sheet._images),
-                                 "state": sheet.sheet_state})
+        sheet_structure = structure.get(sheet.title, {})
+        report["sheets"].append({
+            "name": sheet.title,
+            "dimensions": sheet.dimensions,
+            "rows": sheet.max_row,
+            "columns": sheet.max_column,
+            "formulas": count,
+            "header_row": sheet_structure.get("header_row"),
+            "empty_label_cells": sheet_structure.get("empty_label_cells", []),
+            "formula_cells": sheet_structure.get("formula_cells", []),
+            "merged": [str(r) for r in sheet.merged_cells.ranges][:10],
+            "charts": len(sheet._charts),
+            "images": len(sheet._images),
+            "state": sheet.sheet_state,
+        })
     return report
 
 

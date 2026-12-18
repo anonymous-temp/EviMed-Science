@@ -101,6 +101,21 @@ def _finite(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def _shares(counts: dict[str, int], denominator: int) -> dict[str, dict[str, Any]]:
+    """Exact group or category counts, denominator, proportion and percentage."""
+    denom = int(denominator)
+    out: dict[str, dict[str, Any]] = {}
+    for key, count in counts.items():
+        n_value = int(count)
+        out[str(key)] = {
+            "n": n_value,
+            "denominator": denom,
+            "proportion": float(n_value / denom) if denom > 0 else None,
+            "percent": float(100.0 * n_value / denom) if denom > 0 else None,
+        }
+    return out
+
+
 def _entry(method: str, label: str | None, *, status: str = "complete", estimand: str, n: dict[str, Any],
            estimate: float | None = None, interval: tuple[float, float] | None = None, level: float = 0.95,
            p_value: float | None = None, values: dict[str, Any] | None = None, diagnostics: list[dict[str, Any]] | None = None,
@@ -301,7 +316,15 @@ def compare_groups(values: Any, groups: Any, *, contrast: tuple[Any, Any] | None
     means = {str(key): float(np.mean(sample[key])) for key in sample}
     sds = {str(key): float(np.std(sample[key], ddof=1)) for key in sample}
     difference = float(np.mean(sample[first]) - np.mean(sample[second]))
-    values_out: dict[str, Any] = {"means": means, "sds": sds, "difference": difference, "test": test}
+    total_n = int(n[str(first)] + n[str(second)])
+    values_out: dict[str, Any] = {
+        "means": means,
+        "sds": sds,
+        "difference": difference,
+        "test": test,
+        "totalN": total_n,
+        "groupShares": _shares({str(first): n[str(first)], str(second): n[str(second)]}, total_n),
+    }
     interval = None
     reported = difference
     if test in {"welch", "student"}:
@@ -411,8 +434,36 @@ def contingency_test(table: Any, *, correct_zero_cells: bool = False, family_siz
     if counts.sum() < 20:
         diagnostics.append(_diagnostic("small_total", NOTICE, total=int(counts.sum())))
     pearson = stats.chi2_contingency(counts, correction=False)
+    total_counts = int(counts.sum())
+    row_totals = counts.sum(axis=1)
+    row_shares = [
+        {
+            "row": int(r),
+            "n": int(row_totals[r]),
+            "denominator": total_counts,
+            "proportion": float(row_totals[r] / total_counts),
+            "percent": float(100.0 * row_totals[r] / total_counts),
+        }
+        for r in range(counts.shape[0])
+    ]
+    cell_shares = [
+        [
+            {
+                "n": int(counts[r, c]),
+                "rowDenominator": int(row_totals[r]),
+                "rowProportion": float(counts[r, c] / row_totals[r]),
+                "rowPercent": float(100.0 * counts[r, c] / row_totals[r]),
+                "totalDenominator": total_counts,
+                "totalProportion": float(counts[r, c] / total_counts),
+                "totalPercent": float(100.0 * counts[r, c] / total_counts),
+            }
+            for c in range(counts.shape[1])
+        ]
+        for r in range(counts.shape[0])
+    ]
     values: dict[str, Any] = {"pearsonChi2": float(pearson.statistic), "pearsonDf": int(pearson.dof), "pearsonP": float(pearson.pvalue),
-                              "expected": expected.tolist(), "primaryTest": "pearson" if smallest >= 5 else ("fisher_exact" if counts.shape == (2, 2) else "pearson")}
+                              "expected": expected.tolist(), "primaryTest": "pearson" if smallest >= 5 else ("fisher_exact" if counts.shape == (2, 2) else "pearson"),
+                              "rowShares": row_shares, "cellShares": cell_shares}
     cramers = math.sqrt(pearson.statistic / (counts.sum() * (min(counts.shape) - 1)))
     values["cramersV"] = cramers
     if counts.shape != (2, 2):
@@ -630,7 +681,8 @@ def logistic_regression(y: Any, X: Any, *, names: list[str] | None = None, subje
         row["oddsRatio"], row["oddsRatioLower"], row["oddsRatioUpper"] = math.exp(row["estimate"]), math.exp(row["lower"]), math.exp(row["upper"])
     primary = table[1] if len(table) > 1 else table[0]
     values = {"coefficients": table, "logLikelihood": float(fit.llf), "nullLogLikelihood": float(fit.llnull), "aic": float(fit.aic),
-              "likelihoodRatioChi2": float(2 * (fit.llf - fit.llnull)), "likelihoodRatioP": float(stats.chi2.sf(2 * (fit.llf - fit.llnull), len(predictors))) if predictors else None}
+              "likelihoodRatioChi2": float(2 * (fit.llf - fit.llnull)), "likelihoodRatioP": float(stats.chi2.sf(2 * (fit.llf - fit.llnull), len(predictors))) if predictors else None,
+              "outcomeShares": _shares({"events": events, "nonEvents": int(len(outcome) - events)}, len(outcome))}
     return _entry(method, label, estimand=estimand, n=n, estimate=primary["estimate"], interval=(primary["lower"], primary["upper"]), level=level,
                   p_value=primary["pValue"], values=values, diagnostics=diagnostics)
 
@@ -766,6 +818,8 @@ def kaplan_meier(time: Any, event: Any, group: Any = None, *, conf_type: str = "
     return _entry(method, label, status="complete" if reached else "partial", estimand=estimand, n=n, estimate=first["median"], interval=interval,
                   level=level, reason=None if reached else "median_not_reached",
                   values={"curves": curves, "confType": conf_type,
+                          "groupShares": _shares({name: curve["n"] for name, curve in curves.items()}, len(kept)),
+                          "eventShares": _shares({"events": n["events"], "censored": n["censored"]}, len(kept)),
                           "medianConvention": "summary(survfit)$table; midpoint to the next event when the curve equals 0.5",
                           "unitSurvivalBandConvention": "bounds 1 at survival 1, as in R survival 3.8-6; no-events findings still apply",
                           "medianNote": "the first group's median is the headline; see curves for every group"},
@@ -820,8 +874,19 @@ def log_rank(time: Any, event: Any, group: Any, *, strata: Any = None, label: st
         return _declined(method, label, "singular_variance", estimand=estimand, n=n, diagnostics=diagnostics)
     statistic = float(difference @ np.linalg.solve(reduced, difference))
     p_value = float(stats.chi2.sf(statistic, k - 1))
-    per_group = [{"group": str(level), "n": int((kept["group"] == level).sum()), "observed": float(observed[i]), "expected": float(expected[i])}
-                 for i, level in enumerate(levels)]
+    total_rows = int(len(kept))
+    per_group = []
+    for i, level in enumerate(levels):
+        group_n = int((kept["group"] == level).sum())
+        per_group.append({
+            "group": str(level),
+            "n": group_n,
+            "denominator": total_rows,
+            "proportion": float(group_n / total_rows),
+            "percent": float(100.0 * group_n / total_rows),
+            "observed": float(observed[i]),
+            "expected": float(expected[i]),
+        })
     n = {"rows": len(kept), "events": int(kept["event"].sum()), "groups": k}
     return _entry(method, label, estimand=estimand, n=n, estimate=statistic, p_value=p_value,
                   values={"chiSquare": statistic, "df": k - 1, "groups": per_group, "stratified": strata is not None}, diagnostics=diagnostics)
@@ -883,7 +948,8 @@ def cox_regression(time: Any, event: Any, X: Any, *, names: list[str] | None = N
     likelihood_ratio = float(2 * (fit.llf - null))
     values: dict[str, Any] = {"coefficients": table, "logLikelihood": float(fit.llf), "nullLogLikelihood": float(null), "ties": ties,
                               "likelihoodRatioChi2": likelihood_ratio, "likelihoodRatioDf": len(covariates),
-                              "likelihoodRatioP": float(stats.chi2.sf(likelihood_ratio, len(covariates)))}
+                              "likelihoodRatioP": float(stats.chi2.sf(likelihood_ratio, len(covariates))),
+                              "eventShares": _shares({"events": events, "censored": int(len(kept) - events)}, len(kept))}
     if stratum is None and not use_cluster:
         zph = _proportional_hazards_test(kept["time"].to_numpy(dtype=float), kept["event"].to_numpy(dtype=float), matrix, np.asarray(fit.params), ties, covariates)
         values["proportionalHazards"] = zph

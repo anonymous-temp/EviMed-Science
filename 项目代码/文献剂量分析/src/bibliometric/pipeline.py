@@ -32,7 +32,11 @@ class AnalysisPipeline:
 
     def __init__(self, config: Config, query: str, date_from: str = "",
                  date_to: str = "", max_records: int = 0,
-                 modules: str = "all", lang: str = "en", extra_pmids: tuple = ()):
+                 modules: str = "all", lang: str = "en", extra_pmids: tuple = (),
+                 author_normalization: str = "last_fore_or_initials"):
+        from bibliometric.cleaning.normalizer import AUTHOR_NORMALIZATION_MODES
+        if author_normalization not in AUTHOR_NORMALIZATION_MODES:
+            raise ValueError(f"Unsupported author_normalization: {author_normalization!r}")
         self.config = config
         self.query = query
         self.date_from = date_from
@@ -41,10 +45,13 @@ class AnalysisPipeline:
         self.modules = self._parse_modules(modules)
         self.output_dir = config.output_dir
         self.lang = lang
+        self.author_normalization = author_normalization
         self.articles = []
         self.stats = {}
         self.networks = {}
         self.search_meta: dict = {}
+        self.cleaning_methods: dict = {}
+        self.methods: dict = {}
         # PMIDs from an internal database (the standalone service): they come
         # first in the retrieval order and count towards the bound.
         self.extra_pmids = tuple(extra_pmids)
@@ -174,25 +181,56 @@ class AnalysisPipeline:
 
     def _step_clean(self, progress):
         task = progress.add_task("Cleaning data...", total=None)
-        from bibliometric.cleaning.normalizer import normalize_articles
+        from bibliometric.cleaning.normalizer import (
+            cleaning_methods_summary,
+            normalize_articles,
+        )
         from bibliometric.cleaning.dedup import deduplicate
 
-        self.articles = normalize_articles(self.articles)
+        self.articles = normalize_articles(
+            self.articles,
+            author_normalization=self.author_normalization,
+        )
         self.articles = deduplicate(self.articles)
 
         # Attempt ROR-based institution resolution (network-optional)
+        ror_resolved = 0
         try:
             from bibliometric.cleaning.ror_lookup import resolve_institutions, apply_ror_mapping
             if self.config.ror_top_n > 0:
                 ror_map = resolve_institutions(self.articles, top_n=self.config.ror_top_n)
                 apply_ror_mapping(self.articles, ror_map)
+                ror_resolved = len(ror_map or {})
         except Exception as exc:
             logger.debug("ROR lookup skipped: %s", exc)
 
+        self.cleaning_methods = cleaning_methods_summary(
+            self.author_normalization,
+            articles=self.articles,
+            ror_resolved=ror_resolved,
+        )
+        self.methods = self._build_methods_record()
         progress.update(task, completed=True)
         self._save_cleaned()
         self._update_metadata_after_dedup()
         console.print(f"  After cleaning: [bold]{len(self.articles)}[/] articles")
+
+    def _build_methods_record(self) -> dict:
+        """Exact cleaning and network parameters applied in this run."""
+        return {
+            "cleaning": self.cleaning_methods,
+            "network": {
+                "min_count": 2,
+                "max_nodes": {
+                    "keyword": self.config.network_max_nodes_keyword,
+                    "author": self.config.network_max_nodes_author,
+                    "institution": self.config.network_max_nodes_institution,
+                    "country": self.config.network_max_nodes_country,
+                },
+                "selection": "top_frequency_nodes_then_remove_isolates",
+                "louvain_random_state": 0,
+            },
+        }
 
     def _step_statistics(self, progress):
         task = progress.add_task("Computing statistics...", total=None)
@@ -367,6 +405,7 @@ class AnalysisPipeline:
             networks=self.networks,
             output_dir=str(self.output_dir),
             lang=_lang,
+            methods=self.methods or None,
         )
         progress.update(task, completed=True)
         console.print(f"  Report: {self.output_dir / 'report.md'}")
@@ -434,12 +473,15 @@ class AnalysisPipeline:
             json.dump(meta, f, indent=2, ensure_ascii=False)
 
     def _update_metadata_after_dedup(self):
-        """Update search metadata with post-dedup article count."""
+        """Update search metadata with post-dedup article count and applied methods."""
         self._ensure_data_dir()
         path = self.output_dir / "data" / "search_metadata.json"
         try:
             meta = json.loads(path.read_text(encoding="utf-8"))
             meta["after_dedup"] = len(self.articles)
+            if self.methods:
+                meta["methods"] = self.methods
+            self.search_meta = meta
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(meta, f, indent=2, ensure_ascii=False)
         except Exception:

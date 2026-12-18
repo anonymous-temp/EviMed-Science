@@ -1186,7 +1186,7 @@
       "security": "REHABILITATED_SAFE",
       "reviewed": true,
       "derivedFrom": "scientific-agent-skills/statistical-analysis",
-      "digest": "sha256:cd9c8ba9addb92ceeac8010ccc8307b35a0d8088ec68af2ddf32cb663aa8b8b6",
+      "digest": "sha256:983f2252c6d1d6289cbcb0f13c4c552ee16097bc635f88f01c173d11f70c76ce",
       "fills": "Assumption-aware estimation, multiplicity, missingness, and diagnostics",
       "upstreamReview": {
         "class": "A*",

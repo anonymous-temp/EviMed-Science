@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from bibliometric.report import generator
 
@@ -239,3 +240,119 @@ def test_methods_explain_distinct_country_fields_in_both_languages():
     english = generator._methods(ctx)
     assert 'journal publication country' in english
     assert 'author affiliations' in english
+
+
+def test_author_normalization_method_text_matches_applied_rule_counterexample_and_control(tmp_path):
+    """Counterexample (same surname + initials, different fore_name) and positive control (last_initials)."""
+    import json
+    from bibliometric.analysis.statistics import compute_statistics
+    from bibliometric.config import Config
+    from bibliometric.pipeline import AnalysisPipeline
+
+    def _articles():
+        rows = []
+        pmid = 1000
+        for count, author in (
+            (4, {"last_name": "Berg", "fore_name": "Maja", "initials": "M"}),
+            (3, {"last_name": "Lindholm", "fore_name": "Anders K", "initials": "AK"}),
+            (2, {"last_name": "Lindholm", "fore_name": "Anders Karl", "initials": "AK"}),
+        ):
+            for _ in range(count):
+                pmid += 1
+                rows.append({
+                    "pmid": str(pmid),
+                    "title": f"Synthetic study {pmid}",
+                    "year": "2024",
+                    "journal": {"title": "Journal of Examples"},
+                    "authors": [dict(author)],
+                    "affiliations": ["Department of Medicine, Example University, Denmark"],
+                    "keywords": ["metabolism"],
+                    "mesh_terms": [],
+                })
+        return rows
+
+    class _NoopProgress:
+        def add_task(self, *_args, **_kwargs):
+            return 0
+
+        def update(self, *_args, **_kwargs):
+            pass
+
+    # Counterexample: default mode keeps full given names, so Lindholm variants stay separate and Berg Maja leads.
+    out_default = tmp_path / "default"
+    cfg_default = Config(output_dir=out_default, ror_top_n=0)
+    pipe_default = AnalysisPipeline(config=cfg_default, query="example", date_from="2024", date_to="2024")
+    pipe_default._setup_dirs()
+    pipe_default.articles = _articles()
+    pipe_default._save_metadata({"total_found": 9, "retrieved": 9, "truncated": False}, 9)
+    pipe_default._step_clean(_NoopProgress())
+
+    stats_default = compute_statistics(pipe_default.articles)
+    top_default = dict(zip(stats_default["top_authors"]["authors_normalized"], stats_default["top_authors"]["count"]))
+    assert top_default == {"Berg Maja": 4, "Lindholm Anders K": 3, "Lindholm Anders Karl": 2}
+    assert stats_default["top_authors"].iloc[0]["authors_normalized"] == "Berg Maja"
+
+    meta_default = json.loads((out_default / "data" / "search_metadata.json").read_text(encoding="utf-8"))
+    norm_meta = meta_default["methods"]["cleaning"]["author_normalization"]
+    assert norm_meta["mode"] == "last_fore_or_initials"
+    assert norm_meta["disambiguation"] == "none"
+    assert norm_meta["observed_formats"] == {"fore_name": 9}
+
+    for lang in ("en", "zh"):
+        ctx = generator._build_context("example", "2024", "2024", pipe_default.articles, stats_default, {}, str(out_default))
+        ctx["lang"] = lang
+        methods_text = generator._methods(ctx)
+        if lang == "en":
+            assert '"LastName ForeName" format' in methods_text
+            assert 'Author names were normalized to "LastName Initials"' not in methods_text
+        else:
+            assert "「姓 完整名」" in methods_text
+            assert "作者姓名规范化为「姓 名字首字母」" not in methods_text
+
+    # Positive control: when last_initials is actually applied, the two Lindholm variants merge and overtake Berg.
+    out_initials = tmp_path / "initials"
+    cfg_initials = Config(output_dir=out_initials, ror_top_n=0)
+    pipe_initials = AnalysisPipeline(
+        config=cfg_initials,
+        query="example",
+        date_from="2024",
+        date_to="2024",
+        author_normalization="last_initials",
+    )
+    pipe_initials._setup_dirs()
+    pipe_initials.articles = _articles()
+    pipe_initials._save_metadata({"total_found": 9, "retrieved": 9, "truncated": False}, 9)
+    pipe_initials._step_clean(_NoopProgress())
+
+    stats_initials = compute_statistics(pipe_initials.articles)
+    top_initials = dict(zip(stats_initials["top_authors"]["authors_normalized"], stats_initials["top_authors"]["count"]))
+    assert top_initials == {"Lindholm AK": 5, "Berg M": 4}
+    assert stats_initials["top_authors"].iloc[0]["authors_normalized"] == "Lindholm AK"
+
+    meta_initials = json.loads((out_initials / "data" / "search_metadata.json").read_text(encoding="utf-8"))
+    assert meta_initials["methods"]["cleaning"]["author_normalization"]["mode"] == "last_initials"
+
+    for lang in ("en", "zh"):
+        ctx = generator._build_context("example", "2024", "2024", pipe_initials.articles, stats_initials, {}, str(out_initials))
+        ctx["lang"] = lang
+        methods_text = generator._methods(ctx)
+        if lang == "en":
+            assert 'Author names were normalized to "LastName Initials" format' in methods_text
+            assert '"LastName ForeName"' not in methods_text
+        else:
+            assert "作者姓名规范化为「姓 名字首字母」格式" in methods_text
+            assert "「姓 完整名」" not in methods_text
+
+    # Passing methods directly to generate_report must also honour the applied mode without search_metadata.json.
+    direct_out = tmp_path / "direct_initials"
+    direct_out.mkdir()
+    report_path = generator.generate_report(
+        "example", "2024", "2024", pipe_initials.articles, stats_initials, {}, str(direct_out),
+        lang="en", methods=pipe_initials.methods,
+    )
+    direct_text = open(report_path, encoding="utf-8").read()
+    assert 'Author names were normalized to "LastName Initials" format' in direct_text
+    assert '"LastName ForeName"' not in direct_text
+
+    with pytest.raises(ValueError, match="Unsupported author_normalization"):
+        AnalysisPipeline(config=cfg_default, query="example", author_normalization="unknown_mode")

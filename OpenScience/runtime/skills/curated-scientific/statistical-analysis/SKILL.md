@@ -11,7 +11,7 @@ Check model assumptions with diagnostics appropriate to the method. Handle multi
 
 Execute reproducible Python, R or notebooks with recorded package versions and seeds where randomness matters. If a dependency is unavailable, preserve completed results and explain only that calculation's limitation; use a defensible available alternative when appropriate. Keep input hashes, code, warnings, fitted transformation state and convergence diagnostics. Fit transforms on training data only when the task calls for predictive evaluation, and preserve that split and state across follow-ups.
 
-Deliver a substantive `statistical-report.md` and the useful executed scripts or notebook and result artifacts. No notebook format or fixed file set is mandatory. Never report a calculated value absent from execution output, and retain valid partial results when another calculation fails.
+Deliver a substantive `statistical-report.md` and the useful executed scripts or notebook and result artifacts. No notebook format or fixed file set is mandatory. Never report a calculated value absent from execution output, and retain valid partial results when another calculation fails. Emit every group count, denominator and percentage (`n`, `denominator`, `percent` — such as `categoryShares` in `results.json` or `values.groupShares` from `analysis_methods.py`) in the executed output, and read every share stated in both the chat reply and `statistical-report.md` directly from those computed fields rather than computing percentages in prose.
 
 ## Deterministic baseline
 

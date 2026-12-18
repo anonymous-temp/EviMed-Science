@@ -5458,6 +5458,45 @@
   "test": "runtime/mcp/evimed-research/test/test_drug_label_index.py::test_dosage_read_carries_precautions_where_the_renal_stop_boundary_lives",
   "note": "A partial read carries the label's own safety sections by section, the document structure: 【禁忌】 with indications or dosage, 【注意事项】 with dosage. The keyword extractor (renalDosing, boundaryNote, the renal/analyte/flow-rate term lists) is removed; the model reads the boundary verbatim from the section and the product-evidence guidance asks it to state the lower stop boundary or trial exclusion cutoff.",
   "class": "provenance"
+ },
+ {
+  "id": "BIB-1218-AUTHOR-NORM-METHODS",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(bibliometrics): generate author-normalization method text from applied engine rule",
+  "source": [
+   "R3-bibliometric-analysis.md C1 (repair-list-1216 #6): candidate report.md stated surname + initials author normalization while top_authors.csv and author_network.json retained full given names, leaving two variants sharing surname and initials separate instead of merging them (which would change the leader ranking)."
+  ],
+  "kind": "property",
+  "test": "../项目代码/文献剂量分析/tests/test_report_generation.py::test_author_normalization_method_text_matches_applied_rule_counterexample_and_control",
+  "note": "Makes author_normalization an explicit validated parameter of AnalysisPipeline and normalize_articles (default last_fore_or_initials, alternative last_initials), emits the applied cleaning/network methods in data/search_metadata.json and result.json, renders report.md Methods 2.3 from the applied rule in both en and zh instead of a hardcoded initials sentence, and updates bibliometric-analysis SKILL.md to state the engine's applied normalization rule. Covered by a counterexample with two authors sharing surname and initials plus a last_initials positive control, and a runner test verifying result.json methods.",
+  "class": "provenance"
+ },
+ {
+  "id": "STAT-1218-COMPUTED-SHARES",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(statistics): emit deterministic group and category shares with denominators",
+  "source": [
+   "R3-statistical-analysis.md C1 (repair-list-1216 #15): candidate answer.json stated an uncomputed, wrong malignant class percentage (56.1% instead of 37.3% for n=212/569, summing to 118.8% with benign 62.7%) because the deterministic comparison output returned counts without percentages and denominators."
+  ],
+  "kind": "property",
+  "test": "evals/statistical-analysis/test_methods_reference.py::test_group_and_category_shares_emit_n_denominator_and_percent_counterexample_and_control",
+  "note": "Emits exact {n, denominator, proportion, percent} shares in analysis_methods.py (groupShares/totalN in compare_groups, rowShares/cellShares in contingency_test, outcomeShares in logistic_regression, groupShares/eventShares in kaplan_meier, per-group shares in log_rank, eventShares in cox_regression) and categoryShares in curated statistical-analysis execute_skill.py, updates statistical-analysis SKILL.md and references/execution.md minimally to read reply and report shares from executed output, and covers absent/mis-derived share counterexamples plus positive controls.",
+  "class": "statistics"
+ },
+ {
+  "id": "OFFICE-1218-XLSX-FORMAT-REPORT",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(office): report per-sheet header row, empty label cells and formulas in xlsx checkers",
+  "source": [
+   "R3-controls.md G04 (repair-list-1216 #17): candidate make_budget.py wrote 1月 data one row early and overwrote the row-4 column headers, failing xlsx_budget ('no profit label') while existing xlsx_tool.py and office_check.py checks passed without reporting the actual header row, empty label cells or formula cells."
+  ],
+  "kind": "property",
+  "test": "runtime/skills/office/shared/test_office_flows.py::test_xlsx_format_report_catches_overwritten_headers_and_empty_labels_with_positive_control",
+  "note": "Adds deterministic stdlib OOXML per-sheet structure reporting (rows, columns, header_row with text/numeric/formula counts and values, empty_label_cells, formula_count, and bounded head+tail formula_cells) to runtime/skills/office/shared/office_check.py and shares it in runtime/skills/office/xlsx/scripts/xlsx_tool.py scan() (used by both check and recalc) without adding any blocking rule or prose rule. Covered by overwritten-header and missing-label counterexamples plus intact-table, empty-sheet and 5000-row bounded controls.",
+  "class": "parsing"
  }
  ]
 }

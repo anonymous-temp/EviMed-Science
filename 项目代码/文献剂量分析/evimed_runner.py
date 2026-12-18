@@ -238,6 +238,9 @@ def run(request_path: Path, output_dir: Path) -> int:
             "modules": modules,
             "degraded": _degraded(modules),
         }
+        methods = getattr(pipeline, "methods", None)
+        if methods:
+            result["methods"] = methods
         coverage = (getattr(pipeline, "stats", None) or {}).get("citation_coverage")
         if coverage is not None:
             result["citationCoverage"] = coverage
