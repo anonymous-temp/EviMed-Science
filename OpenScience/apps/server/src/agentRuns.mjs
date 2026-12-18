@@ -7857,25 +7857,10 @@ export class AgentRunStore {
    * @returns {Promise<{ state: 'found', run: Record<string, any> } | { state: 'absent' } | { state: 'unknown', error: unknown }>}
    */
   async findByDispatchId(project, dispatchId) {
-    let ledger;
-    try { ledger = await this.readLedger(project); } catch (error) { return { state: "unknown", error }; }
-    const runsMap = foldEvents(ledger.events, ledger.prefix?.runs);
-    let matched = null;
-    for (const item of runsMap.values()) {
-      if (item.dispatchId === dispatchId) {
-        matched = item;
-        break;
-      }
-    }
-    if (!matched) return { state: "absent" };
-    let deletedSources;
-    try {
-      deletedSources = new Set(this.sourceDeletion ? await this.sourceDeletion.ledger.deletedIds(project) : []);
-    } catch (error) {
-      return { state: "unknown", error };
-    }
-    const ownEvents = ledger.events.filter((event) => event?.id === matched.id);
-    return { state: "found", run: this.projectRun(matched, ownEvents, ledger.prefix, deletedSources) };
+    let runs;
+    try { runs = await this.list(project); } catch (error) { return { state: "unknown", error }; }
+    const run = runs.find((item) => item.dispatchId === dispatchId) ?? null;
+    return run ? { state: "found", run } : { state: "absent" };
   }
 
   /**
