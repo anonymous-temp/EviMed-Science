@@ -189,3 +189,21 @@ test('Office generation is discovery only and rendering needs a readable session
     }
   }
 });
+
+test('blocking question timeout methods added in 0.3.0 remain owner-only and refused on delegated frames', () => {
+  const s = scope();
+  s.project('$events', { args: {} }, { type: 'ready', clientId: 'c', host: { home: '/' } });
+  const forwarded = s.project('$events', { args: {} }, {
+    type: 'waterfall',
+    event: 'user-questions/request',
+    eventId: 'q-timeout',
+    agentId: 'root',
+    request: { questions: [], timeout: { id: 'deadline-1' } },
+  });
+  assert.equal(forwarded.forward, true);
+  assert.equal(s.permits('userQuestions/watchTimeout', { args: { agentId: 'root', id: 'deadline-1' } }), false);
+  assert.equal(s.permits('userQuestions/holdTimeout', { args: { agentId: 'root', id: 'deadline-1' } }), false);
+  const accessJson = JSON.stringify(s.access());
+  assert.equal(accessJson.includes('userQuestions/watchTimeout'), false);
+  assert.equal(accessJson.includes('userQuestions/holdTimeout'), false);
+});

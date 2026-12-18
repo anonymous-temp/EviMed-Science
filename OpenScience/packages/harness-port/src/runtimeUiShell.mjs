@@ -70,8 +70,13 @@ export const inject = ['slots'];
  * Re-read at 0.2.2-rc.1 (2026-11-04): every suffix the rules name is in the client bundles of this pin (`_brand`, `_goalId` and
  * `_hostStatus` in the brand and LoopX bundles they always were), and the frame was opened on a live kernel at 1440 and 390 px.
  * 0.3.0-rc.2 opens compaction details separately. Drop the former inline body and sticky header selectors. Repeat both live walks before release.
+ * Re-read at 0.3.0-rc.4 (2026-12-18): every layout, conversation, chat, sidebar-right, schedule, skills and primitives
+ * client bundle is byte-identical to 0.3.0-rc.2; `ui-sidebar` changed only its build version string, `ui-tool` changed
+ * only `terminal-card-model.ts` one-shot Bash detection when `description` is omitted, and `ui-user-questions` /
+ * `ui-approval` added only blocking-timeout countdown state. Every CSS-module class suffix and data attribute below is
+ * unchanged in the 0.3.0-rc.4 bundles; repeat both live walks (1440 and 390 px) before release.
  */
-export const GEOMETRY_KERNEL_PIN = '0.3.0-rc.2';
+export const GEOMETRY_KERNEL_PIN = '0.3.0-rc.4';
 
 /* >>> generated brand identity — run `pnpm tokens:css` <<< */
 /** @returns {{ path: string, light: string, dark: string }} */
