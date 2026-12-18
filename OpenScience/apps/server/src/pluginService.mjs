@@ -550,7 +550,7 @@ export class PluginService {
   borrowAdmission(projectKey, use) {
     const current = this.admission.getStore();
     if (current?.projectKey !== projectKey || !current.open) return null;
-    const borrowed = current.client ? use(current.client) : this.database.transaction(use);
+    const borrowed = use(current.client);
     current.borrowers.add(borrowed);
     return borrowed.finally(() => current.borrowers.delete(borrowed));
   }
@@ -614,67 +614,40 @@ export class PluginService {
     }
     await migrateProductStore(this.database);
     const projectKey = `${project.userId}:${project.id}`;
-    const releaseLeaseRow = async (id) => {
-      if (!id) return;
-      await this.database.transaction(async (client) => {
-        await client.query("DELETE FROM evimed_product.plugin_prompt_admissions WHERE id=$1", [id]);
-      });
-    };
-    const runAdmitted = async (leaseId, keepPromptReceiptOnUnknown) => {
+    const accept = async client => {
+      if (!prompt) return operation();
+      const id = randomUUID();
+      await client.query("INSERT INTO evimed_product.plugin_prompt_admissions(id,user_id,project_id) VALUES ($1,$2,$3)", [id, project.userId, project.id]);
       let outcome;
       try { outcome = { ok: true, value: await operation() }; }
       catch (error) { outcome = { ok: false, error }; }
-      let shouldDelete = true;
-      if (keepPromptReceiptOnUnknown) {
-        let disposition;
-        if (explicitDisposition) {
-          try { disposition = typeof promptDisposition === "function" ? await promptDisposition() : "unknown"; }
-          catch { disposition = "unknown"; }
-        } else {
-          const error = outcome.error;
-          disposition = outcome.ok || error?.definitivelyRejected || (error?.status >= 400 && error?.status < 500)
-            ? "accepted" : "unknown";
-        }
-        shouldDelete = disposition === "accepted" || disposition === "refused";
+      let disposition;
+      if (explicitDisposition) {
+        try { disposition = typeof promptDisposition === "function" ? await promptDisposition() : "unknown"; }
+        catch { disposition = "unknown"; }
+      } else {
+        const error = outcome.error;
+        disposition = outcome.ok || error?.definitivelyRejected || (error?.status >= 400 && error?.status < 500)
+          ? "accepted" : "unknown";
       }
-      if (shouldDelete && leaseId) {
-        try {
-          await releaseLeaseRow(leaseId);
-        } catch (cleanupError) {
-          if (outcome.ok) throw cleanupError;
-        }
+      if (disposition === "accepted" || disposition === "refused") {
+        await client.query("DELETE FROM evimed_product.plugin_prompt_admissions WHERE id=$1", [id]);
       }
       if (!outcome.ok) throw outcome.error;
       return outcome.value;
     };
-    const existing = this.admission.getStore();
-    if (existing?.projectKey === projectKey && existing.open) {
-      // Nested admission inside an active outer admission: track as a borrower so the outer
-      // admission does not release its lease row while this nested work is in flight, without
-      // holding a checked-out PostgreSQL transaction across `operation()`.
-      const nestedRun = (async () => {
-        let nestedId = null;
-        if (prompt) {
-          nestedId = randomUUID();
-          await this.database.transaction(async (client) => {
-            await client.query("INSERT INTO evimed_product.plugin_prompt_admissions(id,user_id,project_id) VALUES ($1,$2,$3)", [nestedId, project.userId, project.id]);
-          });
-        }
-        return runAdmitted(nestedId, prompt);
-      })();
-      existing.borrowers.add(nestedRun);
-      return nestedRun.finally(() => existing.borrowers.delete(nestedRun));
-    }
+    const nested = this.borrowAdmission(projectKey, accept);
+    if (nested) return nested;
     const deadline = Date.now() + Math.min(this.admissionWaitMs, options.waitMs ?? this.admissionWaitMs);
     for (let asked = 0; ; asked++) {
       const borrowedClient = Boolean(this.database.transactionScope?.());
       if (!borrowedClient) await this.acquireAdmissionClient(null, Math.max(0, deadline - Date.now()));
-      const admitted = await this.database.transaction(async client => {
+      const outcome = await this.database.transaction(async client => {
         const lock = await client.query("SELECT pg_try_advisory_xact_lock_shared(hashtextextended($1,0)) AS acquired", [`plugin-project:${projectKey}`]);
         // Not an error yet: an apply holds the project, and it ends.
         if (!lock.rows[0].acquired) return { applying: true };
         // Source cleanup and deferred directory-summary rebuilds hold native memory as an exclusive lease row; prompt admission stays out
-        // while one is live. Checked inside this short admit transaction before releasing the DB connection.
+        // while one is live. It looks, and never takes a lock the fence waits on: this transaction lasts a whole runtime start.
         if ((await client.query("SELECT to_regclass('evimed_memory.native_writer_leases') IS NOT NULL AS present")).rows[0]?.present) {
           const cleaning = await client.query("SELECT 1 FROM evimed_memory.native_writer_leases WHERE user_id=$1 AND kind='exclusive' AND expires_at>clock_timestamp() LIMIT 1", [project.userId]);
           if (cleaning.rows.length) return { applying: true, cleaning: true };
@@ -684,58 +657,34 @@ export class PluginService {
           if (pending.rows.length) return { applying: true, cleaning: true };
         }
         await this.scope(project.userId, project, client);
-        // Commit a durable admission lease row before leaving the transaction so exclusive workers
-        // (apply, personal-skills, extension-generation, patient-matching, context-policy, maintenance)
-        // observe `hasPendingPrompts(project) === true` without holding a PostgreSQL connection across
-        // Docker container startup or long model/runtime I/O.
-        const leaseId = randomUUID();
-        await client.query("INSERT INTO evimed_product.plugin_prompt_admissions(id,user_id,project_id) VALUES ($1,$2,$3)", [leaseId, project.userId, project.id]);
-        return { applying: false, leaseId };
+        const store = { projectKey, client, open: true, borrowers: new Set() };
+        const admitted = () => this.admission.run(store, async () => {
+          try { return { value: await accept(client) }; }
+          // Commit an unknown acceptance receipt before surfacing its transport
+          // error. The shared lock excludes apply until that receipt is durable.
+          catch (error) { return { error }; }
+          finally {
+            store.open = false;
+            await Promise.allSettled([...store.borrowers]);
+          }
+        });
+        return typeof this.database.withTransactionClient === "function"
+          ? this.database.withTransactionClient(client, admitted) : admitted();
       }).finally(() => { if (!borrowedClient) this.releaseAdmissionClient(); });
-      if (admitted.applying) {
-        onWait?.(admitted.cleaning ? "memory_source_cleanup_busy" : "plugin_apply_in_progress");
+      if (outcome.applying) {
+        onWait?.(outcome.cleaning ? "memory_source_cleanup_busy" : "plugin_apply_in_progress");
         const remaining = deadline - Date.now();
         if (remaining <= 0) {
           // A summary rebuild after forgetting a memory file is maintenance too, without any conversation deletion.
           // Both kinds wait within this same deadline, then return the existing retryable memory code.
-          if (admitted.cleaning) throw Object.assign(new HttpError(409, "memory_source_cleanup_busy", "Memory maintenance is still running; retry shortly."), { definitivelyRejected: true });
+          if (outcome.cleaning) throw Object.assign(new HttpError(409, "memory_source_cleanup_busy", "Memory maintenance is still running; retry shortly."), { definitivelyRejected: true });
           throw new HttpError(423, "plugin_apply_in_progress", "Plugin settings are being applied; retry shortly.");
         }
         await new Promise((resolve) => setTimeout(resolve, Math.min(remaining, ADMISSION_POLL_MS[Math.min(asked, ADMISSION_POLL_MS.length - 1)])));
         continue;
       }
-      const store = { projectKey, client: null, open: true, borrowers: new Set() };
-      return this.admission.run(store, async () => {
-        let outcome;
-        try { outcome = { ok: true, value: await operation() }; }
-        catch (error) { outcome = { ok: false, error }; }
-        finally {
-          store.open = false;
-          await Promise.allSettled([...store.borrowers]);
-        }
-        let shouldDelete = true;
-        if (prompt) {
-          let disposition;
-          if (explicitDisposition) {
-            try { disposition = typeof promptDisposition === "function" ? await promptDisposition() : "unknown"; }
-            catch { disposition = "unknown"; }
-          } else {
-            const error = outcome.error;
-            disposition = outcome.ok || error?.definitivelyRejected || (error?.status >= 400 && error?.status < 500)
-              ? "accepted" : "unknown";
-          }
-          shouldDelete = disposition === "accepted" || disposition === "refused";
-        }
-        if (shouldDelete) {
-          try {
-            await releaseLeaseRow(admitted.leaseId);
-          } catch (cleanupError) {
-            if (outcome.ok) throw cleanupError;
-          }
-        }
-        if (!outcome.ok) throw outcome.error;
-        return outcome.value;
-      });
+      if (outcome.error) throw outcome.error;
+      return outcome.value;
     }
   }
   /** @param {any} project */

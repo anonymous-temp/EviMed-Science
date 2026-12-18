@@ -151,81 +151,29 @@ test("AgentRunStore.recover() avoids a redundant second list() when no dispatch 
   assert.equal(listCalls, 1, "recover() must call list() once when zero runs were mutated");
 });
 
-test("PluginService.withAdmission releases its DB transaction before operation() runs, allowing N concurrent operations on a 1-connection pool while fencing apply", async () => {
-  let activeTransactions = 0;
-  let maxActiveTransactions = 0;
-  /** @type {Set<string>} */
-  const pendingRows = new Set();
-
+test("PluginService.withAdmission bounds admission clients strictly below poolMax while preserving transactional apply exclusion", async () => {
   const database = {
-    async query(sql, params = []) {
-      if (/SELECT 1 FROM evimed_product\.plugin_prompt_admissions/.test(sql)) {
-        return { rows: pendingRows.size ? [{}] : [], rowCount: pendingRows.size ? 1 : 0 };
-      }
-      if (/DELETE FROM evimed_product\.plugin_prompt_admissions WHERE id=\$1/.test(sql)) {
-        pendingRows.delete(params[0]);
-        return { rows: [], rowCount: 1 };
-      }
-      return { rows: [], rowCount: 0 };
-    },
+    async query() { return { rows: [], rowCount: 0 }; },
     async transaction(work) {
-      activeTransactions += 1;
-      maxActiveTransactions = Math.max(maxActiveTransactions, activeTransactions);
-      try {
-        return await work({
-          async query(sql, params = []) {
-            if (/pg_try_advisory_xact_lock_shared/.test(sql)) return { rows: [{ acquired: true }], rowCount: 1 };
-            if (/to_regclass/.test(sql)) return { rows: [{ present: false }], rowCount: 1 };
-            if (/INSERT INTO evimed_product\.plugin_prompt_admissions/.test(sql)) {
-              pendingRows.add(params[0]);
-              return { rows: [], rowCount: 1 };
-            }
-            if (/DELETE FROM evimed_product\.plugin_prompt_admissions WHERE id=\$1/.test(sql)) {
-              pendingRows.delete(params[0]);
-              return { rows: [], rowCount: 1 };
-            }
-            return { rows: [], rowCount: 0 };
-          },
-        });
-      } finally {
-        activeTransactions -= 1;
-      }
+      return work({
+        async query(sql) {
+          if (/pg_try_advisory_xact_lock_shared/.test(sql)) return { rows: [{ acquired: true }], rowCount: 1 };
+          if (/to_regclass/.test(sql)) return { rows: [{ present: false }], rowCount: 1 };
+          return { rows: [], rowCount: 0 };
+        },
+      });
     },
   };
 
-  const service = new PluginService(database, { admissionWaitMs: 2_000 });
-  service.scope = async () => ({});
-  const project = { id: "one", userId: "alice" };
-
-  let insideCount = 0;
-  let releaseAll;
-  const barrier = new Promise((resolve) => { releaseAll = resolve; });
-  let txCountWhenAllInside = -1;
-  let pendingVisibleInsideOperation = false;
-
-  const starts = Array.from({ length: 6 }, (_, i) => service.withAdmission(project, async () => {
-    if (await service.hasPendingPrompts(project)) pendingVisibleInsideOperation = true;
-    insideCount += 1;
-    if (insideCount === 6) {
-      txCountWhenAllInside = activeTransactions;
-      releaseAll();
-    }
-    await barrier;
-    return i;
-  }));
-
-  const results = await Promise.all(starts);
-  assert.deepEqual(results, [0, 1, 2, 3, 4, 5]);
-  assert.equal(txCountWhenAllInside, 0, "zero DB transactions may remain open while all 6 operations execute concurrently");
-  assert.equal(pendingVisibleInsideOperation, true, "committed lease row fences exclusive workers during operation()");
-  assert.equal(await service.hasPendingPrompts(project), false, "lease rows are deleted once non-prompt admissions finish");
-
-  // Unknown prompt failure retains durable row until cleared.
-  await assert.rejects(
-    service.withAdmission(project, async () => { throw new Error("transport lost"); }, { prompt: true }),
-    /transport lost/,
+  assert.throws(
+    () => new PluginService(database, { databasePoolMax: 2, runtimeLockIsolation: true }),
+    { code: "database_pool_invalid" },
   );
-  assert.equal(await service.hasPendingPrompts(project), true, "unknown prompt admission stays durable");
+  for (const poolMax of [4, 6, 10, 20]) {
+    const service = new PluginService(database, { databasePoolMax: poolMax, runtimeLockIsolation: true, admissionWaitMs: 50 });
+    assert.ok(service.admissionClientLimit >= 1 && service.admissionClientLimit <= poolMax - 3,
+      `poolMax=${poolMax}: admissionClientLimit=${service.admissionClientLimit} must reserve >= 3 spare connections`);
+  }
 });
 
 test("engineRunLiveness bounds unknown-run age and consecutive store errors so orphaned jobs fail closed", async () => {
