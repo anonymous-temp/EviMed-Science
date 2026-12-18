@@ -5390,6 +5390,20 @@
   "test": "apps/server/test/nativeMemoryWriteFence.integration.test.mjs::no-op background maintenance (instruction hold release and idle consolidation) takes no native writer lease, while real work still fences exclusively",
   "note": "releaseUnfoundedInstructionHolds now checks eligible unfounded holds outside the fence and re-reads under the exclusive lease only when eligible work exists; NativeMemoryConsolidation.tick checks applicable, timing and activity gates outside the fence before taking a lease and re-checks inside #tickOwned. Both paths retain positive controls proving real work still holds the exclusive lease and rejects concurrent writers with 409 memory_source_cleanup_busy.",
   "class": "concurrency"
+ },
+ {
+  "id": "R3-1218-EVIDENCE-GRANT-RULES",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(skills): preserve source populations, off-treatment exposure, call exceptions, counting limits and inconclusive noninferiority",
+  "source": [
+   "Release-3 independent paired review 2026-12-16 (repair-list-1216 rows 1, 2, 7, 8, 9): clinical-evidence-synthesis narrowed a combined randomized-cohort HR (non-entrants censored) to post-trial entrants in CLM-010 applicability (C2) and collapsed median study-drug withdrawal with ~40% open-label use into 'two years on then two years off treatment' in practice points (C3); research-grant-development truncated an eligibility rule before its exception for employed graduate students (C1), advised relabeling excess collaborators under data/consulting agreements to avoid counting their institutions (C2), and treated failing a noninferiority target as proof of non-transferability (C3)."
+  ],
+  "kind": "eval",
+  "eval": "evals/capability-audit/fixtures/method-guidance.json#research-method-guidance",
+  "test": "packages/socket/test/skillBodies.test.mjs::each paired research case has a reachable method section after skill capping",
+  "note": "Adds Analysis population, Off-treatment and post-trial exposure, and Noninferiority and equivalence to shared capability-skills/evidence-numbers/references/comparisons.md (linked inline from both clinical-evidence-synthesis and research-grant-development; packages/domain/src/clinicalEvidence.mjs carries no noninferiority rule and does not govern grant packages). Refines Eligibility and attachments and adds Counting limits and workarounds in capability-skills/research-grant-development/references/call-rules.md, and tightens the corresponding inline skill links without expanding clinical-evidence-synthesis past SKILL_BODY_MAX_CHARS. Five paired synthetic counterexample/control cases added in method-guidance.json and verified reachable after skill capping; live behavior to be checked in one post-integration run per tool.",
+  "class": "model-language"
  }
  ]
 }

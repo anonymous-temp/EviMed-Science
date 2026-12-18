@@ -58,14 +58,14 @@ is corrected from the file or marked as not located:
 }
 ```
 
-What an entry `requires` is no more than its quote says: a requirement worded
-more strongly, or more broadly, than the quote is the writer's reading, and is
-written as such.
+Quote the complete governing clause, including its scoping question, conditions
+and exceptions, in excerpts, ledgers and requirements; what an entry `requires`
+is no more than its full quote says, never broader or stripped of provisos.
 
 The quote is not bureaucracy. **A rule invented, half-remembered, or carried
 over from a different call has no quote to give** — and that is the single most
 common way a proposal is built against requirements the funder never stated.
-Check [eligibility, attachments, responsibilities and budget authority](references/call-rules.md).
+Check [eligibility, counting limits, attachments, responsibilities and budget authority](references/call-rules.md).
 Keep unsupported rules unverified. Use stated assumptions only for planning.
 
 ## Then the aims
@@ -89,6 +89,8 @@ criterion · alternative strategy · contribution
 
 Design aims to stand alone unless the mechanism explicitly funds a sequential
 programme. Test [aim dependencies](references/call-rules.md) before claiming independence.
+For comparative thresholds, noninferiority or equivalence criteria and inconclusive
+results, check [comparative and noninferiority interpretation](../evidence-numbers/references/comparisons.md).
 
 ## Approach, and the three things not to invent
 
@@ -176,8 +178,9 @@ answers it. Name the id literally — the contract checks coverage by id, and it
 checks it because an audit that covers the three easy criteria reads exactly
 like one that covers all nine.
 
-Where a requirement is unmet, say so and say what would meet it. An audit is
-useful in proportion to what it admits.
+Where a requirement is unmet, say so and say what compliant change would meet
+it — never advise a workaround to evade a rule or cap. An audit is useful in
+proportion to what it admits.
 
 ---
 

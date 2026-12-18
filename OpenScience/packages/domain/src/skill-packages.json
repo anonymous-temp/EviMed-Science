@@ -450,13 +450,13 @@
       "name": "evidence-numbers",
       "origin": "capability-skill",
       "source": {"kind":"release"},
-      "digest": "sha256:98f6d6006c56eca708bbac16d028e3718f9a1636db0754491180d18ea52db1da",
+      "digest": "sha256:a7f114b43733ee9af1dbdf63ced62204785846fed5c11f5a074ba59b9dca4769",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"scripts/derived_calc.py","sha256":"4ceccd18dcad7a8ba9cff1b4d04fb33dc4dfd6394dcf6e575b38dfda35741e64"},
         {"path":"scripts/numbers_not_in_evidence.py","sha256":"0c719f5d57b7e40563d111f43acd031527aab356fc550c8827ebbe6cca54740a"}
       ],
-      "references": [{"path":"references/comparisons.md","sha256":"beca7291de6591250951bfd6adcc5da6c1282442828f950bb438235863bbdcf5"}]
+      "references": [{"path":"references/comparisons.md","sha256":"ac3ac3e40257baed317249503c157f9796454e8ba43b9ef0ce363798d1ad5e0d"}]
     },
     {
       "schemaVersion": 1,
@@ -584,7 +584,7 @@
       "origin": "capability",
       "version": "3.0.2",
       "source": {"kind":"release"},
-      "digest": "sha256:ae959d357102e8dc78035777244de406adc6191a0862237d3ccc78092a1a4f9c",
+      "digest": "sha256:1012a972be9bd8b28a3a83699a2eeeefb6e37ad9493beb06d4bd984d8b832a1e",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1245,9 +1245,9 @@
       "origin": "capability",
       "version": "1.2.1",
       "source": {"kind":"release"},
-      "digest": "sha256:f7adea8e143851ddbc397a808ec274747f70f0978b9b025232d5a2a0a47eda81",
+      "digest": "sha256:28348029a2c6f758181937e635fb6610805f443de4dedc89876a41664e4101c9",
       "digestAlgorithm": "release-directory-v1",
-      "references": [{"path":"references/call-rules.md","sha256":"fb34ec4107e4f292ca652c1c4e0fe0e8e59d5daaba52654a7e4b826bd15d40af"}],
+      "references": [{"path":"references/call-rules.md","sha256":"3c60d6f5117b51a80019459c88417d845f3a4497f170e11f5662111004d3ae82"}],
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"clinical_trial_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
