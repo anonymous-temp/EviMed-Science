@@ -547,7 +547,7 @@
       "origin": "capability",
       "version": "1.2.1",
       "source": {"kind":"release"},
-      "digest": "sha256:87887c0884b201736157048a9ba97e625c63019257ce3e84fefec4eaba155d40",
+      "digest": "sha256:3b921d98413b1e23f9086450876a59c8ad1090f9f56a1a2ae7ad356dcd2b9cfd",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"scripts/check_links.py","sha256":"333025c01335cc7d8fd1a9f1ebbb9cfafd0aec43f1e4480acd78036766895eea"},

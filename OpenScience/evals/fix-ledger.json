@@ -5390,6 +5390,19 @@
   "test": "apps/server/test/nativeMemoryWriteFence.integration.test.mjs::no-op background maintenance (instruction hold release and idle consolidation) takes no native writer lease, while real work still fences exclusively",
   "note": "releaseUnfoundedInstructionHolds now checks eligible unfounded holds outside the fence and re-reads under the exclusive lease only when eligible work exists; NativeMemoryConsolidation.tick checks applicable, timing and activity gates outside the fence before taking a lease and re-checks inside #tickOwned. Both paths retain positive controls proving real work still holds the exclusive lease and rejects concurrent writers with 409 memory_source_cleanup_busy.",
   "class": "concurrency"
+ },
+ {
+  "id": "BIB-1218-AUTHOR-NORM-METHODS",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(bibliometrics): generate author-normalization method text from applied engine rule",
+  "source": [
+   "R3-bibliometric-analysis.md C1 (repair-list-1216 #6): candidate report.md stated surname + initials author normalization while top_authors.csv and author_network.json retained full given names, leaving two variants sharing surname and initials separate instead of merging them (which would change the leader ranking)."
+  ],
+  "kind": "property",
+  "test": "../项目代码/文献剂量分析/tests/test_report_generation.py::test_author_normalization_method_text_matches_applied_rule_counterexample_and_control",
+  "note": "Makes author_normalization an explicit validated parameter of AnalysisPipeline and normalize_articles (default last_fore_or_initials, alternative last_initials), emits the applied cleaning/network methods in data/search_metadata.json and result.json, renders report.md Methods 2.3 from the applied rule in both en and zh instead of a hardcoded initials sentence, and updates bibliometric-analysis SKILL.md to state the engine's applied normalization rule. Covered by a counterexample with two authors sharing surname and initials plus a last_initials positive control, and a runner test verifying result.json methods.",
+  "class": "provenance"
  }
  ]
 }

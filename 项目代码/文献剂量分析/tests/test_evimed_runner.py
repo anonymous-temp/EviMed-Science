@@ -123,3 +123,34 @@ def test_runner_states_which_citation_source_was_not_used_and_why(tmp_path, monk
                                                        "by_source": {"icite": 1}, "sources_unavailable": {}}}))[0]
     assert evimed_runner.run(request, tmp_path) == 0
     assert "sourcesNotUsed" not in json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
+
+
+def test_runner_records_applied_methods_in_result_json(tmp_path, monkeypatch):
+    from bibliometric.cleaning.normalizer import cleaning_methods_summary
+
+    expected_methods = {
+        "cleaning": cleaning_methods_summary("last_fore_or_initials"),
+        "network": {"min_count": 2, "louvain_random_state": 0},
+    }
+
+    class Pipeline:
+        def __init__(self, **kwargs):
+            self.articles = [{"pmid": "1"}]
+            self.output_dir = kwargs["config"].output_dir
+            self.methods = expected_methods
+
+        def run(self):
+            (self.output_dir / "report.md").write_text("# 报告\n" + "内容。" * 60, encoding="utf-8")
+
+    class FakeConfig:
+        def __init__(self, output_dir):
+            self.output_dir = output_dir
+
+    monkeypatch.setattr("bibliometric.config.load_config", lambda output_dir: FakeConfig(tmp_path))
+    monkeypatch.setattr("bibliometric.pipeline.AnalysisPipeline", Pipeline)
+    request = tmp_path / "request.json"
+    request.write_text(json.dumps({"topic": "osimertinib", "maxRecords": 20}), encoding="utf-8")
+
+    assert evimed_runner.run(request, tmp_path) == 0
+    result = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
+    assert result["methods"] == expected_methods

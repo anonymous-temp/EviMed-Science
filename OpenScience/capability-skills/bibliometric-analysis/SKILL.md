@@ -60,10 +60,14 @@ other module's output as it is.
 ## What the report states, and from where
 
 - The query, the database, the retrieval date, the record count and the cleaning
-  rules are the engine's, copied from its result. So are the deduplication key,
-  the counting unit (records, authorships, distinct name strings), the network
-  thresholds, any sampling rule and the clustering seed: a rerun on the same
-  records needs them, and the report gives them in its methods.
+  rules are the engine's, copied from its result (`methods` in `result.json` and
+  `data/search_metadata.json`, plus `report.md`). State the engine's applied
+  author-name normalization rule from its human-readable description (for example,
+  whether full given names are kept or reduced to initials and whether
+  disambiguation is applied), along with the deduplication key, the counting
+  unit (records, authorships, distinct name strings), the network thresholds,
+  any sampling rule and the clustering seed; never write or assume a
+  normalization rule from memory.
 - Each concept's search field is read from the query as sent: a term tagged
   `[ti]` was required in the title, `[tiab]` in title or abstract. Describe the
   corpus by those tags, never by what the topic implies.
