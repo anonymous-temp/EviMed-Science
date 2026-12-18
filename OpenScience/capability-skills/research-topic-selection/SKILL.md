@@ -213,7 +213,7 @@ question. Separate a proposed hypothesis or method from an established finding;
 a registry entry or protocol establishes a planned study, not an observed effect.
 If the relevant registry is unavailable, record the unresolved overlap check.
 
-Before specifying designs, fallbacks or rankings, check [estimands, interactions, per-question feasibility and staffing](references/design.md).
+Before specifying designs, fallbacks or rankings, check [estimands, interactions, per-question feasibility and staffing](references/design.md). Decide keep, drop or conditional per question with `scripts/feasibility_matrix.py` (inputs and rule in that reference), and report an evidence-chain figure only as a share with its denominator, never as a completeness score.
 
 ## Proportional evidence coverage
 

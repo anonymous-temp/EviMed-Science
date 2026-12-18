@@ -1,4 +1,4 @@
-"""Publication bias tests — Egger's, Begg's, Trim-and-fill, Fail-safe N.
+"""Publication bias tests — Egger's, Peters', Begg's, Trim-and-fill, PET-PEESE (WLS), Fail-safe N (record only).
 
 All deterministic computations, no LLM.
 """
@@ -207,63 +207,93 @@ def failsafe_n(studies: list[StudyEffect], alpha: float = 0.05) -> int:
     return max(0, int(math.ceil((z_sum / z_crit) ** 2 - k)))
 
 
-def pet_peese(studies: list[StudyEffect]) -> dict:
-    """PET-PEESE conditional estimator for publication bias adjustment.
+def _wls(y: np.ndarray, x: np.ndarray, weights: np.ndarray) -> dict | None:
+    """Weighted least squares of y on [1, x] with a multiplicative dispersion (R ``lm(y ~ x, weights = w)``).
 
-    PET (Precision-Effect Test): regress effect on SE → intercept = bias-adjusted effect.
-    PEESE (Precision-Effect Estimate with Standard Error): regress effect on SE² → better
-    when PET suggests a genuine effect (p < 0.05).
+    The coefficients equal metafor's fixed-effect meta-regression ``rma(yi, vi, mods = ~ x, method = "FE")``; the
+    standard errors are scaled by the residual mean square and tested on t(n - 2), as Stanley & Doucouliagos (2014)
+    specify for PET-PEESE and Egger/Peters-type regressions do."""
+    n = len(y)
+    if n < 3:
+        return None
+    root = np.sqrt(weights)
+    design = np.column_stack([np.ones(n), x]) * root[:, None]
+    target = y * root
+    try:
+        xtx_inv = np.linalg.inv(design.T @ design)
+    except np.linalg.LinAlgError:
+        return None
+    beta = xtx_inv @ design.T @ target
+    resid = target - design @ beta
+    mse = float(np.sum(resid ** 2) / (n - 2))
+    cov = xtx_inv * mse
+    se = np.sqrt(np.clip(np.diag(cov), 0.0, None))
+    out = {"b0": float(beta[0]), "b1": float(beta[1]), "se0": float(se[0]), "se1": float(se[1]), "df": n - 2}
+    for name, coefficient, error in (("0", beta[0], se[0]), ("1", beta[1], se[1])):
+        t = float(coefficient / error) if error > 0 else float("nan")
+        out["t" + name] = t
+        out["p" + name] = float(2 * sp_stats.t.sf(abs(t), n - 2)) if math.isfinite(t) else float("nan")
+    return out
 
-    Reference: Stanley & Doucouliagos (2014).
-    Returns dict with pet_intercept, pet_p, peese_intercept, peese_p.
+
+def pet_peese(studies: list[StudyEffect], alpha: float = 0.05) -> dict:
+    """PET-PEESE conditional estimator (Stanley & Doucouliagos 2014, Res Synth Methods 5:60).
+
+    PET: weighted least squares of yi on SEi with weights 1/vi; its intercept is the effect at SE = 0.
+    PEESE: the same with vi as the predictor. The conditional estimator is PET's intercept unless PET rejects
+    beta0 = 0 (two-sided p < alpha), in which case it is PEESE's. Both are WLS: an unweighted fit gave every study the
+    same say, whatever its precision. Needs at least ten studies.
+    Returns pet_intercept, pet_se, pet_p, peese_intercept, peese_se, peese_p, estimate and selected.
     """
     if len(studies) < 10:
         return {}
-
-    yi = np.array([s.yi for s in studies])
-    se = np.array([s.se for s in studies])
+    yi = np.array([s.yi for s in studies], dtype=float)
+    se = np.array([s.se for s in studies], dtype=float)
     vi = se ** 2
-
-    n = len(studies)
-
-    # PET: OLS regression of yi on se.
-    X_pet = np.column_stack([np.ones(n), se])
-    try:
-        XtX_inv = np.linalg.inv(X_pet.T @ X_pet)
-        beta_pet = XtX_inv @ X_pet.T @ yi
-        resid = yi - X_pet @ beta_pet
-        mse = float(np.sum(resid ** 2) / (n - 2))
-        var_beta = XtX_inv * mse
-        se_b0 = math.sqrt(var_beta[0, 0]) if var_beta[0, 0] > 0 else float("nan")
-        t_pet = beta_pet[0] / se_b0 if se_b0 > 0 else 0
-        p_pet = 2 * sp_stats.t.sf(abs(t_pet), n - 2)
-    except (np.linalg.LinAlgError, ValueError):
+    if np.any(vi <= 0) or not np.all(np.isfinite(yi)):
         return {}
-
-    # PEESE: OLS regression of yi on vi.
-    X_peese = np.column_stack([np.ones(n), vi])
-    try:
-        XtX2_inv = np.linalg.inv(X_peese.T @ X_peese)
-        beta_peese = XtX2_inv @ X_peese.T @ yi
-        resid2 = yi - X_peese @ beta_peese
-        mse2 = float(np.sum(resid2 ** 2) / (n - 2))
-        var_beta2 = XtX2_inv * mse2
-        se_b0_2 = math.sqrt(var_beta2[0, 0]) if var_beta2[0, 0] > 0 else float("nan")
-        t_peese = beta_peese[0] / se_b0_2 if se_b0_2 > 0 else 0
-        p_peese = 2 * sp_stats.t.sf(abs(t_peese), n - 2)
-    except (np.linalg.LinAlgError, ValueError):
-        return {"pet_intercept": float(beta_pet[0]), "pet_p": float(p_pet)}
-
-    return {
-        "pet_intercept": float(beta_pet[0]),
-        "pet_p": float(p_pet),
-        "peese_intercept": float(beta_peese[0]),
-        "peese_p": float(p_peese),
-    }
+    pet = _wls(yi, se, 1.0 / vi)
+    if pet is None:
+        return {}
+    out = {"pet_intercept": pet["b0"], "pet_se": pet["se0"], "pet_p": pet["p0"]}
+    peese = _wls(yi, vi, 1.0 / vi)
+    if peese is None:
+        out.update({"estimate": pet["b0"], "selected": "PET"})
+        return out
+    out.update({"peese_intercept": peese["b0"], "peese_se": peese["se0"], "peese_p": peese["p0"]})
+    selected = "PEESE" if math.isfinite(pet["p0"]) and pet["p0"] < alpha else "PET"
+    out.update({"estimate": out["peese_intercept"] if selected == "PEESE" else out["pet_intercept"], "selected": selected})
+    return out
 
 
-def run_all_tests(studies: list[StudyEffect], effect_measure: str) -> PublicationBiasResult:
-    """Run all publication bias tests and return combined results."""
+def peters_test(studies: list[StudyEffect], sample_sizes: dict[str, int]) -> dict:
+    """Peters' regression test for small-study effects of a binary outcome (Peters et al. 2006, JAMA 295:676).
+
+    Weighted regression of the log ratio on 1/n_i (total sample size), weights 1/vi, as metafor
+    ``regtest(model = "lm", predictor = "ninv")``; the slope's t test (k - 2 df) is the test. Recommended over Egger
+    for odds and risk ratios (Sterne et al. 2011, BMJ 343:d4002), whose Egger test is biased by the correlation of
+    the log ratio with its standard error. Needs ten studies and every study's total sample size.
+    """
+    if len(studies) < 10:
+        return {}
+    sizes = [sample_sizes.get(s.study_id) for s in studies]
+    if any(size is None or size <= 0 for size in sizes):
+        return {}
+    yi = np.array([s.yi for s in studies], dtype=float)
+    vi = np.array([s.se ** 2 for s in studies], dtype=float)
+    fit = _wls(yi, 1.0 / np.array(sizes, dtype=float), 1.0 / vi)
+    if fit is None:
+        return {}
+    return {"slope": fit["b1"], "slope_se": fit["se1"], "t": fit["t1"], "df": fit["df"], "p": fit["p1"], "intercept": fit["b0"]}
+
+
+def run_all_tests(studies: list[StudyEffect], effect_measure: str,
+                  sample_sizes: dict[str, int] | None = None) -> PublicationBiasResult:
+    """Run all publication bias tests and return combined results.
+
+    For odds and risk ratios Peters' test runs when every study's total sample size is known; Egger stays computed
+    beside it. Fail-safe N is still computed for the JSON record but is not a recommended method (Cochrane Handbook
+    13.3.5.2) and is not written into the manuscript."""
     result = PublicationBiasResult()
 
     if len(studies) >= 10:
@@ -281,8 +311,17 @@ def run_all_tests(studies: list[StudyEffect], effect_measure: str) -> Publicatio
             result.pet_p_value = pp.get("pet_p")
             result.peese_intercept = pp.get("peese_intercept")
             result.peese_p_value = pp.get("peese_p")
+            result.pet_peese_estimate = pp.get("estimate")
+            result.pet_peese_selected = pp.get("selected")
         except Exception as e:
             logger.warning(f"PET-PEESE failed: {e}")
+        if str(effect_measure or "").upper() in {"OR", "RR"} and sample_sizes:
+            try:
+                peters = peters_test(studies, sample_sizes)
+                result.peters_slope = peters.get("slope")
+                result.peters_p_value = peters.get("p")
+            except Exception as e:
+                logger.warning(f"Peters test failed: {e}")
 
     if len(studies) >= 10:
         try:

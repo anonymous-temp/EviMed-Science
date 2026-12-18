@@ -1,8 +1,10 @@
 """Admitted deterministic calculations over frozen aggregate inputs.
 
-The dispatcher names three existing engine functions. It never imports a module
-named by the request, invokes model/retrieval code, installs a dependency or
-executes an imported script. VCR jobs remain on the existing protected R service.
+The dispatcher names existing engine functions, and for three closed-form methods
+(MR power, MR sample-overlap bias, reporting consistency) the adapter's own
+`research_formulas.py`. It never imports a module named by the request, invokes
+model/retrieval code, installs a dependency or executes an imported script. VCR
+jobs remain on the existing protected R service.
 
 Every method has a record (`method_records.json`, one file for the adapter, the
 control plane and the calculation tool): its assumptions, inputs, the refusals it
@@ -51,6 +53,19 @@ METHODS = {
         "comparison": {"absoluteTolerance": 1e-8, "relativeTolerance": 1e-8},
     },
 }
+# meta.re runs the same engine files as meta.dl with the estimator and interval the input names.
+METHODS["meta.re"] = {**METHODS["meta.dl"]}
+# The closed-form methods are the adapter's own module: its directory is their engine root.
+_FORMULAS = {"environment": "EVIMED_REPLAY_FORMULAS_ROOT", "defaultRoot": str(Path(__file__).resolve().parent),
+             "files": ("research_formulas.py",), "packages": ("scipy",),
+             "comparison": {"absoluteTolerance": 1e-10, "relativeTolerance": 1e-9}}
+for _name in ("mr.power", "mr.overlap_bias", "review.consistency"):
+    METHODS[_name] = dict(_FORMULAS)
+# meta.re models: the estimator of tau-squared and the interval, as one closed choice so no combination the engine
+# cannot run is offered (a fixed-effect model has no tau-squared to rescale).
+META_RE_MODELS = {"reml_hksj": ("REML", True), "reml_wald": ("REML", False), "dl_hksj": ("DL", True),
+                  "dl_wald": ("DL", False), "fixed": (None, False)}
+FAERS_CORRECTIONS = ("none", "haldane-zero-cell", "haldane-all-cells")
 MAX_INPUT_BYTES = 8 * 1024 * 1024
 RECORDS_FILE = "method_records.json"
 _RECORDS: dict[str, Any] | None = None
@@ -200,12 +215,15 @@ def _pooling_diagnostics(rows: list[dict], measure: str, fitted: dict[str, Any])
     return found
 
 
-def _signal_diagnostics(rows: list[dict], corrected: dict[str, bool]) -> list[dict[str, Any]]:
+def _signal_diagnostics(rows: list[dict], corrected: dict[str, bool], withheld: set[str] = frozenset()) -> list[dict[str, Any]]:
     found = []
     for row in rows:
         a, b, c, d = (row[cell] for cell in "abcd")
         if corrected.get(row["id"]):
             found.append(_diagnostic("zero_cell_corrected", "notice", tableId=row["id"]))
+        if row["id"] in withheld:
+            found.append(_diagnostic("zero_cell_not_estimable", "warning", tableId=row["id"]))
+            continue
         if a < 3:
             found.append(_diagnostic("small_case_count", "warning", tableId=row["id"], cases=a))
         n = a + b + c + d
@@ -257,14 +275,24 @@ def compute(method: str, value: dict[str, Any], parameters: dict[str, Any]) -> d
     """Call fixed numeric engine functions; no narrative generation involved."""
     root = engine_root(method)
     source = str(root / "src") if method == "bibliometric.network" else str(root)
-    if source not in sys.path:
+    # The closed-form methods import the adapter's own module; their root is never put on the import path.
+    if METHODS[method]["environment"] != "EVIMED_REPLAY_FORMULAS_ROOT" and source not in sys.path:
         sys.path.insert(0, source)
-    if method == "meta.dl":
+    if method in ("meta.dl", "meta.re"):
         _object(parameters, set(), set())
-        _object(value, {"studies", "effectMeasure", "outcome"})
+        _object(value, {"studies", "effectMeasure", "outcome", "model"}, {"studies", "effectMeasure", "outcome"})
         if value["effectMeasure"] not in {"OR", "RR", "HR", "IRR", "RD", "MD", "SMD"}:
             raise ReplayError("replay_input_invalid")
-        from new_meta.engines.meta_engine import random_effects_dl
+        model = value.get("model", "dl_wald" if method == "meta.dl" else None)
+        if not isinstance(model, str):
+            raise ReplayError("replay_input_invalid")
+        if method == "meta.dl" and model != "dl_wald":
+            # meta.dl is DerSimonian-Laird with a Wald interval and nothing else: another estimator asked of it is
+            # declined by name, never run as DL under a label that says otherwise.
+            raise ReplayError("replay_estimator_not_dl")
+        if model not in META_RE_MODELS:
+            raise ReplayError("replay_input_invalid")
+        from new_meta.engines.meta_engine import fixed_effect, random_effects_dl, random_effects_hksj, random_effects_reml
         from new_meta.schemas.meta_result import StudyEffect
         rows, studies = [], []
         for row in _rows(value["studies"], 1024):
@@ -278,18 +306,34 @@ def compute(method: str, value: dict[str, Any], parameters: dict[str, Any]) -> d
             raise ReplayError("replay_duplicate_study_ids")
         if len(rows) < 2:
             raise ReplayError("replay_single_study")
-        result = random_effects_dl(studies, value["effectMeasure"], _label(value["outcome"]))
+        tau, hksj = META_RE_MODELS[model]
+        measure, outcome = value["effectMeasure"], _label(value["outcome"])
+        if tau is None:
+            result = fixed_effect(studies, measure, outcome)
+        elif hksj:
+            result = random_effects_hksj(studies, measure, outcome, tau_estimator=tau)
+        elif tau == "REML":
+            result = random_effects_reml(studies, measure, outcome)
+        else:
+            result = random_effects_dl(studies, measure, outcome)
         fitted = result.model_dump(mode="json")
-        return _with_identity(method, {"method": method, "values": fitted, "executedMethod": result.execution_metadata().model_dump(mode="json")},
-                              _pooling_diagnostics(rows, value["effectMeasure"], fitted))
+        return _with_identity(method, {"method": method, **({"model": model} if method == "meta.re" else {}), "values": fitted,
+                                       "executedMethod": result.execution_metadata().model_dump(mode="json")},
+                              _pooling_diagnostics(rows, measure, fitted))
     if method == "faers.signals":
-        _object(parameters, {"yates", "correctZeroCells"}, set())
-        if any(type(flag) is not bool for flag in parameters.values()):
+        _object(parameters, {"yates", "correctZeroCells", "correction"}, set())
+        if any(type(parameters[key]) is not bool for key in {"yates", "correctZeroCells"} & set(parameters)):
+            raise ReplayError("replay_input_invalid")
+        # The continuity correction is explicit (W2-8). No correction is the default: a zero cell leaves that table's
+        # ratios not estimable rather than filled with 0.5s nobody chose. correctZeroCells is the older spelling.
+        legacy = {True: "haldane-zero-cell", False: "none"}.get(parameters.get("correctZeroCells"))
+        correction = parameters.get("correction", legacy or "none")
+        if correction not in FAERS_CORRECTIONS or (legacy is not None and correction != legacy):
             raise ReplayError("replay_input_invalid")
         _object(value, {"tables"})
         from safety_agent.signals.tables import ContingencyTable2x2
         from safety_agent.signals.disproportionality import ror, prr, chi_square, information_component
-        rows, panels, corrected_tables = [], [], {}
+        rows, panels, corrected_tables, withheld = [], [], {}, set()
         for row in _rows(value["tables"], 1024):
             _object(row, {"id", "a", "b", "c", "d"})
             rows.append({"id": _label(row["id"]), **{cell: _number(row[cell], integer=True) for cell in "abcd"}})
@@ -299,19 +343,40 @@ def compute(method: str, value: dict[str, Any], parameters: dict[str, Any]) -> d
             if sum(row[cell] for cell in "abcd") == 0:
                 raise ReplayError("replay_empty_table")
             table = ContingencyTable2x2(**{cell: row[cell] for cell in "abcd"})
-            corrected = table.needs_correction
+            corrected = correction == "haldane-all-cells" or (correction == "haldane-zero-cell" and table.needs_correction)
+            if table.needs_correction and not corrected:
+                withheld.add(row["id"])
+                continue
             if corrected:
-                if not parameters.get("correctZeroCells", True):
-                    raise ReplayError("replay_not_estimable")
                 table = table.corrected()
             corrected_tables[row["id"]] = corrected
+            a, b, c, d = (row[cell] for cell in "abcd")
+            expected = (a + b) * (a + c) / (a + b + c + d)
+            shrunk = math.log2((a + 0.5) / (expected + 0.5))
+            chi2 = chi_square(table, yates=parameters.get("yates", False))
             panels.append({"id": row["id"], "table": asdict(table), "haldaneAnscombeApplied": corrected,
-                           "ror": asdict(ror(table)), "prr": asdict(prr(table)),
-                           "chi2": asdict(chi_square(table, yates=parameters.get("yates", False))),
-                           "ic": asdict(information_component(table))})
+                           "ror": asdict(ror(table)), "prr": asdict(prr(table)), "chi2": asdict(chi2),
+                           "ic": asdict(information_component(table)),
+                           # Noren et al. 2013 shrinkage on the observed counts, with its analytic lower limit.
+                           "shrunkIc": {"value": shrunk, "ic025": shrunk - 3.3 * (a + 0.5) ** -0.5 - 2 * (a + 0.5) ** -1.5,
+                                        "expected": expected},
+                           "chi2P": math.erfc(math.sqrt(chi2.value / 2))})
+        if not panels:
+            raise ReplayError("replay_not_estimable")
+        if len(panels) > 1:
+            # Benjamini-Hochberg over the tables screened together (step-up, monotone).
+            order = sorted(range(len(panels)), key=lambda index: panels[index]["chi2P"])
+            running = 1.0
+            for rank in range(len(order), 0, -1):
+                index = order[rank - 1]
+                running = min(running, len(panels) * panels[index]["chi2P"] / rank)
+                panels[index]["chi2BhQ"] = min(1.0, running)
         # EBGM is omitted: a captured 2x2 table alone does not identify the fitted prior.
-        return _with_identity(method, {"method": method, "values": panels, "omitted": [{"statistic": "EBGM", "reason": "fitted_prior_not_part_of_this_recipe"}]},
-                              _signal_diagnostics(rows, corrected_tables))
+        omitted = [{"statistic": "EBGM", "reason": "fitted_prior_not_part_of_this_recipe"}]
+        omitted += [{"statistic": "ROR, PRR, chi-square and IC of table " + table_id, "reason": "zero_cell_without_correction"}
+                    for table_id in sorted(withheld)]
+        return _with_identity(method, {"method": method, "correction": correction, "values": panels, "omitted": omitted},
+                              _signal_diagnostics(rows, corrected_tables, withheld))
     if method == "bibliometric.network":
         _object(parameters, {"maxNodes"})
         max_nodes = _number(parameters["maxNodes"], positive=True, integer=True)
@@ -340,7 +405,115 @@ def compute(method: str, value: dict[str, Any], parameters: dict[str, Any]) -> d
                 "centrality": {node: centrality[node] for node in sorted(centrality)}},
                 "omitted": [{"statistic": "community_detection_and_layout", "reason": "original_path_not_declared_deterministic"}]},
                 _network_diagnostics(rows, int(max_nodes), graph.number_of_edges()))
+    if method in ("mr.power", "mr.overlap_bias", "review.consistency"):
+        _object(parameters, set(), set())
+        from . import research_formulas
+        try:
+            if method == "mr.power":
+                checked = _mr_power_input(value)
+                return _with_identity(method, {"method": method, "values": research_formulas.mr_power(checked)},
+                                      _mr_power_diagnostics(checked))
+            if method == "mr.overlap_bias":
+                _object(value, {"overlapFraction", "meanF", "observationalEstimate", "causalEstimate"},
+                        {"overlapFraction", "meanF", "observationalEstimate"})
+                checked = {key: _number(item) for key, item in value.items()}
+                found = [_diagnostic("weak_instruments", "warning", meanF=checked["meanF"])] if checked["meanF"] < 10 else []
+                return _with_identity(method, {"method": method, "values": research_formulas.mr_overlap_bias(checked)}, found)
+            items = _consistency_items(value)
+            values = research_formulas.review_consistency(items)
+            found = [] if items else [_diagnostic("nothing_checked", "warning")]
+            if values["counts"]["not_checkable"]:
+                found.append(_diagnostic("items_not_checkable", "notice", items=values["counts"]["not_checkable"]))
+            return _with_identity(method, {"method": method, "values": values}, found)
+        except research_formulas.FormulaRefusal as refusal:
+            raise ReplayError(refusal.code) from None
     raise ReplayError("replay_method_unsupported")
+
+
+_MR_POWER_KEYS = {"outcome", "sampleSize", "r2", "meanF", "instruments", "exposureSampleSize", "caseFraction",
+                  "causalEffect", "oddsRatio", "targetPower", "alpha"}
+
+
+def _mr_power_input(value: Any) -> dict[str, Any]:
+    """A power input names its strength one way (R-squared, or mean F with instruments and the exposure sample) and
+    exactly one of a causal effect, an odds ratio or a target power."""
+    _object(value, {"scenario"})
+    value = value["scenario"]
+    _object(value, _MR_POWER_KEYS, {"outcome", "sampleSize"})
+    if value["outcome"] not in ("continuous", "binary"):
+        raise ReplayError("replay_input_invalid")
+    checked: dict[str, Any] = {"outcome": value["outcome"]}
+    for key, item in value.items():
+        if key != "outcome":
+            checked[key] = _number(item, positive=key in {"sampleSize", "meanF", "instruments", "exposureSampleSize", "oddsRatio"},
+                                   integer=key in {"sampleSize", "instruments", "exposureSampleSize"})
+    strength = {"r2"} if "r2" in checked else {"meanF", "instruments", "exposureSampleSize"}
+    if not strength <= set(checked) or ("r2" in checked and {"meanF", "instruments", "exposureSampleSize"} & set(checked)):
+        raise ReplayError("replay_input_invalid")
+    if sum(key in checked for key in ("causalEffect", "oddsRatio", "targetPower")) != 1:
+        raise ReplayError("replay_input_invalid")
+    if (checked["outcome"] == "binary") != ("caseFraction" in checked) or ("oddsRatio" in checked and checked["outcome"] != "binary"):
+        raise ReplayError("replay_input_invalid")
+    return checked
+
+
+def _mr_power_diagnostics(checked: dict[str, Any]) -> list[dict[str, Any]]:
+    found = [_diagnostic("single_score_approximation", "notice")]
+    if "meanF" in checked and checked["meanF"] < 10:
+        found.append(_diagnostic("weak_instruments", "warning", meanF=checked["meanF"]))
+    return found
+
+
+_CONSISTENCY_KEYS = {
+    "test": ({"id", "kind", "test", "statistic", "df1", "df2", "reportedP", "comparison", "statisticDecimals", "pDecimals"},
+             {"id", "kind", "test", "statistic", "reportedP"}),
+    "ci_p": ({"id", "kind", "scale", "estimate", "ciLow", "ciHigh", "reportedP", "comparison", "ciDecimals", "pDecimals"},
+             {"id", "kind", "scale", "estimate", "ciLow", "ciHigh", "reportedP"}),
+    "grim": ({"id", "kind", "mean", "n", "items", "decimals"}, {"id", "kind", "mean", "n"}),
+    "percent": ({"id", "kind", "numerator", "denominator", "percent", "decimals"}, {"id", "kind", "numerator", "denominator", "percent"}),
+}
+_COUNTS = {"df1", "df2", "n", "items", "numerator", "denominator", "statisticDecimals", "pDecimals", "ciDecimals", "decimals"}
+
+
+def _consistency_items(value: Any) -> list[dict[str, Any]]:
+    """Structured items a reader extracted from a manuscript; zero items is allowed and is reported as zero checked."""
+    _object(value, {"items"})
+    if not isinstance(value["items"], list) or len(value["items"]) > 2000:
+        raise ReplayError("replay_input_invalid")
+    items = []
+    for row in value["items"]:
+        if not isinstance(row, dict) or row.get("kind") not in _CONSISTENCY_KEYS:
+            raise ReplayError("replay_input_invalid")
+        allowed, required = _CONSISTENCY_KEYS[row["kind"]]
+        _object(row, allowed, required)
+        item: dict[str, Any] = {"id": _label(row["id"]), "kind": row["kind"]}
+        for key, field in row.items():
+            if key in ("id", "kind"):
+                continue
+            if key == "test":
+                if field not in ("t", "F", "chi2", "z", "r"):
+                    raise ReplayError("replay_input_invalid")
+                item[key] = field
+            elif key == "comparison":
+                if field not in ("=", "<", ">"):
+                    raise ReplayError("replay_input_invalid")
+                item[key] = field
+            elif key == "scale":
+                if field not in ("difference", "ratio"):
+                    raise ReplayError("replay_input_invalid")
+                item[key] = field
+            elif field is None and key in {"df1", "df2"}:
+                item[key] = None  # a degree of freedom the paper does not print: the item is not checkable
+            else:
+                item[key] = _number(field, integer=key in _COUNTS and key not in {"df1", "df2"})
+        if "reportedP" in item and not 0 <= item["reportedP"] <= 1:
+            raise ReplayError("replay_input_invalid")
+        if row["kind"] in ("grim", "percent") and (item.get("n", 1) <= 0 or item.get("items", 1) <= 0 or item.get("denominator", 1) <= 0):
+            raise ReplayError("replay_input_invalid")
+        items.append(item)
+    if len({item["id"] for item in items}) != len(items):
+        raise ReplayError("replay_input_invalid")
+    return items
 
 
 def validate_recipe(value: Any) -> dict[str, Any]:
@@ -360,7 +533,7 @@ def validate_recipe(value: Any) -> dict[str, Any]:
 def numeric_unit(method: str, result: dict, fields: tuple) -> str:
     """Name the actual numeric scale, without inventing an unrecorded outcome unit."""
     field = fields[-1]
-    if method == "meta.dl":
+    if method in ("meta.dl", "meta.re"):
         measure = result["values"]["effect_measure"]
         original = {"OR": "odds_ratio", "RR": "risk_ratio", "HR": "hazard_ratio", "IRR": "incidence_rate_ratio",
                     "RD": "risk_difference", "MD": "mean_difference_unspecified_unit", "SMD": "standardized_mean_difference"}[measure]
@@ -382,8 +555,41 @@ def numeric_unit(method: str, result: dict, fields: tuple) -> str:
             return "count"
         if fields[1] == "ic":
             return "log2_reporting_ratio"
+        if fields[1] == "shrunkIc":
+            return "count" if field == "expected" else "log2_reporting_ratio"
         if fields[1] in {"ror", "prr", "chi2"}:
             return "dimensionless"
+        if fields[1] in {"chi2P", "chi2BhQ"}:
+            return "probability"
+    elif method == "mr.power":
+        if field == "sampleSize":
+            return "count"
+        if field in {"alpha", "power", "targetPower"}:
+            return "probability"
+        if field == "r2":
+            return "proportion_of_exposure_variance"
+        if field in {"zCritical", "nonCentrality"}:
+            return "dimensionless"
+        if field == "minimumDetectableOddsRatio":
+            return "odds_ratio_per_sd_exposure"
+        if field in {"standardError", "causalEffect", "minimumDetectableEffect"}:
+            return "log_odds_ratio_per_sd_exposure" if result["values"]["outcome"] == "binary" else "outcome_sd_per_sd_exposure"
+    elif method == "mr.overlap_bias":
+        if field == "overlapFraction":
+            return "proportion"
+        if field in {"meanF", "relativeBias"}:
+            return "dimensionless"
+        if field in {"observationalEstimate", "causalEstimate", "approximateBias"}:
+            return "scale_of_the_supplied_estimates"
+    elif method == "review.consistency":
+        if fields[0] == "counts":
+            return "count"
+        if field in {"recomputedP", "recomputedPLow", "recomputedPHigh"}:
+            return "probability"
+        if field == "recomputedPercent":
+            return "percent"
+        if field == "nearestPossibleMean":
+            return "scale_of_the_reported_mean"
     elif method == "bibliometric.network":
         if field in {"nodeCount", "edgeCount"}:
             return "count"

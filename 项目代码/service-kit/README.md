@@ -126,3 +126,19 @@ async def read(job_id: str, request: Request, principal: Principal = Depends(req
 ```bash
 cd 项目代码/service-kit && python -m pytest
 ```
+
+## Job progress and bounded retries (`job_runtime.py`)
+
+`evimed_service_kit/job_runtime.py` is standard library only and has no relative imports.
+`write_job_progress(phase, counts=None, message="", first_look=None, percent=None)` writes the
+`{"stage", "percent"}` file the specialist adapter polls (`EVIMED_JOB_PROGRESS_FILE`: stage at most
+200 printable characters, at most 4 KiB, replaced atomically through a fresh `O_EXCL|O_NOFOLLOW`
+name) plus `counts`, `message` and `firstLook` (a relative file name the reader can already open).
+It never raises, returns False when nothing was written, and never moves `percent` backwards for
+one file. `retry_until_deadline(operation, deadline_seconds=...)` retries a read inside a total
+budget, hands the remaining seconds to `operation`, and never sleeps past the deadline.
+
+An engine image holds only its own directory, so the module is copied verbatim into each engine that
+needs it (`文献剂量分析/src/bibliometric/`, `药物安全分析agent/safety_agent/`, `论文审稿/src/utils/`);
+`tests/test_job_runtime.py` fails when a copy differs from this file. Edit here, then `cp` it over the copies.
+

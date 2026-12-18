@@ -21,7 +21,7 @@ from evimed_specialist_adapter import deterministic_replay as replay
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
 DOMAIN_RECORDS = WORKSPACE_ROOT / "OpenScience" / "packages" / "domain" / "src" / "method-records.json"
-EXECUTED = ("meta.dl", "faers.signals", "bibliometric.network")
+EXECUTED = ("meta.dl", "meta.re", "faers.signals", "bibliometric.network", "mr.power", "mr.overlap_bias", "review.consistency")
 Z_975 = 1.959963984540054
 
 
@@ -133,7 +133,16 @@ REFUSALS = [
     ("meta.dl", meta([(0, .1), (1, -.2)]), {}, "replay_nonpositive_variance"),
     ("meta.dl", meta([(0, .1), (float("nan"), .1)]), {}, "replay_nonfinite_value"),
     ("meta.dl", meta([(0, .1), (1, float("inf"))]), {}, "replay_nonfinite_value"),
+    ("meta.dl", {**meta([(0, .1), (1, .1)]), "model": "reml_hksj"}, {}, "replay_estimator_not_dl"),
+    ("meta.re", {**meta([(0, .1)]), "model": "reml_hksj"}, {}, "replay_single_study"),
+    ("meta.re", {**meta([(0, .1), (1, .1)], ids=["a", "a"]), "model": "dl_wald"}, {}, "replay_duplicate_study_ids"),
+    ("meta.re", {**meta([(0, .1), (1, 0)]), "model": "fixed"}, {}, "replay_nonpositive_variance"),
+    ("meta.re", {**meta([(0, .1), (float("nan"), .1)]), "model": "reml_wald"}, {}, "replay_nonfinite_value"),
     ("faers.signals", {"tables": [{"id": "T", "a": 0, "b": 10, "c": 2, "d": 50}]}, {"correctZeroCells": False}, "replay_not_estimable"),
+    ("faers.signals", {"tables": [{"id": "T", "a": 0, "b": 10, "c": 2, "d": 50}]}, {}, "replay_not_estimable"),
+    ("mr.power", {"scenario": {"outcome": "continuous", "sampleSize": 1000, "r2": float("nan"), "causalEffect": .1}}, {}, "replay_nonfinite_value"),
+    ("mr.overlap_bias", {"overlapFraction": .5, "meanF": float("inf"), "observationalEstimate": .3}, {}, "replay_nonfinite_value"),
+    ("review.consistency", {"items": [{"id": "g", "kind": "grim", "mean": float("nan"), "n": 10}]}, {}, "replay_nonfinite_value"),
     ("faers.signals", {"tables": [{"id": "T", "a": 1, "b": 10, "c": 2, "d": 50}, {"id": "T", "a": 3, "b": 9, "c": 2, "d": 40}]}, {}, "replay_duplicate_table_ids"),
     ("faers.signals", {"tables": [{"id": "T", "a": 0, "b": 0, "c": 0, "d": 0}]}, {}, "replay_empty_table"),
     ("faers.signals", {"tables": [{"id": "T", "a": float("nan"), "b": 1, "c": 1, "d": 1}]}, {}, "replay_nonfinite_value"),
@@ -203,7 +212,7 @@ def test_pooling_diagnostics_name_what_the_data_earned():
 
 
 def test_signal_diagnostics_name_what_the_table_earned():
-    zero = run("faers.signals", {"tables": [{"id": "Z", "a": 0, "b": 50, "c": 10, "d": 940}]})
+    zero = run("faers.signals", {"tables": [{"id": "Z", "a": 0, "b": 50, "c": 10, "d": 940}]}, {"correction": "haldane-zero-cell"})
     assert {"zero_cell_corrected", "small_case_count"} <= codes(zero)
     small = run("faers.signals", {"tables": [{"id": "S", "a": 2, "b": 48, "c": 5, "d": 145}]})
     assert {"small_case_count", "chi_square_expected_count_below_5"} <= codes(small) and "zero_cell_corrected" not in codes(small)

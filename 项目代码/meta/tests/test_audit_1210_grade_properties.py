@@ -233,7 +233,7 @@ def test_W1_5_publication_bias_tests_run_per_outcome_from_ten_studies_and_never_
             outcome = agent._assess_outcome(_outcome_pooled(name, k), [], [], None)
             domain = next(d for d in outcome.domains if d.domain == "publication_bias")
             if k < 10:
-                assert domain.rating == "no concern" and domain.details["reason"] == "fewer_than_ten_studies_not_assessable"
+                assert domain.rating == "not assessed" and domain.details["reason"] == "fewer_than_ten_studies_not_assessable"
             else:
                 assert domain.rating == "serious"
     assert seen == [{name} for name, k in (("primary", k_primary), ("secondary", k_secondary)) if k >= 10]

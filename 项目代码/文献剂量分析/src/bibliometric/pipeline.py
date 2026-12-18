@@ -51,6 +51,7 @@ class AnalysisPipeline:
         self.networks = {}
         self.search_meta: dict = {}
         self.cleaning_methods: dict = {}
+        self.ror_report: dict = {}
         self.methods: dict = {}
         # PMIDs from an internal database (the standalone service): they come
         # first in the retrieval order and count towards the bound.
@@ -82,6 +83,7 @@ class AnalysisPipeline:
                 console.print("[bold red]No articles after cleaning. Aborting.[/]")
                 return
             self._step_statistics(progress)
+            self._step_growth(progress)
             self._step_bib_laws(progress)
             if self._need("citation"):
                 self._step_citations(progress)
@@ -120,6 +122,12 @@ class AnalysisPipeline:
         )
         console.print(f"Output: {self.output_dir}")
 
+    def _publish(self, phase: str, percent: int, first_look: str | None = None, **counts) -> None:
+        """Tell the managed adapter where the job is (best effort; a no-op outside a managed job)."""
+        from bibliometric import job_runtime
+
+        job_runtime.write_job_progress(phase, counts or None, percent=percent, first_look=first_look)
+
     def _need(self, module: str) -> bool:
         return module in self.modules
 
@@ -133,6 +141,7 @@ class AnalysisPipeline:
 
     def _step_search(self, progress):
         task = progress.add_task("Searching PubMed...", total=None)
+        self._publish("检索 PubMed", 5)
 
         # Build formal search strategy with MeSH terms
         from bibliometric.pubmed.search_strategy import build_search_strategy
@@ -148,6 +157,7 @@ class AnalysisPipeline:
 
         from bibliometric.pubmed.connector import PubMedConnector
         connector = PubMedConnector(self.config)
+        connector.progress = lambda phase, counts: self._publish("下载文献记录", 15, **counts)
         pmids, fallback_query = _search_with_fallback(
             connector, formal_query, self.query,
             self.date_from, self.date_to, self.max_records,
@@ -157,6 +167,7 @@ class AnalysisPipeline:
             self.search_strategy["fallback_reason"] = "formal_query_zero_results"
         last_search = dict(getattr(connector, "last_search", {}) or {})
         pmids = self._with_internal_pmids(pmids, last_search)
+        self._publish("下载文献记录", 15, retrieved=len(pmids), matched=int(last_search.get("total_found", len(pmids))))
         xml_chunks = connector.fetch_details(pmids)
         progress.update(task, completed=True)
 
@@ -181,6 +192,7 @@ class AnalysisPipeline:
 
     def _step_clean(self, progress):
         task = progress.add_task("Cleaning data...", total=None)
+        self._publish("清洗与去重", 30)
         from bibliometric.cleaning.normalizer import (
             cleaning_methods_summary,
             normalize_articles,
@@ -198,7 +210,10 @@ class AnalysisPipeline:
         try:
             from bibliometric.cleaning.ror_lookup import resolve_institutions, apply_ror_mapping
             if self.config.ror_top_n > 0:
-                ror_map = resolve_institutions(self.articles, top_n=self.config.ror_top_n)
+                self.ror_report = {}
+                ror_map = resolve_institutions(
+                    self.articles, top_n=self.config.ror_top_n, report=self.ror_report,
+                )
                 apply_ror_mapping(self.articles, ror_map)
                 ror_resolved = len(ror_map or {})
         except Exception as exc:
@@ -213,6 +228,8 @@ class AnalysisPipeline:
         progress.update(task, completed=True)
         self._save_cleaned()
         self._update_metadata_after_dedup()
+        # The first thing a reader can open: the cleaned record table.
+        self._publish("清洗完成", 35, first_look="data/cleaned_records.csv", articles=len(self.articles))
         console.print(f"  After cleaning: [bold]{len(self.articles)}[/] articles")
 
     def _build_methods_record(self) -> dict:
@@ -234,25 +251,83 @@ class AnalysisPipeline:
 
     def _step_statistics(self, progress):
         task = progress.add_task("Computing statistics...", total=None)
+        self._publish("统计分析", 40)
         from bibliometric.analysis.statistics import compute_statistics, save_statistics
 
         self.stats = compute_statistics(
             self.articles, date_to=self.date_to, date_from=self.date_from, corpus=self.corpus,
         )
         save_statistics(self.stats, self.output_dir)
+        self._publish("统计完成", 42, first_look="tables/year_trend.csv")
+        progress.update(task, completed=True)
+
+    def _growth_series(self) -> tuple[list[int], list[int], str]:
+        """Complete years and their counts: PubMed's census when the bound cut the set, else the sample's."""
+        corpus = self.corpus or {}
+        census = corpus.get("year_census") or {}
+        if corpus.get("truncated") and census:
+            # The sample is allocated in proportion to PubMed's own counts, so it is not a
+            # Poisson sample of anything; the census (what PubMed matched per year) is.
+            by_year = {int(y): int(n) for y, n in census.items() if str(y).isdigit()}
+            source = "pubmed_census_by_publication_date"
+        else:
+            frame = self.stats.get("year_trend")
+            by_year = {}
+            if frame is not None and not frame.empty:
+                by_year = {int(y): int(n) for y, n in zip(frame["year"], frame["count"]) if str(y).isdigit()}
+            source = "selected_records_by_recorded_year"
+        this_year = datetime.now(timezone.utc).year
+        by_year = {y: n for y, n in by_year.items() if 1781 <= y < this_year}  # the running year is partial
+        if not by_year:
+            return [], [], source
+        years = list(range(min(by_year), max(by_year) + 1))  # a year with no record is a real zero
+        return years, [by_year.get(y, 0) for y in years], source
+
+    def _step_growth(self, progress):
+        """Annual percent change relative to PubMed's own growth; the only source of trend words."""
+        task = progress.add_task("Fitting the growth model...", total=None)
+        self._publish("拟合发文趋势模型", 45)
+        from bibliometric.analysis.growth_model import fit_growth
+
+        years, counts, source = self._growth_series()
+        background: list[int] | None = None
+        totals_meta: dict = {}
+        if len(years) >= 5:
+            try:
+                from bibliometric.pubmed.connector import PubMedConnector
+                connector = PubMedConnector(self.config)
+                totals = connector.year_totals(years)
+                totals_meta = dict(connector.last_totals)
+                if len(totals) >= max(5, len(years) // 2 + 1):
+                    background = [totals.get(y, 0) for y in years]  # an unread year has no weight
+            except Exception as error:  # noqa: BLE001 - the model degrades to raw counts, labelled
+                totals_meta = {"error": f"{type(error).__name__}: {error}"[:200]}
+                logger.warning("PubMed annual totals unavailable: %s", error)
+        model = fit_growth(years, counts, background)
+        model["response"] = source
+        model["background"] = totals_meta
+        self.stats["growth_model"] = model
+        self._ensure_data_dir()
+        (self.output_dir / "data" / "growth_model.json").write_text(
+            json.dumps({**model, "years": years, "counts": counts, "background_totals": background},
+                       indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
         progress.update(task, completed=True)
 
     def _step_bib_laws(self, progress):
         task = progress.add_task("Testing bibliometric laws...", total=None)
+        self._publish("检验文献计量定律", 50)
         from bibliometric.analysis.bib_laws import test_bibliometric_laws
 
         self.stats["bib_laws"] = test_bibliometric_laws(
-            self.articles, self.stats
+            self.articles, self.stats, author_normalization=self.author_normalization,
         )
         progress.update(task, completed=True)
 
     def _step_charts(self, progress):
         task = progress.add_task("Generating charts...", total=None)
+        self._publish("生成图表", 65)
         from bibliometric.visualization.trend_charts import generate_trend_charts
 
         generate_trend_charts(self.stats, str(self.output_dir),
@@ -261,6 +336,7 @@ class AnalysisPipeline:
 
     def _step_network(self, progress):
         task = progress.add_task("Building networks...", total=None)
+        self._publish("构建合作与共现网络", 72)
         from bibliometric.analysis.matrix_builder import build_matrices, save_matrices
         from bibliometric.analysis.network_analyzer import analyze_networks
 
@@ -294,6 +370,7 @@ class AnalysisPipeline:
 
     def _step_burst(self, progress):
         task = progress.add_task("Detecting bursts...", total=None)
+        self._publish("检测突现词", 80)
         from bibliometric.analysis.burst_detector import detect_bursts
 
         self.stats["bursts"] = detect_bursts(
@@ -304,6 +381,7 @@ class AnalysisPipeline:
 
     def _step_timeline(self, progress):
         task = progress.add_task("Building timeline...", total=None)
+        self._publish("构建主题时间线", 84)
         from bibliometric.analysis.cluster_labeler import label_clusters
         from bibliometric.analysis.timeline_engine import build_timeline
 
@@ -321,6 +399,7 @@ class AnalysisPipeline:
 
     def _step_frontier(self, progress):
         task = progress.add_task("Identifying frontiers...", total=None)
+        self._publish("识别研究前沿", 87)
         from bibliometric.analysis.frontier_detector import detect_frontiers
 
         self.stats["frontiers"] = detect_frontiers(
@@ -336,6 +415,7 @@ class AnalysisPipeline:
 
     def _step_insight(self, progress):
         task = progress.add_task("Mining insights...", total=None)
+        self._publish("挖掘洞察", 89)
         from bibliometric.insight.miner import mine_insights
 
         self.stats["insights"] = mine_insights(
@@ -345,6 +425,7 @@ class AnalysisPipeline:
 
     def _step_citations(self, progress):
         task = progress.add_task("Fetching citations...", total=None)
+        self._publish("获取被引数据", 55)
         from bibliometric.analysis.citations import (
             build_bibliographic_coupling_pairs,
             build_cocitation_pairs,
@@ -383,6 +464,7 @@ class AnalysisPipeline:
 
     def _step_ai_narratives(self, progress):
         task = progress.add_task("Generating AI narratives...", total=None)
+        self._publish("撰写分析叙述", 92)
         from bibliometric.insight.ai_narrator import generate_ai_narratives
 
         self.stats["ai_narratives"] = generate_ai_narratives(
@@ -393,6 +475,7 @@ class AnalysisPipeline:
 
     def _step_report(self, progress):
         task = progress.add_task("Generating report...", total=None)
+        self._publish("生成报告", 97)
         from bibliometric.report.generator import generate_report
 
         _lang = getattr(self, "_report_lang", self.lang)
@@ -460,6 +543,13 @@ class AnalysisPipeline:
             "fetch_failed_batches": int(fetch.get("failed_batches", 0)),
             "fetch_failed_records": int(fetch.get("failed_records", 0)),
             "searched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            # When PubMed answered (public index metadata: counts and records are as of then).
+            "pubmed_fetched_at": {
+                "search": last_search.get("fetched_at", ""),
+                "records": fetch.get("fetched_at", ""),
+            },
+            "census_incomplete": last_search.get("census_incomplete", ""),
+            "failed_years": last_search.get("failed_years", {}),
             "total_fetched": len(self.articles),
             "search_strategy": getattr(self, "search_strategy", {}),
             "record_field_semantics": {
@@ -479,6 +569,8 @@ class AnalysisPipeline:
         try:
             meta = json.loads(path.read_text(encoding="utf-8"))
             meta["after_dedup"] = len(self.articles)
+            if getattr(self, "ror_report", None):
+                meta["ror"] = self.ror_report
             if self.methods:
                 meta["methods"] = self.methods
             self.search_meta = meta

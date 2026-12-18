@@ -1222,6 +1222,551 @@
      "test": "OpenScience/evals/statistical-analysis/test_methods_reference.py"
     }
    ]
+  },
+  "mcnemar": {
+   "id": "mcnemar",
+   "version": "1.0.0",
+   "engine": "analysis_methods",
+   "title": "McNemar's test for paired binary outcomes, with the paired difference and the conditional odds ratio",
+   "estimand": "The difference between the paired proportions (first measurement minus second), with McNemar's test of marginal homogeneity.",
+   "assumptions": [
+    {
+     "id": "paired_units",
+     "text": "Each row of the table is one unit measured twice (or one matched pair); unpaired samples are a contingency table instead.",
+     "checkedBy": "none"
+    },
+    {
+     "id": "discordant_pairs_carry_information",
+     "text": "Only the discordant pairs inform the test; with fewer than 25 the exact binomial test is the primary p value.",
+     "checkedBy": "refusal:no_discordant_pairs, diagnostic:exact_test_used"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "table",
+     "type": "2 x 2 array of integers",
+     "unit": "pairs",
+     "range": "rows: first measurement yes, no; columns: second measurement yes, no"
+    },
+    {
+     "name": "level",
+     "type": "number",
+     "unit": "probability",
+     "range": "between 0 and 1, default 0.95"
+    }
+   ],
+   "refusals": [
+    {
+     "code": "invalid_confidence_level",
+     "when": "the confidence level is not a number between 0 and 1"
+    },
+    {
+     "code": "invalid_counts",
+     "when": "the table is not 2 x 2 or holds a negative, fractional or missing count"
+    },
+    {
+     "code": "no_discordant_pairs",
+     "when": "no pair changed between the two measurements, so there is nothing to test"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "exact_test_used",
+     "severity": "notice",
+     "when": "fewer than 25 discordant pairs: the exact binomial p value is primary"
+    },
+    {
+     "code": "conditional_odds_ratio_not_estimable",
+     "severity": "warning",
+     "when": "no pair changed in the second direction, so b / c is undefined"
+    }
+   ],
+   "seeded": false,
+   "dependencies": [
+    "numpy==2.2.6",
+    "pandas==2.2.3",
+    "scipy==1.15.3"
+   ],
+   "references": [
+    {
+     "id": "agresti_presidential",
+     "kind": "other-implementation",
+     "source": "R 4.3.3 mcnemar.test on the presidential approval table of its help page (794, 150, 86, 570): corrected chi-square 16.8178, p 4.1146e-05; uncorrected 17.3559; binom.test(3, 12) for the exact path",
+     "tolerance": "1e-9",
+     "test": "OpenScience/evals/statistical-analysis/test_methods_added.py"
+    }
+   ]
+  },
+  "diagnostic_accuracy": {
+   "id": "diagnostic_accuracy",
+   "version": "1.0.0",
+   "engine": "analysis_methods",
+   "title": "Diagnostic accuracy of an index test against a reference standard",
+   "estimand": "Sensitivity and specificity with their intervals, predictive values at the sample's prevalence, accuracy and likelihood ratios.",
+   "assumptions": [
+    {
+     "id": "reference_is_correct",
+     "text": "The reference standard is taken as truth; an imperfect reference biases every measure.",
+     "checkedBy": "none"
+    },
+    {
+     "id": "sample_prevalence",
+     "text": "Predictive values hold only at the prevalence of this sample.",
+     "checkedBy": "diagnostic:predictive_values_at_sample_prevalence"
+    },
+    {
+     "id": "independent_units",
+     "text": "Each count is one independent participant (or lesion analysed as such).",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "tp, fp, fn, tn",
+     "type": "integers",
+     "unit": "participants",
+     "range": "0 or more"
+    },
+    {
+     "name": "interval",
+     "type": "string",
+     "unit": "none",
+     "range": "wilson (default) or clopper-pearson"
+    },
+    {
+     "name": "level",
+     "type": "number",
+     "unit": "probability",
+     "range": "between 0 and 1"
+    }
+   ],
+   "refusals": [
+    {
+     "code": "invalid_confidence_level",
+     "when": "the confidence level is not a number between 0 and 1"
+    },
+    {
+     "code": "invalid_counts",
+     "when": "a count is negative, fractional or missing"
+    },
+    {
+     "code": "no_reference_positives",
+     "when": "nobody is positive on the reference standard: sensitivity is undefined"
+    },
+    {
+     "code": "no_reference_negatives",
+     "when": "nobody is negative on the reference standard: specificity is undefined"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "predictive_values_at_sample_prevalence",
+     "severity": "notice",
+     "when": "always: predictive values depend on prevalence"
+    },
+    {
+     "code": "likelihood_ratio_not_estimable",
+     "severity": "warning",
+     "when": "a zero cell leaves a likelihood ratio undefined"
+    },
+    {
+     "code": "small_reference_group",
+     "severity": "notice",
+     "when": "fewer than 30 reference positives or negatives"
+    }
+   ],
+   "seeded": false,
+   "dependencies": [
+    "numpy==2.2.6",
+    "pandas==2.2.3",
+    "scipy==1.15.3"
+   ],
+   "references": [
+    {
+     "id": "altman_bland_1994",
+     "kind": "published",
+     "source": "Altman & Bland (1994) BMJ 308:1552 and 309:102, liver scan against pathology (231, 32, 27, 54): sensitivity 0.895, specificity 0.628, PPV 0.878, NPV 0.667; Wilson intervals against R prop.test(correct = FALSE) and exact ones against binom.test",
+     "tolerance": "three printed decimals; 1e-9 for the intervals",
+     "test": "OpenScience/evals/statistical-analysis/test_methods_added.py"
+    }
+   ]
+  },
+  "roc_auc": {
+   "id": "roc_auc",
+   "version": "1.0.0",
+   "engine": "analysis_methods",
+   "title": "Area under the ROC curve with the DeLong interval",
+   "estimand": "The probability that a randomly chosen positive scores above a randomly chosen negative, ties counting one half, with the DeLong variance.",
+   "assumptions": [
+    {
+     "id": "higher_score_is_positive",
+     "text": "A higher score indicates a positive; an AUC below 0.5 means the direction is reversed.",
+     "checkedBy": "diagnostic:auc_below_half"
+    },
+    {
+     "id": "independent_units",
+     "text": "Each row is one independent unit.",
+     "checkedBy": "none"
+    },
+    {
+     "id": "normal_interval",
+     "text": "The interval is normal on the AUC scale and clipped to 0 and 1, as pROC's DeLong interval.",
+     "checkedBy": "diagnostic:complete_separation"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "scores",
+     "type": "array of numbers",
+     "unit": "score",
+     "range": "finite"
+    },
+    {
+     "name": "labels",
+     "type": "array of 0/1",
+     "unit": "none",
+     "range": "1 positive, 0 negative"
+    }
+   ],
+   "refusals": [
+    {
+     "code": "invalid_confidence_level",
+     "when": "the confidence level is not a number between 0 and 1"
+    },
+    {
+     "code": "invalid_labels",
+     "when": "a label is not 0 or 1, or the arrays differ in length"
+    },
+    {
+     "code": "single_class",
+     "when": "fewer than two positives or two negatives"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "missing_values_dropped",
+     "severity": "notice",
+     "when": "rows with a missing score or label were left out"
+    },
+    {
+     "code": "missingness_differs_by_group",
+     "severity": "warning",
+     "when": "not used by this method"
+    },
+    {
+     "code": "auc_below_half",
+     "severity": "warning",
+     "when": "the AUC is below 0.5"
+    },
+    {
+     "code": "complete_separation",
+     "severity": "notice",
+     "when": "every positive scores above every negative: the DeLong variance is 0"
+    }
+   ],
+   "seeded": false,
+   "dependencies": [
+    "numpy==2.2.6",
+    "pandas==2.2.3",
+    "scipy==1.15.3"
+   ],
+   "references": [
+    {
+     "id": "delong_definition",
+     "kind": "other-implementation",
+     "source": "base R 4.3.3 placement values (DeLong, DeLong & Clarke-Pearson 1988) on a 10 positive / 12 negative example with ties: AUC 0.875, variance 0.0076395903",
+     "tolerance": "1e-12",
+     "test": "OpenScience/evals/statistical-analysis/test_methods_added.py"
+    }
+   ]
+  },
+  "agreement": {
+   "id": "agreement",
+   "version": "1.0.0",
+   "engine": "analysis_methods",
+   "title": "Agreement: Cohen's and weighted kappa, ICC(2,1) and ICC(3,1), Bland-Altman limits",
+   "estimand": "Kappa (or weighted kappa) between two raters; ICC(2,1) absolute agreement with ICC(3,1) beside it; or the Bland-Altman bias with 95% limits of agreement.",
+   "assumptions": [
+    {
+     "id": "same_subjects",
+     "text": "Every row is one subject rated by every rater (or measured by both methods).",
+     "checkedBy": "refusal:unequal_lengths"
+    },
+    {
+     "id": "kappa_large_sample",
+     "text": "Kappa's interval uses the large-sample standard error of Fleiss, Cohen & Everitt (1969); it is approximate with few subjects.",
+     "checkedBy": "diagnostic:category_unused_by_a_rater"
+    },
+    {
+     "id": "icc_two_way",
+     "text": "ICC(2,1) treats raters as random, ICC(3,1) as fixed (Shrout & Fleiss 1979); intervals are F-based (McGraw & Wong 1996).",
+     "checkedBy": "diagnostic:few_subjects"
+    },
+    {
+     "id": "bland_altman_constant_bias",
+     "text": "Limits of agreement assume the difference does not change with the magnitude measured.",
+     "checkedBy": "diagnostic:proportional_bias"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "first, second",
+     "type": "arrays",
+     "unit": "ratings",
+     "range": "categories for kappa, numbers for icc and bland_altman"
+    },
+    {
+     "name": "measure",
+     "type": "string",
+     "unit": "none",
+     "range": "kappa, weighted_kappa, icc or bland_altman"
+    },
+    {
+     "name": "weights",
+     "type": "string",
+     "unit": "none",
+     "range": "linear (default) or quadratic"
+    },
+    {
+     "name": "categories",
+     "type": "array",
+     "unit": "none",
+     "range": "the ordered category list for weighted kappa"
+    }
+   ],
+   "refusals": [
+    {
+     "code": "invalid_confidence_level",
+     "when": "the confidence level is not a number between 0 and 1"
+    },
+    {
+     "code": "unequal_lengths",
+     "when": "the two raters' series differ in length"
+    },
+    {
+     "code": "unlisted_category",
+     "when": "a rating is not one of the listed categories"
+    },
+    {
+     "code": "too_few_ratings",
+     "when": "fewer than two subjects or categories (three pairs for Bland-Altman)"
+    },
+    {
+     "code": "no_variation",
+     "when": "the ratings do not vary, so the ICC is undefined"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "category_unused_by_a_rater",
+     "severity": "notice",
+     "when": "a category is never used by one rater"
+    },
+    {
+     "code": "missing_values_dropped",
+     "severity": "notice",
+     "when": "rows with a missing rating were left out"
+    },
+    {
+     "code": "few_subjects",
+     "severity": "notice",
+     "when": "fewer than 30 subjects for an ICC"
+    },
+    {
+     "code": "proportional_bias",
+     "severity": "warning",
+     "when": "the difference changes with the mean (regression p < 0.05)"
+    }
+   ],
+   "seeded": false,
+   "dependencies": [
+    "numpy==2.2.6",
+    "pandas==2.2.3",
+    "scipy==1.15.3",
+    "statsmodels==0.14.6"
+   ],
+   "references": [
+    {
+     "id": "shrout_fleiss_1979",
+     "kind": "published",
+     "source": "Shrout & Fleiss (1979) Psychol Bull 86:420, Table 2 (six targets, four judges): ICC(2,1) 0.29, ICC(3,1) 0.71",
+     "tolerance": "two printed decimals",
+     "test": "OpenScience/evals/statistical-analysis/test_methods_added.py"
+    },
+    {
+     "id": "kappa_by_hand",
+     "kind": "analytic",
+     "source": "kappa and linearly weighted kappa recomputed from observed and chance agreement on small tables",
+     "tolerance": "1e-12",
+     "test": "OpenScience/evals/statistical-analysis/test_methods_added.py"
+    }
+   ]
+  },
+  "cumulative_incidence": {
+   "id": "cumulative_incidence",
+   "version": "1.0.0",
+   "engine": "analysis_methods",
+   "title": "Cumulative incidence with competing events: the Aalen-Johansen estimator",
+   "estimand": "The probability of an event of the named cause by each time, with competing events not treated as censoring.",
+   "assumptions": [
+    {
+     "id": "independent_censoring",
+     "text": "Censoring is independent of the event processes.",
+     "checkedBy": "none"
+    },
+    {
+     "id": "competing_not_censored",
+     "text": "Competing events end follow-up for the cause; 1 - Kaplan-Meier with them censored overstates the incidence and is shown only for comparison.",
+     "checkedBy": "diagnostic:competing_events_present"
+    },
+    {
+     "id": "no_intervals",
+     "text": "Confidence intervals are not computed by this helper.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "time",
+     "type": "array of numbers",
+     "unit": "time",
+     "range": "0 or more"
+    },
+    {
+     "name": "event",
+     "type": "array",
+     "unit": "none",
+     "range": "0 censored, other codes the causes"
+    },
+    {
+     "name": "cause",
+     "type": "code",
+     "unit": "none",
+     "range": "the cause estimated"
+    }
+   ],
+   "refusals": [
+    {
+     "code": "invalid_survival_data",
+     "when": "no usable rows, or a negative time"
+    },
+    {
+     "code": "no_events_of_cause",
+     "when": "no event of the named cause"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "missing_values_dropped",
+     "severity": "notice",
+     "when": "rows with a missing time were left out"
+    },
+    {
+     "code": "competing_events_present",
+     "severity": "notice",
+     "when": "events of other causes are present"
+    }
+   ],
+   "seeded": false,
+   "dependencies": [
+    "numpy==2.2.6",
+    "pandas==2.2.3",
+    "scipy==1.15.3"
+   ],
+   "references": [
+    {
+     "id": "survival_aalen_johansen",
+     "kind": "other-implementation",
+     "source": "R 4.3.3 survival::survfit(Surv(time, factor(status)) ~ 1) on a 12-row example with two causes: the cause-1 column of pstate at every time",
+     "tolerance": "1e-12",
+     "test": "OpenScience/evals/statistical-analysis/test_methods_added.py"
+    }
+   ]
+  },
+  "pool_imputations": {
+   "id": "pool_imputations",
+   "version": "1.0.0",
+   "engine": "analysis_methods",
+   "title": "Rubin's rules for one parameter over multiply imputed datasets",
+   "estimand": "The pooled estimate with the total variance W + (1 + 1/m) B, a t interval on Rubin's or the Barnard-Rubin degrees of freedom, and the fraction of missing information.",
+   "assumptions": [
+    {
+     "id": "proper_imputation",
+     "text": "The imputations are proper draws from a model that includes the analysis variables.",
+     "checkedBy": "none"
+    },
+    {
+     "id": "normal_estimates",
+     "text": "The estimate is approximately normal on the scale given (log for ratios).",
+     "checkedBy": "none"
+    },
+    {
+     "id": "enough_imputations",
+     "text": "With few imputations the between-imputation variance is imprecise.",
+     "checkedBy": "diagnostic:few_imputations, diagnostic:high_fraction_missing_information"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "estimates",
+     "type": "array of numbers",
+     "unit": "analysis scale",
+     "range": "one per imputation"
+    },
+    {
+     "name": "variances",
+     "type": "array of numbers",
+     "unit": "squared analysis scale",
+     "range": "0 or more"
+    },
+    {
+     "name": "complete_data_df",
+     "type": "number",
+     "unit": "degrees of freedom",
+     "range": "optional: the complete-data df for Barnard-Rubin"
+    }
+   ],
+   "refusals": [
+    {
+     "code": "invalid_confidence_level",
+     "when": "the confidence level is not a number between 0 and 1"
+    },
+    {
+     "code": "invalid_values",
+     "when": "the arrays differ in length or hold a missing, infinite or negative value"
+    },
+    {
+     "code": "fewer_than_two_imputations",
+     "when": "one imputation has no between-imputation variance"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "high_fraction_missing_information",
+     "severity": "warning",
+     "when": "more than half the information is missing"
+    },
+    {
+     "code": "few_imputations",
+     "severity": "notice",
+     "when": "fewer than five imputations"
+    }
+   ],
+   "seeded": false,
+   "dependencies": [
+    "numpy==2.2.6",
+    "pandas==2.2.3",
+    "scipy==1.15.3"
+   ],
+   "references": [
+    {
+     "id": "rubin_1987",
+     "kind": "analytic",
+     "source": "Rubin (1987) and Barnard & Rubin (1999) formulas recomputed in base R 4.3.3 on five imputations (dfcom 50): pooled 1.3, total variance 0.0754, Rubin df 25.27, Barnard-Rubin df 13.50, interval 0.70899 to 1.89101",
+     "tolerance": "1e-9",
+     "test": "OpenScience/evals/statistical-analysis/test_methods_added.py"
+    }
+   ]
   }
  }
 }

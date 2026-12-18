@@ -164,6 +164,12 @@ class PublicationBiasResult(BaseModel):
     pet_p_value: float | None = None
     peese_intercept: float | None = None
     peese_p_value: float | None = None
+    # The conditional estimator: PET's intercept, or PEESE's when PET rejects beta0 = 0.
+    pet_peese_estimate: float | None = None
+    pet_peese_selected: str | None = None
+    # Peters' test (binary outcomes, every study's sample size known).
+    peters_slope: float | None = None
+    peters_p_value: float | None = None
 
 
 class MetaAnalysisResults(BaseModel):

@@ -8,6 +8,7 @@ import json
 import math
 import threading
 
+from new_meta.core.imprecision import imprecision_assessment, imprecision_rationale
 from new_meta.engines.meta_engine import Z_975
 from new_meta.core.result_rob import load_effective_rob_assessments
 from new_meta.core.rob_policy import normalize_rob_judgment
@@ -394,7 +395,7 @@ def _build_rct_certainty(
             ),
             requires_human_judgment=True,
         ),
-        _comparative_imprecision_domain(estimate),
+        _comparative_imprecision_domain(estimate, synthesis.engine_payload),
         _publication_bias_domain(
             "Trial registration, unavailable results, selective outcome reporting, and small-study "
             "patterns require contextual assessment.",
@@ -449,7 +450,7 @@ def _additional_outcome_certainty(synthesis) -> list[MethodCertaintyOutcome]:
                 ),
                 requires_human_judgment=True,
             ),
-            _comparative_imprecision_domain(extra.estimate),
+            _comparative_imprecision_domain(extra.estimate, evidence.engine_payload),
             _publication_bias_domain("Reporting bias for this outcome needs contextual assessment.", evidence),
         ]
         rows.append(_certainty_outcome(extra.estimate, domains, starting_certainty="high"))
@@ -505,7 +506,7 @@ def _build_network_certainty(
             risk.model_copy(deep=True),
             heterogeneity.model_copy(deep=True),
             indirectness.model_copy(deep=True),
-            _comparative_imprecision_domain(estimate),
+            _comparative_imprecision_domain(estimate, synthesis.engine_payload),
             incoherence.model_copy(deep=True),
             _publication_bias_domain(
                 "Across-network reporting bias and unavailable treatment comparisons require "
@@ -569,7 +570,7 @@ def _build_dose_response_certainty(
             ),
             requires_human_judgment=True,
         ),
-        _comparative_imprecision_domain(estimate),
+        _comparative_imprecision_domain(estimate, synthesis.engine_payload),
         _publication_bias_domain(
             "Selective publication of dose categories, curve shapes, or adjusted models requires "
             "registry and missing-result assessment."
@@ -626,7 +627,7 @@ def _build_ipd_certainty(
             ),
             requires_human_judgment=True,
         ),
-        _comparative_imprecision_domain(estimate),
+        _comparative_imprecision_domain(estimate, synthesis.engine_payload),
         _publication_bias_domain(
             "Unavailable trials, unavailable participant datasets, and selective provision of IPD "
             "require assessment across all eligible studies."
@@ -751,18 +752,39 @@ def _comparative_inconsistency_domain(synthesis) -> MethodCertaintyDomain:
     )
 
 
-def _comparative_imprecision_domain(estimate) -> MethodCertaintyDomain:
+_RATING_ENUM = {
+    "no concern": CertaintyDomainRating.NO_CONCERN, "serious": CertaintyDomainRating.SERIOUS,
+    "very serious": CertaintyDomainRating.VERY_SERIOUS, "not assessed": CertaintyDomainRating.NOT_ASSESSED,
+}
+
+
+def _comparative_imprecision_domain(estimate, payload=None) -> MethodCertaintyDomain:
+    """The shared GRADE imprecision rule (core/imprecision.py), the same one the pairwise GRADE profile uses.
+
+    It needs the contributing participants (and, for an OIS, the control event rate) from the engine payload; without
+    them the domain stays not assessed and says why. A comparison with a minimal important effect remains the
+    reviewer's judgment."""
+    payload = payload if isinstance(payload, dict) else {}
+    assessment = imprecision_assessment(
+        effect_measure=estimate.measure, ci_lower=estimate.ci_lower, ci_upper=estimate.ci_upper,
+        total_participants=payload.get("total_participants"),
+        control_event_rate=payload.get("control_event_rate"),
+        decision_threshold=payload.get("decision_threshold"),
+    )
     return MethodCertaintyDomain(
         domain="imprecision",
-        rating=CertaintyDomainRating.NOT_ASSESSED,
-        rationale=(
-            "The confidence and prediction intervals must be compared with a prespecified minimal "
-            "important effect or decision threshold; exclusion of the null alone is insufficient."
-        ),
+        rating=_RATING_ENUM[assessment["rating"]],
+        rationale=imprecision_rationale(assessment) + (
+            " Comparing the interval with a prespecified minimal important effect or decision threshold "
+            "remains the reviewer's judgment."),
         evidence={
             "measure": estimate.measure,
             "ci": [estimate.ci_lower, estimate.ci_upper],
             "prediction_interval": [estimate.prediction_lower, estimate.prediction_upper],
+            "reason": assessment["reason"],
+            "total_participants": assessment["details"]["total_n"],
+            "ois": assessment["details"]["ois"],
+            "ois_status": assessment["details"]["ois_status"],
         },
         requires_human_judgment=True,
     )
@@ -1573,17 +1595,26 @@ def _inconsistency_rating(synthesis) -> tuple[CertaintyDomainRating, str]:
 
 
 def _imprecision_rating(synthesis) -> tuple[CertaintyDomainRating, str]:
+    """A proportion's imprecision against a declared decision threshold, or not assessed.
+
+    The former context-free cut-offs (interval width above 0.15 / 0.30, fewer than 100 / 300 participants) had no
+    source: a 2% prevalence with an interval 0.10 wide passed as "no concern". Without a declared threshold the
+    domain is not assessed (W2-1)."""
     estimate = synthesis.primary_estimates[0]
-    if estimate.ci_lower is None or estimate.ci_upper is None:
-        return CertaintyDomainRating.NOT_ASSESSED, "The confidence interval was not estimable."
-    width = estimate.ci_upper - estimate.ci_lower
-    total = int(synthesis.engine_payload.get("total_participants") or 0)
-    rating = (
-        CertaintyDomainRating.VERY_SERIOUS if width > 0.30 or total < 100
-        else CertaintyDomainRating.SERIOUS if width > 0.15 or total < 300
-        else CertaintyDomainRating.NO_CONCERN
+    payload = synthesis.engine_payload if isinstance(synthesis.engine_payload, dict) else {}
+    threshold = payload.get("decision_threshold")
+    if threshold is None:
+        return CertaintyDomainRating.NOT_ASSESSED, (
+            "No decision threshold was declared for this proportion; imprecision needs one and no context-free "
+            "interval width or sample-size cut-off is used.")
+    assessment = imprecision_assessment(
+        effect_measure="PROP", ci_lower=estimate.ci_lower, ci_upper=estimate.ci_upper,
+        total_participants=payload.get("total_participants"), decision_threshold=threshold,
     )
-    return rating, f"Confidence-interval width={width:.4f}; total participants={total}."
+    if assessment["reason"] == "ois_not_computable":
+        # For a proportion against a threshold, an interval that excludes it is the whole criterion.
+        return CertaintyDomainRating.NO_CONCERN, imprecision_rationale({**assessment, "rating": "no concern"})
+    return _RATING_ENUM[assessment["rating"]], imprecision_rationale(assessment)
 
 
 def _final_certainty(

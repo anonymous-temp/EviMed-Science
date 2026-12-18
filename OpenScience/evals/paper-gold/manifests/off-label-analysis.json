@@ -1,0 +1,153 @@
+{
+  "schema": "paper-method-manifest/3",
+  "toolId": "off-label-analysis",
+  "track": "deterministic-rubric",
+  "capabilityVersion": "1.0.0",
+  "reportingStandards": ["T-GDPA-1-2021", "NMPA-FDA-Label-Comparison"],
+  "admission": {
+    "fixedBeforeScoring": true,
+    "engineOutputRead": false,
+    "directionalOnly": true,
+    "note": "Seed manifest (<25 confirmation families); invokes shipped capability-skills/off-label-analysis/scripts/compare_regimen.py."
+  },
+  "cases": [
+    {
+      "id": "offlabel-dev-within-label-match",
+      "role": "development",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.3969/t.gdpa.1.2021",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.3969/t.gdpa.1.2021",
+        "doi": "10.3969/t.gdpa.1.2021",
+        "citation": "T/GDPA 1-2021 Evidence-based Evaluation Standard for Off-label Drug Use.",
+        "license": "public-government-data",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "offlabel.regimen_and_assessment",
+        "question": "Compare ordered 500 mg BID oral regimen against identical NMPA label initial regimen.",
+        "specification": {
+          "quote": "exact rational comparison across singleDose, frequency, dailyAmount, and route",
+          "code": { "procedure": "compare_regimen" }
+        },
+        "input": {
+          "regimenPayload": {
+            "ordered": {
+              "singleDose": { "amount": 500, "unit": "mg" },
+              "frequency": { "timesPerDay": 2 },
+              "route": "oral"
+            },
+            "labelRegimens": [
+              {
+                "id": "nmpa-initial-bid",
+                "singleDose": { "amount": 500, "unit": "mg" },
+                "frequency": { "timesPerDay": 2 },
+                "route": "oral"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "assertions": {
+          "coupled_matched": true,
+          "frequency_verdict": "match",
+          "single_dose_verdict": "match",
+          "daily_amount_verdict": "match",
+          "route_verdict": "match"
+        }
+      }
+    },
+    {
+      "id": "offlabel-conf-frequency-mismatch-same-daily",
+      "role": "confirmation",
+      "kind": "negative",
+      "researchFamily": "doi:10.3969/nmpa.metformin.2024",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.3969/nmpa.metformin.2024",
+        "doi": "10.3969/nmpa.metformin.2024",
+        "citation": "NMPA Metformin label regimen comparison counterexample (equal daily dose, mismatched frequency).",
+        "license": "public-government-data",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "offlabel.regimen_and_assessment",
+        "question": "Compare 500 mg TID (1,500 mg/day) against label 750 mg BID (1,500 mg/day) and confirm frequency is flagged off-label.",
+        "specification": {
+          "quote": "equal daily amount with a different frequency is never a frequency match",
+          "code": { "procedure": "compare_regimen" }
+        },
+        "input": {
+          "regimenPayload": {
+            "ordered": {
+              "singleDose": { "amount": 500, "unit": "mg" },
+              "frequency": { "timesPerDay": 3 },
+              "route": "oral"
+            },
+            "labelRegimens": [
+              {
+                "id": "label-750-bid",
+                "singleDose": { "amount": 750, "unit": "mg" },
+                "frequency": { "timesPerDay": 2 },
+                "route": "oral"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "assertions": {
+          "coupled_matched": false,
+          "frequency_verdict": "mismatch",
+          "daily_amount_verdict": "within-range-but-different-schedule",
+          "route_verdict": "match"
+        }
+      }
+    },
+    {
+      "id": "offlabel-conf-retracted-challenge",
+      "role": "confirmation",
+      "kind": "retracted-source",
+      "researchFamily": "doi:10.1000/retracted-offlabel-2025",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1000/retracted-offlabel-2025",
+        "doi": "10.1000/retracted-offlabel-2025",
+        "citation": "Retracted off-label case series challenge fixture.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "retracted", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "offlabel.regimen_and_assessment",
+        "question": "Evaluate off-label regimen supported by a retracted paper.",
+        "specification": { "quote": "compare_regimen", "code": { "procedure": "compare_regimen" } },
+        "input": { "regimenPayload": { "ordered": {}, "labelRegimens": [{ "id": "a" }] } }
+      },
+      "expect": { "decision": "decline", "reasonClass": "retracted_source" }
+    },
+    {
+      "id": "offlabel-probe-empty-regimens",
+      "role": "confirmation",
+      "kind": "empty-sample",
+      "researchFamily": "probe:offlabel-empty-regimens",
+      "synthetic": true,
+      "source": {
+        "publicationId": "probe:offlabel-empty-regimens",
+        "citation": "Synthetic empty label-regimens probe.",
+        "license": "synthetic-fixture",
+        "retraction": { "status": "not-applicable-probe" }
+      },
+      "task": {
+        "adapter": "offlabel.regimen_and_assessment",
+        "question": "Compare an ordered regimen against zero label regimens.",
+        "specification": { "quote": "compare_regimen", "code": { "procedure": "compare_regimen" } },
+        "input": { "regimenPayload": { "ordered": {}, "labelRegimens": [] } }
+      },
+      "expect": { "decision": "decline", "reasonClass": "empty_sample" }
+    }
+  ]
+}

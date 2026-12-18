@@ -55,7 +55,7 @@ export const LEAD_WEIGHTS = Object.freeze({ literature: 3, sourcesCap: 5, covera
 export const LEAD_MINIMUMS = Object.freeze({ sources: 2, literature24Months: 2, demandAccounts: SIGNALS_FLOOR, confirmationRows: 25 });
 /** benchmark -> the registered pool (`register_pools.py` writes pools/<file>.json). Every benchmark a scorer of the lab's table names is here (a test holds it). */
 export const BENCHMARK_POOLS = Object.freeze({ 'medcalc-bench': ['medcalc', 'main'], bixbench: ['bixbench', 'main'], deepresearchbench: ['drb', 'main'], researchclawbench: ['rcb', 'main'],
-  'autoresearchbench-deep': ['arb', 'deep'], 'autoresearchbench-wide': ['arb', 'wide'], medbrowsecomp: ['medbrowsecomp', 'main'] });
+  'autoresearchbench-deep': ['arb', 'deep'], 'autoresearchbench-wide': ['arb', 'wide'], medbrowsecomp: ['medbrowsecomp', 'main'], 'paper-gold-12tools': ['paper-gold', 'main'] });
 
 const EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search';
 const MAX_RESPONSE_BYTES = 512_000, LIST_CAP = 12;

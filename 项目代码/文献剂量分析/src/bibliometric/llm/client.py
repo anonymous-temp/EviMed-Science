@@ -12,6 +12,7 @@ from typing import Any, AsyncIterator
 from dotenv import load_dotenv
 
 from . import usage as provider_usage
+from .. import job_runtime
 
 
 _ROOT = Path(__file__).resolve().parents[3]
@@ -63,6 +64,10 @@ class DeepSeekClient:
         self.flash_timeout_seconds = float(
             os.getenv("DEEPSEEK_FLASH_TIMEOUT_SECONDS", "60")
         )
+        # One call's total wait, over every attempt, retry and truncation expansion. The
+        # SDK's own retries (default 2) times this loop's attempts used to stack to
+        # 15+ minutes of silence before a provider hang was reported.
+        self.call_deadline_seconds = float(os.getenv("DEEPSEEK_CALL_DEADLINE_SECONDS", "480"))
         # The managed launcher supplies the gateway policy independently of logical tier.
         managed = os.getenv("EVIMED_MODEL_GATEWAY_POLICY") in {"high-thinking", "managed-thinking"}
         self._gateway_effort = os.getenv("LLM_REASONING_EFFORT", "high") if managed else None
@@ -127,6 +132,7 @@ class DeepSeekClient:
             self._sync_client = OpenAI(
                 api_key=self.api_key,
                 base_url=self.base_url,
+                max_retries=0,  # one bounded retry loop (_create), not the SDK's hidden stack
                 http_client=httpx.Client(
                     trust_env=False,
                     timeout=self.pro_timeout_seconds,
@@ -143,6 +149,7 @@ class DeepSeekClient:
             self._async_client = AsyncOpenAI(
                 api_key=self.api_key,
                 base_url=self.base_url,
+                max_retries=0,
                 http_client=httpx.AsyncClient(
                     trust_env=False,
                     timeout=self.pro_timeout_seconds,
@@ -210,9 +217,16 @@ class DeepSeekClient:
 
         last_issue = ""
         client = self._get_sync_client()
+        deadline = job_runtime.Deadline(self.call_deadline_seconds)
         for budget in budgets:
+            if deadline.expired:
+                last_issue = (
+                    f"{last_issue + '; ' if last_issue else ''}"
+                    f"DeepSeek call budget of {self.call_deadline_seconds:.0f}s was spent (model={model})"
+                )
+                break
             kwargs["max_tokens"] = budget
-            response = client.chat.completions.create(**kwargs)
+            response = self._create(client, kwargs, deadline)
             # Billed whether or not the answer is usable, a truncated one
             # included, so counted before it is judged (evimed_runner).
             provider_usage.record(getattr(response, "usage", None), model)
@@ -236,6 +250,42 @@ class DeepSeekClient:
             )
             return content
         raise RuntimeError(last_issue)
+
+    @staticmethod
+    def _transient(error: BaseException) -> bool:
+        """Worth asking again: a dropped connection, a rate limit or a 5xx.
+
+        A timeout is not: it already spent its share of the budget, and asking
+        again would only stack another full wait.
+        """
+        try:
+            import openai
+        except ImportError:  # pragma: no cover
+            return False
+        if isinstance(error, openai.APITimeoutError):
+            return False
+        return isinstance(error, (openai.APIConnectionError, openai.RateLimitError, openai.InternalServerError))
+
+    def _create(self, client, kwargs: dict[str, Any], deadline) -> Any:
+        """``chat.completions.create`` inside the call's total budget, one retry at most."""
+
+        def attempt(remaining: float):
+            call = dict(kwargs)
+            call["timeout"] = max(1.0, min(float(kwargs["timeout"]), remaining))
+            return client.chat.completions.create(**call)
+
+        return job_runtime.retry_until_deadline(
+            attempt,
+            deadline_seconds=max(1.0, deadline.remaining()),
+            max_attempts=2,
+            base_delay=2.0,
+            retry_on=(Exception,),
+            is_retryable=self._transient,
+            sleep=self._retry_sleep,
+        )
+
+    def _retry_sleep(self, seconds: float) -> None:
+        time.sleep(seconds)
 
     async def astream(
         self,

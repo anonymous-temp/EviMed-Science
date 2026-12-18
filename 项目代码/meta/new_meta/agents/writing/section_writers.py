@@ -255,8 +255,11 @@ class SectionWritersMixin:
             else:
                 stats_parts.append("Sensitivity: Not performed (fewer than 3 studies)")
             if k >= 10:
+                # Fail-safe N is not a recommended method (Cochrane Handbook 13.3.5.2) and is not written here.
+                binary = str(getattr(protocol, "effect_measure", "") or "").upper() in {"OR", "RR"}
                 stats_parts.append(
-                    "Publication bias: Egger's test, Begg's test, trim-and-fill, fail-safe N, "
+                    "Publication bias: " + ("Peters' test where every study's sample size was extracted, " if binary else "")
+                    + "Egger's test, Begg's test, trim-and-fill, PET-PEESE (weighted least squares), "
                     "contour-enhanced funnel plot"
                 )
             else:
@@ -371,10 +374,11 @@ class SectionWritersMixin:
         else:
             pb = results.publication_bias
             pub_bias_section = (
-                f"- Egger's test: intercept={pb.egger_intercept:.3f}, p={pb.egger_p_value:.3f}\n"
+                (f"- Peters' test: slope={pb.peters_slope:.3f}, p={pb.peters_p_value:.3f}\n"
+                 if getattr(pb, "peters_p_value", None) is not None and getattr(pb, "peters_slope", None) is not None else "")
+                + f"- Egger's test: intercept={pb.egger_intercept:.3f}, p={pb.egger_p_value:.3f}\n"
                 f"- Begg's test: τ={pb.begg_tau:.3f}, p={pb.begg_p_value:.3f}\n"
-                f"- Trim-and-fill: {pb.trim_fill_missing} missing studies\n"
-                f"- Fail-safe N: {pb.failsafe_n}"
+                f"- Trim-and-fill: {pb.trim_fill_missing} missing studies"
             ) if pb else "Not assessed"
             pub_bias_instruction = "reference **Figure 3** (funnel plot), **Figure 7** (contour-enhanced funnel)"
 

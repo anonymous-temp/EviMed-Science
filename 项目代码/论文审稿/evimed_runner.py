@@ -373,6 +373,66 @@ def _placeholder_reason(result) -> str:
     return ""
 
 
+PARTIAL_REPORT = "peer-review-partial.md"
+
+
+class _PartialResult:
+    """The checklist stage's output shaped like a result, so the ledger code reads it unchanged."""
+
+    def __init__(self, partial: dict):
+        self.review_notes = partial.get("review_notes") or {}
+        self.rubrics_used = list((partial.get("rubric_results") or {}).keys())
+        self.meta_review = None
+
+
+def _write_partial(output_dir: Path, partial: dict, *, stage: str = "", error: str = "") -> Path:
+    """Write the checklist verdicts as a labelled partial report (a projection, nothing generated)."""
+    from src.services.partial_report import render_partial_markdown
+
+    path = output_dir / PARTIAL_REPORT
+    path.write_text(
+        render_partial_markdown(partial, stage=stage or "unknown", error=error or "the review is still running",
+                                language=partial.get("language", "zh")),
+        encoding="utf-8",
+    )
+    return path
+
+
+def _partial_outcome(incomplete, output_dir: Path, *, article_type: str, language: str) -> dict:
+    """A review that stopped after the checklist stage ends as a degraded delivery, not as a loss.
+
+    The report is the partial file; no recommendation, issue count or quote verification is claimed,
+    because those are the stages that did not run.
+    """
+    partial = incomplete.partial
+    reason = f"{type(incomplete.error).__name__}: {incomplete.error}"[:300]
+    _write_partial(output_dir, partial, stage=incomplete.stage, error=reason)
+    result = _PartialResult(partial)
+    modules = _module_ledger(result)
+    modules["quoteVerification"] = _module("skipped", f"the {incomplete.stage} stage failed before quotes were verified")
+    modules["metaReview"] = _module("failed", f"stage {incomplete.stage} failed: {reason}; only the checklist verdicts are delivered")
+    modules["narrative"] = _module("skipped", "not generated: an earlier stage failed")
+    notes = result.review_notes
+    return {
+        "status": "succeeded",
+        "partial": True,
+        "partialStage": incomplete.stage,
+        "modules": modules,
+        "degraded": True,
+        "title": partial.get("document_title"),
+        "recommendation": None,
+        "rubrics": result.rubrics_used,
+        "checklists": notes.get("checklists", []),
+        "declaredArticleType": article_type or None,
+        "outputLanguage": language,
+        "report": PARTIAL_REPORT,
+        "issues": None,
+        "findings": {},
+        "quoteVerification": {},
+        "error": reason,
+    }
+
+
 def _no_input(missing: str, detail: str, how: str, **extra) -> dict:
     """A run with nothing to review ends as this named outcome, never as a review of nothing."""
     return {
@@ -403,7 +463,21 @@ async def _review(request: dict, output_dir: Path) -> dict:
     from src.main_v2 import ReviewOrchestratorV2
     from src.services.document_parser import NoManuscriptText
 
+    from src.main_v2 import ReviewIncomplete
+    from src.utils import job_runtime
+
     orchestrator = ReviewOrchestratorV2(language=language)
+    orchestrator.progress = lambda phase, percent, **counts: job_runtime.write_job_progress(
+        phase, counts or None, percent=percent)
+
+    def first_look(partial: dict) -> None:
+        # The checklist verdicts are on disk before the later stages run: a reader (or a crash
+        # report) has them even if the wall clock ends the job.
+        _write_partial(output_dir, partial)
+        job_runtime.write_job_progress("审稿清单逐条结果已可查看", {"checklists": len(partial["rubric_results"])},
+                                       percent=60, first_look=PARTIAL_REPORT)
+
+    orchestrator.on_partial = first_look
     try:
         result = await orchestrator.review_manuscript(
             str(manuscript),
@@ -411,6 +485,8 @@ async def _review(request: dict, output_dir: Path) -> dict:
             article_type=article_type,
             language=language,
         )
+    except ReviewIncomplete as incomplete:
+        return _partial_outcome(incomplete, output_dir, article_type=article_type, language=language)
     except NoManuscriptText as empty:
         return _no_input(
             "manuscript text", f"the file holds no readable text ({empty.detail}).",
@@ -425,6 +501,8 @@ async def _review(request: dict, output_dir: Path) -> dict:
         )
     report_path = output_dir / "peer-review-report.md"
     report_path.write_text(_report_markdown(result), encoding="utf-8")
+    # The full report supersedes the checklist-only file written while the later stages ran.
+    (output_dir / PARTIAL_REPORT).unlink(missing_ok=True)
     payload = result.model_dump(mode="json")
     (output_dir / "peer-review-run.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2),

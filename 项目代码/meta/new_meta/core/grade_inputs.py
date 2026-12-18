@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 from new_meta.agents.grade_agent import GRADEAgent
+from new_meta.core.imprecision import imprecision_assessment
 from new_meta.core.comparison_population import comparison_participant_total, comparison_rows_with_extractions
 from new_meta.core.project import Project
 from new_meta.schemas.grade import GRADEDomain, GRADEOutcome, GRADEProfile
@@ -246,25 +247,22 @@ def _rob_counts(
 
 
 def _imprecision_rating_from_details(details: dict[str, Any]) -> str:
-    total_n = int(details.get("total_n") or 0)
-    ois = int(details.get("ois") or 0)
-    n_studies = int(details.get("n_studies") or 0)
-    crosses_null = bool(details.get("crosses_null"))
-    ci_width = _float_or_none(details.get("ci_width"))
-    measure = str(details.get("effect_measure") or "").upper()
-    is_ratio = measure in {"OR", "RR", "HR", "IRR"}
-    concerns = 0
-    if ois and total_n < ois:
-        concerns += 1
-    if crosses_null:
-        concerns += 1
-    if ci_width is not None and n_studies < 3 and ci_width > (1.0 if is_ratio else 0.5):
-        concerns += 1
-    if concerns >= 2:
-        return "very serious"
-    if concerns == 1:
-        return "serious"
-    return "no concern"
+    """The shared GRADE imprecision rule (core/imprecision.py) re-run on the frozen participant count.
+
+    Writes the rule's reason and OIS fields back into ``details``; no fixed OIS and no variance-proxy count."""
+    assessment = imprecision_assessment(
+        effect_measure=str(details.get("effect_measure") or ""),
+        ci_lower=_float_or_none(details.get("ci_lower")),
+        ci_upper=_float_or_none(details.get("ci_upper")),
+        total_participants=int(details.get("total_n") or 0) or None,
+        control_event_rate=_float_or_none(details.get("control_event_rate")),
+        decision_threshold=_float_or_none(details.get("decision_threshold")),
+    )
+    for key, value in assessment["details"].items():
+        if key not in {"total_n"}:
+            details[key] = value
+    details["reason"] = assessment["reason"]
+    return assessment["rating"]
 
 
 def _stable_hash(payload: dict[str, Any]) -> str:

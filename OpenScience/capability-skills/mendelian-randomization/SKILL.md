@@ -238,6 +238,15 @@ does not rule out pleiotropy, and a significant PRESSO result does not on its
 own prove which assumption failed. Unknown overlap does not by itself establish
 narrower confidence intervals or any specific bias direction.
 
+The engine reports no statistical power: power exists only for a stated causal
+effect. When a power or minimum-detectable-effect statement is wanted, compute it
+with `mcp__evimed__research_calculate` method `mr.power` (the outcome sample, R²
+or mean F with the instrument count and exposure sample, the case fraction for a
+binary outcome, and either the causal effect or a target power), and state its
+inputs. When the overlap fraction is known, `mr.overlap_bias` gives the
+approximate bias towards the observational association (overlap / F); without a
+known fraction, say the overlap is unquantified.
+
 A failed managed job may return top-level `artifacts` with `partial-research.json`,
 `partial-research.md` and bounded scientific CSV projections. Keep the original
 failed state and error code. Inspect only the returned public artifact paths;

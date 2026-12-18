@@ -20,23 +20,26 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+if str(HERE.parent) not in sys.path:
+    sys.path.insert(0, str(HERE.parent))
+
+from source_hygiene import CROSSREF_UPDATE_STATUS as UPDATE_STATUS, normalize_doi, rank_crossref_updates  # noqa: E402
+
 DOIS = ('10.3389/fphar.2025.1682276', '10.3390/medsci13040327', '10.3390/ph19081181', '10.1007/s00210-026-05748-1', '10.1080/14740338.2024.2416243',
         '10.1016/j.cct.2006.04.004', '10.1001/jama.1994.03510330076038', '10.1002/(sici)1097-0258(19990215)18:3<321::aid-sim28>3.0.co;2-p',
         '10.1093/biomet/6.1.1', '10.1056/NEJM198907203210301', '10.1111/j.2517-6161.1995.tb02031.x', '10.1080/01621459.1967.10482947',
         '10.1136/bmj.291.6496.630')
-UPDATE_STATUS = {'retraction': 'retracted', 'withdrawal': 'retracted', 'removal': 'retracted', 'correction': 'corrected', 'erratum': 'corrected',
-                 'corrigendum': 'corrected', 'expression_of_concern': 'expression-of-concern', 'new_version': 'new-version'}
 
 
 def check(doi: str) -> dict:
-    url = 'https://api.crossref.org/works?' + urllib.parse.urlencode({'filter': f'updates:{doi}', 'rows': 20})
+    norm_doi = normalize_doi(doi) or doi.strip().lower()
+    url = 'https://api.crossref.org/works?' + urllib.parse.urlencode({'filter': f'updates:{norm_doi}', 'rows': 20})
     request = urllib.request.Request(url, headers={'User-Agent': 'evidence-replication-check/1.0'})
     with urllib.request.urlopen(request, timeout=60) as response:
         body = response.read()
     items = json.loads(body)['message']['items']
-    notices = [{'doi': item['DOI'], 'type': update['type']} for item in items for update in item.get('update-to', []) if update.get('DOI', '').lower() == doi.lower()]
-    ranked = [UPDATE_STATUS.get(n['type'], 'updated') for n in notices]
-    status = next((s for s in ('retracted', 'expression-of-concern', 'corrected', 'new-version', 'updated') if s in ranked), 'none-found')
+    notices = [{'doi': item['DOI'], 'type': update['type']} for item in items for update in item.get('update-to', []) if (normalize_doi(update.get('DOI', '')) or '') == norm_doi]
+    status = rank_crossref_updates(n['type'] for n in notices)
     return {'status': status, 'notices': notices, 'checkedAt': datetime.now(timezone.utc).strftime('%Y-%m-%d'), 'via': 'crossref works filter=updates',
             'responseSha256': hashlib.sha256(body).hexdigest()}
 

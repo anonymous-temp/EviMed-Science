@@ -6,8 +6,8 @@ the tool description is rendered from: an input the table describes must run,
 and each one-step departure from it -- a required key dropped, an unread key
 added, a value outside a key's alternatives -- must be refused.
 
-`verdict` asks the replay adapter's own `compute` with the three numeric engines
-replaced by stand-ins. The adapter checks an input before it hands it over, so
+`verdict` asks the replay adapter's own `compute` with the numeric engines
+replaced by stand-ins (the adapter's closed-form methods run as they are). The adapter checks an input before it hands it over, so
 its checks decide alone and this suite needs none of the engines' dependencies;
 what an engine refuses by itself (one study) is the adapter suite's to hold."""
 
@@ -32,7 +32,7 @@ for entry in (ROOT, ADAPTER):
 import research_calculate  # noqa: E402
 from evimed_specialist_adapter import deterministic_replay  # noqa: E402
 
-PARAMETERS = {"maxNodes": 50, "yates": True, "correctZeroCells": True}
+PARAMETERS = {"maxNodes": 50, "yates": True, "correctZeroCells": True, "correction": "haldane-zero-cell"}
 UNLISTED = "unlisted"
 
 
@@ -141,7 +141,9 @@ def _stand_ins():
     def statistic(*_args, **_kwargs):
         return _Statistic()
     return {
-        "new_meta.engines.meta_engine": _module("new_meta.engines.meta_engine", random_effects_dl=lambda *_args: _Pooled()),
+        "new_meta.engines.meta_engine": _module("new_meta.engines.meta_engine", **{
+            name: (lambda *_args, **_kwargs: _Pooled())
+            for name in ("random_effects_dl", "random_effects_reml", "random_effects_hksj", "fixed_effect")}),
         "new_meta.schemas.meta_result": _module("new_meta.schemas.meta_result", StudyEffect=dict),
         "safety_agent.signals.tables": _module("safety_agent.signals.tables", ContingencyTable2x2=_Table),
         "safety_agent.signals.disproportionality": _module(

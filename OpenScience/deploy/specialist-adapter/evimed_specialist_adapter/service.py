@@ -7,6 +7,7 @@ environment variable, absolute output path, or caller-supplied tenant scope.
 """
 from __future__ import annotations
 
+import fcntl
 import importlib.util
 import json
 import os
@@ -263,6 +264,43 @@ def _atomic_json(path: Path, value: dict[str, Any]) -> None:
 
 def _mr_store() -> MRJobStore:
     return MRJobStore(Path(os.getenv("EVIMED_DATA_ROOT", "/data")), _mr_inputs())
+
+
+_STATE_LOCKS_GUARD = threading.Lock()
+_STATE_LOCKS: dict[str, threading.Lock] = {}
+
+
+@contextmanager
+def _state_lock(state_path: Path) -> Iterator[None]:
+    """Serialize read-modify-write transitions on a job state file across threads and processes.
+
+    Prevents a lost-update race where a queued worker's `slotWait` heartbeat overwrites
+    an explicit `action=cancel` transition back to `queued`.
+    """
+    key = str(state_path.resolve())
+    with _STATE_LOCKS_GUARD:
+        tlock = _STATE_LOCKS.get(key)
+        if tlock is None:
+            tlock = threading.Lock()
+            _STATE_LOCKS[key] = tlock
+    with tlock:
+        if _kind() == "mendelian-randomization":
+            # MR state lives in the protected MRJobStore (which holds its own per-job flock).
+            yield
+            return
+        lock_path = state_path.with_suffix(state_path.suffix + ".lock")
+        fd = None
+        try:
+            lock_path.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            if fd is not None:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                finally:
+                    os.close(fd)
 
 
 def _read_state(state_path: Path) -> dict[str, Any]:
@@ -666,8 +704,8 @@ def _validated_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(arguments, dict):
         raise ValueError("request body must be a JSON object")
     action = arguments.get("action")
-    if action not in {"capabilities", "start", "status"}:
-        raise ValueError("action must be capabilities, start, or status")
+    if action not in {"capabilities", "start", "status", "cancel"}:
+        raise ValueError("action must be capabilities, start, status, or cancel")
     spec = _spec()
     if action == "capabilities":
         allowed = {"action"}
@@ -675,6 +713,8 @@ def _validated_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
         allowed = {"action", *spec["inputs"]}
         if _kind() == "research-topic-selection":
             allowed.add("jobId")
+    elif action == "cancel":
+        allowed = {"action", "jobId"}
     else:
         allowed = {"action", "jobId", "waitSeconds"}
     if set(arguments) - allowed:
@@ -732,7 +772,7 @@ def _validated_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
         for required in spec["required"]:
             if not str(arguments.get(required) or "").strip():
                 raise ValueError(f"{required} is required")
-    if action == "status" and not str(arguments.get("jobId") or "").strip():
+    if action in {"status", "cancel"} and not str(arguments.get("jobId") or "").strip():
         raise ValueError("jobId is required")
     if (
         action == "start"
@@ -1173,6 +1213,113 @@ def _managed_worker_alive(job_id: str, state_path: Path, state: dict[str, Any]) 
     )
 
 
+def _terminate_managed_worker(job_id: str, state_path: Path, state: dict[str, Any]) -> bool:
+    """Terminate a verified worker process (and its process group) for this job, if still alive."""
+    worker = _WORKERS.pop(job_id, None)
+    if worker is not None:
+        if worker.poll() is None:
+            try:
+                os.killpg(worker.pid, signal.SIGTERM)
+            except OSError:
+                try:
+                    worker.terminate()
+                except OSError:
+                    pass
+            return True
+        return False
+    worker_pid = state.get("workerPid")
+    if type(worker_pid) is not int or worker_pid <= 1:
+        return False
+    if not _managed_worker_alive(job_id, state_path, state):
+        return False
+    try:
+        os.killpg(worker_pid, signal.SIGTERM)
+        return True
+    except OSError:
+        try:
+            os.kill(worker_pid, signal.SIGTERM)
+            return True
+        except OSError:
+            return False
+
+
+def _cancel(arguments: dict[str, Any], workspace: Path) -> dict[str, Any]:
+    """Explicitly cancel a queued (slot-waiting) or running specialist job. Idempotent on terminal states."""
+    job_id = str(arguments.get("jobId") or "")
+    try:
+        state_path, log_path = _job_paths(workspace, job_id)
+    except MRInputSupportUnavailable as error:
+        return _error(error.code, str(error), True)
+    except (OSError, ValueError, RuntimeError):
+        return _error(
+            "specialist_job_unavailable", "The requested specialist job is unavailable."
+        )
+    with _state_lock(state_path):
+        try:
+            state = _read_state(state_path)
+        except MRInputSupportUnavailable as error:
+            return _error(error.code, str(error), True)
+        except (OSError, ValueError, RuntimeError, json.JSONDecodeError):
+            return _error(
+                "specialist_job_unavailable", "The requested specialist job is unavailable."
+            )
+        if (
+            state.get("kind") != _kind()
+            or state.get("jobId") != job_id
+            or Path(state.get("workspace", "")).absolute() != workspace.absolute()
+        ):
+            return _error("specialist_job_state_invalid", "The specialist job state is invalid.")
+        job_status = state.get("status")
+        if job_status in {"succeeded", "failed", "canceled"}:
+            return {
+                "status": "success",
+                "summary": f"{_spec()['label']} job {job_id} is already {job_status}.",
+                "data": {"jobId": job_id, "jobStatus": job_status, "alreadyTerminal": True},
+                "sources": [_source(job_id)],
+            }
+        if job_status not in {"queued", "running"}:
+            return _error("specialist_job_state_invalid", "The specialist job state is invalid.")
+        previous_status = job_status
+        now = _now()
+        state.pop("slotWait", None)
+        state.update({
+            "status": "canceled",
+            "updatedAt": now,
+            "finishedAt": now,
+            "canceledAt": now,
+            "errorCode": "specialist_job_canceled",
+            "error": "The specialist job was canceled.",
+        })
+        try:
+            _write_state(state_path, state)
+        except ValueError:
+            # Terminal MR job raced to completion while canceling: preserve terminal state.
+            refreshed = _read_state(state_path)
+            final_status = refreshed.get("status")
+            if final_status in {"succeeded", "failed", "canceled"}:
+                return {
+                    "status": "success",
+                    "summary": f"{_spec()['label']} job {job_id} is already {final_status}.",
+                    "data": {"jobId": job_id, "jobStatus": final_status, "alreadyTerminal": True},
+                    "sources": [_source(job_id)],
+                }
+            raise
+    _log_line(log_path, f"cancel: canceled from state={previous_status}")
+    signaled = _terminate_managed_worker(job_id, state_path, state)
+    return {
+        "status": "success",
+        "summary": f"{_spec()['label']} job {job_id} canceled (was {previous_status}).",
+        "data": {
+            "jobId": job_id,
+            "jobStatus": "canceled",
+            "previousStatus": previous_status,
+            "workerSignaled": signaled,
+        },
+        "sources": [_source(job_id)],
+        **({"artifacts": state["artifacts"]} if state.get("artifacts") else {}),
+    }
+
+
 def _status(arguments: dict[str, Any], workspace: Path) -> dict[str, Any]:
     job_id = str(arguments.get("jobId") or "")
     try:
@@ -1290,6 +1437,16 @@ def _status(arguments: dict[str, Any], workspace: Path) -> dict[str, Any]:
             failure["next_actions"] = ["Preserve and inspect the available partial outputs; repair only the failed or missing work."]
             failure["error"]["stopReason"] = "The failed step is incomplete; available partial outputs remain usable after review."
         return failure
+    if job_status == "canceled":
+        return {
+            "status": "warning",
+            "summary": f"{_spec()['label']} job {job_id} was canceled.",
+            "data": {"jobId": job_id, "jobStatus": "canceled", **_liveness(state)},
+            "sources": [_source(job_id)],
+            "warnings": ["The specialist job was canceled before completion."],
+            "next_actions": ["Start a new specialist job if this analysis is still needed."],
+            **({"artifacts": state["artifacts"]} if state.get("artifacts") else {}),
+        }
     if job_status != "succeeded":
         return _error("specialist_job_state_invalid", "The specialist job state is invalid.")
     finished = _moment(state.get("finishedAt"))
@@ -1379,6 +1536,8 @@ def call(
         return result
     if action == "start":
         return _start(arguments, workspace, job_credentials, owner, workload_token, execution_context)
+    if action == "cancel":
+        return _cancel(arguments, workspace)
     return _status_with_wait(arguments, workspace)
 
 
@@ -1423,6 +1582,20 @@ def _engine_llm_concurrency() -> int:
     return value if 1 <= value <= ENGINE_LLM_CONCURRENCY_MAX else ENGINE_LLM_CONCURRENCY_DEFAULT
 
 
+def _public_cache_dir() -> str | None:
+    """Adapter-owned public metadata cache path under <EVIMED_DATA_ROOT>/.openscience/public-cache (outside tenant workspaces).
+
+    Does not create `.openscience` eagerly; engines create the subdirectory only when writing a public cache entry.
+    """
+    explicit = os.getenv("EVIMED_PUBLIC_CACHE_DIR", "").strip()
+    if explicit:
+        return explicit
+    data_root = os.getenv("EVIMED_DATA_ROOT", "").strip()
+    if not data_root:
+        return None
+    return str(Path(data_root) / ".openscience" / "public-cache")
+
+
 def _child_environment() -> dict[str, str]:
     environment = dict(os.environ)
     environment.pop("EVIMED_SPECIALIST_AUDIT_SIGNING_KEY_FILE", None)
@@ -1458,6 +1631,10 @@ def _child_environment() -> dict[str, str]:
         "MAX_CONCURRENT_REVIEWS_V2": "1",
         "PYTHONPATH": str(_agent_root()),
     })
+    public_cache = _public_cache_dir()
+    if public_cache:
+        environment["EVIMED_PUBLIC_CACHE_DIR"] = public_cache
+        environment["EVIMED_MR_GWASINFO_CACHE_DIR"] = str(Path(public_cache) / "mr-gwasinfo")
     return environment
 
 
@@ -1665,6 +1842,38 @@ def _job_log_path(state: dict[str, Any]) -> Path | None:
         return None
 
 
+def _liveness_endpoint_ended(state: dict[str, Any]) -> bool:
+    """Ask the optional control-plane liveness endpoint whether this queued job's conversation has ended.
+
+    Fail-open on missing configuration or transient network/HTTP errors so a blip never kills a valid queued job.
+    """
+    endpoint = os.getenv("EVIMED_ENGINE_LIVENESS_URL", "").strip()
+    if not endpoint:
+        return False
+    owner = state.get("owner") if isinstance(state.get("owner"), dict) else {}
+    run_id = state.get("runId") or (state.get("executionContext") or {}).get("runId")
+    if not (owner.get("userId") and owner.get("projectId") and run_id):
+        return False
+    token = os.getenv(engine_model.TOKEN_ENV, "").strip()
+    payload = json.dumps({
+        "userId": owner["userId"],
+        "projectId": owner["projectId"],
+        "runId": run_id,
+    }).encode("utf-8")
+    headers = {"content-type": "application/json"}
+    if token:
+        headers["authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(endpoint, data=payload, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=2.0) as response:
+            body = json.loads(response.read(8192).decode("utf-8"))
+            return isinstance(body, dict) and body.get("live") is False
+    except urllib.error.HTTPError as error:
+        return error.code in (403, 410)
+    except Exception:  # noqa: BLE001 — fail open on transient network/parse errors
+        return False
+
+
 def _wait_for_slot(state_path: Path) -> job_slots.Slot:
     """Hold one of the deployment's specialist slots before the job starts, or end the job by name.
 
@@ -1674,11 +1883,12 @@ def _wait_for_slot(state_path: Path) -> job_slots.Slot:
 
     A job over the cap stays `queued`, not `running`: its worker waits here,
     before MR's `claim()` or any other transition, so MR's queue authority is
-    untouched and a poller reads the truth. While it waits the worker keeps the
-    state's `updatedAt` moving and records `slotWait`, which `_status` turns into
-    the poller's `progress.stage`; a waiting job must not look hung. The wait is
-    bounded (`EVIMED_SPECIALIST_SLOT_WAIT_SECONDS`); past it, or if the slot
-    directory cannot be used, the job ends retryable with
+    untouched and a poller reads the truth. While it waits the worker checks for
+    explicit cancellation every second (releasing `waiting-*.lock` promptly),
+    keeps the state's `updatedAt` moving every 30 s with `slotWait`, and checks
+    optional control-plane liveness so orphaned queued jobs self-cancel before
+    ever acquiring a slot. The wait is bounded (`EVIMED_SPECIALIST_SLOT_WAIT_SECONDS`);
+    past it, or if the slot directory cannot be used, the job ends retryable with
     `specialist_worker_unavailable` and nothing has run.
     """
     if job_slots.limit() == 0:
@@ -1692,28 +1902,64 @@ def _wait_for_slot(state_path: Path) -> job_slots.Slot:
     log_path = _job_log_path(state)
     since = _now()
     announced: list[bool] = []
+    last_heartbeat = [0.0]
 
     def waiting(info: dict[str, Any]) -> None:
-        if not announced:
-            announced.append(True)
-            _log_line(log_path, f"slot: {job_slots.describe(info)}")
-        current = _read_state(state_path)
-        if current.get("status") != "queued":
-            raise job_slots.StopWaiting  # someone else ended or claimed this job
-        current.update(
-            workerPid=os.getpid(),
-            updatedAt=_now(),
-            slotWait={"since": since, **{key: info[key] for key in ("limit", "running", "waiting", "ahead")}},
-        )
-        _write_state(state_path, current)
+        with _state_lock(state_path):
+            current = _read_state(state_path)
+            if current.get("status") != "queued":
+                raise job_slots.StopWaiting  # someone else canceled, ended or claimed this job
+            now_mono = time.monotonic()
+            if not announced:
+                announced.append(True)
+                _log_line(log_path, f"slot: {job_slots.describe(info)}")
+            elif now_mono - last_heartbeat[0] < job_slots.REPORT_SECONDS:
+                return
+            if _liveness_endpoint_ended(current):
+                _log_line(log_path, "slot: parent conversation ended while queued; self-canceling")
+                now_iso = _now()
+                current.pop("slotWait", None)
+                current.update(
+                    status="canceled",
+                    updatedAt=now_iso,
+                    finishedAt=now_iso,
+                    canceledAt=now_iso,
+                    errorCode="specialist_job_canceled",
+                    error="The conversation for this queued specialist job ended before a slot became free.",
+                )
+                _write_state(state_path, current)
+                raise job_slots.StopWaiting
+            last_heartbeat[0] = now_mono
+            current.update(
+                workerPid=os.getpid(),
+                updatedAt=_now(),
+                slotWait={"since": since, **{key: info[key] for key in ("limit", "running", "waiting", "ahead")}},
+            )
+            _write_state(state_path, current)
 
     try:
-        slot = job_slots.acquire(str(state.get("jobId") or ""), _kind(), on_wait=waiting)
+        slot = job_slots.acquire(
+            str(state.get("jobId") or ""),
+            _kind(),
+            on_wait=waiting,
+            report_every=min(job_slots.POLL_SECONDS, job_slots.REPORT_SECONDS),
+        )
     except job_slots.StopWaiting:
         raise _NoSlot from None
     except job_slots.SlotsUnavailable as error:
         _fail_unslotted(state_path, error, log_path)
         raise _NoSlot from None
+    # Close the TOCTOU window where an explicit cancel landed between the last `on_wait`
+    # tick and slot acquisition: release the slot immediately before any engine work starts.
+    try:
+        post_state = _read_state(state_path)
+        if post_state.get("status") != "queued":
+            slot.release()
+            raise _NoSlot from None
+    except _NoSlot:
+        raise
+    except Exception:  # noqa: BLE001 — unreadable state handled by job body
+        pass
     if announced:
         _log_line(log_path, f"slot: acquired after {int(slot.waited)} seconds")
         try:
@@ -1844,7 +2090,10 @@ def _run_job(state_path: Path, data_root: Path) -> int:
             if state is None:
                 return 1
     else:
-        state = _read_state(state_path)
+        with _state_lock(state_path):
+            state = _read_state(state_path)
+            if state.get("status") != "queued":
+                return 1
     if state.get("kind") != _kind():
         raise RuntimeError("specialist state kind is invalid")
     workspace = Path(state["workspace"]).absolute()

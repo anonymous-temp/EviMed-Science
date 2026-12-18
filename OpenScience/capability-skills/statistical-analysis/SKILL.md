@@ -73,7 +73,9 @@ complete cases).
 **Compute first, then write.** When the question is one the shipped helpers
 already compute — two groups (`compare_groups`), a contingency table
 (`contingency_test`), linear or logistic regression, Kaplan–Meier, log-rank,
-Cox regression, a multiplicity adjustment (`adjust_pvalues`), all in
+Cox regression, a multiplicity adjustment (`adjust_pvalues`), paired binary
+data (`mcnemar`), diagnostic accuracy, ROC AUC, agreement, competing risks
+(`cumulative_incidence`) or pooling over imputations (`pool_imputations`), all in
 `analysis_methods.py` — the first piece of work after reading the data is one
 short script that calls the helper, run once through `run_analysis.py` (it
 keeps the receipt), and the result handed over with `present`. An aggregate

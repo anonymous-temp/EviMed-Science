@@ -247,10 +247,11 @@ M3_EVIDENCE_SYSTEM_PROMPT = """你是一位转化医学与循证医学专家，�
 ## 证据体系数据
 - 证据金字塔分布: {pyramid}
 - 证据链路各环节：
-  * 机制研究: {mechanism_count}篇 (强度: {mechanism_strength})
-  * 动物研究: {animal_count}篇 (强度: {animal_strength})
-  * 人群观察: {human_count}篇 (强度: {human_strength})
-  * 临床终点: {clinical_count}篇 (强度: {clinical_strength})
+  * 机制研究: {mechanism}
+  * 动物研究: {animal}
+  * 人群观察: {human}
+  * 临床研究设计(RCT/临床试验/Meta分析;Meta分析是证据综合,不等于临床终点证据): {clinical}
+  * 占比只表示该设计类型的文献量份额,分母是证据金字塔内全部研究设计的文献数(含不属于这四个环节的设计);它不是证据强度,也不是链条完整度,不要据此给环节评“强/中/弱”或打完整度分数。
 - 主题-研究类型矩阵: {matrix}
 
 ---
@@ -328,7 +329,6 @@ M3_EVIDENCE_SYSTEM_PROMPT = """你是一位转化医学与循证医学专家，�
       "hard_endpoint_coverage": "硬终点覆盖度"
     }}
   }},
-  "chain_completeness": 0.0,
   "fracture_type": "机制孤岛型/临床黑箱型/桥接缺失型/结局短视型",
   "fracture_analysis": {{
     "fracture_location": "断裂位置",
@@ -805,7 +805,7 @@ FIELD_MAPPINGS = {
         "focus": "知识生产结构与创新生态"
     },
     "M3": {
-        "fields": ["evidence_chain", "chain_completeness", "fracture_type", "cross_domain_signals", "deep_analysis"],
+        "fields": ["evidence_chain", "fracture_type", "cross_domain_signals", "deep_analysis"],
         "focus": "证据链断裂与跨域接口"
     },
     "M4": {

@@ -9,6 +9,7 @@ import os
 from typing import Optional, Dict, Any, List, AsyncIterator
 from enum import Enum
 import asyncio
+from contextlib import AsyncExitStack, asynccontextmanager
 from functools import wraps
 
 import aiohttp
@@ -129,6 +130,13 @@ class LLMGateway:
         if self._gateway_effort is not None and self._gateway_effort not in {"off", "low", "high", "max"}:
             raise ValueError("Invalid managed reasoning effort")
         self._cache: Dict[str, Any] = {}
+        # One HTTP session per request timeout (flash and pro differ), opened on first use and kept for the
+        # job: a session per call paid a TLS handshake (about 0.15-0.4 s) for every one of 100-250 calls.
+        # A session belongs to the event loop that opened it; ``aclose`` ends them.
+        self._sessions: Dict[int, Any] = {}
+        self._session_stack: Optional[AsyncExitStack] = None
+        self._session_lock: Optional[asyncio.Lock] = None
+        self._session_loop: Optional[asyncio.AbstractEventLoop] = None
         self.pro_reasoning_reserve_tokens = int(
             os.getenv("DEEPSEEK_PRO_REASONING_RESERVE_TOKENS", "4096")
         )
@@ -149,6 +157,33 @@ class LLMGateway:
             raise ValueError(f"Unsupported provider: {provider}")
 
         self.model_mapping = self._get_model_mapping()
+
+    @asynccontextmanager
+    async def _session(self, timeout_sec: int):
+        """The kept session for this timeout; leaving the block does not close it."""
+        loop = asyncio.get_running_loop()
+        if self._session_loop is not loop:
+            # A new loop (a second asyncio.run): sessions of the old one cannot be used or closed here.
+            self._sessions, self._session_stack, self._session_lock, self._session_loop = {}, None, None, loop
+        session = self._sessions.get(timeout_sec)
+        if session is None or getattr(session, "closed", False):
+            if self._session_lock is None:
+                self._session_lock = asyncio.Lock()
+            async with self._session_lock:
+                session = self._sessions.get(timeout_sec)
+                if session is None or getattr(session, "closed", False):
+                    if self._session_stack is None:
+                        self._session_stack = AsyncExitStack()
+                    session = await self._session_stack.enter_async_context(_make_session(timeout_sec))
+                    self._sessions[timeout_sec] = session
+        yield session
+
+    async def aclose(self) -> None:
+        """Close the kept sessions (safe to call twice; later calls open new ones)."""
+        stack, self._session_stack = self._session_stack, None
+        self._sessions = {}
+        if stack is not None:
+            await stack.aclose()
 
     def _get_model_mapping(self) -> Dict[ModelTier, str]:
         """Get model names based on provider and tier"""
@@ -346,7 +381,7 @@ class LLMGateway:
                     if expanded_tokens > request_max_tokens:
                         budgets.append(expanded_tokens)
 
-                    async with _make_session(effective_timeout) as session:
+                    async with self._session(effective_timeout) as session:
                         last_issue = ""
                         for budget in budgets:
                             payload["max_tokens"] = budget
@@ -457,7 +492,7 @@ class LLMGateway:
                         "LLM circuit breaker is OPEN — too many recent failures. "
                         f"Will retry in {_llm_circuit_breaker.recovery_timeout}s."
                     )
-                async with _make_session(effective_timeout) as session:
+                async with self._session(effective_timeout) as session:
                     async with session.post(
                         self.deepseek_endpoint,
                         headers=headers,

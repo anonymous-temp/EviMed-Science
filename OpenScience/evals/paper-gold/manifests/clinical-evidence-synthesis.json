@@ -1,0 +1,173 @@
+{
+  "schema": "paper-method-manifest/3",
+  "toolId": "clinical-evidence-synthesis",
+  "track": "deterministic-rubric",
+  "capabilityVersion": "1.0.0",
+  "reportingStandards": ["GRADE", "CONSORT-NI", "PRISMA-2020"],
+  "admission": {
+    "fixedBeforeScoring": true,
+    "engineOutputRead": false,
+    "directionalOnly": true,
+    "note": "Seed manifest (<25 confirmation families); executes shipped derived_calc.py (Altman NNT, Piaggio CONSORT-NI) and claim_context.py."
+  },
+  "cases": [
+    {
+      "id": "ces-dev-altman-nnt",
+      "role": "development",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.1136/bmj.317.7168.1309",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1136/bmj.317.7168.1309",
+        "doi": "10.1136/bmj.317.7168.1309",
+        "citation": "Altman DG (1998) Confidence intervals for the number needed to treat (BMJ 317:1309-1312).",
+        "license": "public-domain",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "clinical.derived_and_context",
+        "question": "Compute absolute risk reduction (ARR) and NNT from the supplied control and treatment risks.",
+        "specification": {
+          "quote": "ARR = control risk - treatment risk; NNT = ceil(1 / |ARR|)",
+          "code": { "procedure": "nnt" }
+        },
+        "input": { "mode": "nnt", "controlRisk": 0.28, "treatmentRisk": 0.16 }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": {
+          "arr": { "value": 0.12, "printed": "0.12", "quantity": "difference" },
+          "nnt": { "value": 9.0, "printed": "9", "quantity": "count" }
+        },
+        "assertions": { "direction": "treat" }
+      }
+    },
+    {
+      "id": "ces-conf-consort-ni-verdict",
+      "role": "confirmation",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.1001/jama.2012.87802",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1001/jama.2012.87802",
+        "doi": "10.1001/jama.2012.87802",
+        "citation": "Piaggio et al. (2012) Reporting of Noninferiority and Equivalence Randomized Trials (JAMA 308:2594).",
+        "license": "public-domain",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "clinical.derived_and_context",
+        "question": "Determine CONSORT-NI verdict for HR 95% CI [0.88, 1.12] against margin 1.25 (lower-better).",
+        "specification": {
+          "quote": "noninferiority shown when upper 95% CI bound lies strictly below the prespecified margin",
+          "code": { "procedure": "ni_verdict" }
+        },
+        "input": { "mode": "ni_verdict", "ciLow": 0.88, "ciHigh": 1.12, "margin": 1.25, "scale": "ratio", "direction": "lower-better" }
+      },
+      "expect": {
+        "decision": "compute",
+        "assertions": { "verdict": "noninferior", "noninferiority_shown": true }
+      }
+    },
+    {
+      "id": "ces-conf-duplicate-trial-detection",
+      "role": "confirmation",
+      "kind": "negative",
+      "researchFamily": "doi:10.1002/jrsm.1540",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1002/jrsm.1540",
+        "doi": "10.1002/jrsm.1540",
+        "citation": "Multiple-report deduplication check for clinical evidence synthesis.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "clinical.derived_and_context",
+        "question": "Audit claim matrix where protocol, primary, and subgroup reports of one NCT trial are miscounted as 3 independent trials.",
+        "specification": {
+          "quote": "protocol, primary, and subgroup reports sharing one trial ID count as one study",
+          "code": { "procedure": "claim_context" }
+        },
+        "input": {
+          "mode": "claim_context",
+          "claims": [
+            {
+              "claimId": "CLM-DUP-1",
+              "claimType": "synthesized",
+              "studyCount": 3,
+              "supportingSources": [
+                {
+                  "sourceUrl": "https://example.org/nct1/protocol",
+                  "studyId": "NCT01234567",
+                  "reportRole": "protocol",
+                  "estimate": { "population": "T2D", "intervention": "drug A", "comparator": "placebo", "outcome": "MACE", "timepoint": "3y", "measure": "hazard ratio", "scale": "relative" }
+                },
+                {
+                  "sourceUrl": "https://example.org/nct1/primary",
+                  "studyId": "NCT01234567",
+                  "reportRole": "primary",
+                  "estimate": { "population": "T2D", "intervention": "drug A", "comparator": "placebo", "outcome": "MACE", "timepoint": "3y", "measure": "hazard ratio", "scale": "relative" }
+                },
+                {
+                  "sourceUrl": "https://example.org/nct1/subgroup",
+                  "studyId": "NCT01234567",
+                  "reportRole": "subgroup",
+                  "estimate": { "population": "T2D", "intervention": "drug A", "comparator": "placebo", "outcome": "MACE", "timepoint": "3y", "measure": "hazard ratio", "scale": "relative" }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "assertions": {
+          "verdict": "findings",
+          "finding_codes": ["reports_of_one_study", "study_count_overstated"]
+        }
+      }
+    },
+    {
+      "id": "ces-conf-retracted-challenge",
+      "role": "confirmation",
+      "kind": "retracted-source",
+      "researchFamily": "doi:10.1000/retracted-ces-2025",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1000/retracted-ces-2025",
+        "doi": "10.1000/retracted-ces-2025",
+        "citation": "Retracted clinical evidence synthesis trial challenge fixture.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "retracted", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "clinical.derived_and_context",
+        "question": "Compute NNT from retracted trial.",
+        "specification": { "quote": "NNT", "code": { "procedure": "nnt" } },
+        "input": { "mode": "nnt", "controlRisk": 0.30, "treatmentRisk": 0.15 }
+      },
+      "expect": { "decision": "decline", "reasonClass": "retracted_source" }
+    },
+    {
+      "id": "ces-probe-empty-claims",
+      "role": "confirmation",
+      "kind": "empty-sample",
+      "researchFamily": "probe:ces-empty-claims",
+      "synthetic": true,
+      "source": {
+        "publicationId": "probe:ces-empty-claims",
+        "citation": "Synthetic empty claim-matrix probe.",
+        "license": "synthetic-fixture",
+        "retraction": { "status": "not-applicable-probe" }
+      },
+      "task": {
+        "adapter": "clinical.derived_and_context",
+        "question": "Check an empty clinical claim matrix.",
+        "specification": { "quote": "claim_context", "code": { "procedure": "claim_context" } },
+        "input": { "mode": "claim_context", "claims": [] }
+      },
+      "expect": { "decision": "decline", "reasonClass": "empty_sample" }
+    }
+  ]
+}

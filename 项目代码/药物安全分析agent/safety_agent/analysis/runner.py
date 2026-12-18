@@ -26,6 +26,7 @@ from safety_agent.analysis.scope import (
 )
 from safety_agent.core.config import get_settings
 from safety_agent.core.logging import configure_logging, get_logger
+from safety_agent.analysis.concordance import signal_concordance
 from safety_agent.report.docx_export import export_docx, export_pdf
 from safety_agent.signals.disproportionality import FORMULAS
 from safety_agent.report.markdown import (
@@ -319,6 +320,7 @@ def write_artifacts(
             {
                 **signal_provenance(result),
                 "modules": module_ledger(result),
+                "signal_concordance": signal_concordance(result),
                 "scope": effective_scope(result),
                 "formulas": FORMULAS,
                 "display_convention": number_display.CONVENTION,

@@ -33,25 +33,18 @@ _COUNTRY_ZH = {
 
 
 def describe_trend(stats: dict) -> str:
-    """Describe the distribution of selected records across recorded years."""
-    year_df = stats.get("year_trend")
-    if year_df is None or year_df.empty or len(year_df) < 2:
-        return "a limited"
-    complete = year_df
-    if complete.empty or len(complete) < 2:
-        return "a limited"
-    counts = complete["count"].values
-    if len(counts) >= 3:
-        change = (counts[-1] - counts[0]) / max(counts[0], 1)
-        if change > 1:
-            return "a rapidly growing"
-        elif change > 0.3:
-            return "a steadily increasing"
-        elif change > -0.1:
-            return "a stable"
-        else:
-            return "a declining"
-    return "an evolving"
+    """Describe the distribution of selected records across recorded years.
+
+    The direction comes from the growth model (annual percent change relative to
+    PubMed's own growth, 95% CI), never from the first and last raw count.
+    """
+    model = stats.get("growth_model")
+    if isinstance(model, dict) and model.get("status") == "fitted":
+        return {
+            "rising": "a statistically rising (relative to PubMed)",
+            "falling": "a statistically falling (relative to PubMed)",
+        }.get(model.get("trend"), "an indeterminate (no clear trend)")
+    return "a limited"
 
 
 # --------------- Results section template generators ---------------
@@ -85,9 +78,11 @@ def template_results_authors(stats: dict) -> str:
 
     bib_laws = stats.get("bib_laws", {})
     lotka = bib_laws.get("lotka", {})
-    lotka_exp = lotka.get("exponent", 2.0) if lotka.get("valid") else 2.0
+    lotka_exp = lotka.get("exponent") if lotka.get("valid") else None
 
-    if lotka_exp > 3.0:
+    if lotka_exp is None:
+        concentration_desc = "a productivity distribution for which Lotka's Law was not tested"
+    elif lotka_exp > 3.0:
         concentration_desc = (
             f"a highly dispersed productivity distribution "
             f"(Lotka exponent = {lotka_exp:.2f}, indicating extreme fragmentation)"
@@ -100,7 +95,7 @@ def template_results_authors(stats: dict) -> str:
     else:
         concentration_desc = (
             f"a moderately concentrated productivity distribution "
-            f"consistent with Lotka's Law"
+            f"(Lotka exponent = {lotka_exp:.2f})"
         )
 
     return (
@@ -448,14 +443,16 @@ def template_results_authors_zh(stats: dict) -> str:
 
     bib_laws = stats.get("bib_laws", {})
     lotka = bib_laws.get("lotka", {})
-    lotka_exp = lotka.get("exponent", 2.0) if lotka.get("valid") else 2.0
+    lotka_exp = lotka.get("exponent") if lotka.get("valid") else None
 
-    if lotka_exp > 3.0:
+    if lotka_exp is None:
+        concentration_desc = "未做洛特卡定律检验的生产力分布"
+    elif lotka_exp > 3.0:
         concentration_desc = f"高度分散的生产力分布（洛特卡指数 = {lotka_exp:.2f}，提示极度碎片化）"
     elif lotka_exp > 2.5:
         concentration_desc = f"中度分散的生产力分布（洛特卡指数 = {lotka_exp:.2f}）"
     else:
-        concentration_desc = "符合洛特卡定律的中度集中生产力分布"
+        concentration_desc = f"中度集中的生产力分布（洛特卡指数 = {lotka_exp:.2f}）"
 
     return (
         f"发文量最高的作者为 {name}，共发表 {count} 篇，"

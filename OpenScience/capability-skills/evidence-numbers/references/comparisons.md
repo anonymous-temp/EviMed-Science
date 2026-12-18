@@ -23,3 +23,5 @@ When describing an off-treatment, withdrawal or post-trial period—including in
 ## Noninferiority and equivalence
 
 Judge noninferiority or equivalence by comparing the prespecified confidence interval to the prespecified margin, not by a point estimate or significance label alone. When the interval crosses the noninferiority margin and still includes no difference (equal performance), the result is inconclusive—never proof of inferiority, harm or non-transferability. When noninferiority is not established, state that directly and report the plausible range of differences; reserve a conclusion of inferiority or non-transferability for when the interval lies wholly on the worse side of no difference (or meets a prespecified inferiority criterion).
+
+Compute the verdict with `python3 scripts/derived_calc.py ni-verdict` and a subgroup difference with `interaction`; copy the case, verdict and assumptions from the result rather than classifying the interval by reading it.

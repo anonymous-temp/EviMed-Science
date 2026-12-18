@@ -1,6 +1,6 @@
 ---
 name: evidence-numbers
-description: Compute the figures an evidence report derives from sources (number needed to treat or harm, cumulative risk from a rate or hazard ratio, ICER with its direction) and list the report numbers no source row carries.
+description: Compute derived evidence figures (NNT/NNH, rate-to-risk, HR risk, ICER, non-inferiority, interaction, CI↔P) and list ungrounded report numbers.
 ---
 
 # Evidence numbers
@@ -29,8 +29,13 @@ the assumptions into the claim or the table cell, and state the time horizon.
   of the comparison is stated in words (dominant, dominated, more costly and more
   effective, less costly and less effective).
 
-A pooled estimate across studies is `mcp__evimed__research_calculate` (`meta.dl`).
-A figure none of these computes is not stated; say that it was not computed.
+- `ni-verdict` / `interaction` / `ci-p` — CONSORT A–F non-inferiority verdict,
+  two-subgroup interaction (ratio of ratios / difference + CI + P), and CI↔P
+  agreement (`--help` lists flags; inconclusive is never inferiority/non-transferability).
+
+Pooled estimates use `mcp__evimed__research_calculate`: `meta.re` (REML+HKSJ for
+small k; prediction interval from k≥3) or `meta.dl` (DL+Wald); name the model in
+`method`. Uncomputed figures are omitted with reason.
 
 ## Numbers no source carries
 

@@ -24,13 +24,31 @@ DEFAULT_CORPUS = HERE / "corpus-v3" / "manifest.json"
 DEFAULT_BASELINE = HERE / "runs" / "baseline"
 DEFAULT_RERUN = HERE / "runs" / "fidelity-gate-v1"
 DEFAULT_OUTPUT = HERE / "grades" / "detailed-v3"
-DEEPSEEK_KEY_FILE = WORKSPACE_ROOT / ".evimed-local" / "secrets" / "deepseek.api-key"
-DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
-MODEL = "deepseek-v4-pro"
+ANTHROPIC_KEY_FILE = WORKSPACE_ROOT / ".evimed-local" / "secrets" / "anthropic.api-key"
+ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
+ANTHROPIC_VERSION = "2023-06-01"
+JUDGE_PROVIDER = "anthropic"
+MODEL = "claude-sonnet-4-5"
+ALLOWED_INDEPENDENT_PROVIDERS = frozenset({"anthropic"})
+FORBIDDEN_SOLVER_FAMILIES = ("deepseek", "qwen")
 SCHEMA_VERSION = 3
-GRADER_VERSION = 5
+GRADER_VERSION = 6
 REFERENCE_MAX_CHARS = 260_000
 GENERATED_MAX_CHARS = 50_000
+
+
+def validate_judge_identity(provider: str, model: str) -> None:
+    """Enforce INV-RSI-04: independent adjudication must never share the DeepSeek/Qwen solver family."""
+    norm_provider = str(provider or "").strip().lower()
+    norm_model = str(model or "").strip().lower()
+    if not norm_provider or not norm_model:
+        raise ValueError("campaign_judge_refused: judge provider and model are required")
+    if norm_provider not in ALLOWED_INDEPENDENT_PROVIDERS:
+        raise ValueError(f"campaign_judge_refused: provider {provider!r} is not an independent adjudication provider")
+    if any(family in norm_model or family in norm_provider for family in FORBIDDEN_SOLVER_FAMILIES):
+        raise ValueError(f"campaign_judge_refused: same-family solver model {model!r} cannot adjudicate")
+    if not norm_model.startswith("claude-"):
+        raise ValueError(f"campaign_judge_refused: model {model!r} must be a pinned independent Claude judge")
 
 UNIVERSAL_ITEMS = [
     ("research_objective", "critical", "Research question, objective, or hypothesis"),
@@ -519,26 +537,48 @@ def validate_model_result(result: dict[str, Any], category: str) -> dict[str, An
     return result
 
 
+def _extract_anthropic_text(response_json: dict[str, Any]) -> str:
+    blocks = response_json.get("content")
+    if not isinstance(blocks, list):
+        raise ValueError("anthropic response missing content blocks")
+    texts = [block.get("text", "") for block in blocks if isinstance(block, dict) and block.get("type") == "text"]
+    joined = "\n".join(t for t in texts if t).strip()
+    if not joined:
+        raise ValueError("anthropic response contained no text content")
+    return joined
+
+
 def call_grader(
-    category: str, reference: str, generated: str, api_key: str, retries: int = 3
+    category: str,
+    reference: str,
+    generated: str,
+    api_key: str,
+    retries: int = 3,
+    *,
+    provider: str = JUDGE_PROVIDER,
+    model: str = MODEL,
 ) -> tuple[dict[str, Any], str]:
+    validate_judge_identity(provider, model)
     system, user_prefix = grader_prompt(category)
     user = user_prefix + "REFERENCE:\n" + reference + "\n\nGENERATED:\n" + generated[:GENERATED_MAX_CHARS]
     prompt_hash = sha256_text(system + "\n" + user_prefix)
     body = json.dumps(
         {
-            "model": MODEL,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "thinking": {"type": "enabled"},
-            "reasoning_effort": "high",
+            "model": model,
+            "max_tokens": 8192,
             "temperature": 0,
-            "stream": False,
+            "system": system,
+            "messages": [{"role": "user", "content": user}],
         }
     ).encode("utf-8")
     request = urllib.request.Request(
-        DEEPSEEK_URL,
+        ANTHROPIC_URL,
         data=body,
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        headers={
+            "x-api-key": api_key,
+            "anthropic-version": ANTHROPIC_VERSION,
+            "content-type": "application/json",
+        },
         method="POST",
     )
     last_error: Exception | None = None
@@ -546,7 +586,7 @@ def call_grader(
         try:
             with urllib.request.urlopen(request, timeout=600) as response:
                 response_json = json.loads(response.read(8 * 1024 * 1024))
-            content = response_json["choices"][0]["message"]["content"]
+            content = _extract_anthropic_text(response_json)
             return validate_model_result(parse_json_content(content), category), prompt_hash
         except (OSError, urllib.error.HTTPError, urllib.error.URLError, KeyError, ValueError, json.JSONDecodeError) as error:
             last_error = error
@@ -615,24 +655,35 @@ def normalize_adversarial_kind(kind: str, source_locator: str, generated_locator
 
 
 def call_adversarial_grader(
-    category: str, reference: str, generated: str, api_key: str, retries: int = 3
+    category: str,
+    reference: str,
+    generated: str,
+    api_key: str,
+    retries: int = 3,
+    *,
+    provider: str = JUDGE_PROVIDER,
+    model: str = MODEL,
 ) -> dict[str, Any]:
+    validate_judge_identity(provider, model)
     system, user_prefix = adversarial_prompt(category)
     user = user_prefix + "REFERENCE:\n" + reference + "\n\nGENERATED:\n" + generated
     body = json.dumps(
         {
-            "model": MODEL,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "thinking": {"type": "enabled"},
-            "reasoning_effort": "high",
+            "model": model,
+            "max_tokens": 8192,
             "temperature": 0,
-            "stream": False,
+            "system": system,
+            "messages": [{"role": "user", "content": user}],
         }
     ).encode("utf-8")
     request = urllib.request.Request(
-        DEEPSEEK_URL,
+        ANTHROPIC_URL,
         data=body,
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        headers={
+            "x-api-key": api_key,
+            "anthropic-version": ANTHROPIC_VERSION,
+            "content-type": "application/json",
+        },
         method="POST",
     )
     last_error: Exception | None = None
@@ -640,7 +691,7 @@ def call_adversarial_grader(
         try:
             with urllib.request.urlopen(request, timeout=600) as response:
                 response_json = json.loads(response.read(8 * 1024 * 1024))
-            content = response_json["choices"][0]["message"]["content"]
+            content = _extract_anthropic_text(response_json)
             return validate_adversarial_result(parse_json_content(content), category)
         except (OSError, urllib.error.HTTPError, urllib.error.URLError, KeyError, ValueError, json.JSONDecodeError) as error:
             last_error = error
@@ -845,15 +896,19 @@ def main() -> None:
     parser.add_argument("--cases", default="")
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--judge-provider", default=JUDGE_PROVIDER)
+    parser.add_argument("--judge-model", default=MODEL)
+    parser.add_argument("--key-file", type=Path, default=ANTHROPIC_KEY_FILE)
     args = parser.parse_args()
+    validate_judge_identity(args.judge_provider, args.judge_model)
     corpus = json.loads(args.corpus.read_text(encoding="utf-8"))
     requested = {value.strip() for value in args.cases.split(",") if value.strip()}
     cases = [case for case in corpus["cases"] if not requested or case["caseId"] in requested]
     if requested - {case["caseId"] for case in cases}:
         raise ValueError(f"Unknown case IDs: {sorted(requested - {case['caseId'] for case in cases})}")
-    api_key = DEEPSEEK_KEY_FILE.read_text(encoding="utf-8").strip()
+    api_key = args.key_file.read_text(encoding="utf-8").strip()
     if not api_key:
-        raise RuntimeError("DeepSeek API key file is empty")
+        raise RuntimeError("Independent judge API key file is empty")
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     def run(case: dict[str, Any]) -> dict[str, Any]:

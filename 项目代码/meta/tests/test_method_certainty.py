@@ -195,6 +195,12 @@ def test_human_certainty_adjudication_completes_release_artifact(tmp_path: Path)
                 "rating": "serious",
                 "rationale": "Only three studies were available and selective non-publication cannot be excluded.",
             },
+            # A proportion's imprecision is judged against a decision threshold the reviewer declares (W2-1): no
+            # context-free width cut-off rates it by itself any more.
+            "imprecision": {
+                "rating": "no_concern",
+                "rationale": "The interval lies wholly below the 10% threshold that would change the screening decision.",
+            },
         },
     )
 
@@ -226,6 +232,10 @@ def test_completed_certainty_is_invalidated_when_same_result_ids_are_resynthesiz
             "publication_bias": {
                 "rating": "serious",
                 "rationale": "Selective non-publication cannot be excluded.",
+            },
+            "imprecision": {
+                "rating": "no_concern",
+                "rationale": "The interval lies wholly below the declared decision threshold.",
             },
         },
     )

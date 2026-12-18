@@ -60,6 +60,7 @@ BINDING_RELATIVE = 1e-12
 
 sys.path.insert(0, str(HERE.parent))
 from score_existing_methods import within_reference  # noqa: E402  (the Python port of tolerance.mjs, held to it by tolerance.test.mjs)
+import source_hygiene  # noqa: E402  (unified DOI/PMID/trial clustering & retraction/license hygiene)
 sys.path.insert(0, str(HERE))
 import method_conformance  # noqa: E402  (method conformance: which method a re-executed receipt ran, against the admissible list)
 
@@ -87,17 +88,14 @@ def load_corpus() -> list[dict]:
 def register(cases: list[dict], salt: str) -> dict:
     """Development or confirmation for each research family, by a salted hash, half of each family's research families each way.
 
-    A research family is the isolation unit: two cases of one publication cannot sit on both sides. The same input or the same
-    preserved source in two research families is refused, since that would carry one study across the split under two names."""
-    by_input, by_source = {}, {}
-    for case in cases:
-        if case.get('synthetic'):
-            continue
-        for index, key in ((by_input, sha(case['task']['input'])), (by_source, case['source'].get('doi') or case['source']['publicationId'])):
-            index.setdefault(key, set()).add(case['researchFamily'])
-    crossing = [sorted(v) for v in list(by_input.values()) + list(by_source.values()) if len(v) > 1]
-    if crossing:
-        raise ValueError(f'isolation_research_family_crossing: {crossing}')
+    A research family is the isolation unit: two cases of one publication cannot sit on both sides. Transitive links across DOI,
+    PMID, PMCID, trial/protocol registrations, cohort overlap IDs, alias spellings, or identical task inputs across distinct
+    research families are refused via source_hygiene.validate_family_isolation."""
+    non_synthetic = [case for case in cases if not case.get('synthetic')]
+    source_hygiene.validate_family_isolation(
+        non_synthetic,
+        input_digest_fn=lambda case: sha(case['task']['input']),
+    )
     roles = {}
     stratum = lambda c: 'probe' if c.get('synthetic') else 'reproduction' if c['kind'] in REPRODUCTION_KINDS else 'challenge'  # noqa: E731
     for family in FAMILIES:
@@ -565,13 +563,26 @@ def card_rule(cards: list[dict], case: dict, verified: set[str] | None):
 
 
 def check_cards(cards: list[dict], cases: list[dict], registration: dict) -> list[str]:
-    """Refusals that make a card unusable: learnt from a confirmation publication, quoting one, or carrying a reference value."""
+    """Refusals that make a card unusable: learnt from a confirmation, retracted, or unverified source, quoting confirmation, or carrying a reference value."""
     problems, roles = [], registration['roles']
     confirmation = [c for c in cases if roles.get(c['researchFamily']) == 'confirmation']
+    cases_by_family: dict[str, list[dict]] = {}
+    for case in cases:
+        cases_by_family.setdefault(case['researchFamily'], []).append(case)
     for card in cards:
         for family in card['learnedFrom']:
             if roles.get(family) != 'development':
                 problems.append(f'{card["id"]}: card_learnt_outside_development ({family})')
+            for source_case in cases_by_family.get(family, ()):
+                retraction = source_case.get('source', {}).get('retraction')
+                clearance = source_hygiene.check_retraction_clearance(
+                    retraction,
+                    synthetic=bool(source_case.get('synthetic')),
+                )
+                if not clearance['cleared']:
+                    code = 'card_learnt_from_retracted_source' if clearance['status'] in source_hygiene.REFUSED_RETRACTION else 'card_learnt_from_unverified_source'
+                    problems.append(f'{card["id"]}: {code} ({family}: {clearance["status"]})')
+                    break
         text = json.dumps({k: v for k, v in card.items() if k != 'digest'}, ensure_ascii=False)
         for case in confirmation:
             if case['researchFamily'] in text or case['id'] in text:
@@ -618,8 +629,9 @@ def answer(case: dict, arm: str, cards=None, verified=None, repeat: int = 0) -> 
     card, rule = card_rule(cards or [], case, verified) if arm == 'verified-method' else (None, None)
     record = {'caseId': case['id'], 'arm': arm, 'repeat': repeat, 'card': card['digest'] if card else None, 'cardId': card['id'] if card else None}
     try:
-        if arm == 'verified-method' and case['source'].get('retraction', {}).get('status') == 'retracted' and card_rule(cards or [], {**case, 'task': {'specification': {'code': {'sourceStatus': 'retracted'}}}}, verified)[1]:
-            raise Decline('retracted_source', 'the source is retracted')
+        retraction_status = (case.get('source', {}).get('retraction') or {}).get('status')
+        if arm == 'verified-method' and retraction_status in source_hygiene.REFUSED_RETRACTION:
+            raise Decline('retracted_source', f'the source retraction status is {retraction_status}')
         values, bindings, receipts = RUNNERS[case['family']](case, rule)
         record.update({'decision': 'compute', 'values': values, 'bindings': bindings, 'receipts': receipts})
     except Decline as decline:

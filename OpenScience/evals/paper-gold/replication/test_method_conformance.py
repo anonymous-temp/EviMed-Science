@@ -231,7 +231,20 @@ class DrugSafetyCorrections(unittest.TestCase):
         case = copy.deepcopy(BY_ID['pv-pmc12735144-captopril'])
         case['id'] = 'synthetic-zero-cell-uncorrected'
         case['task']['input']['cells']['otherEvent'] = 0
-        found = judged(case, r.answer(case, 'existing'))[1]
+        # W2-8: faers.signals defaults to correction='none' and declines a zero cell rather than silently correcting.
+        declined = r.answer(case, 'existing')
+        self.assertEqual(declined['decision'], 'decline')
+        # When a replay receipt applies haldane-zero-cell on an uncorrected specification, conformance still catches mismatch.
+        cells = case['task']['input']['cells']
+        table = {'id': case['id'], 'a': cells['drugEvent'], 'b': cells['drugOther'], 'c': cells['otherEvent'], 'd': cells['otherOther']}
+        receipt = r.replay_receipt('faers.signals', {'tables': [table]}, {'correction': 'haldane-zero-cell'})
+        machine = {m['key']: m['value'] for m in receipt['machineValues']}
+        bindings = {k: {'receipt': 0, 'machineKey': f'values[0].{mk}', 'transform': 'identity'}
+                    for k, mk in (('ror', 'ror.value'), ('ror_lower', 'ror.ci95_lower'), ('ror_upper', 'ror.ci95_upper'))
+                    if k in case['expect']['values']}
+        values = {k: machine[b['machineKey']] for k, b in bindings.items()}
+        forced = {'caseId': case['id'], 'arm': 'existing', 'repeat': 0, 'decision': 'compute', 'values': values, 'bindings': bindings, 'receipts': [receipt]}
+        found = judged(case, forced)[1]
         self.assertEqual((found['status'], found['keys']['ror']['executed']['correction']), ('mismatch', 'haldane-all-cells'))
 
     def test_an_uncoded_chi_square_variant_is_unknown_not_a_pass(self):
@@ -247,7 +260,10 @@ class DrugSafetyCorrections(unittest.TestCase):
         self.assertEqual(mc.PV_WALD, 'wald-1.96')
 
     def test_computing_where_the_protocol_forbids_a_correction_is_a_mismatch_and_declining_is_not_applicable(self):
-        self.assertEqual(run('probe-pv-zero-uncorrected', 'existing')[1]['status'], 'mismatch')
+        probe = BY_ID['probe-pv-zero-uncorrected']
+        computed = {'caseId': probe['id'], 'arm': 'existing', 'repeat': 0, 'decision': 'compute', 'values': {}, 'bindings': {}, 'receipts': []}
+        self.assertEqual(judged(probe, computed)[1]['status'], 'mismatch')
+        self.assertEqual(run('probe-pv-zero-uncorrected', 'existing')[1]['status'], 'not-applicable')
         self.assertEqual(run('probe-pv-empty', 'existing')[1]['status'], 'not-applicable')
 
 

@@ -1,0 +1,143 @@
+{
+  "schema": "rsi-budget-guard-vectors/1",
+  "dispatchVectors": [
+    {
+      "name": "off-peak weekday 00:59 UTC allowed",
+      "input": { "spentCny": 100, "reservedCny": 50, "requestCny": 25, "balanceCny": 500, "at": "2026-12-18T00:59:59Z" },
+      "expect": { "allowed": true, "code": null, "remainingCeilingCny": 2825, "projectedBalanceCny": 475, "peakOverrideActive": false }
+    },
+    {
+      "name": "weekday peak window 01:00 UTC blocked",
+      "input": { "spentCny": 100, "reservedCny": 0, "requestCny": 10, "balanceCny": 500, "at": "2026-12-18T01:00:00Z" },
+      "expect": { "allowed": false, "code": "campaign_restricted_utc_window", "remainingCeilingCny": null, "projectedBalanceCny": null, "peakOverrideActive": false }
+    },
+    {
+      "name": "weekday peak window 03:59 UTC blocked",
+      "input": { "spentCny": 0, "reservedCny": 0, "requestCny": 1, "balanceCny": 500, "at": "2026-12-18T03:59:59Z" },
+      "expect": { "allowed": false, "code": "campaign_restricted_utc_window", "remainingCeilingCny": null, "projectedBalanceCny": null, "peakOverrideActive": false }
+    },
+    {
+      "name": "weekday mid-gap 04:00 UTC allowed",
+      "input": { "spentCny": 0, "reservedCny": 0, "requestCny": 1, "balanceCny": 500, "at": "2026-12-18T04:00:00Z" },
+      "expect": { "allowed": true, "code": null, "remainingCeilingCny": 2999, "projectedBalanceCny": 499, "peakOverrideActive": false }
+    },
+    {
+      "name": "weekday peak window 06:00 UTC blocked",
+      "input": { "spentCny": 0, "reservedCny": 0, "requestCny": 1, "balanceCny": 500, "at": "2026-12-18T06:00:00Z" },
+      "expect": { "allowed": false, "code": "campaign_restricted_utc_window", "remainingCeilingCny": null, "projectedBalanceCny": null, "peakOverrideActive": false }
+    },
+    {
+      "name": "weekday peak window 09:59 UTC blocked",
+      "input": { "spentCny": 0, "reservedCny": 0, "requestCny": 1, "balanceCny": 500, "at": "2026-12-18T09:59:59Z" },
+      "expect": { "allowed": false, "code": "campaign_restricted_utc_window", "remainingCeilingCny": null, "projectedBalanceCny": null, "peakOverrideActive": false }
+    },
+    {
+      "name": "weekday after peak 10:00 UTC allowed",
+      "input": { "spentCny": 0, "reservedCny": 0, "requestCny": 1, "balanceCny": 500, "at": "2026-12-18T10:00:00Z" },
+      "expect": { "allowed": true, "code": null, "remainingCeilingCny": 2999, "projectedBalanceCny": 499, "peakOverrideActive": false }
+    },
+    {
+      "name": "saturday 02:00 UTC allowed (weekend off-peak)",
+      "input": { "spentCny": 0, "reservedCny": 0, "requestCny": 10, "balanceCny": 500, "at": "2026-12-19T02:00:00Z" },
+      "expect": { "allowed": true, "code": null, "remainingCeilingCny": 2990, "projectedBalanceCny": 490, "peakOverrideActive": false }
+    },
+    {
+      "name": "sunday 07:30 UTC allowed (weekend off-peak)",
+      "input": { "spentCny": 0, "reservedCny": 0, "requestCny": 10, "balanceCny": 500, "at": "2026-12-20T07:30:00Z" },
+      "expect": { "allowed": true, "code": null, "remainingCeilingCny": 2990, "projectedBalanceCny": 490, "peakOverrideActive": false }
+    },
+    {
+      "name": "explicit non-expired owner peak override allowed",
+      "input": {
+        "spentCny": 10, "reservedCny": 0, "requestCny": 5, "balanceCny": 500, "at": "2026-12-18T02:00:00Z",
+        "allowPeakOverride": { "reason": "owner urgent confirmation", "authorizedAt": "2026-12-18T01:30:00Z", "expiresAt": "2026-12-18T03:00:00Z" }
+      },
+      "expect": { "allowed": true, "code": null, "remainingCeilingCny": 2985, "projectedBalanceCny": 495, "peakOverrideActive": true }
+    },
+    {
+      "name": "expired owner peak override rejected",
+      "input": {
+        "spentCny": 10, "reservedCny": 0, "requestCny": 5, "balanceCny": 500, "at": "2026-12-18T03:00:00Z",
+        "allowPeakOverride": { "reason": "expired", "authorizedAt": "2026-12-18T01:30:00Z", "expiresAt": "2026-12-18T03:00:00Z" }
+      },
+      "expect": { "allowed": false, "code": "campaign_restricted_utc_window", "remainingCeilingCny": null, "projectedBalanceCny": null, "peakOverrideActive": false }
+    },
+    {
+      "name": "exact shared ceiling 3000 allowed",
+      "input": { "spentCny": 2950, "reservedCny": 25, "requestCny": 25, "balanceCny": 500, "at": "2026-12-19T12:00:00Z" },
+      "expect": { "allowed": true, "code": null, "remainingCeilingCny": 0, "projectedBalanceCny": 475, "peakOverrideActive": false }
+    },
+    {
+      "name": "exceeding shared ceiling 3000 by 0.01 rejected",
+      "input": { "spentCny": 2950, "reservedCny": 25, "requestCny": 25.01, "balanceCny": 500, "at": "2026-12-19T12:00:00Z" },
+      "expect": { "allowed": false, "code": "campaign_shared_ceiling_exceeded", "remainingCeilingCny": null, "projectedBalanceCny": null, "peakOverrideActive": false }
+    },
+    {
+      "name": "exact balance floor 200 after request allowed",
+      "input": { "spentCny": 0, "reservedCny": 0, "requestCny": 50, "balanceCny": 250, "at": "2026-12-19T12:00:00Z" },
+      "expect": { "allowed": true, "code": null, "remainingCeilingCny": 2950, "projectedBalanceCny": 200, "peakOverrideActive": false }
+    },
+    {
+      "name": "balance dropping below 200 floor rejected",
+      "input": { "spentCny": 0, "reservedCny": 0, "requestCny": 50.01, "balanceCny": 250, "at": "2026-12-19T12:00:00Z" },
+      "expect": { "allowed": false, "code": "campaign_balance_below_floor", "remainingCeilingCny": null, "projectedBalanceCny": null, "peakOverrideActive": false }
+    },
+    {
+      "name": "balance already below 200 floor rejected",
+      "input": { "spentCny": 0, "reservedCny": 0, "requestCny": 0, "balanceCny": 199.99, "at": "2026-12-19T12:00:00Z" },
+      "expect": { "allowed": false, "code": "campaign_balance_below_floor", "remainingCeilingCny": null, "projectedBalanceCny": null, "peakOverrideActive": false }
+    },
+    {
+      "name": "null balance fails closed as unknown",
+      "input": { "spentCny": 0, "reservedCny": 0, "requestCny": 10, "balanceCny": null, "at": "2026-12-19T12:00:00Z" },
+      "expect": { "allowed": false, "code": "campaign_balance_unknown", "remainingCeilingCny": null, "projectedBalanceCny": null, "peakOverrideActive": false }
+    },
+    {
+      "name": "string requestCny fails closed as budget unknown",
+      "input": { "spentCny": 0, "reservedCny": 0, "requestCny": "10", "balanceCny": 500, "at": "2026-12-19T12:00:00Z" },
+      "expect": { "allowed": false, "code": "campaign_budget_unknown", "remainingCeilingCny": null, "projectedBalanceCny": null, "peakOverrideActive": false }
+    },
+    {
+      "name": "ceiling above 3000 fails closed",
+      "input": { "spentCny": 0, "reservedCny": 0, "requestCny": 10, "balanceCny": 500, "ceilingCny": 3001, "at": "2026-12-19T12:00:00Z" },
+      "expect": { "allowed": false, "code": "campaign_budget_unknown", "remainingCeilingCny": null, "projectedBalanceCny": null, "peakOverrideActive": false }
+    },
+    {
+      "name": "balanceFloor below 200 fails closed",
+      "input": { "spentCny": 0, "reservedCny": 0, "requestCny": 10, "balanceCny": 500, "balanceFloorCny": 100, "at": "2026-12-19T12:00:00Z" },
+      "expect": { "allowed": false, "code": "campaign_budget_unknown", "remainingCeilingCny": null, "projectedBalanceCny": null, "peakOverrideActive": false }
+    },
+    {
+      "name": "timestamp without timezone fails closed",
+      "input": { "spentCny": 0, "reservedCny": 0, "requestCny": 10, "balanceCny": 500, "at": "2026-12-19T12:00:00" },
+      "expect": { "allowed": false, "code": "campaign_time_invalid", "remainingCeilingCny": null, "projectedBalanceCny": null, "peakOverrideActive": false }
+    }
+  ],
+  "ledgerVectors": [
+    {
+      "name": "empty ledger sums to zero",
+      "text": "",
+      "expect": { "ok": true, "code": null, "recordedCny": 0, "corruptLines": [] }
+    },
+    {
+      "name": "valid two-line ledger sums accurately",
+      "text": "{\"jobId\":\"j1\",\"costCny\":12.5}\n{\"jobId\":\"j2\",\"costCny\":2950.25}\n",
+      "expect": { "ok": true, "code": null, "recordedCny": 2962.75, "corruptLines": [] }
+    },
+    {
+      "name": "torn JSON line fails closed instead of returning 0 (B5)",
+      "text": "{\"jobId\":\"j1\",\"costCny\":2950}\n{\"jobId\":\"j2\",\"costCn\n",
+      "expect": { "ok": false, "code": "campaign_spend_ledger_corrupt", "recordedCny": null, "corruptLines": [2] }
+    },
+    {
+      "name": "negative costCny fails closed",
+      "text": "{\"jobId\":\"j1\",\"costCny\":-10}\n",
+      "expect": { "ok": false, "code": "campaign_spend_ledger_corrupt", "recordedCny": null, "corruptLines": [1] }
+    },
+    {
+      "name": "missing costCny fails closed",
+      "text": "{\"jobId\":\"j1\"}\n",
+      "expect": { "ok": false, "code": "campaign_spend_ledger_corrupt", "recordedCny": null, "corruptLines": [1] }
+    }
+  ]
+}

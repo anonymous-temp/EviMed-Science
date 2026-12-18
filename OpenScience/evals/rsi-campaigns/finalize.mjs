@@ -96,6 +96,106 @@ export async function finalizeCampaign({completed,manifest,inputs,files,evidence
  await incident();
  return {...await signRsiCampaignBundle({manifest:published,files,keyId:publisher.keyId,signer:publisher.sign}),evaluatorReceipt};
 }
+
+export const PLUG_PROMOTION_SCHEMA='rsi-plug-promotion-v1';
+export const PLUG_PROMOTION_SURFACES=Object.freeze(['tool-patch','capability-skill']);
+const toPublicKey=key=>key instanceof KeyObject?key:createPublicKey(key);
+const safeRelPath=p=>typeof p==='string'&&p.length>0&&!isAbsolute(p)&&!p.startsWith('..')&&!p.includes('/../')&&!p.includes('\\')&&!/[\0\r\n]/.test(p);
+
+/**
+ * Dual-key Ed25519 signed promotion envelope for `tool-patch` and `capability-skill` plugs.
+ * Enforces G >= 25 (`decision.productionPromotionEligible === true`), zero always-on context bloat
+ * (`alwaysOnCharDelta === 0`), distinct evaluator & publisher Ed25519 keys, RFC 8785 canonical file digests,
+ * and shadow/PR-only delivery (`autoImport: false`: never auto-rewriting production).
+ */
+export async function finalizePlugPromotion({bundleId,campaignId,surface,toolId,capabilityVersion,files,decision,report,registration,verification,alwaysOnCharDelta=0,solverModel,improvers=[],judges=[],expiresAt,now=new Date().toISOString(),evaluator,publisher}) {
+ if(!PLUG_PROMOTION_SURFACES.includes(surface))fail('campaign_plug_surface_invalid');
+ if(typeof bundleId!=='string'||!bundleId.trim()||typeof campaignId!=='string'||!campaignId.trim()||typeof toolId!=='string'||!toolId.trim()||typeof capabilityVersion!=='string'||!capabilityVersion.trim())fail('campaign_finalization_input_invalid');
+ if(!Number.isFinite(alwaysOnCharDelta)||alwaysOnCharDelta!==0)fail('campaign_always_on_bloat');
+ if(!Number.isFinite(Date.parse(now))||!Number.isFinite(Date.parse(expiresAt))||Date.parse(expiresAt)<=Date.parse(now))fail('campaign_bundle_expired');
+ if(decision?.schema!=='paper-replication-decision/2'||decision.productionPromotionEligible!==true||(decision.refusals??[]).length>0||!(decision.productionPromotableTracks??[]).includes(toolId))fail('campaign_promotion_not_eligible');
+ if(!Array.isArray(files)||!files.length||files.some(f=>!safeRelPath(f?.path)||typeof f?.content!=='string'))fail('campaign_plug_files_invalid');
+ const sortedFiles=[...files].sort((a,b)=>a.path.localeCompare(b.path,'en'));
+ if(new Set(sortedFiles.map(f=>f.path)).size!==sortedFiles.length)fail('campaign_plug_files_invalid');
+ if(!publisher||!evaluator||!publisher.keyId||!evaluator.keyId||publisher.keyId===evaluator.keyId)fail('campaign_evaluator_not_independent');
+ const pubKey=toPublicKey(publisher.publicKey), evalKey=toPublicKey(evaluator.publicKey);
+ if(pubKey.asymmetricKeyType!=='ed25519'||evalKey.asymmetricKeyType!=='ed25519'||pubKey.export({type:'spki',format:'der'}).equals(evalKey.export({type:'spki',format:'der'})))fail('campaign_evaluator_not_independent');
+
+ const fileManifest=sortedFiles.map(f=>({path:f.path,sha256:sha(Buffer.from(f.content,'utf8')),bytes:Buffer.byteLength(f.content,'utf8')}));
+ const digests={
+  filesDigest:rsiDigest(fileManifest),
+  decisionDigest:rsiDigest(decision),
+  reportDigest:rsiDigest(report),
+  registrationDigest:rsiDigest(registration),
+  verificationDigest:rsiDigest(verification),
+ };
+ const manifest={
+  schema:PLUG_PROMOTION_SCHEMA,
+  bundleId,
+  campaignId,
+  surface,
+  toolId,
+  capabilityVersion,
+  deliveryMode:'shadow-pr-only',
+  autoImport:false,
+  alwaysOnCharDelta:0,
+  createdAt:now,
+  expiresAt,
+  models:{solver:solverModel??null,improvers,judges},
+  qualification:{
+   decisionSchema:decision.schema,
+   productionPromotionEligible:true,
+   productionPromotableTracks:decision.productionPromotableTracks,
+   minimumGroups:decision.comparison?.minimumGroups??25,
+  },
+  files:fileManifest,
+  digests,
+ };
+ const canonicalManifest=canonicalRsiJson(manifest);
+ const evaluatorSignature=Buffer.from(await evaluator.sign(Buffer.from(`evimed-rsi-plug-evaluator-v1\n${evaluator.keyId}\n${canonicalManifest}`))).toString('base64');
+ const evaluatorReceipt={keyId:evaluator.keyId,payload:canonicalManifest,signature:evaluatorSignature};
+ const publisherPayload=canonicalRsiJson({manifest,evaluatorReceipt});
+ const publisherSignature=Buffer.from(await publisher.sign(Buffer.from(`evimed-rsi-plug-publisher-v1\n${publisher.keyId}\n${publisherPayload}`))).toString('base64');
+ return {
+  schema:PLUG_PROMOTION_SCHEMA,
+  manifest,
+  files:sortedFiles,
+  evaluatorReceipt,
+  publisherSignature:{keyId:publisher.keyId,signature:publisherSignature},
+ };
+}
+
+/** Verify a `rsi-plug-promotion-v1` envelope against pinned Evaluator & Publisher Ed25519 public keys. Fails closed on any 1-bit tamper. */
+export function verifyPlugPromotion(envelope,{evaluatorPublicKey,publisherPublicKey,now=new Date().toISOString()}) {
+ try {
+  if(!envelope||envelope.schema!==PLUG_PROMOTION_SCHEMA||envelope.manifest?.schema!==PLUG_PROMOTION_SCHEMA)return {ok:false,reason:'plug_promotion_schema_invalid'};
+  const m=envelope.manifest;
+  if(!PLUG_PROMOTION_SURFACES.includes(m.surface))return {ok:false,reason:'plug_promotion_surface_invalid'};
+  if(m.alwaysOnCharDelta!==0)return {ok:false,reason:'plug_promotion_always_on_bloat'};
+  if(m.autoImport!==false||m.deliveryMode!=='shadow-pr-only')return {ok:false,reason:'plug_promotion_delivery_mode_invalid'};
+  if(m.qualification?.productionPromotionEligible!==true)return {ok:false,reason:'plug_promotion_not_eligible'};
+  if(!Number.isFinite(Date.parse(now))||!Number.isFinite(Date.parse(m.expiresAt))||Date.parse(m.expiresAt)<=Date.parse(now))return {ok:false,reason:'plug_promotion_expired'};
+  const evalKey=toPublicKey(evaluatorPublicKey), pubKey=toPublicKey(publisherPublicKey);
+  if(evalKey.asymmetricKeyType!=='ed25519'||pubKey.asymmetricKeyType!=='ed25519'||evalKey.export({type:'spki',format:'der'}).equals(pubKey.export({type:'spki',format:'der'})))return {ok:false,reason:'plug_promotion_keys_not_independent'};
+  if(!envelope.evaluatorReceipt?.keyId||!envelope.publisherSignature?.keyId||envelope.evaluatorReceipt.keyId===envelope.publisherSignature.keyId)return {ok:false,reason:'plug_promotion_keys_not_independent'};
+
+  const sortedFiles=[...(envelope.files??[])].sort((a,b)=>String(a?.path??'').localeCompare(String(b?.path??''),'en'));
+  if(!sortedFiles.length||sortedFiles.length!==(m.files?.length??0))return {ok:false,reason:'plug_promotion_files_tampered'};
+  const recomputed=sortedFiles.map(f=>({path:f.path,sha256:sha(Buffer.from(String(f.content),'utf8')),bytes:Buffer.byteLength(String(f.content),'utf8')}));
+  if(rsiDigest(recomputed)!==m.digests?.filesDigest||canonicalRsiJson(recomputed)!==canonicalRsiJson(m.files))return {ok:false,reason:'plug_promotion_files_tampered'};
+
+  const canonicalManifest=canonicalRsiJson(m);
+  if(envelope.evaluatorReceipt.payload!==canonicalManifest)return {ok:false,reason:'plug_promotion_evaluator_payload_tampered'};
+  const evalOk=verify(null,Buffer.from(`evimed-rsi-plug-evaluator-v1\n${envelope.evaluatorReceipt.keyId}\n${canonicalManifest}`),evalKey,Buffer.from(envelope.evaluatorReceipt.signature,'base64'));
+  if(!evalOk)return {ok:false,reason:'plug_promotion_evaluator_signature_invalid'};
+  const pubPayload=canonicalRsiJson({manifest:m,evaluatorReceipt:envelope.evaluatorReceipt});
+  const pubOk=verify(null,Buffer.from(`evimed-rsi-plug-publisher-v1\n${envelope.publisherSignature.keyId}\n${pubPayload}`),pubKey,Buffer.from(envelope.publisherSignature.signature,'base64'));
+  if(!pubOk)return {ok:false,reason:'plug_promotion_publisher_signature_invalid'};
+  return {ok:true,bundleDigest:rsiDigest(envelope)};
+ } catch {
+  return {ok:false,reason:'plug_promotion_verification_error'};
+ }
+}
 /** `ownerMount` is the directory the owner's records must sit under; only a test passes another (the command line never does). */
 export async function finalizeCli(configPath,{ownerMount='/run/rsi-lab/'}={}) {
  const c=await readRsiDeploymentRecord(configPath);

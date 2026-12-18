@@ -44,13 +44,26 @@ METHOD_INPUTS = {
         "note": "two or more studies with distinct ids; yi is a study's effect on the analysis scale (the natural log "
                 "for OR, RR, HR, IRR) and vi its variance, above 0. Two studies are pooled with their own estimated "
                 "between-study variance (that estimate is very imprecise at two); a prediction interval needs three "
-                "studies and is withheld below that, with the reason",
+                "studies and is withheld below that, with the reason. DerSimonian-Laird with a Wald interval only: an "
+                "input naming another model is declined; use meta.re",
+    },
+    "meta.re": {
+        "input": {"studies": [{"id": "s1", "label": "Study 1", "yi": 0.12, "vi": 0.04},
+                              {"id": "s2", "label": "Study 2", "yi": 0.3, "vi": 0.09}],
+                  "effectMeasure": ("MD", "SMD", "RD", "OR", "RR", "HR", "IRR"), "outcome": "Outcome",
+                  "model": ("reml_hksj", "reml_wald", "dl_hksj", "dl_wald", "fixed")},
+        "note": "pooling with a named model: reml_hksj (REML tau-squared, Hartung-Knapp-Sidik-Jonkman t interval floored "
+                "at the ordinary one) suits a few studies; reml_wald, dl_hksj, dl_wald, or fixed (inverse variance). yi on "
+                "the analysis scale (natural log for ratios), vi above 0; a prediction interval from three studies, "
+                "withheld below that with the reason",
     },
     "faers.signals": {
         "input": {"tables": [{"id": "T1", "a": 10, "b": 90, "c": 20, "d": 1880}]},
         "note": "2x2 counts, integers of 0 or more, one table per id: a the drug with the event, b the drug with other "
-                "events, c other drugs with the event, d other drugs with other events",
-        "parameters": {"optional": ("yates", "correctZeroCells")},
+                "events, c other drugs with the event, d other drugs with other events. No continuity correction unless "
+                "parameters.correction names one: a zero-cell table is then reported not estimable. Each panel carries "
+                "the shrunk IC with IC025 and, for several tables, Benjamini-Hochberg q values",
+        "parameters": {"optional": ("yates", "correctZeroCells", "correction")},
     },
     "bibliometric.network": {
         "input": {"edges": [{"source": "A", "target": "B", "weight": 2, "source_freq": 8, "target_freq": 7}]},
@@ -93,6 +106,40 @@ METHOD_INPUTS = {
 }
 
 METHOD_INPUTS.update({
+    "mr.power": {
+        "input": {"scenario": (
+            {"outcome": ("continuous",), "sampleSize": 50000, "r2": 0.02, "causalEffect": 0.1, "alpha?": 0.05},
+            {"outcome": ("binary",), "sampleSize": 50000, "caseFraction": 0.3, "r2": 0.02, "oddsRatio": 1.2, "alpha?": 0.05},
+            {"outcome": ("continuous",), "sampleSize": 50000, "meanF": 40, "instruments": 10, "exposureSampleSize": 100000,
+             "targetPower": 0.8},
+        )},
+        "also": ({"scenario": {"outcome": "binary", "sampleSize": 50000, "caseFraction": 0.3, "r2": 0.02, "causalEffect": 0.18}},
+                 {"scenario": {"outcome": "binary", "sampleSize": 50000, "caseFraction": 0.3, "r2": 0.02, "targetPower": 0.8}}),
+        "note": "power to detect a stated causal effect (per SD of exposure; outcome SD units, or log odds / oddsRatio for a "
+                "binary outcome with its case fraction), or with targetPower the minimum detectable effect; never power "
+                "without an effect. Instrument strength as R-squared, or mean F with the instrument count and exposure "
+                "sample (Brion 2013; Burgess 2014)",
+    },
+    "mr.overlap_bias": {
+        "input": {"overlapFraction": 0.5, "meanF": 30, "observationalEstimate": 0.3, "causalEstimate?": 0},
+        "note": "approximate bias of a two-sample IVW estimate towards the observational association when the samples "
+                "overlap: overlap x (observational - causal) / mean F (Burgess, Davies & Thompson 2016); causalEstimate "
+                "defaults to the null",
+    },
+    "review.consistency": {
+        "input": {"items": [(
+            {"id": "r1", "kind": ("test",), "test": ("t", "F", "chi2", "z", "r"), "statistic": 2.2, "df1?": 30, "df2?": 2,
+             "reportedP": 0.04, "comparison?": ("=", "<", ">")},
+            {"id": "r2", "kind": ("ci_p",), "scale": ("ratio", "difference"), "estimate": 0.81, "ciLow": 0.7,
+             "ciHigh": 0.94, "reportedP": 0.005, "comparison?": ("=", "<", ">")},
+            {"id": "r3", "kind": ("grim",), "mean": 5.19, "n": 28, "items?": 1, "decimals?": 2},
+            {"id": "r4", "kind": ("percent",), "numerator": 17, "denominator": 46, "percent": 37.0, "decimals?": 1},
+        )]},
+        "note": "printed statistics a reader extracted, checked by code: P from a test statistic and its df (statcheck), "
+                "P against a 95% interval (Altman-Bland), a mean of integer data against n (GRIM), a percentage against "
+                "its count. Each item is consistent, inconsistent or not_checkable (a missing df is not checkable); "
+                "zero items is reported as zero checked",
+    },
     "design.simulate": {
         "input": {"scenario": {"design": {"kind": "two_arm_fixed", "nTreat": 100, "nControl?": 100},
             "endpoint": {"type": "binary"}, "truth": {"controlRate": 0.3, "treatmentRate": 0.5},
@@ -282,7 +329,8 @@ REFUSAL_REASONS = {
     "replay_duplicate_study_ids": "Two studies share an id, so the same study would be counted twice; give each study one row.",
     "replay_nonpositive_variance": "A study variance is zero or negative; each vi must be above 0.",
     "replay_nonfinite_value": "A value is not a finite number (NaN or infinity); a missing value must be left out or supplied, not passed on.",
-    "replay_not_estimable": "A table has a zero cell and correctZeroCells is false, so its ratios are not estimable.",
+    "replay_not_estimable": "Every table has a zero cell and no continuity correction was named, so no ratio is estimable.",
+    "replay_estimator_not_dl": "meta.dl runs DerSimonian-Laird with a Wald interval only; for another model use meta.re.",
     "replay_duplicate_table_ids": "Two tables share an id, so the same pair would be counted twice; give each pair one table.",
     "replay_empty_table": "A table has no reports at all (a, b, c and d are all 0).",
     "replay_duplicate_edges": "The same pair of nodes appears twice, and the graph would silently keep only one of the counts.",
@@ -348,8 +396,9 @@ def describe(method=None):
 
 
 FAMILIES = (
-    ("meta.", "random-effects pooling"), ("evidence.", "pooling with cross-checks, Kaplan-Meier reconstruction, network, "
+    ("meta.", "pooling"), ("evidence.", "pooling with cross-checks, Kaplan-Meier reconstruction, network, "
      "dose-response, shrinkage"), ("faers.", "disproportionality"), ("bibliometric.", "co-occurrence network"),
+    ("mr.", "MR power, sample-overlap bias"), ("review.", "reporting consistency"),
     ("design.", "sample size, power, simulation, assurance, grid, PROCOVA, confirmatory, dose finding, Bayesian, win ratio"),
     ("comparator.", "E-value, MAP prior, negative control, tipping point, bias analysis, borrowing"),
     ("accrual.", "accrual forecast"), ("population.", "simulated populations from stated distributions or published baselines"),
@@ -376,7 +425,9 @@ def tool_definitions():
                              "description": "bibliometric.network, required: the graph keeps this many of the most frequent nodes."},
                 "yates": {"type": "boolean", "description": "faers.signals: Yates-correct the chi-square (default false)."},
                 "correctZeroCells": {"type": "boolean",
-                                     "description": "faers.signals: add 0.5 to every cell of a table that has a zero (default true); false fails the calculation on such a table."}}},
+                                     "description": "faers.signals, older spelling: true is correction haldane-zero-cell, false none."},
+                "correction": {"type": "string", "enum": ["none", "haldane-zero-cell", "haldane-all-cells"],
+                               "description": "faers.signals continuity correction (default none: a zero-cell table is not estimable)."}}},
             "requestId": {"type": "string", "minLength": 1, "maxLength": 160},
             "jobId": {"type": "string", "minLength": 1, "maxLength": 160},
             "templatePath": {"type": "string", "minLength": 1, "maxLength": 2048,
@@ -504,6 +555,8 @@ def calculate(arguments, execution_context=None):
             raise ResearchCalculateError("result_input_invalid", "maxNodes must be between 1 and 500.")
         if any(type(parameters[key]) is not bool for key in {"yates", "correctZeroCells"} & set(parameters)):
             raise ResearchCalculateError("result_input_invalid", "Signal options must be booleans.")
+        if "correction" in parameters and parameters["correction"] not in ("none", "haldane-zero-cell", "haldane-all-cells"):
+            raise ResearchCalculateError("result_input_invalid", "correction is none, haldane-zero-cell or haldane-all-cells.")
         payload.setdefault("requestId", "calculate-" + hashlib.sha256((context["sessionId"] + ":" + context["callId"]).encode()).hexdigest())
         if not isinstance(payload["requestId"], str) or not _ID.fullmatch(payload["requestId"]):
             raise ResearchCalculateError("result_input_invalid", "Invalid calculation request identifier.")

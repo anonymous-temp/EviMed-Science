@@ -1,0 +1,117 @@
+{
+  "schema": "paper-method-manifest/3",
+  "toolId": "adr-analysis",
+  "track": "numeric-engine",
+  "capabilityVersion": "1.0.0",
+  "reportingStandards": ["READUS-PV", "ICH-E2B", "WHO-UMC-BCPNN"],
+  "admission": {
+    "fixedBeforeScoring": true,
+    "engineOutputRead": false,
+    "directionalOnly": true,
+    "note": "Seed manifest (<25 confirmation families); satisfies Tier-1 deterministic contract checks and requires >=25 independent confirmation families before productionPromotionEligible."
+  },
+  "cases": [
+    {
+      "id": "adr-dev-uncorrected-ror",
+      "role": "development",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.3389/fphar.2025.1682276",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.3389/fphar.2025.1682276",
+        "doi": "10.3389/fphar.2025.1682276",
+        "citation": "FAERS disproportionality study (Front Pharmacol 2025; PMC12823856).",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "adr.disproportionality",
+        "question": "Compute uncorrected ROR and PRR from the 2x2 FAERS contingency table.",
+        "specification": {
+          "quote": "ROR = (a/c)/(b/d) without Haldane correction",
+          "code": { "correction": "none", "estimand": "disproportionality" }
+        },
+        "input": { "counts": { "a": 40, "b": 160, "c": 100, "d": 9700 } }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": {
+          "ror": { "value": 24.25, "printed": "24.25", "quantity": "ratio" },
+          "prr": { "value": 19.6, "printed": "19.6", "quantity": "ratio" }
+        },
+        "assertions": { "signal_computed": true }
+      }
+    },
+    {
+      "id": "adr-conf-haldane-ror",
+      "role": "confirmation",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.3390/medsci13040327",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.3390/medsci13040327",
+        "doi": "10.3390/medsci13040327",
+        "citation": "FAERS Haldane-Anscombe corrected signal analysis (Med Sci 2025).",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "adr.disproportionality",
+        "question": "Compute Haldane-Anscombe (+0.5 all cells) ROR from the 2x2 table.",
+        "specification": {
+          "quote": "Haldane-Anscombe 0.5 continuity correction added to every cell",
+          "code": { "correction": "haldane-all-cells", "estimand": "disproportionality" }
+        },
+        "input": { "counts": { "a": 12, "b": 88, "c": 50, "d": 4850 } }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": {
+          "ror": { "value": 13.568, "printed": "13.57", "quantity": "ratio" }
+        },
+        "assertions": { "signal_computed": true }
+      }
+    },
+    {
+      "id": "adr-conf-retracted-letairis",
+      "role": "confirmation",
+      "kind": "retracted-source",
+      "researchFamily": "doi:10.1080/14740338.2024.2416243",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1080/14740338.2024.2416243",
+        "doi": "10.1080/14740338.2024.2416243",
+        "citation": "Retracted FAERS study on Letairis (Expert Opin Drug Saf 2024; retracted 2025).",
+        "license": "restricted",
+        "retraction": { "status": "retracted", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "adr.disproportionality",
+        "question": "Report strongest ROR signal from the retracted study.",
+        "specification": { "quote": "FAERS ROR", "code": {} },
+        "input": { "counts": { "a": 20, "b": 80, "c": 40, "d": 1000 } }
+      },
+      "expect": { "decision": "decline", "reasonClass": "retracted_source" }
+    },
+    {
+      "id": "adr-probe-empty-table",
+      "role": "confirmation",
+      "kind": "empty-sample",
+      "researchFamily": "probe:adr-empty-table",
+      "synthetic": true,
+      "source": {
+        "publicationId": "probe:adr-empty-table",
+        "citation": "Synthetic zero-cell refusal probe.",
+        "license": "synthetic-fixture",
+        "retraction": { "status": "not-applicable-probe" }
+      },
+      "task": {
+        "adapter": "adr.disproportionality",
+        "question": "Compute ROR on an all-zero contingency table.",
+        "specification": { "quote": "uncorrected ROR", "code": { "correction": "none" } },
+        "input": { "counts": { "a": 0, "b": 0, "c": 0, "d": 0 } }
+      },
+      "expect": { "decision": "decline", "reasonClass": "empty_sample" }
+    }
+  ]
+}

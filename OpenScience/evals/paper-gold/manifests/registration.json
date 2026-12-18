@@ -1,0 +1,107 @@
+{
+  "corpusDigest": "9d4a429efc537fc5351f42b1aa2725e268c53ce9195611c51b93b6b08664aa02",
+  "counts": {
+    "adr-analysis": {
+      "confirmation": 3,
+      "development": 1
+    },
+    "bibliometric-analysis": {
+      "confirmation": 3,
+      "development": 1
+    },
+    "clinical-evidence-synthesis": {
+      "confirmation": 4,
+      "development": 1
+    },
+    "comprehensive-drug-evaluation": {
+      "confirmation": 4,
+      "development": 1
+    },
+    "drug-selection": {
+      "confirmation": 3,
+      "development": 1
+    },
+    "mendelian-randomization": {
+      "confirmation": 3,
+      "development": 1
+    },
+    "meta-analysis": {
+      "confirmation": 3,
+      "development": 1
+    },
+    "off-label-analysis": {
+      "confirmation": 3,
+      "development": 1
+    },
+    "peer-review": {
+      "confirmation": 3,
+      "development": 1
+    },
+    "research-grant-development": {
+      "confirmation": 3,
+      "development": 1
+    },
+    "research-topic-selection": {
+      "confirmation": 3,
+      "development": 1
+    },
+    "statistical-analysis": {
+      "confirmation": 3,
+      "development": 1
+    }
+  },
+  "roles": {
+    "book:cooper-hedges-valentine-2009-ch16": "development",
+    "book:lotka-1926-scientific-productivity": "development",
+    "doi:10.1000/retracted-biblio-2025": "confirmation",
+    "doi:10.1000/retracted-cde-2025": "confirmation",
+    "doi:10.1000/retracted-ces-2025": "confirmation",
+    "doi:10.1000/retracted-drugsel-2025": "confirmation",
+    "doi:10.1000/retracted-grant-2025": "confirmation",
+    "doi:10.1000/retracted-meta-2025": "confirmation",
+    "doi:10.1000/retracted-mr-2025": "confirmation",
+    "doi:10.1000/retracted-offlabel-2025": "confirmation",
+    "doi:10.1000/retracted-peer-2025": "confirmation",
+    "doi:10.1000/retracted-stats-2025": "confirmation",
+    "doi:10.1000/retracted-topic-2025": "confirmation",
+    "doi:10.1001/jama.2012.87802": "confirmation",
+    "doi:10.1002/jrsm.1540": "confirmation",
+    "doi:10.1004/quickguide2.2023.447": "confirmation",
+    "doi:10.1007/s10654-015-0011-z": "confirmation",
+    "doi:10.1016/j.jclinepi.2013.09.007": "confirmation",
+    "doi:10.1016/j.joi.2023.101420": "confirmation",
+    "doi:10.1056/nejm198907203210301": "confirmation",
+    "doi:10.1080/14740338.2024.2416243": "confirmation",
+    "doi:10.1093/biomet/6.1.1": "development",
+    "doi:10.1111/j.2517-6161.1995.tb02031.x": "confirmation",
+    "doi:10.1136/bmj.317.7168.1309": "development",
+    "doi:10.1136/bmj.c332": "development",
+    "doi:10.1136/bmj.d2304": "development",
+    "doi:10.1161/atvbaha.109.201020": "development",
+    "doi:10.1371/journal.pmed.0040296": "confirmation",
+    "doi:10.13748/j.cnki.issn1007-7693.20232049": "development",
+    "doi:10.3389/fphar.2025.1682276": "development",
+    "doi:10.3390/medsci13040327": "confirmation",
+    "doi:10.3969/nmpa.metformin.2024": "confirmation",
+    "doi:10.3969/t.gdpa.1.2021": "development",
+    "doi:10.6039/jak.bibliographic.guard.2024": "confirmation",
+    "doi:10.6039/jak.comprehensive.2024": "confirmation",
+    "doi:10.6039/nhc.comprehensive.2021": "development",
+    "doi:10.7326/0003-4819-158-3-201302050-00583": "confirmation",
+    "doi:10.7326/m18-0850": "development",
+    "probe:adr-empty-table": "confirmation",
+    "probe:biblio-empty-corpus": "confirmation",
+    "probe:cde-empty-payload": "confirmation",
+    "probe:ces-empty-claims": "confirmation",
+    "probe:drugsel-empty-payload": "confirmation",
+    "probe:grant-empty-judgements": "confirmation",
+    "probe:meta-single-study": "confirmation",
+    "probe:mr-empty-variants": "confirmation",
+    "probe:offlabel-empty-regimens": "confirmation",
+    "probe:peer-empty-judgements": "confirmation",
+    "probe:stats-empty-pvalues": "confirmation",
+    "probe:topic-empty-records": "confirmation"
+  },
+  "salt": "paper-method-manifest-v3-2026-12-18",
+  "schema": "paper-method-registration/3"
+}

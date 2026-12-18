@@ -206,6 +206,26 @@ class DetailedFidelityTests(unittest.TestCase):
         self.assertIn("immutable evidence blocks", system)
         self.assertIn("Never invent a locator", system)
 
+    def test_independent_judge_refuses_deepseek_and_qwen_solver_families(self):
+        self.assertEqual(detailed.JUDGE_PROVIDER, "anthropic")
+        self.assertTrue(detailed.MODEL.startswith("claude-"))
+        # Positive control: independent Anthropic Claude judge is accepted.
+        detailed.validate_judge_identity("anthropic", detailed.MODEL)
+        # Counterexamples: DeepSeek / Qwen / non-Anthropic graders fail closed before any network call.
+        for provider, model in (
+            ("deepseek", "deepseek-v4-pro"),
+            ("anthropic", "deepseek-v4-pro"),
+            ("anthropic", "deepseek-reasoner"),
+            ("anthropic", "qwen-max"),
+            ("openai", "gpt-5"),
+        ):
+            with self.assertRaisesRegex(ValueError, "campaign_judge_refused"):
+                detailed.validate_judge_identity(provider, model)
+            with self.assertRaisesRegex(ValueError, "campaign_judge_refused"):
+                detailed.call_grader("randomized-trial", "ref", "gen", "unused-key", provider=provider, model=model)
+            with self.assertRaisesRegex(ValueError, "campaign_judge_refused"):
+                detailed.call_adversarial_grader("randomized-trial", "ref", "gen", "unused-key", provider=provider, model=model)
+
     @staticmethod
     def _item(identifier: str, importance: str, status: str, issue_kinds=None) -> dict:
         if issue_kinds is None:

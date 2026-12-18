@@ -169,13 +169,46 @@ export function judgedScore(_answer, _row, run, verdicts) {
 }
 const judgedRow = (row) => isText(row?.id) && row.id.length > 0 && isText(row?.category) && row.category.length > 0;
 
+// ---------------------------------------------------------------------------------------------------- paper-manifest-v3
+
+const PAPER_DECISIONS = new Set(['compute', 'decline']);
+const PAPER_KINDS = new Set(['reproduce', 'negative', 'retracted-source', 'license-restricted', 'empty-sample', 'not-applicable']);
+
+/**
+ * Deterministic joint outcome scorer for 12-tool paper-method-manifest/3 reports.
+ * Reads a JSON outcome payload `{ outcome, methodConformance }` produced by method_suite.py / replication.py.
+ * Requires joint pass: numeric/rubric `correct` AND admissible `methodConformance` (`match` for compute, `not-applicable` for decline).
+ * @param {string | Record<string, any> | null} answerText
+ * @param {{ id: string, toolId: string, kind: string, gold: { decision: 'compute' | 'decline' } }} row
+ * @returns {0 | 1}
+ */
+export function paperManifestScore(answerText, row) {
+  if (answerText == null) return 0;
+  let parsed = null;
+  if (typeof answerText === 'string') {
+    if (!answerText.trim()) return 0;
+    try { parsed = JSON.parse(answerText); } catch { return 0; }
+  } else if (typeof answerText === 'object' && !Array.isArray(answerText)) {
+    parsed = answerText;
+  }
+  if (!parsed || typeof parsed !== 'object') return 0;
+  if (parsed.outcome !== 'correct') return 0;
+  const expectedConformance = row?.gold?.decision === 'decline' ? 'not-applicable' : 'match';
+  return parsed.methodConformance === expectedConformance ? 1 : 0;
+}
+
+const paperManifestRow = (row) => isText(row?.id) && row.id.length > 0
+  && isText(row?.toolId) && row.toolId.length > 0
+  && PAPER_KINDS.has(row?.kind)
+  && PAPER_DECISIONS.has(row?.gold?.decision);
+
 // -------------------------------------------------------------------------------------------------------------- registry
 
 const stratum = Object.freeze({ registration: 'failureSlice', key: String, valid: (id) => isText(id) && id.length > 0 });
 
 /**
  * id -> { id, benchmark, benchmarks (the `benchmark` a source may say), family (the statistics family label; null: the
- * registration names it), baselineRevision, slice, validRow, score[, judged] }. The first four are skill_scorers.mjs's own
+ * registration names it), baselineRevision, slice, validRow, score[, judged] }. The first five are skill_scorers.mjs's own
  * entries, the same objects.
  */
 export const HARNESS_SCORERS = Object.freeze({
@@ -184,6 +217,8 @@ export const HARNESS_SCORERS = Object.freeze({
     slice: Object.freeze({ ...stratum, row: 'task' }), validRow: mbcRow, score: mbcScore }),
   'judged-verdicts': Object.freeze({ id: 'judged-verdicts', benchmark: null, benchmarks: Object.freeze(['deepresearchbench', 'researchclawbench', 'bixbench']), family: null, baselineRevision: 'judged-verdicts-no-harness-patch',
     slice: Object.freeze({ ...stratum, row: 'category' }), validRow: judgedRow, score: judgedScore, judged: true }),
+  'paper-manifest-v3': Object.freeze({ id: 'paper-manifest-v3', benchmark: 'paper-gold-12tools', benchmarks: Object.freeze(['paper-gold-12tools']), family: 'paper-gold-12tools', baselineRevision: 'paper-manifest-v3-existing-baseline',
+    slice: Object.freeze({ ...stratum, row: 'toolId' }), validRow: paperManifestRow, score: paperManifestScore }),
 });
 
 /** The benchmarks a scorer's sources may say. @param {{ benchmark: string | null, benchmarks?: readonly string[] }} scorer */

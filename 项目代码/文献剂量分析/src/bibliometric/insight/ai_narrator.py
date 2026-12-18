@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional
 
@@ -41,6 +42,22 @@ from bibliometric.insight.templates import (
 logger = logging.getLogger(__name__)
 
 
+#: The narrative's sections, in three independent model calls. Each section is
+#: written from the same data summary and none quotes another, so the calls can
+#: run side by side: each is about a third of the output (a third of the time and
+#: of the truncation risk), and one failing leaves the other two standing.
+NARRATIVE_GROUPS: dict[str, tuple[str, ...]] = {
+    "context": ("introduction", "results_trends", "results_authors", "results_institutions",
+                "results_journals", "results_countries"),
+    "network": ("results_keyword_network", "results_clusters", "results_hotspots",
+                "results_frontiers", "results_citation"),
+    "synthesis": ("discussion", "conclusion"),
+}
+_ALL_SECTIONS = tuple(key for keys in NARRATIVE_GROUPS.values() for key in keys)
+#: What the last ``_try_deepseek_api`` call found, for ``generate_ai_narratives`` to label.
+_last_outcome: dict = {}
+
+
 def generate_ai_narratives(
     query: str,
     articles: list[dict],
@@ -51,20 +68,57 @@ def generate_ai_narratives(
 ) -> dict[str, str]:
     """Generate AI-enhanced narrative sections for the report.
 
-    Tries DeepSeek V4 Pro, then falls back to deterministic smart templates.
-    lang: 'en' (default) | 'zh' (Chinese output)
+    Tries DeepSeek V4 Pro, then fills what the model did not deliver with
+    deterministic smart templates, and says which sections those are: the
+    outcome is written to ``stats["narrative_generation"]`` and
+    ``data/narrative_generation.json``, so a template is never taken for model
+    text. lang: 'en' (default) | 'zh' (Chinese output)
     """
     data_summary = _build_data_summary(query, articles, stats, networks, _search_observation(config))
 
     # Try LLM APIs
+    _last_outcome.clear()
     narratives = _try_deepseek_api(data_summary, config, lang=lang)
+    outcome = dict(_last_outcome)
+    template = None
     if not narratives:
-        narratives = _smart_template_narratives(query, articles, stats, networks, lang=lang)
-        logger.info("Using template-based narratives (no LLM API key found)")
+        template = _smart_template_narratives(query, articles, stats, networks, lang=lang)
+        narratives = dict(template)
+        logger.info("Using template-based narratives (%s)", outcome.get("reason") or "no LLM API key found")
+        generated: list[str] = []
     else:
-        logger.info("Generated AI-enhanced narratives via LLM")
-        narratives = _check_numbers(narratives, _build_llm_prompt(data_summary, lang=lang), articles, config, lang)
+        generated = [key for key in _ALL_SECTIONS if narratives.get(key)]
+        missing = [key for key in _ALL_SECTIONS if not narratives.get(key)]
+        if missing:
+            template = _smart_template_narratives(query, articles, stats, networks, lang=lang)
+            narratives = {**narratives, **{key: template[key] for key in missing if key in template}}
+        logger.info("Generated AI-enhanced narratives via LLM (%d of %d sections)", len(generated), len(_ALL_SECTIONS))
+        # The model's own sections are checked against the numbers it was shown;
+        # template sections are built from those numbers and need no check.
+        checked = _check_numbers(
+            {key: narratives[key] for key in generated}, _build_llm_prompt(data_summary, lang=lang), articles, config, lang
+        )
+        narratives = {**narratives, **checked}
 
+    template_sections = [key for key in _ALL_SECTIONS if key not in generated]
+    record = {
+        "mode": "llm" if not template_sections else ("template" if not generated else "partial_template"),
+        "model_sections": generated,
+        "template_sections": template_sections,
+        "groups": outcome.get("groups", {}),
+        "reason": outcome.get("reason", ""),
+    }
+    stats["narrative_generation"] = record
+    output = getattr(config, "output_dir", None)
+    if output is not None:
+        try:
+            data_dir = Path(output) / "data"
+            data_dir.mkdir(parents=True, exist_ok=True)
+            (data_dir / "narrative_generation.json").write_text(
+                json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        except OSError as error:
+            logger.warning("narrative_generation.json not written: %s", error)
     return narratives
 
 
@@ -178,12 +232,18 @@ def _build_data_summary(query, articles, stats, networks, search_observation=Non
     bib_laws = stats.get("bib_laws", {})
     lotka = bib_laws.get("lotka", {})
     if lotka.get("valid"):
-        lotka_exp = lotka.get("exponent", 0)
-        summary_parts.append(
-            f"Lotka's Law: exponent={lotka_exp}, "
-            f"R²={lotka.get('r_squared', 'N/A')}, "
-            f"{'conforms' if lotka.get('conforms') else 'deviates'}"
-        )
+        lotka_exp = lotka.get("exponent") or 0
+        if lotka.get("gof") == "not_tested":
+            summary_parts.append(
+                f"Lotka's Law: not tested ({lotka.get('reason', '')}); make no statement on whether it holds"
+            )
+        else:
+            summary_parts.append(
+                f"Lotka's Law: discrete power-law MLE exponent={lotka_exp} "
+                f"(bootstrap 95% interval {lotka.get('exponent_ci95')}), "
+                f"KS distance={lotka.get('ks_distance')}, bootstrap p={lotka.get('p_value')}; "
+                f"power law {'rejected' if lotka.get('gof') == 'rejected' else 'not rejected (not proof it holds)'}"
+            )
         if lotka_exp > 3.0:
             pct_one = lotka.get("pct_one_paper", 0)
             summary_parts.append(
@@ -203,8 +263,13 @@ def _build_data_summary(query, articles, stats, networks, search_observation=Non
         for r in rows:
             line = f"  {r.get('year')}: {int(r.get('count', 0))}"
             trend_lines.append(line)
+        from bibliometric.analysis.growth_model import trend_sentence
+        growth = trend_sentence(stats.get("growth_model"), "en")
+        if growth:
+            growth = ("\nTREND MODEL (the only permitted basis for any direction word such as rising, "
+                      "falling or stable; do not compare raw counts yourself): " + growth)
         summary_parts.append(
-            "[TRENDS DATA]\n" + "\n".join(trend_lines)
+            "[TRENDS DATA]\n" + "\n".join(trend_lines) + growth
             + "\n" + trend_coverage_note(stats)
             + "\nCoverage metadata: " + json.dumps(stats.get("trend_coverage", {}), ensure_ascii=False)
         )
@@ -429,29 +494,73 @@ def _try_deepseek_api(
     config=None,
     lang: str = "en",
 ) -> Optional[dict[str, str]]:
-    """Generate all narrative sections with DeepSeek V4 Pro."""
+    """Generate the narrative sections with DeepSeek V4 Pro, one call per group, side by side.
+
+    Returns the sections the model delivered (possibly not all) or None when it
+    delivered none; why, per group, is left in ``_last_outcome`` so the caller
+    can label what was filled by templates. A failed group never discards the
+    others, and nothing here waits longer than the client's call deadline.
+    """
+    _last_outcome.clear()
     try:
         from bibliometric.llm.client import DeepSeekClient
 
         client = DeepSeekClient.from_config(config) if config else DeepSeekClient()
         if not client.available:
+            _last_outcome.update(reason="no_api_key", groups={})
             return None
         max_tokens = config.llm_max_tokens if config else 12000
-        prompt = _build_llm_prompt(data_summary, lang=lang)
-        response = client.complete(
-            messages=[{"role": "user", "content": prompt}],
-            tier="pro",
-            max_tokens=max_tokens,
-            json_mode=True,
-        )
-        return _parse_llm_response(response)
     except Exception as error:
         logger.warning("DeepSeek narrative generation failed: %s", error)
+        _last_outcome.update(reason=f"client_unavailable: {error}", groups={})
         return None
 
+    def one(item: tuple[str, tuple[str, ...]]):
+        name, keys = item
+        try:
+            response = client.complete(
+                messages=[{"role": "user", "content": _build_llm_prompt(data_summary, lang=lang, sections=keys)}],
+                tier="pro",
+                max_tokens=max_tokens,
+                json_mode=True,
+            )
+            parsed = _parse_llm_response(response, required=keys)
+            if not parsed:
+                return name, None, "response_not_valid_json_or_incomplete"
+            return name, {key: value for key, value in parsed.items() if key in keys}, ""
+        except Exception as error:  # noqa: BLE001 - a failed group is labelled, not fatal
+            logger.warning("DeepSeek narrative group %s failed: %s", name, error)
+            return name, None, f"{type(error).__name__}: {str(error)[:160]}"
 
-def _build_llm_prompt(data_summary: str, lang: str = "en") -> str:
-    """Build prompt for LLM-powered narrative generation."""
+    with ThreadPoolExecutor(max_workers=len(NARRATIVE_GROUPS), thread_name_prefix="narrative") as pool:
+        outcomes = list(pool.map(one, NARRATIVE_GROUPS.items()))
+    merged: dict[str, str] = {}
+    groups: dict[str, dict] = {}
+    for name, sections, reason in outcomes:
+        groups[name] = {"status": "ok" if sections else "failed", "sections": list(NARRATIVE_GROUPS[name])}
+        if reason:
+            groups[name]["reason"] = reason
+        merged.update(sections or {})
+    failed = [f"{name}: {info['reason']}" for name, info in groups.items() if info["status"] == "failed"]
+    _last_outcome.update(groups=groups, reason="; ".join(failed))
+    return merged or None
+
+
+def _schema_subset(json_schema: str, keys: tuple[str, ...]) -> str:
+    """The schema lines of ``keys`` only, in the schema's own order."""
+    lines = [line for line in json_schema.splitlines() if any(line.strip().startswith(f'"{key}":') for key in keys)]
+    lines = [line.rstrip().rstrip(",") + "," for line in lines]
+    if lines:
+        lines[-1] = lines[-1].rstrip(",")
+    return "{\n" + "\n".join(lines) + "\n}"
+
+
+def _build_llm_prompt(data_summary: str, lang: str = "en", sections: tuple[str, ...] | None = None) -> str:
+    """Build prompt for LLM-powered narrative generation.
+
+    ``sections`` restricts the requested JSON to those keys (one group of the
+    narrative); everything else, the rules included, is unchanged.
+    """
     if lang == "zh":
         lang_instruction = (
             "【⚠️ 强制语言要求】所有叙述正文必须使用简体中文（Simplified Chinese）书写。"
@@ -558,8 +667,15 @@ def _build_llm_prompt(data_summary: str, lang: str = "en") -> str:
         )
     )
 
+    count = len(sections) if sections else 13
+    if sections:
+        json_schema = _schema_subset(json_schema, sections)
+        task_desc = task_desc.replace("13个", f"{count}个")
     data_label = "数据摘要：\n" if lang == "zh" else "DATA SUMMARY:\n"
-    sections_label = "请生成以下13个章节的JSON（所有正文用中文）：\n" if lang == "zh" else "Generate exactly these 13 sections in JSON format:\n"
+    sections_label = (
+        f"请生成以下{count}个章节的JSON（所有正文用中文）：\n" if lang == "zh"
+        else f"Generate exactly these {count} sections in JSON format:\n"
+    )
 
     return (
         f"{role_desc}"
@@ -571,9 +687,9 @@ def _build_llm_prompt(data_summary: str, lang: str = "en") -> str:
     )
 
 
-def _parse_llm_response(text: str) -> Optional[dict[str, str]]:
-    """Parse LLM response into sections dict."""
-    _REQUIRED = {"introduction", "discussion", "conclusion"}
+def _parse_llm_response(text: str, required=None) -> Optional[dict[str, str]]:
+    """Parse LLM response into sections dict; ``required`` are the keys that must be present."""
+    _REQUIRED = set(required) if required else {"introduction", "discussion", "conclusion"}
     _ALL_KEYS = _REQUIRED | {
         "results_trends", "results_authors", "results_institutions",
         "results_journals", "results_countries", "results_keyword_network",

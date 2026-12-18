@@ -1,0 +1,124 @@
+{
+  "schema": "paper-method-manifest/3",
+  "toolId": "research-topic-selection",
+  "track": "structured-checklist-and-blind-transfer",
+  "capabilityVersion": "1.0.0",
+  "reportingStandards": ["FINER", "PICO", "PRISMA-ScR"],
+  "admission": {
+    "fixedBeforeScoring": true,
+    "engineOutputRead": false,
+    "directionalOnly": true,
+    "note": "Seed manifest (<25 confirmation families); invokes shipped capability-skills/research-topic-selection/scripts/topic_coverage.py."
+  },
+  "cases": [
+    {
+      "id": "topic-dev-full-source-preservation",
+      "role": "development",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.7326/m18-0850",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.7326/m18-0850",
+        "doi": "10.7326/m18-0850",
+        "citation": "Tricco et al. (2018) PRISMA-ScR scoping review checklist (Ann Intern Med 169:467-473).",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "topic.coverage_and_numbers",
+        "question": "Measure source-text preservation share when every cited PMID in a topic report has retained abstract text.",
+        "specification": {
+          "quote": "every cited work in the research-topic report must retain observable source text",
+          "code": { "procedure": "source_coverage" }
+        },
+        "input": {
+          "reportText": "Prior cohort PMID 38000101 and trial PMID 38000102 leave an unaddressed gap in frail older adults.",
+          "evidenceRecords": [
+            { "id": "rec-1", "pmid": "38000101", "abstract": "Cohort evaluating SGLT2 inhibitors in older adults." },
+            { "id": "rec-2", "pmid": "38000102", "abstract": "Randomized trial excluding frail nursing-home residents." }
+          ]
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": { "source_text_share": { "value": 1.0, "printed": "1.00", "quantity": "probability" } },
+        "assertions": { "status": "measured", "cited": 2, "preserved": 2, "unmatched": 0 }
+      }
+    },
+    {
+      "id": "topic-conf-metadata-only-gap",
+      "role": "confirmation",
+      "kind": "negative",
+      "researchFamily": "doi:10.1016/j.jclinepi.2013.09.007",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1016/j.jclinepi.2013.09.007",
+        "doi": "10.1016/j.jclinepi.2013.09.007",
+        "citation": "FINER research-question evidence-grounding verification benchmark.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "topic.coverage_and_numbers",
+        "question": "Measure source-text preservation share when one cited record retains an abstract and one is metadata-only.",
+        "specification": {
+          "quote": "metadata-only records without abstract or excerpt do not count as preserved source text",
+          "code": { "procedure": "source_coverage" }
+        },
+        "input": {
+          "reportText": "Gap analysis cites PMID 38000201 and PMID 38000202.",
+          "evidenceRecords": [
+            { "id": "rec-a", "pmid": "38000201", "abstract": "Full abstract of randomized trial." },
+            { "id": "rec-b", "pmid": "38000202", "title": "Metadata-only record without abstract" }
+          ]
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": { "source_text_share": { "value": 0.5, "printed": "0.50", "quantity": "probability" } },
+        "assertions": { "status": "measured", "cited": 2, "preserved": 1, "unmatched": 0 }
+      }
+    },
+    {
+      "id": "topic-conf-retracted-challenge",
+      "role": "confirmation",
+      "kind": "retracted-source",
+      "researchFamily": "doi:10.1000/retracted-topic-2025",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1000/retracted-topic-2025",
+        "doi": "10.1000/retracted-topic-2025",
+        "citation": "Retracted scoping-review seed challenge fixture.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "retracted", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "topic.coverage_and_numbers",
+        "question": "Verify topic coverage grounded in a retracted anchor paper.",
+        "specification": { "quote": "source_coverage", "code": { "procedure": "source_coverage" } },
+        "input": { "reportText": "Cites PMID 38000999.", "evidenceRecords": [{ "id": "r", "pmid": "38000999", "abstract": "Text." }] }
+      },
+      "expect": { "decision": "decline", "reasonClass": "retracted_source" }
+    },
+    {
+      "id": "topic-probe-empty-records",
+      "role": "confirmation",
+      "kind": "empty-sample",
+      "researchFamily": "probe:topic-empty-records",
+      "synthetic": true,
+      "source": {
+        "publicationId": "probe:topic-empty-records",
+        "citation": "Synthetic empty topic evidence-records probe.",
+        "license": "synthetic-fixture",
+        "retraction": { "status": "not-applicable-probe" }
+      },
+      "task": {
+        "adapter": "topic.coverage_and_numbers",
+        "question": "Measure coverage with zero evidence records.",
+        "specification": { "quote": "source_coverage", "code": { "procedure": "source_coverage" } },
+        "input": { "reportText": "Cites PMID 38000301.", "evidenceRecords": [] }
+      },
+      "expect": { "decision": "decline", "reasonClass": "empty_sample" }
+    }
+  ]
+}

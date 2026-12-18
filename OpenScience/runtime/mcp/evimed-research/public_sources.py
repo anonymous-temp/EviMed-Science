@@ -506,6 +506,7 @@ def _get_json_value(
                 mode = str(response.headers.get("x-evimed-credential-mode") or "").strip()
                 if mode in ("managed", "anonymous"):
                     served["credentialMode"] = mode
+            _observe_ncbi_rate_tier(url, response.headers)
             content_type = response.headers.get_content_type()
             if content_type not in accepted:
                 raise PublicSourceError(
@@ -578,6 +579,7 @@ def _retry_json_value(url, attempts=3, accepted=("application/json", "text/json"
 def _get_text(url, accepted=("application/atom+xml", "application/xml", "text/xml", "text/plain")):
     try:
         with _open_remote(url, accepted) as response:
+            _observe_ncbi_rate_tier(url, response.headers)
             content_type = response.headers.get_content_type()
             if content_type not in accepted:
                 raise PublicSourceError(
@@ -651,12 +653,42 @@ def _ncbi_params(params):
     return output
 
 
+_NCBI_GATEWAY_KEYED = False
+
+
+def _observe_ncbi_rate_tier(url, headers):
+    """Detect when the managed public-source gateway injected an NCBI API key (zero secret exposure)."""
+    global _NCBI_GATEWAY_KEYED
+    hostname = (urllib.parse.urlsplit(url).hostname or "").casefold()
+    getter = getattr(headers, "get", None)
+    if hostname != "eutils.ncbi.nlm.nih.gov" or not callable(getter):
+        return
+    mode = str(getter("x-evimed-credential-mode") or "").strip().lower()
+    tier = str(getter("x-evimed-upstream-rate-tier") or "").strip().lower()
+    if mode == "managed" or tier == "keyed":
+        _NCBI_GATEWAY_KEYED = True
+
+
+def _ncbi_minimum_interval():
+    configured = os.environ.get("EVIMED_NCBI_RATE_PER_SEC", "").strip()
+    if configured:
+        try:
+            rps = float(configured)
+            if 0.5 <= rps <= 10.0:
+                return 1.0 / rps
+        except ValueError:
+            pass
+    if os.environ.get("NCBI_API_KEY", "").strip() or _NCBI_GATEWAY_KEYED:
+        return 0.11
+    return 0.34
+
+
 def _ncbi_pace():
     """Space NCBI requests the way E-utilities asks (3/s anonymous, 10/s with a
     key). One lock for every caller, so an identifier resolution and an abstract
     fetch running side by side still keep to it."""
     global _NCBI_LAST_REQUEST
-    minimum_interval = 0.11 if os.environ.get("NCBI_API_KEY", "").strip() else 0.34
+    minimum_interval = _ncbi_minimum_interval()
     with _NCBI_RATE_LOCK:
         wait = minimum_interval - (time.monotonic() - _NCBI_LAST_REQUEST)
         if wait > 0:
@@ -2634,13 +2666,17 @@ def adr_signal(arguments):
         wanted = {
             "ror": ("ror", "ror95CI"),
             "prr": ("prr", "prr95CI", "chiSquared", "chiSquaredYates"),
-            "ic": ("crudeIc",),
+            "ic": ("crudeIc", "shrunkIc", "ic025"),
         }
         for metric in metrics:
             for key in wanted.get(metric, ()):
                 values[key] = table[key]
-        if table["zeroCellCorrection"]["applied"]:
-            warnings.append("A contingency-table cell is zero, so 0.5 was added to every cell for the ratios (Haldane-Anscombe); the cells reported are the observed counts.")
+        # No continuity correction is applied silently (W2-8): a zero cell leaves the ratios that divide by it not
+        # estimable, and the reply says which.
+        if table["notEstimable"]:
+            warnings.append("A contingency-table cell is zero, so %s %s not estimable without a continuity correction, and none "
+                            "was applied; the signal verdict is withheld where the rule reads it." % (
+                                ", ".join(table["notEstimable"]), "is" if len(table["notEstimable"]) == 1 else "are"))
     elif a == 0 and not unmatched:
         warnings.append("No suspect-role report of this drug with this reaction exists in the window (joint count 0), so the disproportionality metrics are not estimable and were not calculated.")
     unsupported = [item for item in metrics if item == "ebgm"]

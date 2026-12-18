@@ -7,28 +7,38 @@ for training. No output here can be imported as gold or as a method card.
 import argparse
 import hashlib
 import json
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 from xml.etree import ElementTree
 
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+from source_hygiene import (  # noqa: E402
+    PUBMED_REVIEW_LINKS as REVIEW_LINKS,
+    PUBMED_REVIEW_TYPES as REVIEW_TYPES,
+    extract_registration_ids,
+    normalize_doi,
+    normalize_pmid,
+    union_find_components,
+)
+
 REGISTRATION = Path(__file__).with_name("replication") / "registration.json"
-REVIEW_LINKS = frozenset({"RetractionIn", "RetractionOf", "ErratumIn", "ErratumFor",
-                          "ExpressionOfConcernIn", "ExpressionOfConcernFor", "UpdateIn", "UpdateOf",
-                          "CorrectedandRepublishedIn", "CorrectedandRepublishedFrom"})
-REVIEW_TYPES = frozenset({"Retracted Publication", "Retraction of Publication", "Published Erratum",
-                          "Expression of Concern", "Preprint", "Comment"})
 
 
 def pubmed_records(path):
     for article in ElementTree.parse(path).findall("PubmedArticle"):
         ids = {node.get("IdType"): node.text for node in article.findall("PubmedData/ArticleIdList/ArticleId")}
+        accessions = [node.text for node in article.findall(".//AccessionNumber") if node.text]
         yield {
             "pmid": article.findtext("MedlineCitation/PMID"),
-            "doi": (ids.get("doi") or "").lower().strip(),
+            "doi": normalize_doi(ids.get("doi")) or "",
             "pmc": ids.get("pmc"),
             "types": {node.text for node in article.findall(".//PublicationType")},
             "links": [(node.get("RefType"), node.findtext("PMID")) for node in article.findall(".//CommentsCorrections")],
-            "trials": {node.text for node in article.findall(".//AccessionNumber") if node.text and node.text.startswith("NCT")},
+            "trials": extract_registration_ids(accessions),
         }
 
 
@@ -46,8 +56,8 @@ def screen(batches, records, registration):
             counts["emptyBatches"] += 1
         for row in batch["items"]:
             counts["records"] += 1
-            pmid = str(row.get("pmid") or "")
-            if not pmid.isascii() or not pmid.isdigit() or not 0 < len(pmid) <= 9 or pmid.startswith("0"):
+            pmid = normalize_pmid(row.get("pmid"))
+            if not pmid:
                 counts["missingIdentity"] += 1
                 continue
             tracks[pmid].add(batch["track"])
@@ -57,21 +67,27 @@ def screen(batches, records, registration):
     linked = defaultdict(set)
     reasons = defaultdict(set)
     for record in records:
-        key = record["pmid"]
-        if key not in tracks:
+        key = normalize_pmid(record.get("pmid"))
+        if not key or key not in tracks:
             continue
         if key in index and index[key] != record:
             reasons[key].add("conflicting-metadata")
         index[key] = record
-        families = {"pmid:" + key, *("trial:" + trial.lower() for trial in record["trials"])}
-        if record["doi"]:
-            families.add("doi:" + record["doi"])
-        for kind, related in record["links"]:
+        trials = extract_registration_ids(record.get("trials") or ())
+        families = {"pmid:" + key, *("trial:" + trial.lower() for trial in trials)}
+        doi = normalize_doi(record.get("doi"))
+        if doi:
+            families.add("doi:" + doi)
+        for overlap in record.get("overlapIds") or ():
+            if isinstance(overlap, str) and overlap.strip():
+                families.add("overlap:" + overlap.strip().lower())
+        for kind, related in record.get("links") or ():
             if kind in REVIEW_LINKS:
                 reasons[key].add("version-review")
-            if related:
-                families.add("pmid:" + related)
-        if record["types"] & REVIEW_TYPES:
+            rel_pmid = normalize_pmid(related)
+            if rel_pmid:
+                families.add("pmid:" + rel_pmid)
+        if set(record.get("types") or ()) & REVIEW_TYPES:
             reasons[key].add("publication-review")
         for family in families:
             linked[family].add(key)
@@ -83,32 +99,18 @@ def screen(batches, records, registration):
             reasons[pmid].add("not-verified")
     # Quarantine all neighbours of a reserved or disputed item, including
     # transitive links. Do not equate a publication with an independent study.
-    neighbours = defaultdict(set)
     for family, members in linked.items():
         if family.startswith("doi:") and len(members) > 1:
             for key in members:
                 reasons[key].add("ambiguous-doi")
-        anchor = min(members)
-        neighbours[anchor].update(members)
-        for key in members:
-            neighbours[key].add(anchor)
-    rows, visited = [], set()
-    for pmid in sorted(tracks):
-        if pmid in visited:
-            continue
-        component, frontier = set(), [pmid]
-        while frontier:
-            key = frontier.pop()
-            if key in component:
-                continue
-            component.add(key)
-            frontier.extend(neighbours[key] - component)
-        visited.update(component)
+    rows = []
+    for component in union_find_components(tracks.keys(), linked.values()):
+        review_group = component[0]
         flags = sorted(set().union(*(reasons[k] for k in component)))
-        for key in sorted(component):
+        for key in component:
             row = index.get(key, {})
-            rows.append({"pmid": key, "doi": row.get("doi") or None, "pmc": row.get("pmc"),
-                         "tracks": sorted(tracks[key]), "reviewGroup": pmid, "reasons": flags,
+            rows.append({"pmid": key, "doi": normalize_doi(row.get("doi")), "pmc": row.get("pmc"),
+                         "tracks": sorted(tracks[key]), "reviewGroup": review_group, "reasons": flags,
                          "status": "quarantine" if flags else "awaiting-family-and-rights-review"})
     counts.update({"distinctPMIDs": len(tracks), "verified": len(index),
                    "quarantined": sum(row["status"] == "quarantine" for row in rows)})

@@ -9,6 +9,7 @@ import traceback
 from new_meta.core.agent_base import BaseAgent
 from new_meta.core.rob_policy import normalize_rob_judgment
 from new_meta.engines.publication_bias import run_all_tests
+from new_meta.core.imprecision import NOT_ASSESSED, imprecision_assessment, imprecision_rationale
 from new_meta.schemas.grade import GRADEDomain, GRADEOutcome, GRADEProfile
 from new_meta.schemas.meta_result import MetaAnalysisResults, PooledEffect, PublicationBiasResult
 from new_meta.schemas.risk_of_bias import StudyRoB
@@ -143,31 +144,23 @@ class GRADEAgent(BaseAgent):
             return "Indirectness was judged from structured population, intervention, comparator, outcome, and design fields: " + "; ".join(signals) + f"; {conclusion}."
 
         if domain == "imprecision":
-            total_n = int(details.get("total_n") or 0)
-            ois = int(details.get("ois") or 0)
-            n_studies = int(details.get("n_studies") or 0)
-            matched = int(details.get("matched_count") or 0)
-            crosses = bool(details.get("crosses_null"))
-            ci_width = details.get("ci_width")
-            source = str(details.get("total_source") or "pooled rows")
-            source_text = "selected pooled rows" if source == "selected_pooled_rows" else source.replace("_", " ")
-            cross_text = "crossed" if crosses else "did not cross"
-            width_text = f"; log-scale CI width was {float(ci_width):.3f}" if ci_width is not None and math.isfinite(float(ci_width)) else ""
-            conclusion = "a downgrade was applied for imprecision" if downgraded else "no downgrade was applied for imprecision"
-            matched_text = f" with participant counts from {matched}/{n_studies} studies" if matched and n_studies else ""
-            return (
-                f"The {source_text} included {total_n} participants{matched_text}; "
-                f"the optimal information size threshold was {ois}; the confidence interval {cross_text} the null"
-                f"{width_text}; {conclusion}."
-            )
+            if "reason" in details and "crosses_reference" in details:
+                text = imprecision_rationale({"rating": rating, "reason": details["reason"], "details": details})
+                matched, n_studies = int(details.get("matched_count") or 0), int(details.get("n_studies") or 0)
+                if details.get("total_n") and matched and n_studies:
+                    text += f" Participant counts came from {matched}/{n_studies} studies ({details['total_n']} participants)."
+                return text
+            return "Imprecision was assessed from structured domain fields."
 
         if domain == "publication_bias":
             n = int(details.get("n_studies") or 0)
             if n and n < 10:
                 return (
-                    f"Fewer than 10 studies contributed (k={n}), so publication bias could not be assessed with "
+                    f"Fewer than 10 studies contributed (k={n}), so publication bias was not assessed with "
                     "small-study tests; no downgrade was applied, and absence of publication bias is not claimed."
                 )
+            if details.get("reason") == "tests_not_performed":
+                return "Small-study tests were not performed, so publication bias was not assessed; no downgrade was applied."
             signals = details.get("signals") if isinstance(details.get("signals"), list) else []
             if signals:
                 conclusion = "a downgrade was applied for publication bias" if downgraded else "no downgrade was applied for publication bias"
@@ -861,79 +854,73 @@ class GRADEAgent(BaseAgent):
         study_ids: set[str] | None = None,
         outcome_name: str = "",
     ) -> GRADEDomain:
-        """Deterministic imprecision assessment anchored to extracted sample sizes."""
+        """Deterministic imprecision assessment anchored to extracted sample sizes (one rule: core/imprecision.py).
+
+        Participants are counted only from extracted rows; when none is extracted the domain is not assessed. No
+        count is estimated from a variance and no fixed optimal information size is assumed (W2-1).
+        """
         n_studies = pooled.n_studies
-        total_n, matched_count = self._participant_total_from_extracted_studies(
-            studies or [],
-            study_ids or {s.study_id for s in pooled.studies},
-            outcome_name or pooled.outcome_name,
+        ids = study_ids or {s.study_id for s in pooled.studies}
+        name = outcome_name or pooled.outcome_name
+        total_n, matched_count = self._participant_total_from_extracted_studies(studies or [], ids, name)
+        control_event_rate = self._control_event_rate_from_extracted_studies(studies or [], ids, name)
+        assessment = imprecision_assessment(
+            effect_measure=pooled.effect_measure, ci_lower=pooled.ci_lower, ci_upper=pooled.ci_upper,
+            total_participants=total_n if total_n > 0 else None, control_event_rate=control_event_rate,
         )
-        total_source = "selected_pooled_rows"
-        if total_n <= 0:
-            total_source = "variance proxy"
-            total_n = 0
-            for s in pooled.studies:
-                if s.vi > 0:
-                    estimated_n = max(20, min(10000, 4.0 / s.vi))
-                    total_n += estimated_n
-                else:
-                    total_n += 100
-            total_n = int(total_n)
-
-        ratio_measures = {"OR", "RR", "HR", "IRR"}
-        is_ratio = pooled.effect_measure in ratio_measures
-        ci_lower = pooled.ci_lower
-        ci_upper = pooled.ci_upper
-        null_value = 1.0 if is_ratio else 0.0
-        crosses_null = ci_lower <= null_value <= ci_upper
-        if is_ratio and ci_lower > 0 and ci_upper > 0:
-            ci_width = math.log(ci_upper) - math.log(ci_lower)
-        else:
-            ci_width = ci_upper - ci_lower
-
-        ratio_measures_ois = {"OR", "RR", "HR", "IRR"}
-        if pooled.effect_measure in ratio_measures_ois:
-            ois = 600
-        elif pooled.effect_measure in {"SMD"}:
-            ois = 800
-        elif pooled.effect_measure in {"PROP"}:
-            ois = 400
-        else:
-            ois = 800
-
-        concerns = 0
-        if total_n < ois:
-            concerns += 1
-        if crosses_null:
-            concerns += 1
-        if n_studies < 3 and ci_width > (1.0 if is_ratio else 0.5):
-            concerns += 1
-
-        if concerns >= 2:
-            rating = "very serious"
-        elif concerns >= 1:
-            rating = "serious"
-        else:
-            rating = "no concern"
-
         details = {
+            **assessment["details"],
             "n_studies": n_studies,
-            "total_n": int(total_n),
             "matched_count": int(matched_count),
-            "total_source": total_source,
-            "ois": int(ois),
-            "ci_width": float(ci_width),
-            "crosses_null": bool(crosses_null),
-            "effect_measure": pooled.effect_measure,
-            "ci_lower": ci_lower,
-            "ci_upper": ci_upper,
+            "total_source": "selected_pooled_rows" if total_n > 0 else "not_extracted",
+            "reason": assessment["reason"],
         }
+        rating = assessment["rating"]
         return GRADEDomain(
             domain="imprecision",
             rating=rating,
             rationale=self._grade_rationale("imprecision", rating, details),
             details=details,
         )
+
+    @classmethod
+    def _control_event_rate_from_extracted_studies(
+        cls,
+        studies: list[ExtractedStudy],
+        study_ids: set[str],
+        outcome_name: str,
+    ) -> float | None:
+        """Pooled control event rate over the contributing studies' best-matching outcome rows, or None when any
+        contributing row lacks control-arm events and totals (no rate is assumed)."""
+        target = cls._normalize_outcome_name(outcome_name)
+        by_id: dict[str, ExtractedStudy] = {}
+        for study in studies or []:
+            contributing_id = cls._contributing_study_id(study, study_ids)
+            if not contributing_id:
+                continue
+            existing = by_id.get(contributing_id)
+            if existing is None or cls._participant_total_record_score(study, target) > cls._participant_total_record_score(existing, target):
+                by_id[contributing_id] = study
+        events = total = 0
+        if not by_id:
+            return None
+        for study in by_id.values():
+            best, best_score = None, -1
+            for outcome in getattr(study, "outcomes", []) or []:
+                candidate = cls._normalize_outcome_name(getattr(outcome, "outcome_name", ""))
+                if target and not cls._outcome_names_compatible(target, candidate):
+                    continue
+                if cls._outcome_participant_total(outcome) <= 0:
+                    continue
+                score = cls._participant_total_outcome_score(outcome, target, candidate)
+                if score > best_score:
+                    best, best_score = outcome, score
+            e, n = getattr(best, "events_control", None), getattr(best, "total_control", None)
+            if best is None or e is None or n is None or int(n) <= 0 or not 0 <= int(e) <= int(n):
+                return None
+            events += int(e)
+            total += int(n)
+        return events / total if total else None
 
     @classmethod
     def _participant_total_from_extracted_studies(
@@ -1046,28 +1033,35 @@ class GRADEAgent(BaseAgent):
         - Trim-and-fill changes the conclusion (effect direction or significance) -> "very serious"
         - Fewer than ten studies -> not assessable: no downgrade, no claim that bias is absent
         """
+        # Unknown is not negative (root principle 4): below ten studies, or without the tests, the domain is
+        # recorded as not assessed. It applies no downgrade, as before, but no longer reads as "no concern".
         if pooled.n_studies < 10:
             details = {"n_studies": pooled.n_studies, "reason": "fewer_than_ten_studies_not_assessable"}
             return GRADEDomain(
                 domain="publication_bias",
-                rating="no concern",
-                rationale=self._grade_rationale("publication_bias", "no concern", details),
+                rating=NOT_ASSESSED,
+                rationale=self._grade_rationale("publication_bias", NOT_ASSESSED, details),
                 details=details,
             )
         if pub_bias is None:
             details = {"n_studies": pooled.n_studies, "reason": "tests_not_performed"}
             return GRADEDomain(
                 domain="publication_bias",
-                rating="no concern",
-                rationale=self._grade_rationale("publication_bias", "no concern", details),
+                rating=NOT_ASSESSED,
+                rationale=self._grade_rationale("publication_bias", NOT_ASSESSED, details),
                 details=details,
             )
 
         rating = "no concern"
         signals: list[str] = []
 
-        # Egger's test
-        if pub_bias.egger_p_value is not None and not math.isnan(pub_bias.egger_p_value):
+        # Peters' test for odds and risk ratios when it ran (Sterne et al. 2011), Egger's test otherwise.
+        peters_p = getattr(pub_bias, "peters_p_value", None)
+        if (str(pooled.effect_measure or "").upper() in {"OR", "RR"} and peters_p is not None and not math.isnan(peters_p)):
+            if peters_p < 0.10:
+                rating = "serious"
+                signals.append(f"Peters' test significant (p={peters_p:.4f})")
+        elif pub_bias.egger_p_value is not None and not math.isnan(pub_bias.egger_p_value):
             if pub_bias.egger_p_value < 0.10:
                 rating = "serious"
                 signals.append(f"Egger's test significant (p={pub_bias.egger_p_value:.4f})")

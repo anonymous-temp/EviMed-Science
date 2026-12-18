@@ -269,21 +269,46 @@ def _resolve_output_language(args, fallback_text: str | None = None) -> str:
     return _detect_output_language_from_text(source_text)
 
 
+def _study_sample_sizes(extracted_studies, study_effects, protocol) -> dict[str, int]:
+    """Each pooled study's total sample size for its primary outcome row (for Peters' test); a study without one is
+    left out, and Peters' test then does not run rather than run on a guessed size."""
+    from new_meta.agents.grade_agent import GRADEAgent
+
+    ids = {effect.study_id for effect in study_effects}
+    sizes: dict[str, int] = {}
+    for study in extracted_studies or []:
+        study_id = GRADEAgent._contributing_study_id(study, ids)
+        if not study_id or study_id in sizes:
+            continue
+        for outcome in getattr(study, "outcomes", []) or []:
+            if not reports_primary(outcome, protocol):
+                continue
+            total = GRADEAgent._outcome_participant_total(outcome)
+            if total > 0:
+                sizes[study_id] = total
+                break
+    return sizes
+
+
 def _format_pet_peese_summary(pub_bias: PublicationBiasResult, effect_measure: str) -> str | None:
     """Format PET-PEESE for CLI output without hiding the analysis scale."""
     if pub_bias.pet_intercept is None or pub_bias.pet_p_value is None:
         return None
 
     measure = str(effect_measure or "").upper()
-    pet_estimate = float(pub_bias.pet_intercept)
+    # The conditional estimator: PEESE's intercept when PET rejected beta0 = 0, PET's otherwise.
+    selected = getattr(pub_bias, "pet_peese_selected", None) or "PET"
+    estimate = getattr(pub_bias, "pet_peese_estimate", None)
+    pet_estimate = float(estimate if estimate is not None else pub_bias.pet_intercept)
     pet_p = float(pub_bias.pet_p_value)
+    chosen = "" if selected == "PET" else "PEESE selected; "
     if meta_engine._is_log_measure(measure):
         original = meta_engine._to_original(pet_estimate, measure)
         return (
             f"  PET-PEESE adjusted {measure}: {original:.3f} "
-            f"(log {measure}={pet_estimate:.4f}; PET p={pet_p:.4f})"
+            f"(log {measure}={pet_estimate:.4f}; {chosen}PET p={pet_p:.4f})"
         )
-    return f"  PET-PEESE adjusted {measure}: {pet_estimate:.4f} (PET p={pet_p:.4f})"
+    return f"  PET-PEESE adjusted {measure}: {pet_estimate:.4f} ({chosen}PET p={pet_p:.4f})"
 
 
 def _prefer_display_author_order(characteristics) -> bool:
@@ -2328,7 +2353,8 @@ def _run_meta_analysis_from_effects(
     # subgroup analysis is run, and the pipeline warning says why.
     subgroup_results = _closed_value_subgroup_results(project, protocol, extracted_studies, study_effects)
 
-    pub_bias = publication_bias.run_all_tests(study_effects, protocol.effect_measure)
+    pub_bias = publication_bias.run_all_tests(study_effects, protocol.effect_measure,
+                                              _study_sample_sizes(extracted_studies, study_effects, protocol))
 
     nma_result = None
     if protocol.analysis_type == "network" and protocol.interventions:

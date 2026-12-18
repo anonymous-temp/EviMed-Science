@@ -65,21 +65,83 @@ class DisproportionalityArithmetic(unittest.TestCase):
     @SETTINGS
     @given(st.integers(0, 3), st.integers(0, 3), st.integers(0, 3), st.integers(0, 3))
     @example(0, 5, 4, 100)
-    def test_a_zero_cell_adds_one_half_to_every_cell_and_says_so(self, a, b, c, d):
+    @example(3, 0, 20, 1880)
+    def test_a_zero_cell_is_never_corrected_silently(self, a, b, c, d):
+        # W2-8 counterexample: the default used to add 0.5 to every cell of a table with a zero, so a ratio the
+        # observed counts cannot define was printed as a number. Now the default is no correction.
         if min(a + b, c + d, a + c, b + d) == 0:
             with self.assertRaises(ValueError):
                 disproportionality.contingency_metrics(a, b, c, d)
             return
         metrics = disproportionality.contingency_metrics(a, b, c, d)
         self.assertEqual(metrics["cells"], {"a": a, "b": b, "c": c, "d": d}, "the reported cells stay the observed ones")
-        applied = 0 in (a, b, c, d)
-        self.assertEqual(metrics["zeroCellCorrection"]["applied"], applied)
-        if applied:
-            self.assertIn("0.5", metrics["zeroCellCorrection"]["rule"])
-            corrected = disproportionality.contingency_metrics(a + 0.5, b + 0.5, c + 0.5, d + 0.5)
-            self.assertTrue(math.isclose(metrics["ror"], corrected["ror"], rel_tol=1e-12))
-            self.assertTrue(math.isfinite(metrics["ror"]) and metrics["ror"] > 0)
+        self.assertFalse(metrics["zeroCellCorrection"]["applied"])
+        self.assertEqual(metrics["zeroCellCorrection"]["zeroCell"], 0 in (a, b, c, d))
+        if 0 in (b, c) or a == 0 or d == 0:
+            self.assertIsNone(metrics["ror"])
+            self.assertIn("ror", metrics["notEstimable"])
+        else:
+            self.assertEqual(metrics["notEstimable"], [])
+        if metrics["signal"]["isSignal"] is None:
+            self.assertTrue(metrics["notEstimable"], "a withheld verdict names what was not estimable")
         self.assertFalse(metrics["signal"]["isSignal"] and a < 3, "an observed joint count below three is never a signal")
+
+    @SETTINGS
+    @given(st.integers(0, 3), st.integers(0, 3), st.integers(0, 3), st.integers(0, 3))
+    @example(0, 5, 4, 100)
+    def test_an_explicit_haldane_correction_adds_one_half_and_says_so(self, a, b, c, d):
+        if min(a + b, c + d, a + c, b + d) == 0:
+            return
+        zero = disproportionality.contingency_metrics(a, b, c, d, "haldane-zero-cell")
+        every = disproportionality.contingency_metrics(a, b, c, d, "haldane-all-cells")
+        shifted = disproportionality.contingency_metrics(a + 0.5, b + 0.5, c + 0.5, d + 0.5)
+        self.assertTrue(every["zeroCellCorrection"]["applied"])
+        self.assertTrue(math.isclose(every["ror"], shifted["ror"], rel_tol=1e-12))
+        self.assertEqual(zero["zeroCellCorrection"]["applied"], 0 in (a, b, c, d))
+        if 0 in (a, b, c, d):
+            self.assertIn("0.5", zero["zeroCellCorrection"]["rule"])
+            self.assertTrue(math.isclose(zero["ror"], shifted["ror"], rel_tol=1e-12))
+            self.assertEqual(zero["notEstimable"], [])
+        self.assertEqual(zero["cells"], {"a": a, "b": b, "c": c, "d": d})
+
+    def test_an_unknown_correction_is_refused(self):
+        with self.assertRaises(ValueError):
+            disproportionality.contingency_metrics(3, 4, 5, 6, "add-one")
+
+    @SETTINGS
+    @given(st.integers(0, 500), cells, cells, cells)
+    @example(0, 100, 50, 10_000)
+    def test_shrunk_ic_is_defined_at_zero_and_ic025_lies_below_it(self, a, b, c, d):
+        metrics = disproportionality.contingency_metrics(a, b, c, d)
+        expected = (a + b) * (a + c) / (a + b + c + d)
+        self.assertTrue(math.isclose(metrics["shrunkIc"], math.log2((a + 0.5) / (expected + 0.5)), rel_tol=1e-12, abs_tol=1e-12))
+        self.assertLess(metrics["ic025"], metrics["shrunkIc"])
+        if a == 0:
+            self.assertLess(metrics["shrunkIc"], 0, "no observed case shrinks below the expectation")
+
+    def test_shrunk_ic_of_a_known_table(self):
+        # a = 10, E = 100 * 30 / 2000 = 1.5: IC = log2(10.5 / 2.0); IC025 = IC - 3.3/sqrt(10.5) - 2/10.5^1.5.
+        metrics = disproportionality.contingency_metrics(10, 90, 20, 1880)
+        self.assertAlmostEqual(metrics["shrunkIc"], math.log2(10.5 / 2.0), places=12)
+        self.assertAlmostEqual(metrics["ic025"], math.log2(10.5 / 2.0) - 3.3 / math.sqrt(10.5) - 2 / 10.5 ** 1.5, places=12)
+
+    @SETTINGS
+    @given(st.lists(st.one_of(st.none(), st.floats(0, 1)), max_size=30))
+    def test_benjamini_hochberg_is_monotone_bounded_and_keeps_untested_rows_untested(self, p_values):
+        q = disproportionality.benjamini_hochberg(p_values)
+        self.assertEqual(len(q), len(p_values))
+        tested = [(p, value) for p, value in zip(p_values, q) if p is not None]
+        self.assertTrue(all(value is None for p, value in zip(p_values, q) if p is None))
+        for p, value in tested:
+            self.assertGreaterEqual(value, p - 1e-15)
+            self.assertLessEqual(value, 1.0)
+        ordered = sorted(tested)
+        for (p1, q1), (p2, q2) in zip(ordered, ordered[1:]):
+            self.assertLessEqual(q1, q2 + 1e-15)
+
+    def test_benjamini_hochberg_by_hand(self):
+        # Sorted 0.005, 0.01, 0.03, 0.04 with m = 4: 0.02, 0.02, 0.04, 0.04.
+        self.assertEqual(disproportionality.benjamini_hochberg([0.01, 0.04, 0.03, None, 0.005]), [0.02, 0.04, 0.04, None, 0.02])
 
 
 class OneUniverseForADatedSignalW21(unittest.TestCase):

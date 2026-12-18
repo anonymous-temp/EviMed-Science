@@ -893,7 +893,6 @@ class M3_EvidenceSystemModule(BaseAnalysisModule):
                     "designs": designs,
                     "matrix": matrix
                 },
-                "chain_completeness": system_analysis.get("chain_completeness", 0),
                 "fracture_type": system_analysis.get("fracture_type", ""),
                 "fracture_analysis": system_analysis.get("fracture_analysis", {}),
                 # The bottlenecks M5 bridges are the cross-domain signals M3
@@ -1033,7 +1032,11 @@ class M3_EvidenceSystemModule(BaseAnalysisModule):
             return None
 
     def _create_evidence_chain_chart(self, chain: Dict, total_pyramid: int = 0) -> Optional[ChartInfo]:
-        """V5.0: 创建证据链路完整度图"""
+        """V5.0: 证据链各环节的文献数与占比(分母 = 证据金字塔文献数)。
+
+        占比只表示研究设计类型的文献量份额,不是证据强度,也不是链条完整度;
+        因此不再按占比给柱子着“强/中/弱”色。
+        """
         if not MATPLOTLIB_AVAILABLE or not chain:
             return None
         # 只有 1 个或 0 个链路阶段有数据时，柱状图没有比较意义
@@ -1048,36 +1051,25 @@ class M3_EvidenceSystemModule(BaseAnalysisModule):
             fig, ax = plt.subplots(figsize=(10, 6))
 
             stages = ['mechanism', 'animal', 'human_observational', 'clinical_endpoint']
-            labels = ['机制研究', '动物研究', '人群观察', '临床终点']
+            labels = ['机制研究', '动物研究', '人群观察', '临床研究设计\n(RCT/临床试验/Meta分析)']
 
             counts = [chain.get(s, {}).get('count', 0) for s in stages]
-            strengths = [chain.get(s, {}).get('strength', 'weak') for s in stages]
+            shares = [chain.get(s, {}).get('share') for s in stages]
+            denominator = max((chain.get(s, {}).get('share_denominator', 0) for s in stages), default=0)
 
-            # 根据强度设置颜色
-            color_map = {'strong': '#2E7D32', 'moderate': '#F9A825', 'weak': '#C62828'}
-            colors = [color_map.get(s, '#757575') for s in strengths]
+            bars = ax.bar(labels, counts, color='#1565C0', edgecolor='black', linewidth=1.0)
 
-            bars = ax.bar(labels, counts, color=colors, edgecolor='black', linewidth=1.5)
-
-            # 添加数值标签
-            for bar, count in zip(bars, counts):
-                height = bar.get_height()
-                ax.text(bar.get_x() + bar.get_width()/2., height,
-                       f'{count}',
-                       ha='center', va='bottom', fontsize=11, fontweight='bold')
+            # 数值标签:篇数与占比
+            for bar, count, share in zip(bars, counts, shares):
+                text = f'{count}' if share is None else f'{count} ({share:.0%})'
+                ax.text(bar.get_x() + bar.get_width()/2., bar.get_height(),
+                        text, ha='center', va='bottom', fontsize=11, fontweight='bold')
 
             ax.set_ylabel('研究数量', fontsize=12)
-            ax.set_title('证据链完整度', fontsize=14, fontweight='bold')
+            ax.set_title('证据链各环节文献量及占比', fontsize=14, fontweight='bold')
             ax.set_ylim(0, max(counts) * 1.2 if counts else 10)
-
-            # 添加图例
-            from matplotlib.patches import Patch
-            legend_elements = [
-                Patch(facecolor='#2E7D32', label='强'),
-                Patch(facecolor='#F9A825', label='中'),
-                Patch(facecolor='#C62828', label='弱')
-            ]
-            ax.legend(handles=legend_elements, loc='upper right')
+            ax.text(0.99, 0.97, f'占比分母:证据金字塔 {denominator} 篇(含不属于这四个环节的设计)',
+                    transform=ax.transAxes, ha='right', va='top', fontsize=9)
 
             path = self._generate_chart(fig, self.MODULE_ID, "evidence_chain", "bar")
             total_chain = sum(counts)
@@ -1086,44 +1078,56 @@ class M3_EvidenceSystemModule(BaseAnalysisModule):
                 f"（综述/横断面等设计类型不参与链条分类，故两者数值存在差异）"
             ) if total_pyramid and total_pyramid != total_chain else f"基于本次筛选的 {total_chain} 篇相关文献统计"
             return self._create_chart_info(
-                "证据链路完整度图", path, "bar",
-                f"展示从机制到临床终点的证据链各环节强度（{chain_note}，不代表该领域全部发文量）"
+                "证据链各环节文献占比图", path, "bar",
+                f"展示证据链各环节的文献数及其占证据金字塔文献数的份额（{chain_note}，不代表该领域全部发文量；份额不等于证据强度）"
             )
         except Exception as e:
             logger.warning(f"证据链图生成失败: {e}")
             return None
 
+    #: 各环节所含的研究设计。Meta 分析属于证据综合,这里按既有口径归入最后一环,但它不是“临床终点”证据:
+    #: 环节名(键)保持不变以兼容下游,含义由 ``designs`` 与提示词中的说明给出。
+    CHAIN_STAGE_DESIGNS = {
+        "mechanism": ("In Vitro", "Basic Research"),
+        "animal": ("Animal Study",),
+        "human_observational": ("Cohort", "Case-Control", "Case Report"),
+        "clinical_endpoint": ("RCT", "Clinical Trial", "Meta-analysis"),
+    }
+
     def _build_evidence_chain(self, records, pyramid):
-        """构建证据链路"""
+        """构建证据链路:每个环节的文献数,及其占证据金字塔文献数的份额(share)。
+
+        份额 = 环节文献数 / ``share_denominator``(证据金字塔内全部研究设计的文献数,
+        含不属于这四个环节的设计)。它只描述设计类型的文献量分布,不是证据强度,
+        也不是链条完整度;金字塔为空时份额为 None(不可计算),而不是 0。
+        """
+        denominator = sum(pyramid.values()) if pyramid else 0
         chain = {
-            "mechanism": {"count": 0, "strength": "weak", "examples": []},
-            "animal": {"count": 0, "strength": "weak", "examples": []},
-            "human_observational": {"count": 0, "strength": "weak", "examples": []},
-            "clinical_endpoint": {"count": 0, "strength": "weak", "examples": []}
+            stage: {"count": 0, "share": None, "share_denominator": denominator,
+                    "designs": list(designs), "examples": []}
+            for stage, designs in self.CHAIN_STAGE_DESIGNS.items()
         }
 
         for r in records:
             design = r.study_design or "Other"
-            if design in ['In Vitro', 'Basic Research']:
-                chain["mechanism"]["count"] += 1
-            elif design == 'Animal Study':
-                chain["animal"]["count"] += 1
-            elif design in ['Cohort', 'Case-Control', 'Case Report']:
-                chain["human_observational"]["count"] += 1
-            elif design in ['RCT', 'Clinical Trial', 'Meta-analysis']:
-                chain["clinical_endpoint"]["count"] += 1
+            for stage, designs in self.CHAIN_STAGE_DESIGNS.items():
+                if design in designs:
+                    chain[stage]["count"] += 1
+                    break
 
-        total = sum(pyramid.values()) if pyramid else 1
-        for key in chain:
-            ratio = chain[key]["count"] / total
-            if ratio > 0.3:
-                chain[key]["strength"] = "strong"
-            elif ratio > 0.1:
-                chain[key]["strength"] = "moderate"
-            else:
-                chain[key]["strength"] = "weak"
+        if denominator:
+            for entry in chain.values():
+                entry["share"] = round(entry["count"] / denominator, 4)
 
         return chain
+
+    @staticmethod
+    def _share_text(entry: Dict) -> str:
+        """提示词中的一句话:篇数、份额与分母。"""
+        count, share, denominator = entry["count"], entry.get("share"), entry.get("share_denominator", 0)
+        if share is None:
+            return f"{count}篇 (占比不可计算:证据金字塔为空)"
+        return f"{count}篇 (占证据金字塔 {denominator} 篇的 {share:.1%})"
 
     def _build_evidence_matrix(self, topics, designs, records, canonical_themes):
         """构建主题-设计矩阵"""
@@ -1149,14 +1153,10 @@ class M3_EvidenceSystemModule(BaseAnalysisModule):
         prompt = M3_EVIDENCE_SYSTEM_PROMPT.format(
             query_context=query_context,
             pyramid=pyramid,
-            mechanism_count=evidence_chain['mechanism']['count'],
-            mechanism_strength=evidence_chain['mechanism']['strength'],
-            animal_count=evidence_chain['animal']['count'],
-            animal_strength=evidence_chain['animal']['strength'],
-            human_count=evidence_chain['human_observational']['count'],
-            human_strength=evidence_chain['human_observational']['strength'],
-            clinical_count=evidence_chain['clinical_endpoint']['count'],
-            clinical_strength=evidence_chain['clinical_endpoint']['strength'],
+            mechanism=self._share_text(evidence_chain['mechanism']),
+            animal=self._share_text(evidence_chain['animal']),
+            human=self._share_text(evidence_chain['human_observational']),
+            clinical=self._share_text(evidence_chain['clinical_endpoint']),
             matrix=matrix
         )
 

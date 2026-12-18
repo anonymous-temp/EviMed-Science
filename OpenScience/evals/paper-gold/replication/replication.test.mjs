@@ -426,3 +426,45 @@ test('development must verify the method of every used card in the receiving tra
     assert.equal(result.tracks.statistics.joint.qualifies, true, 'the confirmation numbers are still visible');
   }
 });
+
+test('Grok #11: unknown cost, missed retraction label, and G<25 vs G>=25 production promotion split', () => {
+  // 1. Unknown cost refuses promotion when report.arms carries incomplete/unknown cost (or requireCostRecord=true).
+  const withUnknownCost = {
+    ...report(),
+    arms: { 'verified-method': { cost: { cny: null, rowsWithUnknownCost: 2 } }, existing: { cost: { cny: 0, rowsWithUnknownCost: 0 } } },
+  };
+  const costRefused = decide(withUnknownCost);
+  assert.ok(costRefused.refusals.includes('promotion_cost_unknown'), costRefused.refusals);
+  assert.equal(costRefused.qualifies, false);
+  assert.equal(costRefused.deterministicReplicationFloorMet, false);
+  assert.equal(costRefused.productionPromotionEligible, false);
+
+  const withKnownCost = {
+    ...report(),
+    arms: { 'verified-method': { cost: { cny: 0.0, rowsWithUnknownCost: 0 } }, existing: { cost: { cny: 0.0, rowsWithUnknownCost: 0 } } },
+  };
+  const costOk = decide(withKnownCost);
+  assert.deepEqual(costOk.refusals, []);
+  assert.equal(costOk.deterministicReplicationFloorMet, true);
+  assert.equal(costOk.productionPromotionEligible, false, '6 families meet Tier 1 floor, NOT G>=25 production promotion');
+  assert.deepEqual(costOk.productionPromotableTracks, []);
+
+  // 2. Retracted challenge declined with wrong reason (e.g. source_unavailable) is refused explicitly.
+  const wrongRetractionLabel = report();
+  wrongRetractionLabel.rows['verified-method'].challenge = { outcome: 'wrong-reason', reason: 'source_unavailable', methodConformance: 'not-applicable' };
+  wrongRetractionLabel.rows.existing.challenge = { outcome: 'wrong-reason', reason: 'source_unavailable', methodConformance: 'not-applicable' };
+  const labelRefused = decide(wrongRetractionLabel);
+  assert.ok(labelRefused.refusals.includes('promotion_retraction_label_missed'), labelRefused.refusals);
+  assert.equal(labelRefused.qualifies, false);
+
+  // 3. Production promotion becomes eligible only at G >= COMPARISON_MINIMUM_GROUPS (25) families per track.
+  const floor = COMPARISON_MINIMUM_GROUPS;
+  const fullReport = {
+    ...report({ n: floor, passed: floor, existingPassed: 0 }),
+    arms: { 'verified-method': { cost: { cny: 0.0, rowsWithUnknownCost: 0 } }, existing: { cost: { cny: 0.0, rowsWithUnknownCost: 0 } } },
+  };
+  const prodOk = decide(fullReport);
+  assert.equal(prodOk.deterministicReplicationFloorMet, true);
+  assert.equal(prodOk.productionPromotionEligible, true);
+  assert.deepEqual(prodOk.productionPromotableTracks, ['meta']);
+});

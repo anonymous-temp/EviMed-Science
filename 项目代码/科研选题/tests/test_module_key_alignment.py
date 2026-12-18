@@ -162,7 +162,7 @@ def test_CL_12_the_engine_records_a_failed_model_call_as_a_failed_module(tag, mo
     )
     arguments = {
         "M1": ([2020], {2020: 1}, {}, stats, "q"), "M2": (Counter(), Counter(), {"density": 0}, stats, "q"),
-        "M3": ({}, {k: {"count": 0, "strength": "weak"} for k in (
+        "M3": ({}, {k: {"count": 0, "share": None, "share_denominator": 0} for k in (
             "mechanism", "animal", "human_observational", "clinical_endpoint")}, {}, stats, "q"), "M4": ([], stats, {}, "q"),
         "M5": ([], stats, {}, {}, "q"), "M6": ([], {}, stats, "q"),
     }[tag]

@@ -163,39 +163,12 @@ def _results_overview(ctx):
                 f"(Figure {fig})."
             )
 
-        counts = complete_df["count"].values if not complete_df.empty else year_df["count"].values
-        if len(counts) >= 3:
-            recent = int(counts[-1])
-            earlier = int(counts[-3])
-            if earlier >= 5:
-                change = (recent - earlier) / earlier
-                if zh:
-                    trend = "上升" if change > 0.1 else ("下降" if change < -0.1 else "相对稳定")
-                    lines.append(
-                        f" 样本中最近三个记录年份的文献数呈{trend}趋势（{earlier} → {recent} 篇）。"
-                    )
-                else:
-                    trend = "increasing" if change > 0.1 else (
-                        "decreasing" if change < -0.1 else "relatively stable"
-                    )
-                    lines.append(
-                        f" The overall trajectory is {trend} "
-                        f"({earlier} → {recent} articles across the latest three recorded years in the selected sample)."
-                    )
-            else:
-                if zh:
-                    trend = "上升" if recent > earlier else ("下降" if recent < earlier else "相对稳定")
-                    lines.append(
-                        f" 样本中最近三个记录年份的文献数呈{trend}趋势（{earlier} → {recent} 篇）。"
-                    )
-                else:
-                    trend = "increasing" if recent > earlier else (
-                        "decreasing" if recent < earlier else "stable"
-                    )
-                    lines.append(
-                        f" The overall trajectory is {trend} "
-                        f"({earlier} → {recent} articles across the latest three recorded years in the selected sample)."
-                    )
+        # A direction word comes from the growth model's interval alone (sign + 95% CI of the
+        # annual percent change, relative to PubMed's own growth), never from two raw counts.
+        from bibliometric.analysis.growth_model import trend_sentence
+        sentence = trend_sentence(stats.get("growth_model"), "zh" if zh else "en")
+        if sentence:
+            lines.append(" " + sentence)
 
         if zh:
             lines.append(
@@ -940,27 +913,51 @@ def _results_bib_laws(ctx):
     if lotka.get("valid"):
         sub += 1
         lines.append(f"#### 3.8.{sub} 洛特卡定律（作者生产力）\n" if zh else f"#### 3.8.{sub} Lotka's Law (Author Productivity)\n")
-        if zh:
-            lines.append(
-                f"观测指数为 {lotka['exponent']:.2f}（R² = {lotka['r_squared']:.4f}，p = {lotka['p_value']:.4g}）。"
-            )
-            if lotka.get("conforms"):
-                lines.append("分布符合洛特卡定律，科学生产力呈典型幂律规律。")
+        mode = lotka.get("author_normalization") or ""
+        if lotka.get("gof") == "not_tested":
+            # No exponent and no verdict: a few dozen authors cannot be tested.
+            if zh:
+                lines.append(f"作者数为 {lotka['n_authors']}（{lotka.get('reason', '')}），未对洛特卡分布做拟合优度检验，不判断该定律是否成立。")
             else:
-                lines.append("分布偏离经典洛特卡定律（指数约为2.0）。")
+                lines.append(
+                    f"There are {lotka['n_authors']} authors ({lotka.get('reason', '')}); the Lotka distribution was "
+                    "not tested and no statement is made on whether it holds."
+                )
+        else:
+            low, high = lotka["exponent_ci95"]
+            rejected = lotka["gof"] == "rejected"
+            if zh:
+                lines.append(
+                    f"离散幂律最大似然估计的指数为 {lotka['exponent']:.2f}（自助法 95% 区间 {low:.2f}–{high:.2f}）；"
+                    f"Kolmogorov–Smirnov 距离 D = {lotka['ks_distance']:.4f}，自助法 p = {lotka['p_value']:.4g}"
+                    f"（{lotka['bootstraps']} 次重抽样，Clauset 等，2009）。"
+                )
+                lines.append(
+                    "幂律分布被拒绝（p < 0.10），作者生产力不服从洛特卡幂律。" if rejected else
+                    "未能拒绝幂律分布（p ≥ 0.10）；这不等于证明洛特卡定律成立。"
+                )
+                lines.append("指数估计依赖作者姓名归并方式" + (f"（本次模式：{mode}）" if mode else "") + "。")
+            else:
+                lines.append(
+                    f"The discrete power-law maximum-likelihood exponent is {lotka['exponent']:.2f} "
+                    f"(bootstrap 95% interval {low:.2f}–{high:.2f}); Kolmogorov–Smirnov distance D = {lotka['ks_distance']:.4f}, "
+                    f"bootstrap p = {lotka['p_value']:.4g} ({lotka['bootstraps']} resamples; Clauset et al., 2009). "
+                )
+                lines.append(
+                    "The power law is rejected (p < 0.10): author productivity does not follow a Lotka power law."
+                    if rejected else
+                    "A power law is not rejected (p ≥ 0.10); that is not proof that Lotka's Law holds."
+                )
+                lines.append(
+                    "The exponent depends on how author names were merged"
+                    + (f" (this run: {mode})" if mode else "") + "."
+                )
+        if zh:
             lines.append(
                 f"\n{lotka['n_authors']}位作者中，"
                 f"{lotka['one_paper_authors']}位（{lotka['pct_one_paper']:.0%}）仅发表了1篇文章。"
             )
         else:
-            lines.append(
-                f"The observed exponent is {lotka['exponent']:.2f} "
-                f"(R² = {lotka['r_squared']:.4f}, p = {lotka['p_value']:.4g}). "
-            )
-            if lotka.get("conforms"):
-                lines.append("The distribution conforms to Lotka's Law.")
-            else:
-                lines.append("The distribution deviates from the classical Lotka's Law (exponent ≈ 2.0).")
             lines.append(
                 f"\nOf {lotka['n_authors']} total authors, "
                 f"{lotka['one_paper_authors']} ({lotka['pct_one_paper']:.0%}) "
@@ -997,20 +994,13 @@ def _results_bib_laws(ctx):
         lines.append(f"\n#### 3.8.{sub} 齐普夫定律（关键词频率）\n" if zh else f"\n#### 3.8.{sub} Zipf's Law (Keyword Frequency)\n")
         if zh:
             lines.append(
-                f"观测指数为 {zipf['exponent']:.2f}（R² = {zipf['r_squared']:.4f}，p = {zipf['p_value']:.4g}）。"
+                f"对数-对数回归的斜率指数为 {zipf['exponent']:.2f}（描述性拟合，R² = {zipf['r_squared']:.4f}）；"
+                "R² 不是拟合优度检验，未判断齐普夫定律是否成立。"
             )
-            if zipf.get("conforms"):
-                lines.append("关键词频率分布符合齐普夫定律。")
-            else:
-                lines.append("关键词频率分布偏离经典齐普夫定律（指数约为1.0）。")
         else:
             lines.append(
-                f"The observed exponent is {zipf['exponent']:.2f} "
-                f"(R² = {zipf['r_squared']:.4f}, p = {zipf['p_value']:.4g}). "
+                f"The log-log regression slope is {zipf['exponent']:.2f} (descriptive fit, R² = {zipf['r_squared']:.4f}); "
+                "R² is not a goodness-of-fit test, so no statement is made on whether Zipf's Law holds."
             )
-            if zipf.get("conforms"):
-                lines.append("The keyword frequency distribution conforms to Zipf's Law.")
-            else:
-                lines.append("The keyword frequency distribution deviates from classical Zipf's Law (exponent ≈ 1.0).")
 
     return "\n".join(lines)

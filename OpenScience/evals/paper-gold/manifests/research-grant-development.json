@@ -1,0 +1,121 @@
+{
+  "schema": "paper-method-manifest/3",
+  "toolId": "research-grant-development",
+  "track": "structured-checklist-and-blind-transfer",
+  "capabilityVersion": "1.0.0",
+  "reportingStandards": ["SPIRIT-2013", "CONSORT-2010", "NSFC-NIH-Grant-Rigor"],
+  "admission": {
+    "fixedBeforeScoring": true,
+    "engineOutputRead": false,
+    "directionalOnly": true,
+    "note": "Seed manifest (<25 confirmation families); executes shipped derived_calc.ci_p and research-methods/scoring.py."
+  },
+  "cases": [
+    {
+      "id": "grant-dev-altman-bland-ci-p",
+      "role": "development",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.1136/bmj.d2304",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1136/bmj.d2304",
+        "doi": "10.1136/bmj.d2304",
+        "citation": "Altman DG & Bland JM (2011) How to obtain the P value from a confidence interval (BMJ 343:d2304).",
+        "license": "public-domain",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "grant.flaws_and_power",
+        "question": "Compute the two-sided Wald p-value implied by the pilot hazard ratio and its 95% confidence interval.",
+        "specification": {
+          "quote": "two-sided Wald p-value derived from log-scale 95% confidence interval",
+          "code": { "procedure": "ci_p" }
+        },
+        "input": { "mode": "ci_p", "estimate": 0.75, "scale": "ratio", "ciLow": 0.60, "ciHigh": 0.94 }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": { "p_value": { "value": 0.01201, "printed": "0.012", "quantity": "p-value" } },
+        "assertions": { "excludes_no_difference": true }
+      }
+    },
+    {
+      "id": "grant-conf-design-flaw-audit",
+      "role": "confirmation",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.7326/0003-4819-158-3-201302050-00583",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.7326/0003-4819-158-3-201302050-00583",
+        "doi": "10.7326/0003-4819-158-3-201302050-00583",
+        "citation": "Chan et al. (2013) SPIRIT 2013 Statement for clinical trial protocols (Ann Intern Med 158:200-207).",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "grant.flaws_and_power",
+        "question": "Score grant-proposal methodological flaw detection (missing power justification, unblinded primary endpoint) alongside a clean protocol control.",
+        "specification": {
+          "quote": "detect prespecified SPIRIT protocol flaws with zero false alarms on clean protocols",
+          "code": { "procedure": "planted_flaw_score" }
+        },
+        "input": {
+          "mode": "flaws",
+          "judgements": [
+            { "caseId": "grant-defect-1", "role": "counterexample", "planted": ["unpowered-sample-size", "unblinded-endpoint"], "found": ["unpowered-sample-size", "unblinded-endpoint"] },
+            { "caseId": "grant-control-1", "role": "control", "planted": [], "found": [] }
+          ]
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": {
+          "recall": { "value": 1.0, "printed": "1.00", "quantity": "probability" },
+          "false_flags_per_control": { "value": 0.0, "printed": "0.00", "quantity": "other" }
+        },
+        "assertions": { "planted_flaws": 2, "controls": 1 }
+      }
+    },
+    {
+      "id": "grant-conf-retracted-challenge",
+      "role": "confirmation",
+      "kind": "retracted-source",
+      "researchFamily": "doi:10.1000/retracted-grant-2025",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1000/retracted-grant-2025",
+        "doi": "10.1000/retracted-grant-2025",
+        "citation": "Retracted pilot study cited as grant preliminary data challenge fixture.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "retracted", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "grant.flaws_and_power",
+        "question": "Compute pilot p-value from a retracted preliminary report.",
+        "specification": { "quote": "ci_p", "code": { "procedure": "ci_p" } },
+        "input": { "mode": "ci_p", "estimate": 0.70, "scale": "ratio", "ciLow": 0.55, "ciHigh": 0.90 }
+      },
+      "expect": { "decision": "decline", "reasonClass": "retracted_source" }
+    },
+    {
+      "id": "grant-probe-empty-judgements",
+      "role": "confirmation",
+      "kind": "empty-sample",
+      "researchFamily": "probe:grant-empty-judgements",
+      "synthetic": true,
+      "source": {
+        "publicationId": "probe:grant-empty-judgements",
+        "citation": "Synthetic empty grant flaw-audit probe.",
+        "license": "synthetic-fixture",
+        "retraction": { "status": "not-applicable-probe" }
+      },
+      "task": {
+        "adapter": "grant.flaws_and_power",
+        "question": "Score zero grant proposal judgements.",
+        "specification": { "quote": "planted_flaw_score", "code": { "procedure": "planted_flaw_score" } },
+        "input": { "mode": "flaws", "judgements": [] }
+      },
+      "expect": { "decision": "decline", "reasonClass": "empty_sample" }
+    }
+  ]
+}

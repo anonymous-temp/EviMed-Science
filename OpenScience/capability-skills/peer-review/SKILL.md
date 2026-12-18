@@ -101,13 +101,29 @@ direction that the supplied data do not establish. For observational,
 confounded comparisons, report the observed absolute risk difference without
 presenting its reciprocal as a causal number needed to treat. A numerical
 consistency check of an estimate, confidence interval and p value is computed
-with `mcp__evimed__research_calculate` or a script (the review states what was
+with `mcp__evimed__research_calculate` method `review.consistency` (extract each
+printed test statistic with its df and P, each interval with its P, each mean of
+integer data with its n, each percentage with its count; the code returns
+consistent, inconsistent or not checkable per item) or a script (the review states what was
 computed from which printed numbers, never a recomputation typed in prose), must
 name its assumptions, and cannot establish what the original analysis actually did.
+Report the call's own `counts`: `extracted` items read from the manuscript and
+`checked` (consistent plus inconsistent). Zero extracted items is zero checked,
+never "no inconsistency found"; an item with a missing df, scale or decimals is
+not checkable and stays so in the report, and a count of `checked` cannot be
+read as the share of the manuscript's statistics that was verified.
 
 If the pipeline fails, report a failed job. Do not turn an exception into a
 synthetic completed review or a default recommendation; a review with no
 recommendation says so rather than supplying one.
+
+A job that finishes with `partial: true` stopped after the checklist stage (its
+`partialStage` names the stage that failed): deliver `peer-review-partial.md` as
+a degraded result. It holds every checklist item's verdict and any statistical
+findings that completed, and no recommendation, severity grading, quote
+verification or narrative, because those stages did not run. Say so, quote the
+verdicts as the engine's, and do not write an overall evaluation or a
+recommendation of your own in its place.
 
 ## Deliverables
 

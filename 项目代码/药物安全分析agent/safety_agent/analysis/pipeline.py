@@ -28,6 +28,7 @@ from safety_agent.analysis.interpret import interpret_results
 from safety_agent.analysis.live_counts import (
     LiveUniverse,
     build_live_universe,
+    gather_all,
     stratum_row,
     stratum_scope_problems,
 )
@@ -412,37 +413,44 @@ class AnalysisPipeline:
                     await explain_empty_scope(self._count, live_scope, self._drug_field)
                 )
             notes.extend(_year_filter_notes(overview))
-            await self._describe_matched_products(drug_search, notes)
-            if drug_field_used == DRUG_FIELD_UNION:
-                await self._record_coverage(live_scope, notes)
+            # Both only read counts and add a note each; read together, noted in order.
+            product_notes: list[str] = []
+            coverage_notes: list[str] = []
+            await gather_all(
+                self._describe_matched_products(drug_search, product_notes),
+                self._record_coverage(live_scope, coverage_notes)
+                if drug_field_used == DRUG_FIELD_UNION
+                else asyncio.sleep(0),
+            )
+            notes.extend(product_notes)
+            notes.extend(coverage_notes)
         if overview is None or overview.total_reports == 0:
             raise NoDataError(f"FAERS 中未检索到 {drug_norm.normalized} 的任何报告")
         await self._emit("overview", "finished", total=overview.total_reports)
 
-        # 3) signals for user-specified + top PTs
-        await self._emit("signals", "started")
-        if snapshot_scope is not None:
-            signals = await self._snapshot_signals(snapshot_scope, normalized_reactions)
-        else:
-            signals = await self._signals(
-                live_scope, drug_field_used, drug_search, overview.total_reports,
-                normalized_reactions,
-            )
-        await self._emit("signals", "finished", rows=len(signals))
-
-        # 4) label cross-check (LLM flash) + optional EviMed evidence
-        await self._emit("evidence", "started")
+        # 3) signals for user-specified + top PTs, while the label cross-check (LLM flash)
+        # and the EviMed guideline search run: they need only the drug and the requested
+        # PTs, which are known, and the data check above has passed, so no call is spent
+        # on a drug with no reports. 4) joins them before the interpretation.
         user_pts = [r.normalized for r in normalized_reactions if r.normalized]
-        label_report = None
-        if self._llm is not None and user_pts:
-            label_report = await check_label_coverage(
-                self._openfda, self._llm, drug_norm.normalized, user_pts
-            )
-            if label_report.status != "ok":
-                notes.append(f"说明书对照:{label_report.note or label_report.status}")
-        elif self._llm is None:
-            notes.append("说明书对照:LLM 未配置,未执行。")
-        evidence_result = await self._evidence_layer(drug_norm.normalized, user_pts, notes)
+        await self._emit("signals", "started")
+        await self._emit("evidence", "started")
+        cross_check = asyncio.ensure_future(self._cross_check(drug_norm.normalized, user_pts))
+        try:
+            if snapshot_scope is not None:
+                signals = await self._snapshot_signals(snapshot_scope, normalized_reactions)
+            else:
+                signals = await self._signals(
+                    live_scope, drug_field_used, drug_search, overview.total_reports,
+                    normalized_reactions,
+                )
+            await self._emit("signals", "finished", rows=len(signals))
+            label_report, evidence_result, check_notes = await cross_check
+        except BaseException:
+            cross_check.cancel()
+            await asyncio.gather(cross_check, return_exceptions=True)
+            raise
+        notes.extend(check_notes)
         await self._emit("evidence", "finished")
 
         # 5) LLM interpretation (Pro) — degradable
@@ -746,15 +754,18 @@ class AnalysisPipeline:
             background_drug_search = live_scope.with_window(
                 self._background_date_from, self._background_date_to
             ).search(drug_field)
-        universe = await build_live_universe(
-            self._count,
-            drug_search=drug_search,
-            drug_total=drug_total,
-            background_search=background_search,
-            background_drug_search=background_drug_search,
-        )
         user_pts = [r.normalized for r in normalized_reactions if r.normalized]
-        top_pts = await self._top_pts(drug_search, user_pts)
+        # The run-wide cells and the top-PT candidates are independent reads.
+        universe, top_pts = await gather_all(
+            build_live_universe(
+                self._count,
+                drug_search=drug_search,
+                drug_total=drug_total,
+                background_search=background_search,
+                background_drug_search=background_drug_search,
+            ),
+            self._top_pts(drug_search, user_pts),
+        )
         targets: list[tuple[str, str, str]] = [
             (pt, "user-specified", reaction_clause(pt, exact=True)) for pt in user_pts
         ]
@@ -1036,16 +1047,39 @@ class AnalysisPipeline:
         if any(" AND " in t.term.upper() or "," in t.term for t in terms):
             notes.append("药名检索同时匹配了复方制剂,其报告计入该药的暴露;匹配的通用名见 3.7。")
 
+    async def _cross_check(
+        self, drug_name: str, user_pts: list[str]
+    ) -> tuple[Any, EvidenceLayerResult, list[str]]:
+        """Label coverage and guideline evidence, side by side; their notes in the old order."""
+        label_notes: list[str] = []
+        evidence_notes: list[str] = []
+
+        async def label():
+            if self._llm is not None and user_pts:
+                report = await check_label_coverage(self._openfda, self._llm, drug_name, user_pts)
+                if report.status != "ok":
+                    label_notes.append(f"说明书对照:{report.note or report.status}")
+                return report
+            if self._llm is None:
+                label_notes.append("说明书对照:LLM 未配置,未执行。")
+            return None
+
+        label_report, evidence_result = await gather_all(
+            label(), self._evidence_layer(drug_name, user_pts, evidence_notes)
+        )
+        return label_report, evidence_result, [*label_notes, *evidence_notes]
+
     async def _record_coverage(self, live_scope: LiveDrugScope, notes: list[str]) -> None:
         """Reports each drug-name field caught alone, and their union (the exposure set)."""
         searches = live_scope.coverage_searches()
         try:
-            fields = {
-                field: await self._count(searches[field])
-                for field in LIVE_DRUG_FIELDS
-                if field in searches
-            }
-            union = await self._count(searches[DRUG_FIELD_UNION])
+            names = [field for field in LIVE_DRUG_FIELDS if field in searches]
+            counted = await gather_all(
+                *(self._count(searches[field]) for field in names),
+                self._count(searches[DRUG_FIELD_UNION]),
+            )
+            fields = dict(zip(names, counted[:-1]))
+            union = counted[-1]
         except OpenFDAError as exc:
             # The coverage figures describe the exposure set; the analysis stands without them.
             logger.warning("drug-name field coverage unavailable: %s", exc)

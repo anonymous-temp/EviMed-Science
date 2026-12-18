@@ -68,6 +68,19 @@ STATS_DEPENDS = {
     'linear_regression': {},  # every key: ('model',)
     'logistic_regression': {},  # every key: ('model',)
 }
+MR_DEPENDS = {
+    'beta': ('estimator', 'harmonization'),
+    'se': ('estimator', 'harmonization'),
+    'or': ('estimator', 'harmonization'),
+    'p': ('estimator', 'harmonization'),
+    'f_stat': ('instrument_check',),
+}
+BIBLIO_DEPENDS = {
+    'bradford_zones': ('law',),
+    'lotka_exponent': ('law',),
+    'h_index': ('metric',),
+    'burst_weight': ('detector',),
+}
 
 # Dimensions the specification code does not carry, read by a person from the case's own question or quote (quoted as `basis`). A
 # dimension absent here and absent from the code is `unknown` for every number that depends on it.
@@ -139,6 +152,16 @@ def required(case: dict, key: str) -> dict:
     elif family == 'pharmacovigilance':
         values = {'correction': code.get('correction'), 'estimand': code.get('estimand'), 'interval': code.get('interval'), 'chi2': None}
         depends = PV_DEPENDS.get(key, ('correction', 'estimand', 'interval'))
+    elif family in ('mr', 'mendelian-randomization'):
+        values = {
+            'estimator': code.get('estimator'),
+            'harmonization': code.get('harmonization'),
+            'instrument_check': code.get('instrument_check'),
+        }
+        depends = MR_DEPENDS.get(key, ('estimator',))
+    elif family in ('bibliometrics', 'bibliometric-analysis'):
+        values = {'law': code.get('law'), 'metric': code.get('metric'), 'detector': code.get('detector')}
+        depends = BIBLIO_DEPENDS.get(key, ('law',))
     else:
         procedure = stats_procedure(case['task']['input'])
         values = {'test': code.get('test'), 'interval': code.get('interval'), 'adjust': code.get('adjust'), 'model': code.get('model'), 'chi2': None, 'oddsRatio': None,
@@ -264,6 +287,30 @@ def _stats_executed(receipt: dict, result: dict, machine_key: str, transform: st
     return {**out, 'statistic': machine_key}
 
 
+def _mr_executed(receipt: dict, result: dict, machine_key: str, transform: str) -> dict:
+    if transform != 'identity':
+        return {'statistic': f'{machine_key}:{transform}'}
+    params = receipt.get('parameters') or {}
+    return {
+        'statistic': machine_key,
+        'estimator': result.get('estimator') or params.get('estimator'),
+        'harmonization': result.get('harmonization') or params.get('harmonization'),
+        'instrument_check': result.get('instrument_check') or params.get('instrument_check'),
+    }
+
+
+def _biblio_executed(receipt: dict, result: dict, machine_key: str, transform: str) -> dict:
+    if transform != 'identity':
+        return {'statistic': f'{machine_key}:{transform}'}
+    params = receipt.get('parameters') or {}
+    return {
+        'statistic': machine_key,
+        'law': result.get('law') or params.get('law'),
+        'metric': result.get('metric') or params.get('metric'),
+        'detector': result.get('detector') or params.get('detector'),
+    }
+
+
 def _engine_reader(family: str, method: str):
     if family == 'meta' and (method == 'meta.dl' or method.startswith('new_meta.engines.meta_engine.')):
         return _meta_executed
@@ -271,6 +318,10 @@ def _engine_reader(family: str, method: str):
         return _pv_executed
     if family == 'statistics' and method.startswith('analysis_methods.'):
         return _stats_executed
+    if family in ('mr', 'mendelian-randomization') and (method.startswith('mr.') or method.startswith('mr_agent.')):
+        return _mr_executed
+    if family in ('bibliometrics', 'bibliometric-analysis') and (method.startswith('bibliometric.') or method.startswith('bib_laws.')):
+        return _biblio_executed
     return None
 
 

@@ -65,7 +65,7 @@ it is the wait itself. Add no extra sleep. Stop on a terminal response, the
 engine deadline, or ten minutes without a change to `updatedAt`. Report the last
 observed state. A stale response alone does not prove a terminal failure.
 
-The managed job is the source of record for signals. The screening tool returns `data.signal` (the managed engine's own rule: at least three cases and either a ROR whose interval lower bound exceeds 1 or PRR ≥ 2 with a Yates chi-square ≥ 4; a table with a zero cell is corrected and says so in `data.zeroCellCorrection`, one with no cases is not estimable) and `data.signalRule`, which states that rule and that drug matching is on the reported product name (`medicinalproduct`), not the generic name: say both in the report. A broad endpoint is passed to the job as an explicit list of preferred terms; the job returns each term's row, the pooled `user-pooled` row and the overlap between terms, and the pooled row is a report-level endpoint, not a sum of the term rows. `mcp__evimed__adr_signal_analysis` is a
+The managed job is the source of record for signals. The screening tool returns `data.signal` (the managed engine's own rule: at least three cases and either a ROR whose interval lower bound exceeds 1 or PRR ≥ 2 with a Yates chi-square ≥ 4; no continuity correction is applied: a ratio that a zero cell leaves undefined is not estimable, a warning names it and the verdict is withheld (`data.signal.isSignal` null), never reported as negative; a table with no cases is not estimable; the shrunk IC and its IC025 come with the crude IC) and `data.signalRule`, which states that rule and that drug matching is on the reported product name (`medicinalproduct`), not the generic name: say both in the report. A broad endpoint is passed to the job as an explicit list of preferred terms; the job returns each term's row, the pooled `user-pooled` row and the overlap between terms, and the pooled row is a report-level endpoint, not a sum of the term rows. `mcp__evimed__adr_signal_analysis` is a
 screening read: its counts follow the scope in the `countScope` it returns
 (suspect-role reports only, the exact preferred term, one date window for all
 four cells), which can differ from the job's drug-name, alias and role scope, so
@@ -77,9 +77,31 @@ Endpoint terms. A broad endpoint (肝损伤, 心脏安全性) is not one preferr
 pass an explicit list of MedDRA preferred terms for it (or the narrow-scope
 terms of the relevant SMQ) and report each term's signal, and a pooled
 report-level count only where the job or tool returns one; the pooled figure is
-never added up by hand. Time-to-onset is not computed by this workflow: the
-engine gives report counts by year of receipt, and the report presents them as
-that and not as onset distribution.
+never added up by hand.
+
+Time-to-onset. Read `timeToOnsetAvailable` in the job result
+(`time_to_onset_available` in a class-analysis result) before writing about onset.
+True means the engine computed an onset analysis (Weibull shape on a schema-v3
+frozen snapshot): report that result with its own method and the cases that had
+a usable onset date, and no onset claim beyond it. False or absent means it was
+not computed: the single-drug signal job gives report counts by year of receipt,
+and the report presents them as that, never as an onset distribution. Do not
+say onset cannot be computed when the flag is true, and do not describe an
+onset result when it is false.
+
+Robust signal versus screening hit. The job's `signal` flag is a union rule, the
+most sensitive and least specific choice, and the automatic panel draws on up to
+100 candidate preferred terms. Read `signalConcordance` (also in
+`signal-provenance.json` and the report's "信号一致性" block): how many PTs were
+screened, how many pass each criterion (ROR lower bound above 1 with at least 3
+cases, Evans, IC025 above 0, EB05 at least 2) and how many pass all four. State
+the screened count with the signal count; call a pair that passes the union rule
+but not IC025 and EB05 a screening hit, not a robust signal. The counts carry no
+multiplicity adjustment, and a frozen snapshot's EB05 and a live run's EB05 do not
+share a prior (`eb05_prior`). Say which deduplication tier the counts have
+(`dedup_tier`): a frozen snapshot keeps the latest case version; live openFDA has
+no case-level deduplication, so one case reported by several manufacturers can
+be counted more than once.
 
 Comparing two drugs. A comparison request is answered by running both drugs on
 an identical preferred-term list, date window and role scope and presenting each
