@@ -1,0 +1,13 @@
+{
+  "id": "E6-e0a1eac55",
+  "commit": "e0a1eac55",
+  "date": "2026-09-16",
+  "subject": "fix(memory,eval): a skipped extraction is a setting, and a finished run is read after its last write",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #183"
+  ],
+  "kind": "not-property-testable",
+  "note": "code deleted: memoryIntelligence.mjs (legacy engine, 2026-10-25) and evals/method-quality/run_paired.py",
+  "reason": "retired"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "CMD1213-RELEASE-GATE-PASSABLE",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(ops): a release gate that can be passed honestly, and a switch that can always go back",
+  "class": "guard",
+  "source": [
+    "The gate of 2026-12-13 refused genuine baseline failures, demanded 118 of 118 checks and a gain on every upgrade, and a failed drained switch could not roll back through its own lease (pre-release review, findings 2, 3, 4, 9)"
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/researchRelease.test.mjs::PROP-research-release: over seeded score matrices and protocols, assess() matches the exact non-regression and primary gain specification"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "R1213-REASONS",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "keep unsupported reasoning visible even where numeric targets match",
+  "class": "statistics",
+  "source": [
+    "two explanations falsely asserted disjoint recruitment windows"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_paired.py::test_a_correct_number_does_not_upgrade_a_partial_reason_or_a_misaligned_review"
+}

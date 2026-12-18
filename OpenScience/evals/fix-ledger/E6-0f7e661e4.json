@@ -1,0 +1,12 @@
+{
+  "id": "E6-0f7e661e4",
+  "commit": "0f7e661e4",
+  "date": "2026-10-27",
+  "subject": "fix(rsi): re-pin frontierPersistence.mjs in the frontier-selection closure after the retired-insight comment",
+  "class": "test-harness",
+  "source": [
+    "E6 §C sample #56"
+  ],
+  "kind": "not-property-testable",
+  "reason": "test-harness"
+}

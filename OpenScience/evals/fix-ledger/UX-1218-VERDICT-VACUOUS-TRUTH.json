@@ -1,0 +1,13 @@
+{
+  "id": "UX-1218-VERDICT-VACUOUS-TRUTH",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(ui): say 引文已核对 N/N only over checked claims; a clean mark over no claims reads 未核对",
+  "source": [
+    "Wave 1 UX audit V1 (wave1-claude-ux.md): runtimeUiPanels.mjs drew 已核验 for a succeeded run the gate left unmarked, including runs with zero claims and capabilities the gate does not apply to."
+  ],
+  "kind": "property",
+  "test": "apps/web/src/lib/checkStateUi.test.ts::is the same sentence in the frame and in the app over the whole grid (the frame cannot import this module)",
+  "note": "runVerdictLabel (frame, packages/harness-port/src/runtimeUiPanels.mjs) and runVerdict (apps/web/src/lib/checkStateUi.ts) are held equal over 7 marks x 12 claim summaries; counterexamples: clean with null/{}/total 0/NaN claims is 未核对, partly checked is a fraction; positive control: 12/12 reads 引文已核对 12/12. packages/harness-port/test/runtimeUiPanels.test.mjs walks every mark with and without presented files. The word 已核验 can no longer be drawn.",
+  "class": "ui-copy"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "E6-d1b6d1231",
+  "commit": "d1b6d1231",
+  "date": "2026-10-21",
+  "subject": "fix: complete native research and memory handoffs [full-release]",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #93"
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/nativeStepInputs.test.mjs::pre-assembly identities come only from claimed batches and are drained on assembly, cancellation and turn boundaries",
+  "note": "memory half: apps/server/test/capsuleNativeExport.test.mjs 'native selected export uses full authoritative bodies, manual origin and explicit scope opt-ins'"
+}

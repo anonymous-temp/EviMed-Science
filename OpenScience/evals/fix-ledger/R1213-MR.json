@@ -1,0 +1,12 @@
+{
+  "id": "R1213-MR",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "reading an MR verdict does not initialize model or network clients",
+  "class": "dependency",
+  "source": [
+    "PR 39 web job 150664496779"
+  ],
+  "kind": "property",
+  "test": "../项目代码/孟德尔随机化/tests/test_package_imports.py::test_verdict_is_independent_of_the_agent_and_public_exports_still_resolve"
+}

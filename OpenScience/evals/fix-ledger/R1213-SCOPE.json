@@ -1,0 +1,12 @@
+{
+  "id": "R1213-SCOPE",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "never reinstate an excluded publication through search-only expansions",
+  "class": "provenance",
+  "source": [
+    "independent bilingual search diagnostic"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_retrieval_review.py::test_search_text_never_changes_returned_evidence_or_restores_an_exclusion"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "E6-63c4ee93c",
+  "commit": "63c4ee93c",
+  "date": "2026-09-27",
+  "subject": "fix(deploy): the drug-safety engine gets the deployment's openFDA key",
+  "class": "config",
+  "source": [
+    "E6 §C sample #164"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-63c4ee93c the drug-safety engine is handed the deployment's openFDA key, from the same host variable the gateway reads"
+}

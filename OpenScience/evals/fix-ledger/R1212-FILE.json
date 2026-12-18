@@ -1,0 +1,12 @@
+{
+  "id": "R1212-FILE",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "first file uses this run and usable files only",
+  "class": "time",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/researchOutcome.test.mjs::first useful file: inside the run, from a useful non-empty file, the earliest moment, in any order (property)"
+}

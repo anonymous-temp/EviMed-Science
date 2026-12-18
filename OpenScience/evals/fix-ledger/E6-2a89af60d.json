@@ -1,0 +1,12 @@
+{
+  "id": "E6-2a89af60d",
+  "commit": "2a89af60d",
+  "date": "2026-09-27",
+  "subject": "fix(release): the switch restarts what reads the old release, proves it from inside, and walks the pages",
+  "class": "config",
+  "source": [
+    "E6 §C sample #167"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/hostReleaseSwitch.test.mjs::the switch restarts what still reads the previous release through current, and proves it from inside"
+}

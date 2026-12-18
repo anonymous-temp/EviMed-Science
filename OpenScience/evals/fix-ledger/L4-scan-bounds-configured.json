@@ -1,0 +1,12 @@
+{
+  "id": "L4-scan-bounds-configured",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "the extension, personal-skill, skill-library and research-context scans use the configured bound",
+  "class": "budget",
+  "source": [
+    "lane L4, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixedBugProperties.test.mjs::E6-23 0ce499a39 a project scan bound has one source: no module keeps a literal of its own beside the configured one"
+}

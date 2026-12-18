@@ -1,0 +1,12 @@
+{
+  "id": "R1213-OPTIONS",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "break cyclic answer placement in synthetic transfer questions",
+  "class": "test-harness",
+  "source": [
+    "position rule recovered every original answer index"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/scenarios/test_cases.py::test_position_rules_detect_the_v1_counterexample"
+}

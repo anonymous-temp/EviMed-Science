@@ -1,0 +1,12 @@
+{
+  "id": "E6-74482190c",
+  "commit": "74482190c",
+  "date": "2026-10-20",
+  "subject": "fix: regenerate GEO skill package identity [full-release]",
+  "class": "config",
+  "source": [
+    "E6 §C sample #94"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/skillPackages.test.mjs::a package's digest is the one the release computes over its directory, not a claim"
+}

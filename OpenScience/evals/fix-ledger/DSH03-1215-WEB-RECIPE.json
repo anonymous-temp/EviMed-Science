@@ -1,0 +1,13 @@
+{
+  "id": "DSH03-1215-WEB-RECIPE",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(ops): align the reviewed web recipe digest with the DSH 0.3 build stage",
+  "source": [
+    "Thirteen release-full-build tests rejected the recipe after 6ed93c878 split the Node build and serving stages. The recorded digest matched its parent."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/release-full-build.test.mjs::the only accepted full-Web recipe is the reviewed in-image dependency and artifact flow",
+  "note": "The exact recipe builds on Node 24.24.0 and serves from the inspected runtime base. A modified recipe still fails before any build.",
+  "class": "guard"
+}

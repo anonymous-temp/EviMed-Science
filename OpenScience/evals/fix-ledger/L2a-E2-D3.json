@@ -1,0 +1,12 @@
+{
+  "id": "L2a-E2-D3",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "isolated failures are counted, not only named in comments",
+  "class": "empty-ok",
+  "source": [
+    "lane L2a, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/reliabilityBounds.test.mjs::E2-D3: every isolated failure in src calls the counter by a registered name, and no comment-only site is left"
+}

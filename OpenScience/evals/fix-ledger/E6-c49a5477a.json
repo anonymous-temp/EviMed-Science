@@ -1,0 +1,12 @@
+{
+  "id": "E6-c49a5477a",
+  "commit": "c49a5477a",
+  "date": "2026-09-19",
+  "subject": "fix(server): the hosted slash menu lists no command that cannot work there",
+  "class": "registry",
+  "source": [
+    "E6 §C sample #181"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/dshProfilePatch.test.mjs::the hosted slash menu lists no command that cannot work there"
+}

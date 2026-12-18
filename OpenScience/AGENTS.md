@@ -112,7 +112,7 @@ and unchecked results. Keep a visible next action where recovery is possible.
   locks in consistent order, avoid external waits while holding locks and verify
   revisions before committing results. Preserve idempotency and crash recovery.
 - Consult packages/domain/src/consistency.json, apps/server/test/invariants/register.json
-  and evals/fix-ledger.json. Record a property, behavior case or specific justified
+  and evals/fix-ledger/. Record a property, behavior case or specific justified
   exception for each fix. Check the actual user-visible outcome, including empty
   inputs, offline dependencies and failure paths. Report sample sizes and skipped
   cases. Never weaken an assertion or budget to get a passing run.

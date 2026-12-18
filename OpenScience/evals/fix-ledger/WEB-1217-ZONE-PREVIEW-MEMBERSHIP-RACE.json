@@ -1,0 +1,13 @@
+{
+  "id": "WEB-1217-ZONE-PREVIEW-MEMBERSHIP-RACE",
+  "commit": null,
+  "date": "2026-12-17",
+  "subject": "fix(web): wait for initial zone memberships before rendering preview recall statuses",
+  "source": [
+    "CI web job 2026-12-17 (run 49991060580), 'Test frontend': apps/web/src/components/evidence-zone/PlatformEvidenceZones.test.tsx failed 'Unable to find an element with the text: 专区已收录' on the row for 已收录的登记研究综述 (reproduced locally 2/50 sequential and 1/30 at P=2 on the exact line-120 race). When previewZone resolved from the rules view and switched to results, news (fetchZoneItems) was enabled for the first time with news.loading=true and news.data=undefined, yet PlatformZoneWorkspace populated resultMap with preview recall items anyway, so DataTable saw rows.length > 0 and rendered already-admitted items as 条件召回 until fetchZoneItems resolved."
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/evidence-zone/PlatformEvidenceZones.test.tsx::retains existing zone membership regardless of whether preview or zone items resolve first",
+  "note": "PlatformZoneWorkspace now withholds merging preview recall rows while initial zone memberships are still in flight (news.loading && !news.data), letting DataTable display its loading state instead of mislabeling admitted items as 条件召回, while still rendering immediately when cached memberships exist and preserving preview rows with explicit recovery if fetchZoneItems fails. Deterministic tests cover both resolution orders and the non-member 条件召回 positive control.",
+  "class": "concurrency"
+}

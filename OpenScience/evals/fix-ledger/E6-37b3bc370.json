@@ -1,0 +1,12 @@
+{
+  "id": "E6-37b3bc370",
+  "commit": "37b3bc370",
+  "date": "2026-10-27",
+  "subject": "fix(library): a cited PDF in personal storage opens, and the scope menu hides only the storage project",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #55"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/sources/SourcePdf.test.tsx::reads a personal PDF by its source id and never asks for the storage project's folder, which the server does not serve"
+}

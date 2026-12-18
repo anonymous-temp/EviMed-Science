@@ -4152,6 +4152,47 @@ export function adaptPlaywrightHttpsAgent(
   return { adapted: true, reason: "adapted" };
 }
 
+/** Verify that the configured walk origin actually serves the expected release before registering any throwaway account.
+ * @param {string} base
+ * @param {string | undefined} expectedReleaseId
+ * @param {{ fetchImpl?: typeof fetch, timeoutMs?: number }} [options]
+ * @returns {Promise<{ ok: boolean, observedReleaseId: string | null, error?: string }>} */
+export async function verifyWalkTargetRelease(base, expectedReleaseId, { fetchImpl = fetch, timeoutMs = 10_000 } = {}) {
+  const expected = String(expectedReleaseId ?? "").trim();
+  if (!expected) return { ok: true, observedReleaseId: null };
+  const target = `${String(base).replace(/\/+$/, "")}/api/health`;
+  try {
+    const response = await fetchImpl(target, {
+      method: "GET",
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        observedReleaseId: null,
+        error: `target ${base} answered HTTP ${response.status} on /api/health (expected releaseId ${expected}); refusing to walk an unverified system`,
+      };
+    }
+    const body = await response.json();
+    const observed = typeof body?.data?.releaseId === "string" ? body.data.releaseId.trim() : null;
+    if (observed !== expected) {
+      return {
+        ok: false,
+        observedReleaseId: observed,
+        error: `target ${base} is serving releaseId=${observed ?? "missing"} (expected ${expected}); update OPEN_SCIENCE_WALK_BASE_URL in shared/ui-walk.env — refusing to certify another system`,
+      };
+    }
+    return { ok: true, observedReleaseId: observed };
+  } catch (error) {
+    return {
+      ok: false,
+      observedReleaseId: null,
+      error: `could not verify releaseId at ${target} (expected ${expected}): ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+}
+
 async function main() {
   const base = required("OPEN_SCIENCE_WALK_BASE_URL").replace(/\/+$/, "");
   const setting = await walkSetting();
@@ -4159,6 +4200,11 @@ async function main() {
   const problems = [...setting.problems, ...signIn.problems];
   if (problems.length) {
     for (const problem of problems) console.error(`the walk cannot start: ${problem}`);
+    return 2;
+  }
+  const targetCheck = await verifyWalkTargetRelease(base, process.env.OPEN_SCIENCE_WALK_EXPECTED_RELEASE_ID);
+  if (!targetCheck.ok) {
+    console.error(`the walk cannot start: ${targetCheck.error}`);
     return 2;
   }
   // The fixture's password is read from a file and never printed: it is not an argument, an environment value or a log line. The

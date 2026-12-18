@@ -1,0 +1,12 @@
+{
+  "id": "L1-C-05",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a run's wall-clock deadline is stored and swept, so a restart cannot reset it",
+  "class": "lifecycle",
+  "source": [
+    "lane L1, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runDeadline.test.mjs::E2-liveness-1 C-05 for any run and any number of restarts, the run is terminal by its deadline plus one sweep, and its kernel turn is stopped (fast-check)"
+}

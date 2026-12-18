@@ -1,0 +1,12 @@
+{
+  "id": "E6-4627dd92c",
+  "commit": "4627dd92c",
+  "date": "2026-10-13",
+  "subject": "fix(knowledge-web): the editor does not show the engine's address in front of a link to a document; the graph's index is named apart; a missing quotation is said inline",
+  "class": "ui-copy",
+  "source": [
+    "E6 §C sample #106"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/sources/knowledgeView.test.ts::shows a page's links to documents without the engine's directory, and puts it back on save"
+}

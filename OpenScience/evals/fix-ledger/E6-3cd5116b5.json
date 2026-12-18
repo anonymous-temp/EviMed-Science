@@ -1,0 +1,12 @@
+{
+  "id": "E6-3cd5116b5",
+  "commit": "3cd5116b5",
+  "date": "2026-10-18",
+  "subject": "fix(memory): each of the page's four reads is drawn as it arrives, and the native engine is not read three times over by one visit",
+  "class": "empty-ok",
+  "source": [
+    "E6 §C sample #97"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/nativeMemoryReads.test.mjs::three reads of one account that overlap are one read of the engine"
+}

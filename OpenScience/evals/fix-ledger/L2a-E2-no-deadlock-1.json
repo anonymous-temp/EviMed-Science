@@ -1,0 +1,12 @@
+{
+  "id": "L2a-E2-no-deadlock-1",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "pool connections carry lock and statement time-outs",
+  "class": "concurrency",
+  "source": [
+    "lane L2a, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/databaseBounds.integration.test.mjs::E2-no-deadlock-1: a lock waiter errors with 55P03 within lock_timeout while another session holds the lock, and is counted by call site"
+}

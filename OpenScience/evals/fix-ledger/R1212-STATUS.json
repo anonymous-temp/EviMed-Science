@@ -1,0 +1,12 @@
+{
+  "id": "R1212-STATUS",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "succeeded transport cannot hide partial work",
+  "class": "lifecycle",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/runStatusWord.test.mjs::a successful transport cannot turn incomplete research into a completed result"
+}

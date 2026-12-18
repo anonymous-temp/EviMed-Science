@@ -1,0 +1,12 @@
+{
+  "id": "R1213-RESEARCH-OUTCOME-COUNTER",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "register the existing research outcome failure counter",
+  "class": "registry",
+  "source": [
+    "the serving-candidate source scan found an unregistered failure site in agentRuns"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/reliabilityBounds.test.mjs::E2-D3: every isolated failure in src calls the counter by a registered name, and no comment-only site is left"
+}

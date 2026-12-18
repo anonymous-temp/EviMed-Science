@@ -1,0 +1,12 @@
+{
+  "id": "E6-96862361f",
+  "commit": "96862361f",
+  "date": "2026-11-12",
+  "subject": "fix(memory): make targeted forget intents idempotent",
+  "class": "idempotency",
+  "source": [
+    "E6 §C sample #10"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/nativeMemoryForgetTool.test.mjs::a repeated statement and overlapping settle batch record each fingerprint only once"
+}

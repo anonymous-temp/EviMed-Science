@@ -1,0 +1,13 @@
+{
+  "id": "META-1218-EFETCH-PARALLEL-DEADLINE",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "perf(meta): fetch_details batches of 200, three workers on one NCBI rate limit, one total deadline",
+  "source": [
+    "wave1-engines-perf.md #3: serial 50-id batches with sleep(1.1) after each (2000 PMIDs about 104 s)"
+  ],
+  "kind": "property",
+  "test": "../项目代码/meta/tests/test_pubmed_fetch_details_speed.py::test_parallel_fetch_returns_every_record_in_order_and_faster",
+  "note": "Order preserved, starts spaced >= 1/3 s without a key, deadline keeps finished batches, a failed batch is left out and logged.",
+  "class": "cache"
+}

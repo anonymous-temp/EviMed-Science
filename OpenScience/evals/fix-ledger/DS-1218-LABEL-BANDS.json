@@ -1,0 +1,13 @@
+{
+  "id": "DS-1218-LABEL-BANDS",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "feat(drug-selection): compare_bands.py compares the label's renal/hepatic bands with the report table exactly",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-7; recurrence class 1214 #10 -> 1216 #14 (a dropped CrCl < 15 stop band)"
+  ],
+  "kind": "property",
+  "test": "evals/drug-evidence-quality/test_compare_bands.py::test_dropping_any_band_is_never_a_match_and_names_that_band",
+  "note": "Fraction arithmetic on closed measure/unit tables (CrCl, eGFR, Child-Pugh); verdicts match/action-mismatch/boundary-mismatch/missing-band/unclear plus extra-band and label gaps; a band set compared with itself in any order is a match.",
+  "class": "provenance"
+}

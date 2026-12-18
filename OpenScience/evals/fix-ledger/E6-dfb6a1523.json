@@ -1,0 +1,12 @@
+{
+  "id": "E6-dfb6a1523",
+  "commit": "dfb6a1523",
+  "date": "2026-10-25",
+  "subject": "fix(geo-web): the question import table draws fifty rows at a time and edits one row in place",
+  "class": "wire",
+  "source": [
+    "E6 §C sample #71"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/geo/GeoQuestionWorkbench.test.tsx::draws a long imported set fifty rows at a time and edits a row in place, keeping every row for the preview"
+}

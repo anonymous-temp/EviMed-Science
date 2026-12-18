@@ -15,48 +15,67 @@
 import { runUsageKeys } from "./runUsage.mjs";
 
 export const ENGINE_RUN_GRACE_MS = 10 * 60_000;
+export const ENGINE_RUN_UNKNOWN_GRACE_MS = ENGINE_RUN_GRACE_MS;
+export const ENGINE_RUN_MAX_CONSECUTIVE_ERRORS = 3;
 const LIVE_RECHECK_MS = 60_000;
 const CACHE_LIMIT = 5_000;
 const TERMINAL = new Set(["succeeded", "failed", "canceled"]);
 
 /**
  * @param {{ store: { userById(id: string): Promise<any>, requireProject(user: any, projectId: string): Promise<any> },
- *   agentRuns: { list(project: any): Promise<any[]> }, now?: () => number, graceMs?: number }} deps
+ *   agentRuns: { list(project: any): Promise<any[]>, getRun?(project: any, runId: string): Promise<any> },
+ *   now?: () => number, graceMs?: number, unknownGraceMs?: number, maxConsecutiveErrors?: number }} deps
  * @returns {(caller: { userId: string, projectId: string, runId?: string | null }) => Promise<boolean>}
  */
-export function createEngineRunLiveness({ store, agentRuns, now = Date.now, graceMs = ENGINE_RUN_GRACE_MS }) {
+export function createEngineRunLiveness({
+  store,
+  agentRuns,
+  now = Date.now,
+  graceMs = ENGINE_RUN_GRACE_MS,
+  unknownGraceMs = graceMs,
+  maxConsecutiveErrors = ENGINE_RUN_MAX_CONSECUTIVE_ERRORS,
+}) {
   /** @type {Map<string, true>} a conversation that is over stays over */
   const ended = new Map();
   /** @type {Map<string, number>} when a live answer was read, so a job's many calls read the ledger once a minute */
   const live = new Map();
+  /** @type {Map<string, number>} first timestamp a runId was absent from the ledger, bounding unknown-run fail-open */
+  const unknownSince = new Map();
+  /** @type {Map<string, number>} consecutive store/ledger read errors per job, bounding outage fail-open */
+  const consecutiveErrors = new Map();
   /** @param {Map<string, any>} map @param {string} key @param {any} value */
   const remember = (map, key, value) => {
     map.set(key, value);
     if (map.size > CACHE_LIMIT) map.delete(map.keys().next().value);
   };
 
-  /** @param {{ userId: string, projectId: string, runId: string }} caller @returns {Promise<boolean>} */
+  /** @param {{ userId: string, projectId: string, runId: string }} caller @returns {Promise<"live" | "ended" | "unknown">} */
   async function read({ userId, projectId, runId }) {
     const user = await store.userById(userId);
-    if (!user) return false;
+    if (!user) return "ended";
     let project;
     try {
       project = await store.requireProject(user, projectId);
     } catch (error) {
-      if (error?.status === 404) return false;
+      if (error?.status === 404) return "ended";
       throw error;
     }
-    const runs = await agentRuns.list(project);
-    const run = runs.find((item) => runUsageKeys(item).includes(runId));
-    if (!run) return true;
-    const conversation = typeof run.sessionId === "string" && run.sessionId
+    const direct = typeof agentRuns.getRun === "function" ? await agentRuns.getRun(project, runId) : null;
+    let run = direct;
+    let runs = null;
+    if (!run || (typeof run.sessionId === "string" && run.sessionId && run.deleted !== true)) {
+      runs = await agentRuns.list(project);
+      run = run ?? runs.find((item) => runUsageKeys(item).includes(runId)) ?? null;
+    }
+    if (!run) return "unknown";
+    const conversation = typeof run.sessionId === "string" && run.sessionId && runs
       ? runs.filter((item) => item.sessionId === run.sessionId)
       : [run];
     const kept = conversation.filter((item) => item.deleted !== true);
-    if (!kept.length) return false;
-    if (kept.some((item) => !TERMINAL.has(item.status))) return true;
+    if (!kept.length) return "ended";
+    if (kept.some((item) => !TERMINAL.has(item.status))) return "live";
     const lastEnd = Math.max(...kept.map((item) => Date.parse(item.finishedAt ?? item.updatedAt ?? "")).filter(Number.isFinite));
-    return Number.isFinite(lastEnd) && now() - lastEnd < graceMs;
+    return Number.isFinite(lastEnd) && now() - lastEnd < graceMs ? "live" : "ended";
   }
 
   return async function engineRunLive({ userId, projectId, runId = null }) {
@@ -65,17 +84,44 @@ export function createEngineRunLiveness({ store, agentRuns, now = Date.now, grac
     if (ended.has(key)) return false;
     const checked = live.get(key);
     if (checked !== undefined && now() - checked < LIVE_RECHECK_MS) return true;
-    let verdict;
+    let state;
     try {
-      verdict = await read({ userId, projectId, runId });
+      state = await read({ userId, projectId, runId });
+      consecutiveErrors.delete(key);
     } catch {
+      const failures = (consecutiveErrors.get(key) ?? 0) + 1;
+      remember(consecutiveErrors, key, failures);
+      if (failures >= maxConsecutiveErrors) {
+        live.delete(key);
+        unknownSince.delete(key);
+        remember(ended, key, true);
+        return false;
+      }
       return true;
     }
-    if (verdict) remember(live, key, now());
-    else {
+    if (state === "unknown") {
+      const seenAt = unknownSince.get(key);
+      if (seenAt === undefined) {
+        remember(unknownSince, key, now());
+        remember(live, key, now());
+        return true;
+      }
+      if (now() - seenAt < unknownGraceMs) {
+        remember(live, key, now());
+        return true;
+      }
       live.delete(key);
+      unknownSince.delete(key);
       remember(ended, key, true);
+      return false;
     }
-    return verdict;
+    unknownSince.delete(key);
+    if (state === "live") {
+      remember(live, key, now());
+      return true;
+    }
+    live.delete(key);
+    remember(ended, key, true);
+    return false;
   };
 }

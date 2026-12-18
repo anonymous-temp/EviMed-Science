@@ -1,0 +1,12 @@
+{
+  "id": "E6-fd515cda2",
+  "commit": "fd515cda2",
+  "date": "2026-10-26",
+  "subject": "fix(knowledge-plugin): a held-back Slovak row's id no longer reads as an sk- credential to the source audit",
+  "class": "regex-language",
+  "source": [
+    "E6 §C sample #58"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-fd515cda2 the knowledge plugin's source registry audits clean: no row id is read as a prefixed credential"
+}

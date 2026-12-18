@@ -1,0 +1,12 @@
+{
+  "id": "REVIEW-R11",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "project instructions of exactly the budget read back within it",
+  "class": "parsing",
+  "source": [
+    "review of adopt-1211, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/projectInstructions.test.mjs::project instructions route: read, saved, refused past the budget, and never a field it does not know"
+}

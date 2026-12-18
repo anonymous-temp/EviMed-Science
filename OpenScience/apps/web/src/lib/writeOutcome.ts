@@ -33,11 +33,20 @@ export const WRITE_GRADES = Object.freeze({
   "project.delete": "confirmFirst",
   "frontier.star": "optimistic",
   "frontier.follow": "optimistic",
+  // Optimistic only because 「忘记」 is an archive PATCH carrying `expectedVersion` (`archiveMemoryRecord`): the record stays in
+  // 已忘记的内容 and `undoMemoryRecord` brings it back, so a dropped answer can neither lose the memory nor be mistaken for a
+  // refusal. The page re-reads after every outcome and an unknown one says 没有收到结果, never 已忘记. If forgetting ever becomes a
+  // hard delete, regrade this row to `confirmFirst`.
   "memory.forget": "optimistic",
   "memory.reject": "confirmFirst",
   "researchTeam.note": "optimistic",
   "capsule.share.send": "keyed",
   "membership.order": "keyed",
+  // Starts of billed research work (2026-12-18): the server confirms, nothing is drawn as started before it did, and one request id
+  // per intent is reused on a retry so a lost answer can never start the run twice.
+  "dispatch.start": "keyed",
+  "engineJob.start": "keyed",
+  "researchCalculate.start": "keyed",
 } as const satisfies Record<string, WriteGrade>);
 
 export type GradedOperation = keyof typeof WRITE_GRADES;

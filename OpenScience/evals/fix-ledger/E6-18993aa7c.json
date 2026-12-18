@@ -1,0 +1,12 @@
+{
+  "id": "E6-18993aa7c",
+  "commit": "18993aa7c",
+  "date": "2026-10-10",
+  "subject": "fix(privacy): the clinical-privacy hook asks whether the project holds a study before it reads the run ledger (D2, OpenMed E-14)",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #126"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrCloudEgress.test.mjs::a project that holds no study is allowed before its session or its dependencies are looked at"
+}

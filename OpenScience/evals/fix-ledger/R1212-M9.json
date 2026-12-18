@@ -1,0 +1,12 @@
+{
+  "id": "R1212-M9",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "record actual evidence retrieval status",
+  "class": "provenance",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_review_fixes_1210.py::test_the_ledger_reports_the_evidence_layer_as_disabled_failed_or_ok"
+}

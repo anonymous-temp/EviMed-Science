@@ -58,15 +58,15 @@ export const PLATFORM_CONTEXT_TAGS = Object.freeze([
   // transcripts of the last ninety days still carry them as machine text.
   { tag: 'evimed-handbook', role: 'injected', emitters: [], legacy: 'an account\'s capability handbook in a dispatch context, retired 2026-10-25 with the handbook arm; transcripts from before still carry it' },
   { tag: 'evimed-platform-handbook', role: 'injected', emitters: [], legacy: 'the platform handbook on probation served to a sampled run, retired 2026-10-25 with the handbook arm; transcripts from before still carry it' },
-  { tag: 'evimed-brief', role: 'injected', emitters: ['packages/socket/plugins/run-policy.mjs'] },
-  { tag: 'evimed-capsule', role: 'injected', emitters: ['packages/socket/plugins/run-policy.mjs'] },
+  { tag: 'evimed-brief', role: 'injected', emitters: ['packages/socket/src/run/brief.mjs'] },
+  { tag: 'evimed-capsule', role: 'injected', emitters: ['packages/socket/src/run/brief.mjs'] },
   // A 「试用一次」 conversation's borrowed capsule, in its dispatch context.
   { tag: 'evimed-capsule-trial', role: 'injected', emitters: ['apps/server/src/capsuleService.mjs'] },
   { tag: 'evimed-research-goal', role: 'injected', emitters: ['apps/server/src/researchGoal.mjs', 'apps/server/src/server.mjs'] },
   { tag: 'evimed-research-team', role: 'injected', emitters: ['apps/server/src/researchTeamService.mjs'] },
-  { tag: 'evimed-agenda', role: 'injected', emitters: ['packages/socket/plugins/run-policy.mjs'] },
-  { tag: 'evimed-budget', role: 'injected', emitters: ['packages/socket/plugins/run-policy.mjs'] },
-  { tag: 'evimed-run', role: 'injected', emitters: ['packages/socket/plugins/run-policy.mjs'] },
+  { tag: 'evimed-agenda', role: 'injected', emitters: ['packages/socket/src/run/brief.mjs'] },
+  { tag: 'evimed-budget', role: 'injected', emitters: ['packages/socket/src/run/hooks.mjs'] },
+  { tag: 'evimed-run', role: 'injected', emitters: ['packages/socket/src/run/hooks.mjs', 'packages/socket/src/run/helpers.mjs', 'packages/socket/src/run/tools/delegation.mjs'] },
   // The files earlier conversations of the project left in the shared workspace, said once at a person's conversation's first step (2026-11-02).
   { tag: 'evimed-earlier-files', role: 'injected', emitters: ['packages/socket/src/earlierFiles.mjs'] },
   // A method the control plane mounts into a dispatch's context. The guidance plugin wrote it too until 2026-10-12, around the

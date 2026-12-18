@@ -1,0 +1,12 @@
+{
+  "id": "E6-b78e8536d",
+  "commit": "b78e8536d",
+  "date": "2026-10-26",
+  "subject": "fix(frontier): review of the integrated round — the mix counts an item on the day we published it, a stated day shows no made-up clock, events follow the moved axis",
+  "class": "time",
+  "source": [
+    "E6 §C sample #65"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/frontier/frontierText.test.ts::a moment that stands for a day and no hour (c4 review: the made-up 23:59)"
+}

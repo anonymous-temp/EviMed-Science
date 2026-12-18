@@ -1,0 +1,12 @@
+{
+  "id": "E6-7ace4f171",
+  "commit": "7ace4f171",
+  "date": "2026-09-30",
+  "subject": "fix(deploy): expose optional science tools and measure settled page content",
+  "class": "config",
+  "source": [
+    "E6 §C sample #146"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/uiWalk.test.mjs::a slow route is measured after it settles, and an unresolved route or missing title still fails"
+}

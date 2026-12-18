@@ -1,0 +1,13 @@
+{
+  "id": "PEER-1218-REVIEW-CONSISTENCY",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "feat(research-calculate): review.consistency checks printed statistics by code (statcheck, CI<->P, GRIM, n/N%)",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-10: the peer-review skill promised computation research_calculate did not offer"
+  ],
+  "kind": "property",
+  "test": "deploy/specialist-adapter/test_research_formulas.py::test_a_missing_df_is_not_checkable_never_consistent",
+  "note": "consistent/inconsistent/not_checkable per item with the recomputed range under rounding; decision errors flagged; zero items is 'nothing_checked'.",
+  "class": "statistics"
+}

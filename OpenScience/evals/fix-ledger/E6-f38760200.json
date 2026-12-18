@@ -1,0 +1,12 @@
+{
+  "id": "E6-f38760200",
+  "commit": "f38760200",
+  "date": "2026-09-25",
+  "subject": "fix(ops): a failed host release build says so in its own log",
+  "class": "test-harness",
+  "source": [
+    "E6 §C sample #169"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/invariants/fixLedgerUpgrades.test.mjs::E6-f38760200 host-delta-release logs ERROR with line number and exits non-zero when a build step fails"
+}

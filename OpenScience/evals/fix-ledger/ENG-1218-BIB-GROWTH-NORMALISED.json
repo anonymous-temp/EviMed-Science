@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-BIB-GROWTH-NORMALISED",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(bibliometrics): trend words only from a PubMed-normalised annual percent change whose 95% CI excludes 0",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-9: raw counts rise with MEDLINE indexing, and the report called a 3-year comparison increasing/decreasing."
+  ],
+  "kind": "property",
+  "test": "../项目代码/文献剂量分析/tests/test_bib_laws_and_growth.py::test_counterexample_a_topic_that_grows_exactly_with_pubmed_is_not_rising",
+  "note": "growth_model.json: quasi-Poisson regression with a log(PubMed records per year) offset and a t interval; truncated corpora use PubMed's own per-year census; the running year is excluded; without PubMed totals the sentence says the change is unadjusted. The property pins the trend word to the sign of the interval; the report, describe_trend and the model prompt carry no other direction word.",
+  "class": "statistics"
+}

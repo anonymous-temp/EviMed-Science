@@ -1,0 +1,12 @@
+{
+  "id": "L3-UX-delete-waits-for-server",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a conversation leaves the list only after the server answered its deletion",
+  "class": "lifecycle",
+  "source": [
+    "lane L3, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/sidebar/ConversationMenu.test.tsx::keeps the row until the server confirms the delete, then removes it"
+}

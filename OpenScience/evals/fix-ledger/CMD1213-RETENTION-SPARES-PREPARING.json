@@ -1,0 +1,12 @@
+{
+  "id": "CMD1213-RETENTION-SPARES-PREPARING",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(ops): release retention spares a candidate still being prepared",
+  "class": "lifecycle",
+  "source": [
+    "2026-12-14 05:00 CST: the weekly evimed-release-retention timer (keep 2) removed the candidate 0e7ae9316056 thirteen minutes into its build, while the build held the host's preparation lock: a tree without a manifest sorts oldest and nothing else held it"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/releaseRetention.test.mjs::PROP-release-retention: whatever the trees, links and mounts, the plan removes exactly what no rule keeps"
+}

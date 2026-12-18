@@ -26,12 +26,20 @@ import type { VerifiedClaim } from "@/components/markdown-viewer/ClaimCitation";
  * `retry` asks again), or there are none (`unavailable`: this report was never
  * checked, or it has no matrix to check).
  */
+export type MatrixRead = "loading" | "read" | "absent" | "empty" | "failed";
+
 export function useClaimMatrix(path: string, root: FileRoot | undefined, enabled = true, immutableVersion?: ResultVersion): {
   matrixPath: string | null;
   document: ClaimMatrixDocument | null;
   verification: ClaimVerification | null;
   verified: Map<string, VerifiedClaim>;
   verificationState: ClaimCheckState;
+  /**
+   * What reading the matrix itself came to: still going (`loading`), read (`read`), there is none (`absent` — no file, or a 404),
+   * it has no claims in it (`empty`), or the read failed in a way that may pass (`failed`). `verificationState` is silent about
+   * these — a report without a matrix and one whose matrix could not be read are both `unavailable` there.
+   */
+  matrixState: MatrixRead;
   /** Reads the matrix and its checks again; for the 「重试」 of a failed read. */
   retry: () => void;
 } {
@@ -39,6 +47,7 @@ export function useClaimMatrix(path: string, root: FileRoot | undefined, enabled
   const [document, setDocument] = useState<ClaimMatrixDocument | null>(null);
   const [verification, setVerification] = useState<ClaimVerification | null>(null);
   const [readState, setReadState] = useState<ClaimCheckState>("loading");
+  const [matrixRead, setMatrixRead] = useState<MatrixRead>("loading");
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
@@ -46,8 +55,10 @@ export function useClaimMatrix(path: string, root: FileRoot | undefined, enabled
     setDocument(null);
     setVerification(null);
     setReadState("loading");
+    setMatrixRead("loading");
     if (!matrixPath) {
       setReadState("unavailable");
+      setMatrixRead("absent");
       return;
     }
     let cancelled = false;
@@ -57,8 +68,11 @@ export function useClaimMatrix(path: string, root: FileRoot | undefined, enabled
         const parsed = file && file.encoding === "utf8" ? parseClaimMatrixDocument(file.data) : null;
         if (!parsed || parsed.claims.size === 0) {
           setReadState("unavailable");
+          // A file that parsed and has no claims is empty; one that is missing or is not a matrix is absent.
+          setMatrixRead(parsed ? "empty" : "absent");
           return;
         }
+        setMatrixRead("read");
         setDocument(parsed);
         readClaimVerification(matrixPath, root)
           .then((found) => {
@@ -70,7 +84,12 @@ export function useClaimMatrix(path: string, root: FileRoot | undefined, enabled
           .catch(() => { if (!cancelled) setReadState("failed"); });
       })
       // No matrix, no citations; the report itself is unaffected.
-      .catch(() => { if (!cancelled) setReadState("unavailable"); });
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setReadState("unavailable");
+        // A missing file is absent; any other refusal or a dropped read may pass, so it is said as unreadable, not as nothing.
+        setMatrixRead((error as { status?: unknown } | null)?.status === 404 ? "absent" : "failed");
+      });
     return () => { cancelled = true; };
   }, [matrixPath, root, attempt]);
 
@@ -94,5 +113,5 @@ export function useClaimMatrix(path: string, root: FileRoot | undefined, enabled
   const verificationState: ClaimCheckState = immutableVersion
     ? (selectedVerification ? "ready" : "unavailable")
     : readState;
-  return { matrixPath, document: immutableVersion ? frozenDocument : document, verification: selectedVerification, verified, verificationState, retry };
+  return { matrixPath, document: immutableVersion ? frozenDocument : document, verification: selectedVerification, verified, verificationState, matrixState: matrixRead, retry };
 }

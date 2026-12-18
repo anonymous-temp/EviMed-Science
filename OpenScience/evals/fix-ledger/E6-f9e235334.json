@@ -1,0 +1,13 @@
+{
+  "id": "E6-f9e235334",
+  "commit": "f9e235334",
+  "date": "2026-10-01",
+  "subject": "fix: retain intention-to-treat uncertainty in frontier summaries",
+  "class": "statistics",
+  "source": [
+    "E6 §C sample #142"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-f9e235334 the frontier editor is told to keep the intention-to-treat result and its interval when a paper also reports another analysis set",
+  "note": "pins the instruction; whether the model follows it is unmeasured (no ITT case in evals/frontier-writing)"
+}

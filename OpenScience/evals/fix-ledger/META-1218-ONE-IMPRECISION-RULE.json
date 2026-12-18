@@ -1,0 +1,13 @@
+{
+  "id": "META-1218-ONE-IMPRECISION-RULE",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(meta): one GRADE imprecision rule for both certainty paths; no variance-proxy N, no fixed OIS; k<10 publication bias not assessed",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-1: grade_agent.py 4/vi proxy N and OIS 600/800/400; manuscript_facts.py rewrote k<10 publication bias to 'no concern'; method_certainty PROP width cut-offs"
+  ],
+  "kind": "property",
+  "test": "../项目代码/meta/tests/test_grade_imprecision_unified.py::test_both_certainty_paths_give_the_same_imprecision_rating",
+  "note": "core/imprecision.py: CI vs null/threshold then OIS from the pooled control event rate (RRR 25%, alpha .05, power .8; equals R power.prop.test); participants unknown -> not assessed; legacy cached ratings without their interval -> not assessed. Tests pinning the old OIS 600 and 'no concern' were updated with rationale.",
+  "class": "statistics"
+}

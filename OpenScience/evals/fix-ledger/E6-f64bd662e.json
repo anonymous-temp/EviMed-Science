@@ -1,0 +1,12 @@
+{
+  "id": "E6-f64bd662e",
+  "commit": "f64bd662e",
+  "date": "2026-10-10",
+  "subject": "fix(run): a failed clinical-privacy check is audited and counted, and the routine count asks once per project (D7)",
+  "class": "budget",
+  "source": [
+    "E6 §C sample #119"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runFinishedHookGuards.test.mjs::a clinical-privacy check that cannot answer is audited under its step and counted, the run still completes, and nothing is copied from it"
+}

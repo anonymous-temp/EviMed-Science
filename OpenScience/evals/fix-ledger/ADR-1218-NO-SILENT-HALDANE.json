@@ -1,0 +1,13 @@
+{
+  "id": "ADR-1218-NO-SILENT-HALDANE",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(faers): no continuity correction unless one is named; shrunk IC and Benjamini-Hochberg beside the screen",
+  "source": [
+    "W2 lane 6A brief: faers.signals and disproportionality.py added 0.5 to every cell of a zero-cell table by default"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_public_sources_properties.py::test_a_zero_cell_is_never_corrected_silently",
+  "note": "correction none|haldane-zero-cell|haldane-all-cells (default none; correctZeroCells kept as the older spelling); a ratio a zero cell leaves undefined is None with isSignal None, never negative; shrunk IC log2((a+0.5)/(E+0.5)) with IC025 (Noren 2013); BH helper. Replay: partial panels, replay_not_estimable only when every table is a zero-cell table. Adapter test updated with rationale (T2 is corrected only when asked).",
+  "class": "statistics"
+}

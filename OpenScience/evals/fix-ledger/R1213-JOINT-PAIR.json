@@ -1,0 +1,12 @@
+{
+  "id": "R1213-JOINT-PAIR",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "keep planned pairs with missing answers in the denominator",
+  "class": "statistics",
+  "source": [
+    "a response-level rate concealed incomplete pairs in open development exercises"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_adjudication.py::test_missing_pairs_never_improve_the_rate_and_disputes_never_fix_wrong_values"
+}

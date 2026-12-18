@@ -1,0 +1,12 @@
+{
+  "id": "L2b-C-07",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "researcher_confirmed is kept only for the researcher's own words",
+  "class": "provenance",
+  "source": [
+    "lane L2b, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/dataSemanticsGateway.test.mjs::C-07: a conversation's researcher_confirmed holds only for words the person typed; anything else is stored as model_inferred and said so"
+}

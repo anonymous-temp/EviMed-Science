@@ -1,0 +1,12 @@
+{
+  "id": "E6-6d8f5773f",
+  "commit": "6d8f5773f",
+  "date": "2026-10-12",
+  "subject": "fix(walk): what a page quotes is not the product talking, and a news item's effective date is not the back office",
+  "class": "test-harness",
+  "source": [
+    "E6 §C sample #109"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/uiWalk.test.mjs::an effective date is the back office as a label, and a news item's own date when it stands in a sentence"
+}

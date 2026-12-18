@@ -1,0 +1,12 @@
+{
+  "id": "R1212-L2",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "plain integer counts survive CSV round trips",
+  "class": "parsing",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_review_fixes_1210.py::test_property_a_plain_count_reads_back_as_the_same_number"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "R1213-TRANSFER",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "require every assigned method, the frozen prompt and matching uploads to credit delivery",
+  "class": "provenance",
+  "source": [
+    "Learning pilot, partial intervention counterexample"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_transfer.py::test_delivery_requires_all_seeds_the_exact_prompt_and_unchanged_uploads"
+}

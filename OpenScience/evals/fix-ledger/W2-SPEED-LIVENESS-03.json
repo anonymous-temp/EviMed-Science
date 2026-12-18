@@ -1,0 +1,13 @@
+{
+  "id": "W2-SPEED-LIVENESS-03",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "Bound fail-open edges in createEngineRunLiveness with unknown-run age grace cap and consecutive read-error threshold so orphaned specialist jobs fail closed and release slots",
+  "class": "lifecycle",
+  "source": [
+    "OpenScience/apps/server/src/engineRunLiveness.mjs"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/speed100xProperties.test.mjs::engineRunLiveness bounds unknown-run age and consecutive store errors so orphaned jobs fail closed",
+  "note": "INV-ENGINE-LIVENESS-BOUNDED: unknown runIds expire after unknownGraceMs and persistent store errors fail closed after maxConsecutiveErrors while transient single blips remain tolerated"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-PUBMED-PARALLEL-BOUNDED",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "perf(bibliometrics): PubMed census, per-year pages and EFetch on a rate-bounded pool inside a phase budget",
+  "source": [
+    "wave1-engines-perf.md #2: about 134 serial esearch calls for a truncated topic; EFetch capped at 3 workers of 500 records with no total deadline."
+  ],
+  "kind": "property",
+  "test": "../项目代码/文献剂量分析/tests/test_pubmed_parallel.py::test_property_parallel_census_equals_the_serial_walk",
+  "note": "Level-by-level bisection equals the depth-first census for any year table (property, 60 examples); workers = min(pubmed_max_workers, rate_limit); batch 200; per-phase budgets (240 s search, 900 s fetch) keep finished batches and years and name the loss (failed_batches, failed_years, census_incomplete); a partial census is never used to allocate.",
+  "class": "concurrency"
+}

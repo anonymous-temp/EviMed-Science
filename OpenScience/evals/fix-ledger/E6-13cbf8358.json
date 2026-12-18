@@ -1,0 +1,13 @@
+{
+  "id": "E6-13cbf8358",
+  "commit": "13cbf8358",
+  "date": "2026-09-27",
+  "subject": "fix(meta): a running MetaAgent job's state advances while it works",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #161",
+    "E6 §E #30"
+  ],
+  "kind": "property",
+  "test": "../项目代码/meta/tests/test_evimed_adapter.py::test_a_running_job_advances_while_metaagent_works"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "INTEG-3f7a1c277",
+  "commit": "3f7a1c277",
+  "date": "2026-12-11",
+  "subject": "fix(engines, ci): what the first full CI run of the engine suites found",
+  "class": "test-harness",
+  "source": [
+    "integ/aliyun-1210, merged 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "../项目代码/科研选题/tests/test_font_fallback.py::test_CI_FONT_the_first_loadable_candidate_is_used_and_an_unloadable_one_never_raises"
+}

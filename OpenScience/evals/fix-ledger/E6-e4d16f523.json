@@ -1,0 +1,12 @@
+{
+  "id": "E6-e4d16f523",
+  "commit": "e4d16f523",
+  "date": "2026-11-04",
+  "subject": "fix(vcr): a study judges patients with no statistics engine, a conversation does not size the clause stage, a collection named alone is the one in force",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #28"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/deploymentComposition.test.mjs::without the statistics engine a study can still judge patients: vcr_simulate stays offered, what only the engine does is declined"
+}

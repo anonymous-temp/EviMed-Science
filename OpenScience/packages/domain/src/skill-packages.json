@@ -450,13 +450,13 @@
       "name": "evidence-numbers",
       "origin": "capability-skill",
       "source": {"kind":"release"},
-      "digest": "sha256:a7f114b43733ee9af1dbdf63ced62204785846fed5c11f5a074ba59b9dca4769",
+      "digest": "sha256:de92eb8352b69cab7bcdfad18e26fc775ba720035b3c617e632254bec44f2076",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
-        {"path":"scripts/derived_calc.py","sha256":"4ceccd18dcad7a8ba9cff1b4d04fb33dc4dfd6394dcf6e575b38dfda35741e64"},
+        {"path":"scripts/derived_calc.py","sha256":"1aed221ed361a3c8cc14e28d1f0a952edb86180afa61574486ca87c53dee0d44"},
         {"path":"scripts/numbers_not_in_evidence.py","sha256":"0c719f5d57b7e40563d111f43acd031527aab356fc550c8827ebbe6cca54740a"}
       ],
-      "references": [{"path":"references/comparisons.md","sha256":"ac3ac3e40257baed317249503c157f9796454e8ba43b9ef0ce363798d1ad5e0d"}]
+      "references": [{"path":"references/comparisons.md","sha256":"281d06d1ee0789671c455cc9201acd7b054b3f07825830cd4ed5ddb422d16d3b"}]
     },
     {
       "schemaVersion": 1,
@@ -499,7 +499,7 @@
       "origin": "capability",
       "version": "1.3.2",
       "source": {"kind":"release"},
-      "digest": "sha256:766e1680cfed1e0e040b4c1f6e60fdf0b2d3ac30b1c1348738c53f8243c18766",
+      "digest": "sha256:818f7516a120450bf20665f5b569845f2d8f92bc8b36b3e2d24015276a428c72",
       "digestAlgorithm": "release-directory-v1",
       "references": [{"path":"references/endpoints.md","sha256":"132044b22e84a8e26f829f64dc2d7b49aae04cbc34b3a9c4ab7365782963dfaf"}],
       "dependencies": [
@@ -547,7 +547,7 @@
       "origin": "capability",
       "version": "1.2.1",
       "source": {"kind":"release"},
-      "digest": "sha256:3b921d98413b1e23f9086450876a59c8ad1090f9f56a1a2ae7ad356dcd2b9cfd",
+      "digest": "sha256:a7c800839d11dc797e3a31907973d04fbb9e337269c65f974cb836fc4432cc52",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"scripts/check_links.py","sha256":"333025c01335cc7d8fd1a9f1ebbb9cfafd0aec43f1e4480acd78036766895eea"},
@@ -584,7 +584,7 @@
       "origin": "capability",
       "version": "3.0.2",
       "source": {"kind":"release"},
-      "digest": "sha256:1012a972be9bd8b28a3a83699a2eeeefb6e37ad9493beb06d4bd984d8b832a1e",
+      "digest": "sha256:047d25fa7c5d677697eedc08ba2a36fcf6d24f4ef938a0b090617d125f4bbdf3",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -626,7 +626,7 @@
       "origin": "capability",
       "version": "2.5.2",
       "source": {"kind":"release"},
-      "digest": "sha256:ab11fa0baf6cfada07cff9f1b374659a28d5e2c837637dae6e6fb7cb6929d4c5",
+      "digest": "sha256:e1f55484cf39e6012cfaaa23e1d4dc8d5b713c1a0ab6a8d6ad44a158cd598489",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -741,10 +741,11 @@
       "origin": "capability",
       "version": "2.4.1",
       "source": {"kind":"release"},
-      "digest": "sha256:6235fc83dc57e8d321d02493b1474cb604cfd00f196f147f8e8ce4fc1158a78c",
+      "digest": "sha256:67cc47367fb9337ee72f3c169f588a7a24627f291763a5e37a0d6b6dc87b10f7",
       "digestAlgorithm": "release-directory-v1",
+      "scripts": [{"path":"scripts/compare_bands.py","sha256":"8d2c8dbe112daef49c2f6382f02200f5f42083ac079209d7cba7f013ff413ab8"}],
       "references": [
-        {"path":"references/product-evidence.md","sha256":"34df08f1189fca33638cbd861a39931260080764c4fb2def93d93d9c76227d05"},
+        {"path":"references/product-evidence.md","sha256":"e2ce38e714004400617525bb9c32e64b7d4d2678f8b694cfb1c1fa3a243820fe"},
         {"path":"references/subgroups.md","sha256":"011bb3bf4f0f66b8721ddcdc4517d301ad13ed0315f345d18f68901d1ca6ab93"}
       ],
       "dependencies": [
@@ -1050,7 +1051,7 @@
       "origin": "capability",
       "version": "1.3.1",
       "source": {"kind":"release"},
-      "digest": "sha256:ec78f2def3c6650ffe9c8e2662a6e17f5390a27453a01db68d6a1028e0f27101",
+      "digest": "sha256:286c917bc047387211b8df5a92a277885c9169455b03c1b9623cdaa5248a4e74",
       "digestAlgorithm": "release-directory-v1",
       "dependencies": [
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1210,7 +1211,7 @@
       "origin": "capability",
       "version": "1.1.1",
       "source": {"kind":"release"},
-      "digest": "sha256:1f9a44b81b1753c88f9217c79605e5b74cff48438756267a550ee7c4c4ba7e66",
+      "digest": "sha256:8f5ec2f38d94b60919492a06d6f7d32716e4c17f988147bb0f1ade68a9bdf57f",
       "digestAlgorithm": "release-directory-v1",
       "references": [{"path":"references/classification.md","sha256":"460b61654425e5c9e3f136b2da83a1c22dc4fe8913ec562120291e051a6b214b"}],
       "dependencies": [
@@ -1294,14 +1295,15 @@
       "origin": "capability",
       "version": "1.6.1",
       "source": {"kind":"release"},
-      "digest": "sha256:0094c343e799cba0f460da2e9e6999769e1b8b735f3fcaa202a310c4bbd018ac",
+      "digest": "sha256:55cfddd2e8d149388f6d8a9b9c6f187177ecfbc40b3a43a1489082e6f6e56c2f",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"scripts/evidence_floor.py","sha256":"93539711a11a4cc733a43b0844a212cfbfd0c574dad8bbf1f224e5a04286dd71"},
+        {"path":"scripts/feasibility_matrix.py","sha256":"2d832ddec6fd86ea1535a80b1f8e68ba203d162d2652710071265df13defc2a5"},
         {"path":"scripts/preflight.py","sha256":"42171f57b62dc5f446bea6b01731dbc0ff54eb03c2abb5d93b302c35de65cc6c"},
         {"path":"scripts/topic_coverage.py","sha256":"6b4e86ed3f1c8bcd973e2516417a8b654d41a0909f0fbd1d5bb8c36480551316"}
       ],
-      "references": [{"path":"references/design.md","sha256":"bc88aae0ecb3d63af7a6ccfc5b1c58421ffba0b42c69a3903efbf58a40de98f6"}],
+      "references": [{"path":"references/design.md","sha256":"f4cb6f1ac42d87f29ce5efafcf57e626383c079eb2f17cdd1218249d253f9b1c"}],
       "dependencies": [
         {"kind":"platform-tool","name":"bibliometric_analysis","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
         {"kind":"platform-tool","name":"biomedical_source_search","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -1360,17 +1362,17 @@
       "origin": "capability",
       "version": "1.6.1",
       "source": {"kind":"release"},
-      "digest": "sha256:7aa44290c0d1df40337f0eb84990bea36493121c45ac028f8fb8782550852346",
+      "digest": "sha256:03e51a8611cf1f7df206c233cac9a18a112c8568c2df56112624cb027d025cba",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"scripts/analysis_checks.py","sha256":"40adc68ef0f749f8c69859999684be324831bb95917bfc3ee33f21ecbac568c5"},
-        {"path":"scripts/analysis_methods.py","sha256":"44ec920c26cded7cc3fb94f7e0d9b772b33628fb7ad22ab2d9e25cfd4a6adfbe"},
+        {"path":"scripts/analysis_methods.py","sha256":"27388266bc4f964e0f847603578ddfb04150636074a9b1cc9d79d954055d1b41"},
         {"path":"scripts/analysis_session.py","sha256":"2b62a585a569c0eb83b0d8c5e4a5f898ac989f2a3c8d77cd1aa41cbcdd95c5cf"},
         {"path":"scripts/run_analysis.py","sha256":"d4161a3f888a59409e314f8e8c1eb2462f52241efb8083488abbae5f21825198"}
       ],
       "references": [
-        {"path":"references/execution.md","sha256":"eaf2a8a993d17ec13e49e0c9e2abdd0c55dba910735f9462e6e715a51b565e17"},
-        {"path":"scripts/analysis_method_records.json","sha256":"2d616b0ffaef82999445a384f8c9edb4f6706428976c2c4c242319545a85ddaf"}
+        {"path":"references/execution.md","sha256":"7985216436e668c4762286962231069d9b156db0b6beb32c3db96d52ed518235"},
+        {"path":"scripts/analysis_method_records.json","sha256":"618208458c85fceb28bde03f98cc92867f4ca1ff9ea9f243e81c4bf8a5fde149"}
       ],
       "dependencies": [
         {"kind":"platform-tool","name":"dataset_semantics","supply":"platform","basis":"declared","evidence":"capability.yaml: tools"},
@@ -3295,14 +3297,14 @@
       "name": "research-team",
       "origin": "core",
       "source": {"kind":"release"},
-      "digest": "sha256:102d68dcbca2b23605b169b3dbf8b3de4e11ddd4d02d63cfbeed3b73e6dd8f6b",
+      "digest": "sha256:f042e53b45e11edd60c470ac1bb0a2e0ffa3437cb661992b964d1e5af120f0df",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"notebook.py","sha256":"23021c6ce7e0e49f9653a2be1eaecba38a6b6d97857d461b892b09d7d348ed86"},
         {"path":"trace-numbers.mjs","sha256":"5379c511fdc01904fe31da6b0ddca3b7f2bcbec6e2bc736836bc83f1e0bac559"}
       ],
       "references": [
-        {"path":"references/engines.md","sha256":"e886241d5677eaa103d54d9c5331086557d6e6f31aead01ca18f156621dd7c08"},
+        {"path":"references/engines.md","sha256":"0dac95693b254de31f4dd057cbac7cc0a85d68f7b3001df553ad4786ee27fd07"},
         {"path":"references/experiment.md","sha256":"f97868b63905535a4c31adc112f1facd38ee3740b942ce0b8f49f8fb112da05f"},
         {"path":"references/manuscript.md","sha256":"a89d7c9eec837e0449ab9a7cb93a8652d7942b330a8a76509854b6461fa4cc90"},
         {"path":"references/methods-note.md","sha256":"147800cff46467c4253bbbebb0c77d21968862ddee9b5d5e70ceca428db39079"},

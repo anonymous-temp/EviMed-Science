@@ -1,0 +1,12 @@
+{
+  "id": "E6-95409d1a9",
+  "commit": "95409d1a9",
+  "date": "2026-09-30",
+  "subject": "fix: publish isolated MR partial numeric projections without promoting failed jobs",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #147"
+  ],
+  "kind": "property",
+  "test": "../项目代码/孟德尔随机化/tests/test_failure_retention.py::test_incomplete_primary_csv_never_becomes_completed_partial_statistics"
+}

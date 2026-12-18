@@ -1,0 +1,13 @@
+{
+  "id": "E6-3a036beb0",
+  "commit": "3a036beb0",
+  "date": "2026-10-25",
+  "subject": "fix(geo): the runtime's diagnosis read pages its lists and says where the next page starts",
+  "class": "wire",
+  "source": [
+    "E6 §C sample #76",
+    "E6 §E #5"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixedBugProperties.test.mjs::E6-5 3a036beb0 paging returns every item exactly once, in order, and the total is the list's"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "CMD1213-KNOWLEDGE-SEARCH-TIMEOUT",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(knowledge): an archive search that runs out of time says so, with room to finish on a cold cache",
+  "class": "time",
+  "source": [
+    "Staging 2026-12-13 (dec6da9d3ac5, 539 MB development snapshot): the first knowledge search after the adapter started passed the 2 s deadline on a cold page cache and was reported as 'unavailable'; the same query took 0.97 s warm and the slowest of six warm queries 1.6 s"
+  ],
+  "kind": "property",
+  "test": "deploy/specialist-adapter/test_service.py::test_research_knowledge_snapshot_is_optional_and_read_only"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "E6-9b03be5f1",
+  "commit": "9b03be5f1",
+  "date": "2026-09-27",
+  "subject": "fix(frontier-web): hot-list and safety-strip lines are 36 px, not a tab's 40",
+  "class": "ui-layout",
+  "source": [
+    "E6 §C sample #163"
+  ],
+  "kind": "not-property-testable",
+  "reason": "ui-design"
+}

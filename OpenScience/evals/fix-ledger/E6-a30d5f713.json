@@ -1,0 +1,13 @@
+{
+  "id": "E6-a30d5f713",
+  "commit": "a30d5f713",
+  "date": "2026-10-27",
+  "subject": "fix(frontier-rewrite): a deadlock victim or a serialization failure is asked again, a bounded number of times",
+  "class": "concurrency",
+  "source": [
+    "E6 §C sample #57",
+    "E6 §E #2"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixedBugProperties.test.mjs::E6-2 a30d5f713 a conflict-retried write equals the single-shot write below the cap, and is the first error at or above it"
+}

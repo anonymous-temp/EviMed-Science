@@ -1,0 +1,12 @@
+{
+  "id": "R1213-NATIVE",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "remove the obsolete directory placeholder that stalled the neutral control before a kernel model request",
+  "class": "test-harness",
+  "source": [
+    "two canceled automatic native controls"
+  ],
+  "kind": "property",
+  "test": "evals/general-tasks/tests/runner.test.mjs::the native control uses only registered persona variables on every preset"
+}

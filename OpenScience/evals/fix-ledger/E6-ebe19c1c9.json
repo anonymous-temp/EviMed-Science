@@ -1,0 +1,12 @@
+{
+  "id": "E6-ebe19c1c9",
+  "commit": "ebe19c1c9",
+  "date": "2026-11-02",
+  "subject": "fix(account export): the data-analysis API's analyses are carried, by what the person asked and got",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #36"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/accountExportKinds.test.mjs::an analysis through the data-analysis API leaves as what the person asked and got, its bytes named by path and digest, and nothing of its dispatch"
+}

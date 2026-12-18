@@ -1,0 +1,14 @@
+{
+  "id": "W2-SPEED-SWITCH-WALK-07",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "Fix single-sample activeDatabaseSessions refusal in host-release-switch.sh with bounded 3-sample retry ONLY when activeDatabaseSessions is the sole non-zero counter, and verify OPEN_SCIENCE_WALK_EXPECTED_RELEASE_ID in ui-walk.mjs before throwaway account registration",
+  "class": "lifecycle",
+  "source": [
+    "OpenScience/scripts/ops/host-release-switch.sh",
+    "OpenScience/scripts/ops/ui-walk.mjs"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/speed100xProperties.test.mjs::host-release-switch.sh activity sampler retries ONLY when activeDatabaseSessions is the sole non-zero blocker",
+  "note": "INV-SWITCH-ACTIVITY-NO-MASK: multi-sample retry triggers solely on activeDatabaseSessions>0 while any non-DB blocker fails on sample 1, and release walk refuses mismatched releaseId before creating accounts"
+}

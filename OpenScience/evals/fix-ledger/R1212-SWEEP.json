@@ -1,0 +1,12 @@
+{
+  "id": "R1212-SWEEP",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "wallet holds include the configured sweep",
+  "class": "time",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/invariants/billingConventions.test.mjs::E7-L8 a hold covers the deadline and one full configured sweep plus processing time"
+}

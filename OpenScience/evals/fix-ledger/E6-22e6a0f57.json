@@ -1,0 +1,12 @@
+{
+  "id": "E6-22e6a0f57",
+  "commit": "22e6a0f57",
+  "date": "2026-09-27",
+  "subject": "fix(monitoring): probe targets can be written alone, and a stale list fails the check",
+  "class": "config",
+  "source": [
+    "E6 §C sample #168"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/monitoring.test.mjs::the monitoring check fails when the probe list does not probe what the environment names"
+}

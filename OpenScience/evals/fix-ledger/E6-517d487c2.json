@@ -1,0 +1,13 @@
+{
+  "id": "E6-517d487c2",
+  "commit": "517d487c2",
+  "date": "2026-09-29",
+  "subject": "fix(meta): merge source-backed and model-selected trial identities transitively",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #151"
+  ],
+  "kind": "property",
+  "test": "../项目代码/meta/tests/test_trial_aliases.py::test_shared_registry_ids_and_trial_names_merge_transitively_in_any_order",
+  "note": "decisions: test_an_included_decision_joins_a_source_backed_group_and_an_excluded_one_does_not"
+}

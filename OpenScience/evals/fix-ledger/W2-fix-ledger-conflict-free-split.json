@@ -1,0 +1,12 @@
+{
+  "id": "W2-fix-ledger-conflict-free-split",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(ops): split monolithic evals/fix-ledger.json into conflict-free per-row files under evals/fix-ledger/ and harden validator against skipped/empty declarations",
+  "class": "registry",
+  "source": [
+    "Wave 2 Lane 4 invariants-prover"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixLedger.test.mjs::FIX-LEDGER-1 every row is well formed: a closed kind, a closed reason, a known class, a unique id, conflict-free per-row file, pending only before the ledger's start"
+}

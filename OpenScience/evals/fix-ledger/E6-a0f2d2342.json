@@ -1,0 +1,12 @@
+{
+  "id": "E6-a0f2d2342",
+  "commit": "a0f2d2342",
+  "date": "2026-10-15",
+  "subject": "fix(vcr): a step that is only in line can be stopped — found live, a study named in its conversation had its evidence queued behind the conversation's own turn with nothing to press",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #102"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/vcr/VcrStates.test.tsx::lets a person stop a step that is only in line — the cancel holds the programme, with nothing out to stop"
+}

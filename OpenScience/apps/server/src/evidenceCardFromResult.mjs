@@ -34,6 +34,7 @@ import {
   EVIDENCE_AI_STEPS,
   EVIDENCE_CLAIM_LIMIT,
   EVIDENCE_SOURCE_LIMIT,
+  contractUsesClaimMatrix,
   doiOf,
   evidenceCardClaims,
   evidencePublicExcerpt,
@@ -91,14 +92,24 @@ export const RESULT_ORIGINALITY_BY_CAPABILITY = Object.freeze({
 });
 
 /**
- * The steps an AI took to make a package of each capability (the RAISE disclosure items), by capability id. A clinical
- * package is made by searching, screening, extracting and synthesizing; the run does not record these one by one,
- * so the capability's own contract is what states them.
+ * The RAISE AI disclosure steps for a claim-matrix clinical synthesis package.
+ * Derived from whether the capability contract outputs `clinical-evidence-matrix.json`
+ * (`contractUsesClaimMatrix`), never from a hard-coded capability id or a
+ * default that attributes CES's steps to unrelated plugs.
  */
-export const RESULT_AI_STEPS_BY_CAPABILITY = Object.freeze({
-  "clinical-evidence-synthesis": ["search", "screen", "extract", "synthesize"],
-});
-const DEFAULT_AI_STEPS = RESULT_AI_STEPS_BY_CAPABILITY["clinical-evidence-synthesis"];
+const CLAIM_MATRIX_AI_STEPS = Object.freeze(["search", "screen", "extract", "synthesize"]);
+
+/**
+ * The disclosed AI steps for a capability manifest/contract, derived from
+ * contract matrix presence. Returns an empty array (unknown/undisclosed) when
+ * the contract does not declare the clinical evidence matrix.
+ * @param {Record<string, any> | null | undefined} manifest
+ * @param {string} [contractKind]
+ * @returns {readonly string[]}
+ */
+export function resultAiSteps(manifest, contractKind = "") {
+  return contractUsesClaimMatrix(manifest, contractKind) ? CLAIM_MATRIX_AI_STEPS : [];
+}
 
 /** @param {unknown} capabilityId @returns {string} */
 export function resultOriginality(capabilityId) {
@@ -178,15 +189,16 @@ const claimTypeOf = (claim) => String(claim?.claimType ?? "direct");
 
 export class EvidenceCardFromResult {
   /**
-   * @param {{ database: any, results: any, zones: any, runs?: { list: (project: any) => Promise<any[]> } | null, now?: () => Date }} options
+   * @param {{ database: any, results: any, zones: any, runs?: { list: (project: any) => Promise<any[]> } | null, registry?: any, now?: () => Date }} options
    *   `results` is the `ResultProvenanceService`, `zones` the `EvidenceZoneService`; `runs` is the project's run ledger,
    *   read for the capability that produced the result and for the card the research began from.
    */
-  constructor({ database, results, zones, runs = null, now = () => new Date() }) {
+  constructor({ database, results, zones, runs = null, registry = null, now = () => new Date() }) {
     this.database = database;
     this.results = results;
     this.zones = zones;
     this.runs = runs;
+    this.registry = registry;
     this.now = now;
   }
 
@@ -227,7 +239,7 @@ export class EvidenceCardFromResult {
     const { matrix, matrixVersion } = await this.#readMatrix(user.id, project, review);
     const references = await this.#sourceReferences(user.id, project, matrixVersion);
     const run = await this.#runOf(project, version.producer?.runId);
-    const built = await this.#build({ user, version, matrix, references, run, claimIds: input.claimIds, review });
+    const built = await this.#build({ user, version, matrix, matrixVersion, references, run, claimIds: input.claimIds, review });
 
     // What the zone service would refuse is refused here, before a new zone is made for a card that cannot be saved: a
     // simulated value never enters a card (plan §4.3 rule 3), and the claims are checked as the card will hold them.
@@ -372,9 +384,9 @@ export class EvidenceCardFromResult {
 
   /**
    * The card's fields from the matrix, the stored verdict and the sources: claims, sources, disclosure, content.
-   * @param {{ user: { id: string, name?: string }, version: any, matrix: any, references: Map<string, any>, run: any, claimIds: string[] | null, review: any }} input
+   * @param {{ user: { id: string, name?: string }, version: any, matrix: any, matrixVersion?: any, references: Map<string, any>, run: any, claimIds: string[] | null, review: any }} input
    */
-  async #build({ user, version, matrix, references, run, claimIds, review }) {
+  async #build({ user, version, matrix, matrixVersion, references, run, claimIds, review }) {
     /** @type {Map<string, any>} */
     const byId = new Map(matrix.claims.map((/** @type {any} */ claim) => [claim.claimId, claim]));
     const stored = Array.isArray(review.verification?.claims) ? review.verification : null;
@@ -547,7 +559,12 @@ export class EvidenceCardFromResult {
     const name = await this.#nameOf(user);
     const capability = run?.effectiveAgentId ?? null;
     const generatedAt = typeof version.capturedAt === "string" ? version.capturedAt : this.now().toISOString();
-    const aiSteps = /** @type {Record<string, string[]>} */ (RESULT_AI_STEPS_BY_CAPABILITY)[String(capability ?? "")] ?? DEFAULT_AI_STEPS;
+    const registry = this.registry ? await this.registry : null;
+    const manifest = capability && registry?.get ? registry.get(capability) : null;
+    const aiStepSource = manifest ?? (matrixVersion?.path
+      ? { outputs: [{ path: String(matrixVersion.path).split("/").at(-1) }] }
+      : null);
+    const aiSteps = resultAiSteps(aiStepSource, typeof version.producer?.contractKind === "string" ? version.producer.contractKind : "");
     const model = typeof run?.model === "string" ? run.model.split("/").at(-1) : "";
     const title = await this.#titleOf(user.id, version, matrix);
     return {

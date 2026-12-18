@@ -1,0 +1,13 @@
+{
+  "id": "W2-RSI-BIXBENCH",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(rsi-campaigns): fail closed on zero deterministic BixBench questions and add token-bounded bixbench-deterministic-v2 scorer",
+  "class": "empty-ok",
+  "source": [
+    "Wave 2 Lane 2 (@rsi-papers)"
+  ],
+  "kind": "property",
+  "test": "evals/rsi-campaigns/tests/plugPromotion.test.mjs::bixbenchScore fails closed on 0 deterministic questions and v2 rejects short-substring bypass",
+  "note": "Eliminates 0/0=NaN in bixbenchScore and prevents short-substring match of '1' inside '166' under bixbench-deterministic-v2"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "DSH03-TOOL-CAPTURE",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(port): prepare scoped tools before synchronous DSH capture",
+  "class": "lifecycle",
+  "source": [
+    "The 0.3 loop captures getAll(agent) before assembly and no longer awaits tools.resolve. A delayed grant was absent from the first request."
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/toolResolution.test.mjs::the pinned loop claims real inbox input and both presents and executes a first-request grant",
+  "note": "Premature capture misses the tool. The real loop presents and executes it after asynchronous preparation, keeps it for a steer, removes it on a queued followup and sends nothing on failure."
+}

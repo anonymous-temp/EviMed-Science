@@ -1,0 +1,12 @@
+{
+  "id": "E6-77ee3f892",
+  "commit": "77ee3f892",
+  "date": "2026-09-25",
+  "subject": "fix(geo): the claims import reads the deliverable at its path in the workspace",
+  "class": "guard",
+  "source": [
+    "E6 §C sample #170"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoDeliveryImport.integration.test.mjs::the default reader finds a deliverable by its path in the workspace, from any working directory"
+}

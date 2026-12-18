@@ -1,0 +1,12 @@
+{
+  "id": "E6-9d287ee0c",
+  "commit": "9d287ee0c",
+  "date": "2026-10-26",
+  "subject": "fix(rsi): fence online queue claims to deployment owner",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #61"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/rsiOnlineWorker.integration.test.mjs::owner-filtered claim skips foreign head and leaves foreign expired/exhausted rows unchanged"
+}

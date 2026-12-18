@@ -1,0 +1,12 @@
+{
+  "id": "R1212-ANSWER",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "reply-only conversations do not owe a research package",
+  "class": "lifecycle",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/researchOutcome.test.mjs::a successful ordinary reply needs no research package"
+}

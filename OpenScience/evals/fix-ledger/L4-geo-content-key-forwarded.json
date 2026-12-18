@@ -1,0 +1,12 @@
+{
+  "id": "L4-geo-content-key-forwarded",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "OPEN_SCIENCE_GEO_CONTENT_API_KEY reaches the web container",
+  "class": "config",
+  "source": [
+    "lane L4, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/deploymentEnvReachesTheContainer.test.mjs::E6-9 every OPEN_SCIENCE_* variable read anywhere under apps/server/src reaches a container, or says why"
+}

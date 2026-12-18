@@ -2512,11 +2512,32 @@ export async function syncRuntimeDshProfile(
   const profileInput = dshProfileInput(config, project, plan, model, workloadTokenRuntimePathForDsh);
   const patch = renderProfilePatch(profileInput);
   await writeFile(project.rootDir, path.join(plan.dshHomeDir, "control-plane-patch.yml"), patch, { encoding: "utf8", mode: 0o600 });
-  // The tools the MCP server will not offer, for the kernel's guidance row
-  // (`EVIMED_DISABLED_TOOLS_FILE`): the same value, so the capability
-  // catalogue and the tool list cannot disagree.
+  // The tools the runtime cannot offer, for the kernel's capability catalogue
+  // (`EVIMED_DISABLED_TOOLS_FILE`): the MCP server's disabled list plus any
+  // managed-job engine with neither an adapter URL nor a local root. The MCP
+  // server itself keeps listing unconfigured engines (`adapter_unconfigured` on
+  // direct calls), while the catalogue withdraws plugs whose engine is absent.
+  const mcpEnv = /** @type {Record<string, string | undefined>} */ (profileInput.mcpEnvironment ?? {});
+  const adapterEnv = /** @type {Record<string, string>} */ (evimedAdapterEnvironment);
+  const specialistEnv = /** @type {Record<string, { root: string } | undefined>} */ (evimedSpecialistEnvironment);
+  const catalogueDisabled = new Set(
+    String(mcpEnv.EVIMED_DISABLED_TOOLS ?? "").split(",").map((tool) => tool.trim()).filter(Boolean),
+  );
+  for (const [tool, key] of [
+    ["meta_analysis", "metaAnalysis"],
+    ["mendelian_randomization", "mendelianRandomization"],
+    ["bibliometric_analysis", "bibliometricAnalysis"],
+    ["research_topic_selection", "researchTopicSelection"],
+    ["peer_review", "peerReview"],
+    ["drug_safety_analysis", "drugSafetyAnalysis"],
+  ]) {
+    const hasUrl = Boolean(String(mcpEnv[adapterEnv[key]] ?? "").trim());
+    const rootEnv = key === "metaAnalysis" ? "EVIMED_META_AGENT_ROOT" : specialistEnv[key]?.root;
+    const hasRoot = Boolean(rootEnv && String(mcpEnv[rootEnv] ?? "").trim());
+    if (!hasUrl && !hasRoot) catalogueDisabled.add(tool);
+  }
   await writeFile(project.rootDir, path.join(plan.dshHomeDir, disabledToolsFileName),
-    `${String(profileInput.mcpEnvironment?.EVIMED_DISABLED_TOOLS ?? "")}\n`, { encoding: "utf8", mode: 0o600 });
+    `${[...catalogueDisabled].join(",")}\n`, { encoding: "utf8", mode: 0o600 });
 
   // The kernel's browser-session signing secret, chosen here rather than by the
   // kernel. 0.1.2 authenticates every `/api` request, including on loopback,

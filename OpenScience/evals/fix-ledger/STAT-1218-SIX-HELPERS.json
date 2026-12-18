@@ -1,0 +1,13 @@
+{
+  "id": "STAT-1218-SIX-HELPERS",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "feat(statistics): mcnemar, diagnostic_accuracy, roc_auc, agreement, cumulative_incidence, pool_imputations",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-14: the analyses clinicians upload data for were hand-written each run, the failure class of repair row 15"
+  ],
+  "kind": "property",
+  "test": "evals/statistical-analysis/test_methods_added.py::test_mcnemar_matches_r_on_the_presidential_approval_table",
+  "note": "Oracles: R 4.3.3 mcnemar.test/binom.test/prop.test/power formulas, survival::survfit Aalen-Johansen, Altman & Bland 1994 liver scan, Shrout & Fleiss 1979 ICC; each has named refusals in analysis_method_records.json. Not done: Fine-Gray, CIF intervals.",
+  "class": "statistics"
+}

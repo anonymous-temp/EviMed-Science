@@ -1,0 +1,13 @@
+{
+  "id": "CDE-1218-SUITABILITY-DOMAIN",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(cde): the skill records 适宜性 under suitability, the domain the compiler reads",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-5: skill said 'under other titled 适宜性'; GUIDANCE_DIMENSIONS reads suitability, so an assessed dimension was reported missing"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_evaluation_skill_parity.py::test_every_guidance_domain_is_named_in_the_skill_as_a_domain_id",
+  "note": "Parity test derives the domain list from GUIDANCE_DIMENSIONS; the old sentence fails it; compile counterexample (other row -> suitability missing) and positive control (suitability row -> assessed).",
+  "class": "provenance"
+}

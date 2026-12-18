@@ -1,0 +1,12 @@
+{
+  "id": "E6-f25b1e704",
+  "commit": "f25b1e704",
+  "date": "2026-10-24",
+  "subject": "fix(runtime-image): LoopX's and OpenViking's pinned archives come through the build's mirrors, with curl retrying every error",
+  "class": "config",
+  "source": [
+    "E6 §C sample #77"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/openVikingMemoryPlugin.test.mjs::a pinned archive is fetched through the build's mirrors when the build names them, and the digest still decides"
+}

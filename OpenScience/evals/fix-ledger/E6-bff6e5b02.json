@@ -1,0 +1,12 @@
+{
+  "id": "E6-bff6e5b02",
+  "commit": "bff6e5b02",
+  "date": "2026-10-10",
+  "subject": "fix(geo): the first-publishable notice does not promise placing within a budget of nothing (G10h)",
+  "class": "budget",
+  "source": [
+    "E6 §C sample #115"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoMarket.test.mjs::a budget of nothing is a stop, no budget is no budget, and only an open budget is told to place 'within budget' (G10h)"
+}

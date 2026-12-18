@@ -1,0 +1,12 @@
+{
+  "id": "R1213-RESERVE",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "exclude metadata-only reservations linked by citations or trial registrations without inferring eligibility from silence",
+  "class": "provenance",
+  "source": [
+    "development archive exposure review"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/test_oa_evidence.py::test_metadata_only_reservation_is_not_isolated_from_citations_or_trials"
+}

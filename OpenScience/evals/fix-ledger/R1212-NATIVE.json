@@ -1,0 +1,12 @@
+{
+  "id": "R1212-NATIVE",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "plugin switches leave unrelated guidance out",
+  "class": "model-language",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "packages/socket/test/guidanceNoRepeats.test.mjs::a general task reads no rule of one kind of work and no tool of a row that is off, under every switch combination"
+}

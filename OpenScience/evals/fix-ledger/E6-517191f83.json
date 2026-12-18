@@ -1,0 +1,12 @@
+{
+  "id": "E6-517191f83",
+  "commit": "517191f83",
+  "date": "2026-11-05",
+  "subject": "fix(vcr-matching-boards): the primary n2c2 reading is named before scoring, board B says it was narrowed and can be scored",
+  "class": "statistics",
+  "source": [
+    "E6 §C sample #27"
+  ],
+  "kind": "property",
+  "test": "evals/vcr-matching-boards/narrow_board.test.mjs::a board comes out narrowed, and a second run asks nothing again"
+}

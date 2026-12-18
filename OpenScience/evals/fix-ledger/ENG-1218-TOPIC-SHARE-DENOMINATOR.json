@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-TOPIC-SHARE-DENOMINATOR",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(topic): the evidence-chain design volume is a share with its denominator, not strength",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-13: records >30% / >10% by design were labelled strong/moderate/weak and Meta-analysis counted as clinical endpoint."
+  ],
+  "kind": "property",
+  "test": "../项目代码/科研选题/tests/test_evidence_chain_share.py::test_counterexample_the_old_strength_labels_are_gone_and_the_share_carries_its_denominator",
+  "note": "Each stage carries count, share, share_denominator and the designs it holds; an empty pyramid has share None, not 0; the prompt and chart state the denominator and that a share is not strength.",
+  "class": "statistics"
+}

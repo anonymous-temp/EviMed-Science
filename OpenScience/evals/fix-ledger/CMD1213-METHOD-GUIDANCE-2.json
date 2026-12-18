@@ -1,0 +1,14 @@
+{
+  "id": "CMD1213-METHOD-GUIDANCE-2",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(skills): topic, grant and review methods check resources, attribution, causal language, call roles, budget sources, design independence and null intervals",
+  "class": "model-language",
+  "source": [
+    "1b battery independent reviews: research-topic-selection 3 new critical errors (two-analyst coding beyond stated staff, all missed sessions attributed to transport, observational association read as certain benefit), research-grant-development 3 (CV upload responsibility on the wrong party, indirect costs presented as settled rules, a design contradicting its independence claim), peer-review 1 (subgroup intervals including the null turned into a fatal contradiction)"
+  ],
+  "kind": "eval",
+  "eval": "evals/capability-audit/fixtures/method-guidance.json#research-method-guidance",
+  "test": "packages/socket/test/skillBodies.test.mjs::each paired research case has a reachable method section after skill capping",
+  "note": "Seven new paired cases; round-1 wording that could read as a mandate (feasibility, estimand) was softened. Live effect to be measured by the next paired battery and the blind briefs."
+}

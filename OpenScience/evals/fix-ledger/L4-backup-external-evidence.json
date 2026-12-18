@@ -1,0 +1,12 @@
+{
+  "id": "L4-backup-external-evidence",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "external backup readiness asks for the receipt of a recent backup and drill",
+  "class": "empty-ok",
+  "source": [
+    "lane L4, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/backupReadinessEvidence.test.mjs::E2-D4 external backup mode: two acknowledgements are not evidence; no receipt of a recent backup and drill is red"
+}

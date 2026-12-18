@@ -1,0 +1,12 @@
+{
+  "id": "L5-N14",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "the gateway admits the kernel's in-history system updates and nothing else in them",
+  "class": "wire",
+  "source": [
+    "lane L5, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/modelGatewayMessages.test.mjs::N14 property: a system update carries only the new prompt or a tool reference, and nothing else reaches the provider"
+}

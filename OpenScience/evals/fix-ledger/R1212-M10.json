@@ -1,0 +1,12 @@
+{
+  "id": "R1212-M10",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "new FAERS releases invalidate cached empty responses",
+  "class": "cache",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_openfda_client.py::test_a_cached_no_results_is_voided_by_a_new_faers_release"
+}

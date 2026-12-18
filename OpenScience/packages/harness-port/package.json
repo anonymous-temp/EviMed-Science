@@ -36,7 +36,7 @@
     "./source-conversation-storage": "./src/sourceConversationStorage.mjs"
   },
   "scripts": {
-    "test": "node --import ../../scripts/test/localhostProbeGuard.mjs --test test/*.test.mjs",
+    "test": "node ../../scripts/test/runNodeTests.mjs --import=../../scripts/test/localhostProbeGuard.mjs test/*.test.mjs",
     "lint": "eslint src test index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

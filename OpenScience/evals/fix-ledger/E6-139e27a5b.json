@@ -1,0 +1,12 @@
+{
+  "id": "E6-139e27a5b",
+  "commit": "139e27a5b",
+  "date": "2026-10-26",
+  "subject": "fix(geo): the header 「对话」 opens the project's own conversation as the primary, so one the kernel lost is repaired",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #63"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoNativeAuthority.integration.test.mjs::a primary the kernel no longer has is replaced once, by its owner only"
+}

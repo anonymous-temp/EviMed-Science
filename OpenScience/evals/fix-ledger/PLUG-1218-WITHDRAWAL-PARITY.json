@@ -1,0 +1,13 @@
+{
+  "id": "PLUG-1218-WITHDRAWAL-PARITY",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(socket): unify plug availability withdrawal across domain, runtime catalogue, and availability ladder",
+  "source": [
+    "Wave 1 plug-architect audit F1/F2: guidance.mjs filtered offeredCapabilities only by geo/vcr MODULE_TOOLS, so disabling or leaving unconfigured any managed-job engine (meta_analysis, mendelian_randomization, bibliometric_analysis, research_topic_selection, peer_review, drug_safety_analysis) still advertised that capability to the model and let evimed_plan accept it."
+  ],
+  "kind": "property",
+  "test": "packages/socket/test/pluginAvailability.test.mjs::P1 all 12 public research plugs: every managed-job engine plug withdraws when its engine tools are disabled, and non-engine plugs degrade without withdrawal",
+  "note": "Adds shared capabilityWithdrawal() and moduleOfCapability() in packages/domain/src/capabilityManifest.mjs, replaces guidance.mjs MODULE_TOOLS with capabilityWithdrawal(), includes unconfigured managed-job engines in the runtime disabled-tools file written by runtimeManager.mjs while keeping MCP EVIMED_DISABLED_TOOLS unchanged, and switches availabilityService.mjs to capabilityWithdrawal(). Covered by per-plug off-switch tests across all 12 public research entries, non-engine degradation positive controls, byte-identical empty-disabled guidance check, and cross-layer deploymentComposition.test.mjs matrix parity.",
+  "class": "registry"
+}

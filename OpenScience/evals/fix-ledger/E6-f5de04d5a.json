@@ -1,0 +1,12 @@
+{
+  "id": "E6-f5de04d5a",
+  "commit": "f5de04d5a",
+  "date": "2026-10-28",
+  "subject": "fix(knowledge base): delete is the file, applicable projects, view budget, carry-over at the limit",
+  "class": "budget",
+  "source": [
+    "E6 §C sample #52"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/libraryApplicability.test.mjs::a replacement at the library's size limit is carried over: it takes the old entry's place and is not a new entry"
+}

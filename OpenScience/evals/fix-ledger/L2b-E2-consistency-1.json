@@ -1,0 +1,12 @@
+{
+  "id": "L2b-E2-consistency-1",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "every data class names its consistency level and what holds it",
+  "class": "registry",
+  "source": [
+    "lane L2b, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/consistencyRegister.test.mjs::E2-consistency-1: every data class has a level, and every strong class names a mechanism that exists"
+}

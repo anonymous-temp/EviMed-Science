@@ -116,6 +116,10 @@ function Extensions({ tab, itemId, projectId, projectSwitched }: { tab: string; 
     setParams(next, { replace: true });
   };
   const clearFilters = () => setParams(tab === "skills" || tab === "plugins" ? { type: "all" } : {}, { replace: true });
+  // One write at a time, deliberately (Wave 2, 2026-12-18): every switch saves a whole document under `expectedRevision` — the platform
+  // skills' policy, the personal selection, the built-in plugins, the project's extensions — so two rows of one document are not
+  // independent (the second would carry the first's stale revision and be refused), and each save re-reads its sibling documents.
+  // What is per row is what the reader sees: the row in flight is the one marked busy, and only the others wait.
   const act = async (id: string, work: () => Promise<unknown>) => {
     if (running.current) return;
     running.current = true; setBusy(id); setActionError(null);
@@ -165,13 +169,13 @@ function Extensions({ tab, itemId, projectId, projectSwitched }: { tab: string; 
       origin: skillOrigin(skill), repository: skillOrigin(skill) === "third-party" ? skillRepositoryUrl(skill.provenance?.repository) : null,
       state: readOnly ? undefined : skillActivationText(enabled, currentPolicy?.activation), open: () => setOpen({ kind: "platform", skill }),
       action: readOnly || shared ? undefined
-        : <Switch label={`在“${projectName}”里使用${skill.title}`} checked={enabled} disabled={!!busy || !currentPolicy} onChange={checked => void switchPlatform(skill, checked)} /> });
+        : <Switch label={`在“${projectName}”里使用${skill.title}`} checked={enabled} pending={busy === skill.id} disabled={(!!busy && busy !== skill.id) || !currentPolicy} onChange={checked => void switchPlatform(skill, checked)} /> });
   }
   for (const skill of personalRows) {
     const enabled = !!currentPersonal?.payload.skills.some(row => row.skillId === skill.id);
     entries.push({ id: skill.id, title: skill.payload.title, description: skill.payload.description, publisher: "我的技能", type: "skills", group: "我的技能", origin: "personal",
       state: skillActivationText(enabled, currentPersonal?.activation), open: () => openSkill(skill.id),
-      action: !shared ? <Switch label={`在“${projectName}”里使用${skill.payload.title}`} checked={enabled} disabled={!!busy || !currentPersonal} onChange={checked => void switchPersonal(skill, checked)} /> : undefined });
+      action: !shared ? <Switch label={`在“${projectName}”里使用${skill.payload.title}`} checked={enabled} pending={busy === skill.id} disabled={(!!busy && busy !== skill.id) || !currentPersonal} onChange={checked => void switchPersonal(skill, checked)} /> : undefined });
   }
   for (const entry of catalogueData?.items ?? []) {
     const installation = installedRows.find(item => item.catalogueId === entry.id);
@@ -197,7 +201,7 @@ function Extensions({ tab, itemId, projectId, projectSwitched }: { tab: string; 
       origin: "third-party", repository: entry.coordinate.kind === "github" ? skillRepositoryUrl(entry.coordinate.repository) : null,
       state: shared && selected ? SHARED_PROJECT_TEXT : currentPlugins ? extensionAvailability(installation, selected) : "生效状态待确认",
       open: () => openExtension(installation.id),
-      action: selected && !shared ? <Switch label={`在“${projectName}”里使用${entry.title}`} checked={selected.enabled} disabled={!!busy} onChange={checked => void switchPlugin(checked)} />
+      action: selected && !shared ? <Switch label={`在“${projectName}”里使用${entry.title}`} checked={selected.enabled} pending={busy === entry.id} disabled={!!busy && busy !== entry.id} onChange={checked => void switchPlugin(checked)} />
           : !selected && exact && !shared && currentPlugins ? <Button size="sm" variant="secondary" actionKind="set" loading={busy === entry.id} disabled={!!busy} onClick={() => void enableHere()}>用于当前项目</Button> : undefined });
   }
   // An installation remains manageable after its catalogue descriptor is withdrawn.

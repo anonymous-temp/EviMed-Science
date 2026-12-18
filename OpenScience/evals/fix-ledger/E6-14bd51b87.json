@@ -1,0 +1,12 @@
+{
+  "id": "E6-14bd51b87",
+  "commit": "14bd51b87",
+  "date": "2026-09-28",
+  "subject": "fix(meta): a plain request for RCTs is planned with every randomized design, not a subset",
+  "class": "model-language",
+  "source": [
+    "E6 §C sample #156"
+  ],
+  "kind": "property",
+  "test": "../项目代码/meta/tests/test_research_planner.py::test_a_plain_rct_request_is_planned_with_every_randomized_design"
+}

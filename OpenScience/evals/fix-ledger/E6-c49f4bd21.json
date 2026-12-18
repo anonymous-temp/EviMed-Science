@@ -1,0 +1,12 @@
+{
+  "id": "E6-c49f4bd21",
+  "commit": "c49f4bd21",
+  "date": "2026-11-04",
+  "subject": "fix(vcr): live check 2026-11-04 the data-generation line of the trial page names riskDifference, oddsRatio, responseRate, nullRate, alternativeRate and baselineCorrelation",
+  "class": "model-language",
+  "source": [
+    "E6 §C sample #31"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrViews.test.mjs::the data-generation line of the trial page names every number of a design's truth in Chinese, whichever endpoint states it (live 2026-11-04: `riskDifference 0`, `nullRate 0.2`)"
+}

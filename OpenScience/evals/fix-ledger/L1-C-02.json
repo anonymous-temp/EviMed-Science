@@ -1,0 +1,12 @@
+{
+  "id": "L1-C-02",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a run's finish steps run once, durably, across restarts",
+  "class": "idempotency",
+  "source": [
+    "lane L1, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runFinishedJobs.integration.test.mjs::C-02 the journal runs a step once, skips what was attempted, and stops once its job is held elsewhere"
+}

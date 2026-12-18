@@ -1,0 +1,12 @@
+{
+  "id": "W2-L2-check-state-no-vacuous-clean",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(domain): add shared four-state checkState vocabulary and stop runResearchOutcome from labeling 0-claim/ungated/0-file runs clean",
+  "class": "provenance",
+  "source": [
+    "Wave 2 Lane 4 invariants-prover"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/invariants/checkStateAndOutcome.test.mjs::INV-37 researchOutcome never labels 0-claim, ungated, or 0-file succeeded runs as clean (fast-check)"
+}

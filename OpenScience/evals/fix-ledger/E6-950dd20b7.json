@@ -1,0 +1,12 @@
+{
+  "id": "E6-950dd20b7",
+  "commit": "950dd20b7",
+  "date": "2026-10-25",
+  "subject": "fix(geo): the run-end import reads only the claim libraries the run wrote, and never an older file over a newer claim",
+  "class": "provenance",
+  "source": [
+    "E6 §E #4"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoDeliveryImport.integration.test.mjs::an older insight folder is never read over a newer claim, at another run's end or at a late second ask"
+}

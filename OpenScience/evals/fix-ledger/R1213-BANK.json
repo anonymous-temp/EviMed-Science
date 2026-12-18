@@ -1,0 +1,12 @@
+{
+  "id": "R1213-BANK",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "bind scientific review to the whole generated bank and the exact question source",
+  "class": "provenance",
+  "source": [
+    "early review could carry a current digest with a superseded prompt"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_paired.py::test_matching_review_hash_cannot_launder_another_bank"
+}

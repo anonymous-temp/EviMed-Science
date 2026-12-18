@@ -1,0 +1,13 @@
+{
+  "id": "E6-313aaacf8",
+  "commit": "313aaacf8",
+  "date": "2026-10-24",
+  "subject": "fix: retain successful idempotent native article reconciliation",
+  "class": "idempotency",
+  "source": [
+    "E6 §C sample #80"
+  ],
+  "kind": "property",
+  "note": "PostgreSQL positive and negative cases, including a replay. Reintroducing the former defect fails this case.",
+  "test": "apps/server/test/geoDeliveryImport.integration.test.mjs::a bound content replay of its own unchanged article reconciles as existing, while changed bytes, a wrong declared digest or another run are refused"
+}

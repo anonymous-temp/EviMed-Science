@@ -1,0 +1,12 @@
+{
+  "id": "L1-C-06",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a failed ledger read is unknown, never no run",
+  "class": "error-mapping",
+  "source": [
+    "lane L1, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runDeadline.test.mjs::C-06 a dispatch lookup is three-valued: found, absent, or unknown when the ledger cannot be read"
+}

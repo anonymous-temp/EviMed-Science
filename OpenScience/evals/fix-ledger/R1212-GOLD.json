@@ -1,0 +1,12 @@
+{
+  "id": "R1212-GOLD",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "blind choices cannot read identifiers or mix partitions",
+  "class": "test-harness",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/replication/test_online_choices.py::test_prompts_have_no_reference_or_case_identifier_and_no_mixed_partitions"
+}

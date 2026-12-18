@@ -1,0 +1,12 @@
+{
+  "id": "CMD1213-BLANK-COMPARATOR",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(tools): a blank comparator orders nothing; a missing field is named; engine polling has one bound; skipped files are \"not checked\"",
+  "class": "guard",
+  "source": [
+    "Two indirect rows with a whitespace-only comparator agreed and ranked candidates without a common comparator (pre-release review, finding 5)"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_assessment.py::test_indirect_ordering_requires_a_nonempty_common_comparator"
+}

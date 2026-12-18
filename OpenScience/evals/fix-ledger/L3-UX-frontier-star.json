@@ -1,0 +1,12 @@
+{
+  "id": "L3-UX-frontier-star",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "every frontier star surface behaves the same",
+  "class": "idempotency",
+  "source": [
+    "lane L3, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/lib/frontierStar.test.ts::fills the star before the server answers and shows the server's state after"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "R1212-L6",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "isolated safety tests ignore ambient credentials",
+  "class": "test-harness",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_settings_isolation.py::test_ambient_credentials_are_cleared"
+}

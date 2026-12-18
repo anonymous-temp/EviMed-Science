@@ -1,0 +1,12 @@
+{
+  "id": "E6-cde0ce15d",
+  "commit": "cde0ce15d",
+  "date": "2026-11-04",
+  "subject": "fix(runtime-ui): retain scoped session before restore",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #34"
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/runtimeUiBridge.test.mjs::a scoped startup releases workspace only after the authorized root is retained"
+}

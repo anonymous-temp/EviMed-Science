@@ -1,0 +1,12 @@
+{
+  "id": "E6-1aa5976e1",
+  "commit": "1aa5976e1",
+  "date": "2026-09-22",
+  "subject": "fix(conversation): an attachment's bytes pass the proxy as a file, not as a JSON RPC",
+  "class": "wire",
+  "source": [
+    "E6 §E #28"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runtimeUiPolicy.test.mjs::an attachment's bytes reach the kernel as they are, and one past the file ceiling reaches nothing"
+}

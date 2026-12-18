@@ -1,0 +1,12 @@
+{
+  "id": "E6-23d93c991",
+  "commit": "23d93c991",
+  "date": "2026-11-01",
+  "subject": "fix(web): the inbox confirms a danger decision and keeps itself current while it is open",
+  "class": "ui-layout",
+  "source": [
+    "E6 §C sample #44"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/app/routes/InboxPage.test.tsx::asks before any other danger decision too, and not before one that is not a danger"
+}

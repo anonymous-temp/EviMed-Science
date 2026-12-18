@@ -1,0 +1,12 @@
+{
+  "id": "R1213-CONTROL-KEY",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "compare expected calibration labels before combining readers",
+  "class": "provenance",
+  "source": [
+    "opposite control keys qualified contradicting calibration marks"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_adjudication.py::test_readers_must_face_the_same_control_key"
+}

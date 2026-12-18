@@ -186,40 +186,55 @@ function precisionOf(literal) {
   return dot === -1 ? 0 : literal.length - dot - 1
 }
 
+/** @param {number} value @param {number} factor */
+function symmetricRound(value, factor) {
+  return (value < 0 ? -Math.round(-value * factor) : Math.round(value * factor)) / factor
+}
+
 /** @param {number} candidate @param {number} written @param {number} places */
 function roundsTo(candidate, written, places) {
   const factor = 10 ** places
-  return Math.round(candidate * factor) / factor === Math.round(written * factor) / factor
+  return symmetricRound(candidate, factor) === symmetricRound(written, factor)
 }
 
 /**
  * One stated number against the outputs: verified if some output value rounds
- * to it at the precision it is written with (a percentage is also tried as a
- * fraction, and a fraction as a percentage), mismatched if some value is
- * within 5%, else unsupported. `exponent` is the power of ten the number was
- * written with (`3.54×10⁻¹¹` is the literal `3.54` at exponent −11): each
- * output is compared at that scale, so the mantissa is held to its own
- * precision.
+ * to it at the precision it is written with AND agrees on sign for non-zero
+ * values (a percentage is also tried as a fraction, and a fraction as a
+ * percentage), mismatched if some value is within 5% of the same sign OR has
+ * the same magnitude with the opposite sign (direction flip, A1), else
+ * unsupported. `exponent` is the power of ten the number was written with
+ * (`3.54×10⁻¹¹` is the literal `3.54` at exponent −11): each output is compared
+ * at that scale, so the mantissa is held to its own precision.
  * @param {string} literal @param {readonly number[]} outputs @param {number} [exponent]
  * @returns {'verified'|'mismatched'|'unsupported'}
  */
 export function traceNumber(literal, outputs, exponent = 0) {
-  const written = Math.abs(Number(literal))
+  const normalized = String(literal).replace(/[−－]/g, '-')
+  const written = Number(normalized)
   if (!Number.isFinite(written)) return 'unsupported'
-  const places = precisionOf(literal)
+  const places = precisionOf(normalized)
   // The prose number as written, as a fraction of it (23.4% vs 0.234) and as
   // a percentage of it (0.95 vs 95), each at the precision it then carries.
   const forms = [[written, places], [written / 100, places + 2], [written * 100, Math.max(0, places - 2)]]
   let near = false
   for (const raw of outputs) {
-    // The extractor keeps magnitudes, not signs — a negative estimate is
-    // stated as 「−0.12」 and read as 0.12 — so outputs are compared the same way.
-    // Scaled by an exact power of ten either way (10 ** k is exact for k ≤ 22).
-    const candidate = exponent < 0 ? Math.abs(raw) * 10 ** -exponent : Math.abs(raw) / 10 ** exponent
+    if (!Number.isFinite(raw)) continue
+    // Scaled by an exact power of ten either way (10 ** k is exact for k ≤ 22), preserving sign.
+    const candidate = exponent < 0 ? raw * 10 ** -exponent : raw / 10 ** exponent
     for (const [form, formPlaces] of forms) {
-      if (roundsTo(candidate, form, formPlaces)) return 'verified'
-      const scale = Math.max(form, candidate)
-      if (scale > 0 && Math.abs(candidate - form) / scale <= NEAR_RELATIVE) near = true
+      if (roundsTo(candidate, form, formPlaces)) {
+        if (form === 0 || (candidate > 0 && form > 0) || (candidate < 0 && form < 0)) return 'verified'
+      }
+      // Same magnitude with flipped sign (e.g. -1.5 vs +1.5) is a direction mismatch, never verified.
+      if (form !== 0 && Math.sign(candidate) !== Math.sign(form) && roundsTo(Math.abs(candidate), Math.abs(form), formPlaces)) {
+        near = true
+        continue
+      }
+      if (Math.sign(candidate) === Math.sign(form)) {
+        const scale = Math.max(Math.abs(form), Math.abs(candidate))
+        if (scale > 0 && Math.abs(candidate - form) / scale <= NEAR_RELATIVE) near = true
+      }
     }
   }
   return near ? 'mismatched' : 'unsupported'
@@ -328,11 +343,15 @@ export function numericTraceFindings({ reportText, outputs, outputLabel = '引�
     /** @type {string[]} */
     const unsupported = []
     for (const token of quantities(scannable)) {
-      for (const literal of typeof token === 'string' ? token.split('-').filter(Boolean) : [token.literal]) {
+      const literals = typeof token === 'string'
+        ? token.split(/(?<=\d)(?:-|\.\.)/).filter(Boolean)
+        : [token.literal]
+      for (const literal of literals) {
         metrics.stated += 1
         // As written, and at each power of ten it was written with; the best
         // reading stands (a mantissa can also appear plain on the same line).
-        const verdict = typeof token !== 'string' ? token.verdict : [0, ...(powers.exponents.get(literal) ?? [])]
+        const exponentKey = literal.replace(/^-/, '')
+        const verdict = typeof token !== 'string' ? token.verdict : [0, ...(powers.exponents.get(exponentKey) ?? [])]
           .map((exponent) => traceNumber(literal, outputs, exponent))
           .reduce((best, next) => (VERDICT_RANK[next] > VERDICT_RANK[best] ? next : best))
         if (verdict === 'verified') metrics.verified += 1

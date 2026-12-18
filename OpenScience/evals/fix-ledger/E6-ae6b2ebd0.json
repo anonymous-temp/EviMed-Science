@@ -1,0 +1,12 @@
+{
+  "id": "E6-ae6b2ebd0",
+  "commit": "ae6b2ebd0",
+  "date": "2026-11-05",
+  "subject": "fix: retain source deletion fences through replay and in-flight private exports",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #22"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/conversationSourceDeletion.integration.test.mjs::a replay of the deleted source retains its source fence and cannot leave source lines or replay work behind"
+}

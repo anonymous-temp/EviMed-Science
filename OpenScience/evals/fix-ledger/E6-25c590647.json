@@ -1,0 +1,13 @@
+{
+  "id": "E6-25c590647",
+  "commit": "25c590647",
+  "date": "2026-09-22",
+  "subject": "fix(frontier): the plugin token may be read by its group — it has two readers by design",
+  "class": "config",
+  "source": [
+    "E6 §C sample #175"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/knowledgePluginClient.test.mjs::a token file anyone else can read is refused by name, and the token never appears in an error",
+  "note": "0440 accepted, group-writable and world-readable refused"
+}

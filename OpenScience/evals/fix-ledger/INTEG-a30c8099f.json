@@ -1,0 +1,12 @@
+{
+  "id": "INTEG-a30c8099f",
+  "commit": "a30c8099f",
+  "date": "2026-12-11",
+  "subject": "fix(ci): the server suite on Node 22, the reviewed web recipe, a store built from its prototype",
+  "class": "test-harness",
+  "source": [
+    "integ/aliyun-1210, merged 2026-12-11"
+  ],
+  "kind": "not-property-testable",
+  "reason": "test-harness"
+}

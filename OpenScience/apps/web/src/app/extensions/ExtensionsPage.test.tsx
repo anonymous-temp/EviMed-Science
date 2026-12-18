@@ -16,7 +16,7 @@ afterAll(() => { globalThis.Request = NativeRequest; });
 
 // Existing authoring and deep-link journeys remain supported by the new catalogue.
 const skills = vi.hoisted(() => ({ listPlatformSkills: vi.fn(), projectPlatformSkills: vi.fn(), listPersonalSkills: vi.fn(), pendingPersonalSkillTransfers: vi.fn(),
-  getPersonalSkill: vi.fn(), personalSkillHistory: vi.fn(), personalSkillDefaults: vi.fn(), projectSkills: vi.fn(), personalSkillSupply: vi.fn(), createPersonalSkill: vi.fn(), saveProjectSkills: vi.fn() }));
+  getPersonalSkill: vi.fn(), personalSkillHistory: vi.fn(), personalSkillDefaults: vi.fn(), projectSkills: vi.fn(), personalSkillSupply: vi.fn(), createPersonalSkill: vi.fn(), saveProjectSkills: vi.fn(), saveProjectPlatformSkills: vi.fn() }));
 const extensions = vi.hoisted(() => ({ projectPatientMatching: vi.fn(), inventory: vi.fn(), extensionCatalogue: vi.fn(), extensionInstallations: vi.fn(), projectExtensions: vi.fn(), projectBuiltinPlugins: vi.fn() }));
 const api = vi.hoisted(() => ({ listWebPlugins: vi.fn(), fetchWebMe: vi.fn() }));
 vi.mock("@/lib/skillLibraryClient", async original => ({ ...(await original<object>()), ...skills }));
@@ -494,4 +494,32 @@ it("shows a completed automatic version update on the installed plugin", async (
     effective: { releaseId: "r2", generation: "verified" }, revision: 3, state: "effective", failure: null });
   open("/app/extensions/installed?type=plugins");
   expect(await screen.findByText("已更新到新版本")).toBeInTheDocument();
+});
+
+// Wave 2 (E1): switches save whole revisioned documents, so they stay one at a time — but the row in flight is the one marked busy.
+it("marks only the row being saved as busy, holds the others until it is done, and then saves the next on the new revision", async () => {
+  skills.listPlatformSkills.mockResolvedValue(platformList);
+  let finish!: (value: unknown) => void;
+  skills.saveProjectPlatformSkills.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  open("/app/extensions/installed");
+  const first = await screen.findByRole("switch", { name: "在“我的研究”里使用科研分析技能 a" });
+  const second = await screen.findByRole("switch", { name: "在“我的研究”里使用科研分析技能 b" });
+  expect(first).toBeEnabled();
+  expect(second).toBeEnabled();
+  await userEvent.click(first);
+  await waitFor(() => expect(skills.saveProjectPlatformSkills).toHaveBeenCalledWith("owned-project", 1, ["curated:a"]));
+  // The row in flight says so; the other cannot start a write on a revision that is about to change.
+  await waitFor(() => expect(second).toBeDisabled());
+  expect(first).toHaveAttribute("aria-busy", "true");
+  expect(first).toBeEnabled();
+  expect(second).not.toHaveAttribute("aria-busy");
+  await userEvent.click(second);
+  expect(skills.saveProjectPlatformSkills).toHaveBeenCalledTimes(1);
+  finish({ id: "policy", revision: 2, payload: { disabled: ["curated:a"] }, items: [], activation: { phase: "effective", savedRevision: 2, effectiveRevision: 2, error: null } });
+  await waitFor(() => expect(second).toBeEnabled());
+  expect(first).not.toHaveAttribute("aria-busy");
+  // The next flip carries the revision the first one made, not the one the page opened with.
+  skills.saveProjectPlatformSkills.mockResolvedValueOnce({ id: "policy", revision: 3, payload: { disabled: ["curated:a", "curated:b"] }, items: [], activation: { phase: "effective", savedRevision: 3, effectiveRevision: 3, error: null } });
+  await userEvent.click(second);
+  await waitFor(() => expect(skills.saveProjectPlatformSkills).toHaveBeenLastCalledWith("owned-project", 2, expect.arrayContaining(["curated:b"])));
 });

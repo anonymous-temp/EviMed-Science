@@ -1,0 +1,12 @@
+{
+  "id": "E6-35962fcd0",
+  "commit": "35962fcd0",
+  "date": "2026-11-21",
+  "subject": "fix(memory): label earlier values in opening profiles",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #5"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/memoryGateway.test.mjs::the opening profile and an explicit model read share the earlier-preference label"
+}

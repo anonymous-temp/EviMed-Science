@@ -1,0 +1,13 @@
+{
+  "id": "E6-4f98c2146",
+  "commit": "4f98c2146",
+  "date": "2026-10-23",
+  "subject": "fix(memory): a condition said with one request, a sensitive fact told to get help, a pasted CV and the assistant applying a memory write nothing; one deliverable is not a project",
+  "class": "model-language",
+  "source": [
+    "E6 §C sample #89"
+  ],
+  "kind": "eval",
+  "eval": "evals/memory-write-quality/cases-general/c19-own-cv-pasted.json#c19-own-cv-pasted",
+  "note": "the one-request condition: cases-general/g09-designer-one-off-and-mood.json"
+}

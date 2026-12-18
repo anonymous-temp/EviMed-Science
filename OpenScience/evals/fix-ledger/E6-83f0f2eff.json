@@ -1,0 +1,12 @@
+{
+  "id": "E6-83f0f2eff",
+  "commit": "83f0f2eff",
+  "date": "2026-11-02",
+  "subject": "fix(topic gate): one submission says everything, and only a retraction withholds",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #37"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/researchTopicPortfolio.test.mjs::a retraction withholds; a status nobody recorded is advice"
+}

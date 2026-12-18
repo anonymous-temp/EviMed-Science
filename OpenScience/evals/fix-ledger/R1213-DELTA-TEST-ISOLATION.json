@@ -1,0 +1,12 @@
+{
+  "id": "R1213-DELTA-TEST-ISOLATION",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "isolate temporary repositories from inherited Git bindings in release tests",
+  "class": "guard",
+  "source": [
+    "An inherited Git directory redirected temporary release test commits into the calling branch despite the disposable working directory"
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/applyReleaseDeletions.test.mjs::delta fixture commits cannot use an inherited repository or index"
+}

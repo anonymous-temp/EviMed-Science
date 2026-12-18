@@ -1,0 +1,12 @@
+{
+  "id": "E6-4953e8da6",
+  "commit": "4953e8da6",
+  "date": "2026-10-19",
+  "subject": "fix(web): the engine in focus in a cluster's question rows is told by colour, not by a 12 px weight",
+  "class": "ui-layout",
+  "source": [
+    "E6 §C sample #95"
+  ],
+  "kind": "not-property-testable",
+  "reason": "ui-design"
+}

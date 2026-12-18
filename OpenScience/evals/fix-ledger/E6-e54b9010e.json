@@ -1,0 +1,12 @@
+{
+  "id": "E6-e54b9010e",
+  "commit": "e54b9010e",
+  "date": "2026-10-10",
+  "subject": "fix(jev): the runbook names the real alerts, the Jev keys are documented, and a stood-down site shows (J-14)",
+  "class": "ui-copy",
+  "source": [
+    "E6 §C sample #122"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/jevRunbook.test.mjs::every alert the runbook's table names is an alert the rules ship"
+}

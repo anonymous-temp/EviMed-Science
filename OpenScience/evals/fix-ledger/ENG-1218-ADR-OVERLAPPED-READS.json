@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-ADR-OVERLAPPED-READS",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "perf(drug-safety): independent openFDA counts, the label check and the guideline search are read together",
+  "source": [
+    "wave1-engines-perf.md #9 and wave1-faers-port.md performance notes."
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_concordance_and_overlap.py::test_the_guideline_search_overlaps_the_signal_reads_and_the_outputs_are_unchanged",
+  "note": "gather_all cancels siblings on failure; the cross-check starts only after the data check passes (no call for a drug with no reports) and is cancelled when signals fail; signal rows are identical to the serial run.",
+  "class": "concurrency"
+}

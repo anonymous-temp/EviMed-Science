@@ -1,0 +1,13 @@
+{
+  "id": "E6-d7be171ae",
+  "commit": "d7be171ae",
+  "date": "2026-10-31",
+  "subject": "fix(time budget): elapsed rounds down and remaining rounds up, so a short budget does not read as spent",
+  "class": "time",
+  "source": [
+    "E6 §C sample #47",
+    "E6 §E #16"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixedBugProperties.test.mjs::E6-16 d7be171ae a time budget's notice never reads spent while time is left: elapsed + remaining = budget"
+}

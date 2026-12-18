@@ -1,0 +1,12 @@
+{
+  "id": "R1213-STEM",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "exclude both members of a disputed question pair while retaining the original descriptive outcomes",
+  "class": "statistics",
+  "source": [
+    "independent science review of the first scenario revision"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_paired.py::test_disputed_questions_exclude_the_whole_pair_without_erasing_raw_scores"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "E6-ea03433c9",
+  "commit": "ea03433c9",
+  "date": "2026-10-10",
+  "subject": "fix: close local release defects and verify bounded capability execution",
+  "class": "budget",
+  "source": [
+    "E6 §C sample #130"
+  ],
+  "kind": "property",
+  "test": "evals/capability-audit/test_connector_pacing.py::test_rate_limit_stops_retries_and_further_queries_without_certifying_them",
+  "note": "the commit's other halves: runtime/mcp/evimed-research/test/test_public_sources.py::test_metadata_fallback_does_not_bypass_rate_limits_or_authorization; apps/server/test/publicSourceGateway.test.mjs credential profiles"
+}

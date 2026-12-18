@@ -1,0 +1,12 @@
+{
+  "id": "W2-E7-X2-durable-fold-sweep-retry",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(server): sweep all terminal runs for durable finish jobs and add bounded retry with dead-lettering for failed fold steps",
+  "class": "lifecycle",
+  "source": [
+    "Wave 2 Lane 4 invariants-prover"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runFinishedJobs.integration.test.mjs::E7-X2 failed fold steps retry with bounded attempts without re-running succeeded steps, and dead-letter when exhausted"
+}

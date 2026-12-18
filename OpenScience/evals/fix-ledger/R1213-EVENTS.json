@@ -1,0 +1,12 @@
+{
+  "id": "R1213-EVENTS",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "do not add duplicate participants or impute an exact event union from participant overlap alone",
+  "class": "statistics",
+  "source": [
+    "partial-identification check on two reports of one trial"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_overlap.py::test_bounds_are_attainable_and_exhaust_all_small_populations"
+}

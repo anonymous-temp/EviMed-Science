@@ -1,0 +1,12 @@
+{
+  "id": "E6-633150c6d",
+  "commit": "633150c6d",
+  "date": "2026-11-05",
+  "subject": "fix(openviking): make the checked page write-back this side's, v0.5.3 removed expected_sha256",
+  "class": "error-mapping",
+  "source": [
+    "E6 §C sample #26"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/openVikingResources.test.mjs::a page is written back after the check the engine no longer makes: read again, written only when it still hashes to what was read"
+}

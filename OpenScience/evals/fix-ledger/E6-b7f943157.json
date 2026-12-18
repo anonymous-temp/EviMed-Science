@@ -1,0 +1,12 @@
+{
+  "id": "E6-b7f943157",
+  "commit": "b7f943157",
+  "date": "2026-10-22",
+  "subject": "fix(frontier-events): a merged event's redirect carries only the checked order",
+  "class": "wire",
+  "source": [
+    "E6 §C sample #92"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/frontierWaveTwoApp.integration.test.mjs::the hot list and an event page; a merged event's old id answers 308 to the survivor, which fetch follows"
+}

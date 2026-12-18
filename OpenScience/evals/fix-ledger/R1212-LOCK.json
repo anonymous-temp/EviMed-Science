@@ -1,0 +1,12 @@
+{
+  "id": "R1212-LOCK",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "no transaction during runtime replacement",
+  "class": "concurrency",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/patientMatchingLifecycle.test.mjs::the runtime is replaced, probed and stopped under the held project fence with no transaction open"
+}

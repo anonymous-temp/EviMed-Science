@@ -1,0 +1,12 @@
+{
+  "id": "E6-17765d142",
+  "commit": "17765d142",
+  "date": "2026-11-05",
+  "subject": "fix: preserve native source attribution and original egress privacy",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #20"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/memoryPrivacy.test.mjs::original private or unknown evidence cannot be made public by generic body text or share consent for another purpose"
+}

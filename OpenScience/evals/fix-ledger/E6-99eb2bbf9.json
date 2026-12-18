@@ -1,0 +1,12 @@
+{
+  "id": "E6-99eb2bbf9",
+  "commit": "99eb2bbf9",
+  "date": "2026-10-13",
+  "subject": "fix(routing): the model decides where an open-domain request goes, and no word rule overrules it",
+  "class": "regex-language",
+  "source": [
+    "E6 §C sample #108"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/routingDecision.test.mjs::the model decides and its answer is final; only the pharmacists' medicine list stands under it"
+}

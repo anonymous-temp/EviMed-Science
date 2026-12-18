@@ -1,0 +1,12 @@
+{
+  "id": "R1212-PEEREMPTY",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "no blinded review cases give no measured recall",
+  "class": "empty-ok",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "evals/research-methods/test_research_methods.py::test_planted_flaw_score_reports_zero_cases_as_unmeasured"
+}

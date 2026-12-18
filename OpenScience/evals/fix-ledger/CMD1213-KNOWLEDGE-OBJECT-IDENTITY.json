@@ -1,0 +1,12 @@
+{
+  "id": "CMD1213-KNOWLEDGE-OBJECT-IDENTITY",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(knowledge): objects are tool-independent, open problems are statements, families follow registrations",
+  "class": "provenance",
+  "source": [
+    "Independent reader audit of 50 objects from the real archive (lane L9, 2026-12-13): tool tags wrong 23/50 (card-level tool cross-product), open problems were topic grab-bags 16/17, same-trial reports counted as separate families"
+  ],
+  "kind": "property",
+  "test": "evals/research-knowledge/test_knowledge.py::test_problems_require_structured_scope_and_ignore_tools_and_aliases"
+}

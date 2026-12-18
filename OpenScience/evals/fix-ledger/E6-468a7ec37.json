@@ -1,0 +1,12 @@
+{
+  "id": "E6-468a7ec37",
+  "commit": "468a7ec37",
+  "date": "2026-09-21",
+  "subject": "fix(learning): a method's own runs decide whether it hurts; an evaluation can no longer retire one by noise",
+  "class": "statistics",
+  "source": [
+    "E6 §C sample #176"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/methodGraph.test.mjs::a harmful revision is retired now; a stated one is only proposed; another revision's runs do not count"
+}

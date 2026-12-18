@@ -1,0 +1,13 @@
+{
+  "id": "E6-144aa2642",
+  "commit": "144aa2642",
+  "date": "2026-09-27",
+  "subject": "fix(gateway): a caller that hangs up mid-stream is client_closed, not a provider outage",
+  "class": "error-mapping",
+  "source": [
+    "E6 §E #6"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/modelGateway.test.mjs::a gateway failure is reported to the caller's ledger, including one that arrives after the stream started",
+  "note": "asserts model_gateway_client_closed 499 after headers were sent"
+}

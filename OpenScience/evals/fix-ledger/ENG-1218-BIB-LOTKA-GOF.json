@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-BIB-LOTKA-GOF",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(bibliometrics): Lotka by discrete power-law MLE with KS distance and bootstrap p; no conformity verdict without a goodness-of-fit test",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-9: the log-log OLS R^2 > 0.8 and |slope-2| < 0.5 cut-offs had no source and R^2 is not a goodness-of-fit test."
+  ],
+  "kind": "property",
+  "test": "../项目代码/文献剂量分析/tests/test_bib_laws_and_growth.py::test_counterexample_a_non_power_law_with_a_good_looking_log_log_line_is_rejected",
+  "note": "Clauset-Shalizi-Newman 2009 estimator recovers known exponents (1.8-3.2); fewer than 50 authors is not_tested with no exponent or verdict; a failure to reject is never printed as conforms; the author-normalisation mode is recorded beside the exponent; Zipf keeps a descriptive slope with no verdict.",
+  "class": "statistics"
+}

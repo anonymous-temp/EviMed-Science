@@ -1,0 +1,12 @@
+{
+  "id": "E6-322b883ea",
+  "commit": "322b883ea",
+  "date": "2026-10-24",
+  "subject": "fix(geo): preserve refusal cohorts and pair rival charts exactly",
+  "class": "statistics",
+  "source": [
+    "E6 §C sample #83"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoAnalysisComparison.test.mjs::V08 M16 retains registry-qualified refusals in the exact domain denominator"
+}

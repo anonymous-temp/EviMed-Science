@@ -1,0 +1,12 @@
+{
+  "id": "E6-b30b82033",
+  "commit": "b30b82033",
+  "date": "2026-10-10",
+  "subject": "fix(geo): the net effect needs thirty answers a window and keeps the band it was judged against (Q-2)",
+  "class": "statistics",
+  "source": [
+    "E6 §C sample #128"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/geoMetrics.test.mjs::a net effect is not computed from a window under the 30-answer floor (Q-2)"
+}

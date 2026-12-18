@@ -1,0 +1,12 @@
+{
+  "id": "R1212-FRAME",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "partial results and file time reach the embedded conversation",
+  "class": "ui-copy",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/runtimeUiPanels.test.mjs::the research file title separates partial delivery from the first file time"
+}

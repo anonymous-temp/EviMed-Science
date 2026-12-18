@@ -1,0 +1,12 @@
+{
+  "id": "E6-20f804155",
+  "commit": "20f804155",
+  "date": "2026-11-14",
+  "subject": "fix(memory): sweep forget copies with OPEN_SCIENCE_MEMORY_DEFERRED_SUMMARY_REBUILD_ENABLED",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #8"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/nativeMemoryForgetTool.test.mjs::AL8 deferred sweep searches other files, freezes eight candidates, retries and never accepts malformed pairs"
+}

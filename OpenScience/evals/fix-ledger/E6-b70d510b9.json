@@ -1,0 +1,12 @@
+{
+  "id": "E6-b70d510b9",
+  "commit": "b70d510b9",
+  "date": "2026-10-24",
+  "subject": "fix(geo): keep optional narrative alias omissions advisory during import",
+  "class": "wire",
+  "source": [
+    "E6 §C sample #79"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoRunFiles.integration.test.mjs::an invalid optional tier alias still writes canonical text and valid siblings through the shared writer"
+}

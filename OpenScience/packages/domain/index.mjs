@@ -367,14 +367,18 @@ export {
   validateDeliveryReceipt,
 } from './src/receipt.mjs'
 
-// capabilityManifest — 13 exports
+// capabilityManifest — 12 exports
 export {
   CLAIM_TOOLS,
   DELEGATION_BASE_TOOLS,
   EVIDENCE_MATRIX_OUTPUT,
+  GEO_CAPABILITY_IDS,
   KERNEL_GLOBAL_TOOL_NAMES,
   capabilityCatalogueLine,
+  capabilityWithdrawal,
+  contractUsesClaimMatrix,
   delegationToolFilter,
+  moduleOfCapability,
   resolveContractKind,
   validateCapabilityManifest,
 } from './src/capabilityManifest.mjs'
@@ -2938,3 +2942,22 @@ export { privateByDefault, sourcePrivacyOf, sourceAllowsEgress } from "./src/mem
 export { checkMemoryNoteLabels, memoryHistoryLine, MEMORY_EXTRACTION_V2_REVIEW_TEXT } from './src/memoryExtractionFormat.mjs';
 
 export { MEMORY_PROFILE_NEUTRAL_TITLES, MEMORY_PROFILE_STRUCTURAL_TITLES, MEMORY_PROFILE_HEADING_RULE, isNeutralProfileHeading, profileMemoryStatements, profileAddressFieldValue, profileNameFieldValue, profileNameDuplicateLines, preserveProfileName, withoutProfileNameDuplicates } from './src/memoryProfile.mjs';
+
+export {
+  RSI_SHARED_BENCHMARK_CEILING_CNY,
+  RSI_BALANCE_STOP_FLOOR_CNY,
+  RSI_RESTRICTED_UTC_WINDOWS,
+  parseGuardInstant,
+  isRestrictedUtcWindow,
+  parseSpendLedgerText,
+  checkRsiPaidDispatch,
+  assertRsiPaidDispatchAllowed,
+} from './src/rsiBudgetGuard.mjs';
+
+export {
+  CHECK_STATES,
+  CHECK_STATE_VALUES,
+  normalizeCheckState,
+  checkStateWords,
+  formatCheckStateLabel,
+} from './src/checkState.mjs';

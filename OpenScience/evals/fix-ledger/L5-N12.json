@@ -1,0 +1,12 @@
+{
+  "id": "L5-N12",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a delegated child reads the evidence rules only for evidence work",
+  "class": "guard",
+  "source": [
+    "lane L5, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "packages/socket/test/combinedPlan.test.mjs::N12: a delegated child reads the evidence rules only when its parent does evidence work"
+}

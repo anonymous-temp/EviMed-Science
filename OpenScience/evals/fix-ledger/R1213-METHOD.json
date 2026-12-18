@@ -1,0 +1,12 @@
+{
+  "id": "R1213-METHOD",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "require evidence for the method of every card used in the receiving track",
+  "class": "provenance",
+  "source": [
+    "Learning pilot, numeric-only verification counterexample"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/replication/replication.test.mjs::development must verify the method of every used card in the receiving track"
+}

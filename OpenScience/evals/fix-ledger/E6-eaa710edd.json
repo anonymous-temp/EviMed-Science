@@ -1,0 +1,12 @@
+{
+  "id": "E6-eaa710edd",
+  "commit": "eaa710edd",
+  "date": "2026-12-11",
+  "subject": "test: every repository check passes on the whole tree; a start-up migration no longer holds the jobs table's lock unbounded",
+  "class": "migration",
+  "source": [
+    "Wave 1 slip-through audit"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/invariants/fixLedgerUpgrades.test.mjs::E6-eaa710edd repeat migrateProductStore checks catalog first and takes bounded lock_timeout without unbounded AccessExclusiveLock on evimed_product.jobs (real PostgreSQL)"
+}

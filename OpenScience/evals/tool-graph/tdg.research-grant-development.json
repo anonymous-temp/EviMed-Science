@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "research-grant-development",
-  "version": "sha256:affcb064fc34a56c164a297daa47d66a1b2e7f0ba7e25e9aeaba8ef2366f44c4",
+  "version": "sha256:57f6d4c8dc8d62dbf326c5dadb98eac4f4f676a0f415cad810fe3cacce8dabcf",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 35,
@@ -1275,7 +1275,7 @@
     {
       "name": "mcp__evimed__research_calculate",
       "source": "mcp",
-      "description": "Run one platform engine on a frozen aggregate JSON file and get a result with an engine receipt. For a trial attached to a VCR study use vcr_simulate. Methods: meta.dl (random-effects pooling); evidence.pool, evidence.reconstruct_km, evidence.network, evidence.dose_response, evidence.shrinkage (pooling with cross-checks, Kaplan-Meier reconstruction, network, dose-response, shrinkage); faers.signals (disproportionality); bibliometric.network (co-occurrence network); design.analytic, design.simulate, design.assurance, design.grid, design.procova, design.confirmatory, design.dose, design.bayesian, design.win_ratio (sample size, power, simulation, assurance, grid, PROCOVA, confirmatory, dose finding, Bayesian, win ratio); comparator.evalue, comparator.map_prior, comparator.negative_control, comparator.tipping_point, comparator.bias_analysis, comparator.borrowing (E-value, MAP prior, negative control, tipping point, bias analysis, borrowing); accrual.poisson_gamma (accrual forecast); population.scenario, population.literature (simulated populations from stated distributions or published baselines); patients.continuous, patients.binary, patients.time_to_event, patients.longitudinal, patients.progression (simulated patient outcomes). Before writing an input file, action=describe with its method returns the input's shape, an example the engine accepts, its parameters and what it assumes. action=start runs it; status/cancel follow the job; results preserve input, engine and environment identities. No patient rows or executable input. action=render fills a report template's {{n:alias.key|f2}} references from machine values into a NEW file.",
+      "description": "Run one platform engine on a frozen aggregate JSON file and get a result with an engine receipt. For a trial attached to a VCR study use vcr_simulate. Methods: meta.dl, meta.re (pooling); evidence.pool, evidence.reconstruct_km, evidence.network, evidence.dose_response, evidence.shrinkage (pooling with cross-checks, Kaplan-Meier reconstruction, network, dose-response, shrinkage); faers.signals (disproportionality); bibliometric.network (co-occurrence network); mr.power, mr.overlap_bias (MR power, sample-overlap bias); review.consistency (reporting consistency); design.analytic, design.simulate, design.assurance, design.grid, design.procova, design.confirmatory, design.dose, design.bayesian, design.win_ratio (sample size, power, simulation, assurance, grid, PROCOVA, confirmatory, dose finding, Bayesian, win ratio); comparator.evalue, comparator.map_prior, comparator.negative_control, comparator.tipping_point, comparator.bias_analysis, comparator.borrowing (E-value, MAP prior, negative control, tipping point, bias analysis, borrowing); accrual.poisson_gamma (accrual forecast); population.scenario, population.literature (simulated populations from stated distributions or published baselines); patients.continuous, patients.binary, patients.time_to_event, patients.longitudinal, patients.progression (simulated patient outcomes). Before writing an input file, action=describe with its method returns the input's shape, an example the engine accepts, its parameters and what it assumes. action=start runs it; status/cancel follow the job; results preserve input, engine and environment identities. No patient rows or executable input. action=render fills a report template's {{n:alias.key|f2}} references from machine values into a NEW file.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1297,10 +1297,14 @@
             "type": "string",
             "enum": [
               "meta.dl",
+              "meta.re",
               "faers.signals",
               "bibliometric.network",
               "design.analytic",
               "comparator.evalue",
+              "mr.power",
+              "mr.overlap_bias",
+              "review.consistency",
               "design.simulate",
               "design.assurance",
               "accrual.poisson_gamma",
@@ -1351,7 +1355,16 @@
               },
               "correctZeroCells": {
                 "type": "boolean",
-                "description": "faers.signals: add 0.5 to every cell of a table that has a zero (default true); false fails the calculation on such a table."
+                "description": "faers.signals, older spelling: true is correction haldane-zero-cell, false none."
+              },
+              "correction": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "haldane-zero-cell",
+                  "haldane-all-cells"
+                ],
+                "description": "faers.signals continuity correction (default none: a zero-cell table is not estimable)."
               }
             }
           },
@@ -1466,7 +1479,8 @@
             "enum": [
               "capabilities",
               "start",
-              "status"
+              "status",
+              "cancel"
             ]
           },
           "researchDirection": {

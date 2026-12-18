@@ -1,0 +1,13 @@
+{
+  "id": "E6-e800b1b7e",
+  "commit": "e800b1b7e",
+  "date": "2026-11-04",
+  "subject": "fix(vcr): review finding 6 (18) the prevalence that tips an estimate through a protective confounder",
+  "class": "statistics",
+  "source": [
+    "E6 §C sample #33"
+  ],
+  "kind": "property",
+  "note": "held by R numeric case ../项目代码/vcr-engine/tests/numeric/N72_bias_analysis.R vcr_case N72g (fails on the old code per its commit)",
+  "test": "../项目代码/vcr-engine/tests/numeric/N72_bias_analysis.R::N72g"
+}

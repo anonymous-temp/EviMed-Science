@@ -1,0 +1,13 @@
+{
+  "id": "E6-d38a9789d",
+  "commit": "d38a9789d",
+  "date": "2026-09-27",
+  "subject": "fix(memory): a GEO run and an autopilot episode record what they recalled",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #166"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/serverComposition.test.mjs::a GEO run records what it recalled in the run ledger, as a chat run does",
+  "note": "the autopilot-episode half went with the scheduler (2026-11-05)"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "R1213-REGISTRATION",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "register a validated UTF-8 solver plan as a unit",
+  "class": "provenance",
+  "source": [
+    "an interrupted write left an unusable destination"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_paired.py::test_interrupted_utf8_write_leaves_no_partially_registered_plan"
+}

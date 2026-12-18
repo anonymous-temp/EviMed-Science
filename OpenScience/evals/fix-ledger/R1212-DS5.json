@@ -1,0 +1,12 @@
+{
+  "id": "R1212-DS5",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "direct claims require a common trial",
+  "class": "provenance",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_direct_claims_must_refer_to_a_single_cited_trial"
+}

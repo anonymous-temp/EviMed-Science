@@ -1,0 +1,12 @@
+{
+  "id": "L5-project-instructions",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "project instructions round-trip within the kernel's budget",
+  "class": "parsing",
+  "source": [
+    "lane L5, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/projectInstructions.test.mjs::project instructions property: any text within the kernel's budget round-trips; past it, or not text, is refused"
+}

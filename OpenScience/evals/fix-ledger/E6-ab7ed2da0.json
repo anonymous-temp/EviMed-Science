@@ -1,0 +1,13 @@
+{
+  "id": "E6-ab7ed2da0",
+  "commit": "ab7ed2da0",
+  "date": "2026-10-05",
+  "subject": "fix: small review notes in files the other fixes already touch",
+  "class": "ui-copy",
+  "source": [
+    "E6 §C sample #134"
+  ],
+  "kind": "not-property-testable",
+  "reason": "retired",
+  "note": "code deleted: evolutionGateway.mjs and evaluationIsolation.mjs (and evolutionGatewayFailure.test.mjs) were removed"
+}

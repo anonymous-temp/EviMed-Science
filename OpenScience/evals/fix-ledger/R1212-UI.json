@@ -1,0 +1,12 @@
+{
+  "id": "R1212-UI",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "repeated picks do not duplicate a write",
+  "class": "idempotency",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/runtimeUiToolFacts.test.mjs::2026-12-12 property: a pick asks the shell only when it would change something — never twice for what is shown and confirmed or already waiting; always after a failure"
+}

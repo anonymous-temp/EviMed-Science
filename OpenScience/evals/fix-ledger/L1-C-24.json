@@ -1,0 +1,12 @@
+{
+  "id": "L1-C-24",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a project whose ledger read fails is retried by the adoption sweep, never skipped",
+  "class": "lifecycle",
+  "source": [
+    "lane L1, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runDeadline.test.mjs::C-24 a project whose ledger cannot be read at adoption is counted and retried by the next sweep, which gives its running run a monitor"
+}

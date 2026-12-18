@@ -1,0 +1,12 @@
+{
+  "id": "R1213-OVERLAP",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "do not count an allocation cell twice across trial comparisons or exceed the parent enrollment",
+  "class": "provenance",
+  "source": [
+    "two RADICALS-HD flow diagrams and a split-cell counterexample"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/test_oa_evidence.py::test_radicals_hd_both_contrasts_survive_one_shared_randomisation"
+}

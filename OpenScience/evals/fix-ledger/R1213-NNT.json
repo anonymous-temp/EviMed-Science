@@ -1,0 +1,12 @@
+{
+  "id": "R1213-NNT",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "a nonzero risk difference below reciprocal float range still yields an integer count",
+  "class": "statistics",
+  "source": [
+    "Python 3.10 reproduction with a risk difference of 2.2250738585e-313"
+  ],
+  "kind": "property",
+  "test": "evals/drug-evidence-quality/test_evidence_numbers.py::test_tiny_nonzero_risk_differences_have_exact_point_and_interval_counts"
+}

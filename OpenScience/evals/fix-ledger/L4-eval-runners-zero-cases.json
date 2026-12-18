@@ -1,0 +1,13 @@
+{
+  "id": "L4-eval-runners-zero-cases",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "eval runners fail when they ran no case (judge-sites, routing, memory-write-quality, tiered-review, frontier-*, title-to-paper, memory-policy, method-quality, vcr-precedent-retrieval, vcr-baseline-tables)",
+  "class": "test-harness",
+  "source": [
+    "E8-19",
+    "E2 D5"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/invariants/fixLedgerUpgrades.test.mjs::L4-eval-runners-zero-cases eval runners exit non-zero and name the reason when zero cases match"
+}

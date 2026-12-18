@@ -1,0 +1,13 @@
+{
+  "id": "W2-RSI-B5",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(rsi-budget): unify CNY 3,000 ceiling, CNY 200 floor, and weekday UTC window guard with fail-closed torn-ledger and NaN handling",
+  "class": "budget",
+  "source": [
+    "Wave 2 Lane 2 (@rsi-papers) B5"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/rsiBudgetGuard.test.mjs::B5 regression: vcr-matching-boards/spend.mjs fails closed on torn ledger lines and NaN budgets",
+  "note": "Shared pure ESM guard packages/domain/src/rsiBudgetGuard.mjs mirrored line-for-line in evals/paper-gold/rsi_budget_guard.py across 26 cross-language vectors; wired into spend.mjs and research-knowledge/blind/run_cases.py"
+}

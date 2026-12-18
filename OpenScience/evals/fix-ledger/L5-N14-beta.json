@@ -1,0 +1,12 @@
+{
+  "id": "L5-N14-beta",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "anthropic-beta is forwarded only with the values the pinned adapter writes",
+  "class": "wire",
+  "source": [
+    "lane L5, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/modelGatewayMessages.test.mjs::N14 property: anthropic-beta is forwarded only with values the pinned adapter writes; any other is refused, not stripped"
+}

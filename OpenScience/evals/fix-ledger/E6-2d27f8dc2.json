@@ -1,0 +1,12 @@
+{
+  "id": "E6-2d27f8dc2",
+  "commit": "2d27f8dc2",
+  "date": "2026-10-01",
+  "subject": "fix(vcr): bind release evidence and correction replay to trusted inputs",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #144"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrCorrectionCases.integration.test.mjs::held-out replay uses the actual evaluator without gold-label injection and rechecks grants/hash/window/seal"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "DSH03-RETRY",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(domain): match the native retry classification for invalid tool arguments",
+  "class": "error-mapping",
+  "source": [
+    "The 0.3 native retry defaults include INVALID_TOOL_ARGUMENTS which the gateway had omitted."
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/kernelRetryDefaults.test.mjs::N4: every code the kernel retries by default is retried by the platform policy",
+  "note": "Check all native retry codes against the platform policy. Keep the existing retry bound and non-retryable controls."
+}

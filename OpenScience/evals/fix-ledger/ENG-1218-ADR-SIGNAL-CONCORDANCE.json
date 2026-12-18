@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-ADR-SIGNAL-CONCORDANCE",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "feat(drug-safety): report PTs screened and signals under each criterion and under all of them",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-12: the union rule over up to 100 PTs was reported with no multiplicity or concordance context."
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_concordance_and_overlap.py::test_counterexample_thirty_pts_three_union_only_signals_report_zero_under_all_criteria",
+  "note": "signal_concordance(): ROR025>1 with n>=3, Evans, IC025>0, EB05>=2, all four, union-only; pooled rows and non-reactions are not screened PTs; a missing metric is unavailable, never met; nothing screened is not_assessed. Rendered in the report, signal-provenance.json and result.json (signalConcordance); property: all_four <= each criterion <= union <= screened.",
+  "class": "statistics"
+}

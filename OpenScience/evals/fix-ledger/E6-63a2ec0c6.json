@@ -1,0 +1,12 @@
+{
+  "id": "E6-63a2ec0c6",
+  "commit": "63a2ec0c6",
+  "date": "2026-10-25",
+  "subject": "fix(toolbar): tokens give way one at a time, the filter panel is as tall as the window allows, the phone's open search is as tall as the views' row, and 「重置」 counts only what it lets go of",
+  "class": "ui-layout",
+  "source": [
+    "E6 §C sample #74"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/ui/Toolbar.test.tsx::counts a page's token that is not a filter on 「筛选」, and offers no 「重置」 that would leave it standing"
+}

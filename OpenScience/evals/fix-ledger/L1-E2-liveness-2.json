@@ -1,0 +1,12 @@
+{
+  "id": "L1-E2-liveness-2",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a native child has a wall-clock limit",
+  "class": "time",
+  "source": [
+    "lane L1, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "packages/socket/test/runPolicyChildLimit.test.mjs::E2-liveness-2 for any child and any settle time, the limit interrupts it exactly once if and only if it has not settled by then (fast-check)"
+}

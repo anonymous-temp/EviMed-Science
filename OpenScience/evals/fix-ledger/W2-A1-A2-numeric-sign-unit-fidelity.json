@@ -1,0 +1,12 @@
+{
+  "id": "W2-A1-A2-numeric-sign-unit-fidelity",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(domain): enforce numeric sign, p-value comparator, and same-dimension unit fidelity in numericTraceability and clinicalEvidence",
+  "class": "provenance",
+  "source": [
+    "Wave 2 Lane 4 invariants-prover"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/invariants/numericFidelityInvariants.test.mjs::INV-38 numeric traceability enforces sign fidelity: flipping the sign of an effect size is mismatched, never verified (fast-check)"
+}

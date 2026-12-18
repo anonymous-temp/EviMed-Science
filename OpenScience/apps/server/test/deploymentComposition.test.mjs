@@ -4,14 +4,16 @@
 // It is why the availability labels may be trusted: a change to the launch rules that the composition does not
 // follow fails here, by name, rather than as a catalogue that says "offered" for a tool no runtime has.
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
-import { MCP_MANAGED_JOB_BASE_NAMES, MCP_TOOL_BASE_NAMES, VCR_CAPABILITIES } from "@evimed/domain";
+import { MCP_MANAGED_JOB_BASE_NAMES, MCP_TOOL_BASE_NAMES, VCR_CAPABILITIES, capabilityWithdrawal } from "@evimed/domain";
+import { disabledTools, offeredCapabilities } from "../../../packages/socket/plugins/guidance.mjs";
 import { ENGINE_TOOL_ADAPTER_KEYS, GEO_CAPABILITY_IDS, declinedTools, engineHealthUrl, moduleOfCapability, moduleState } from "../src/deploymentComposition.mjs";
-import { buildRuntimeLaunchPlan, dshProfileInput } from "../src/runtimeManager.mjs";
+import { buildRuntimeLaunchPlan, disabledToolsFileName, dshProfileInput, syncRuntimeDshProfile } from "../src/runtimeManager.mjs";
 
 const base = {
   runtimeSandboxMode: "docker", runtimeContainerBin: "docker", runtimeContainerImage: "evimed-runtime-dsh:test",
@@ -51,12 +53,13 @@ const matrix = [
 ];
 
 test("the composition names exactly the tools the real launch withholds, over a matrix of deployments", async () => {
-  const tmp = await mkdtemp(path.join(os.tmpdir(), "composition-parity-"));
+  const shortBase = os.tmpdir().length > 30 ? "/tmp" : os.tmpdir();
+  const tmp = await mkdtemp(path.join(shortBase, "cp-"));
   try {
     const project = { id: "paper1", userId: "user-1", rootDir: tmp, workspaceDir: path.join(tmp, "workspace"), runtimeDir: path.join(tmp, "runtime") };
     let rows = 0;
     for (const [name, overrides] of matrix) {
-      const config = { ...base, ...overrides };
+      const config = { ...base, dataDir: tmp, ...overrides };
       const plan = buildRuntimeLaunchPlan(config, project, 49152);
       const launched = new Set(String(dshProfileInput(config, project, plan, "deepseek-v4-pro", null).mcpEnvironment.EVIMED_DISABLED_TOOLS).split(",").filter(Boolean));
       // The launch keeps offering a managed-job engine whose adapter was never configured; that is the composition's
@@ -115,4 +118,89 @@ test("a module-only capability is attributed to its module, and a module is on, 
   assert.equal(moduleState({ vcrEnabled: true, vcrAudience: "operators", operatorUsers: [] }, { id: "u" }, "vcr"), "not-open");
   assert.equal(moduleState({ vcrEnabled: true, vcrAudience: "operators", operatorUsers: ["u"] }, { id: "u" }, "vcr"), "on");
   assert.equal(moduleState({ geoEnabled: true, geoAudience: "all" }, { id: "u" }, "geo"), "on");
+});
+
+const SOCKET_CAPABILITIES_DIR = fileURLToPath(new URL("../../../packages/socket/capabilities/", import.meta.url));
+
+test("P1 parity: disabled-tools file, socket catalogue withdrawal, and server availability withdrawal agree across the deployment matrix", async () => {
+  const manifestFiles = (await readdir(SOCKET_CAPABILITIES_DIR)).filter((name) => name.endsWith(".json")).sort();
+  const manifests = await Promise.all(
+    manifestFiles.map(async (name) => JSON.parse(await readFile(path.join(SOCKET_CAPABILITIES_DIR, name), "utf8"))),
+  );
+  assert.ok(manifests.length >= 24, `expected >= 24 manifests, read ${manifests.length}`);
+
+  const engineMatrix = [
+    ...matrix,
+    ["only meta-analysis engine configured", { evimedAdapterUrls: { metaAnalysis: "http://meta:8024/api/v1/evimed/meta-analysis" } }],
+    ["all six managed-job engines configured", {
+      evimedAdapterUrls: {
+        metaAnalysis: "http://meta:8024/api/v1/evimed/meta-analysis",
+        mendelianRandomization: "http://mr:8026/x",
+        bibliometricAnalysis: "http://bib:8027/x",
+        researchTopicSelection: "http://topic:8028/x",
+        peerReview: "http://review:8029/x",
+        drugSafetyAnalysis: "http://safety:8025/x",
+      },
+    }],
+    ["all engines configured but operator disables peer_review", {
+      evimedDisabledTools: "peer_review",
+      evimedAdapterUrls: {
+        metaAnalysis: "http://meta:8024/x",
+        mendelianRandomization: "http://mr:8026/x",
+        bibliometricAnalysis: "http://bib:8027/x",
+        researchTopicSelection: "http://topic:8028/x",
+        peerReview: "http://review:8029/x",
+        drugSafetyAnalysis: "http://safety:8025/x",
+      },
+    }],
+  ];
+
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "composition-plug-parity-"));
+  try {
+    let checkedRows = 0;
+    for (const [label, overrides] of engineMatrix) {
+      const caseDir = path.join(tmp, `case-${checkedRows}`);
+      const workspaceDir = path.join(caseDir, "workspace");
+      const dshHomeDir = path.join(caseDir, "runtime", "dsh-home");
+      await mkdir(workspaceDir, { recursive: true });
+      const config = {
+        ...base,
+        dataDir: caseDir,
+        evimedWorkloadSigningSecret: "evimed-workload-signing-secret-with-32-bytes",
+        evimedWorkloadTokenTtlSeconds: 300,
+        ...overrides,
+      };
+      const project = { id: "paper1", userId: "user-1", rootDir: caseDir, workspaceDir, runtimeDir: path.join(caseDir, "runtime") };
+      await syncRuntimeDshProfile(config, project, { sandboxMode: "docker", dshHomeDir, proxyWorkspaceDir: "/workspace" });
+      const writtenText = await readFile(path.join(dshHomeDir, disabledToolsFileName), "utf8");
+      const disabledFromFile = disabledTools(writtenText);
+
+      const composed = declinedTools(config, { id: "user-1" });
+      assert.deepEqual(
+        [...disabledFromFile].sort(),
+        [...composed.keys()].sort(),
+        `${label}: disabled-tools file must equal declinedTools (runtime + engine layers)`,
+      );
+
+      const socketOfferedIds = new Set(offeredCapabilities(manifests, disabledFromFile).map((m) => m.id));
+      const serverOfferedIds = new Set(
+        manifests
+          .filter((manifest) => {
+            const mod = moduleOfCapability(manifest.id);
+            const status = mod ? moduleState(config, { id: "user-1" }, mod) : "on";
+            return !capabilityWithdrawal(manifest, composed, { moduleStatus: status });
+          })
+          .map((m) => m.id),
+      );
+      assert.deepEqual(
+        [...socketOfferedIds].sort(),
+        [...serverOfferedIds].sort(),
+        `${label}: socket catalogue and server availability ladder must withdraw the exact same capabilities`,
+      );
+      checkedRows += 1;
+    }
+    assert.equal(checkedRows, engineMatrix.length);
+  } finally {
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
 });

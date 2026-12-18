@@ -1,0 +1,12 @@
+{
+  "id": "E6-5fca0955a",
+  "commit": "5fca0955a",
+  "date": "2026-09-19",
+  "subject": "fix(socket): the ctx.web fetch provider reads pages through the web-read mode",
+  "class": "registry",
+  "source": [
+    "E6 §C sample #180"
+  ],
+  "kind": "property",
+  "test": "packages/socket/test/webProvider.test.mjs::a ctx.web fetch is a web read: the page text, from where the bytes came"
+}

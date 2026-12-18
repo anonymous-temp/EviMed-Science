@@ -1,0 +1,13 @@
+{
+  "id": "W2-RSI-12TOOLS",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(paper-gold): unify all 12 public research tools under paper-method-manifest/3 with offline CNY-0 adapters and decide.mjs integration",
+  "class": "registry",
+  "source": [
+    "Wave 2 Lane 2 (@rsi-papers)"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/test_method_suite_12tools.py::test_all_twelve_tools_execute_offline_and_integrate_with_decide_mjs",
+  "note": "Covers all 12 public tools across numeric-engine, deterministic-rubric, and structured-checklist tracks with zero-case, retraction, license, leak, and family-crossing gates"
+}

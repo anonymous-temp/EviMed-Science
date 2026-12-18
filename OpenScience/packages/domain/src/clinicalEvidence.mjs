@@ -2767,9 +2767,24 @@ function spelledNumerals(value) {
     .replace(CJK_INTERVAL, "$1–");
 }
 
+/** Canonicalize one signed numeric literal (e.g. "-03.20" -> "-3.2", "-0" -> "0"). @param {string} raw */
+function canonicalSignedAtom(raw) {
+  const cleaned = raw.replace(/\s+/g, "").replace(/[−－]/g, "-");
+  const negative = cleaned.startsWith("-");
+  const mag = (negative ? cleaned.slice(1) : cleaned)
+    .replace(/^0+(?=\d)/, "")
+    .replace(/(\.\d*?)0+$/, "$1")
+    .replace(/\.$/, "");
+  if (!mag || mag === "0") return "0";
+  return negative ? `-${mag}` : mag;
+}
+
+const SIGNED_ARABIC_ATOM = "(?:(?<![0-9A-Za-z%])[-−－])?[0-9]+(?:\\.[0-9]+)?";
+const NUMERIC_TOKEN_PATTERN = new RegExp(`(${SIGNED_ARABIC_ATOM})(?:\\s*[–—-]\\s*(${SIGNED_ARABIC_ATOM}))?`, "g");
+
 /** @param {unknown} value @returns {string[]} */
 function numericTokens(value) {
-  return spelledNumerals(value)
+  const normalized = spelledNumerals(value)
     .replace(/\]\(https?:\/\/[^)\s]+\)/gi, "]")
     .replace(/https?:\/\/\S+/gi, "")
     .replace(/\[claim:CLM-[0-9]{3,6}\]/g, "")
@@ -2778,17 +2793,24 @@ function numericTokens(value) {
     .replace(/\b(?=[A-Za-z0-9-]*[0-9])[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*\b/g, "")
     .replace(/[（(]\s*[1-9]\d?\s*[)）]/g, "")
     .replace(/(?<=\d),(?=\d{3}(?:\D|$))/g, "")
-    .replace(/%(\s*[–—-]\s*)(?=\d)/g, "$1")
-    .match(/[0-9]+(?:\.[0-9]+)?(?:\s*[–—-]\s*[0-9]+(?:\.[0-9]+)?)?/g)
-    ?.map((token) => token
-      .replace(/\s+/g, "")
-      .replace(/[–—]/g, "-")
-      .split("-")
-      .map((part) => part
-        .replace(/^0+(?=\d)/, "")
-        .replace(/(\.\d*?)0+$/, "$1")
-        .replace(/\.$/, ""))
-      .join("-")) ?? [];
+    .replace(/%(\s*[–—-]\s*)(?=[-−－]?\d)/g, "$1");
+  /** @type {string[]} */
+  const tokens = [];
+  NUMERIC_TOKEN_PATTERN.lastIndex = 0;
+  for (const match of normalized.matchAll(NUMERIC_TOKEN_PATTERN)) {
+    const first = canonicalSignedAtom(match[1]);
+    if (!match[2]) {
+      tokens.push(first);
+      continue;
+    }
+    const second = canonicalSignedAtom(match[2]);
+    if (first.startsWith("-") || second.startsWith("-")) {
+      tokens.push(`${first}..${second}`, first, second);
+    } else {
+      tokens.push(`${first}-${second}`);
+    }
+  }
+  return tokens;
 }
 
 /**
@@ -2807,9 +2829,9 @@ function numericTokens(value) {
 function supportNumericTokens(value) {
   const text = String(value ?? "");
   const tokens = numericTokens(text);
-  if (!/\d\s*%?\s*(?:\bto\b|~|〜|～)\s*\d/i.test(text)) return tokens;
-  const spelled = numericTokens(text.replace(/(\d)\s*%?\s*(?:\bto\b|~|〜|～)\s*(?=\d)/gi, "$1–"));
-  return [...tokens, ...spelled.filter((token) => token.includes("-"))];
+  if (!/\d\s*%?\s*(?:\bto\b|~|〜|～)\s*[-−－]?\d/i.test(text)) return tokens;
+  const spelled = numericTokens(text.replace(/(\d)\s*%?\s*(?:\bto\b|~|〜|～)\s*(?=[-−－]?\d)/gi, "$1–"));
+  return [...tokens, ...spelled.filter((token) => token.includes("-") || token.includes(".."))];
 }
 
 // --- Conclusory quantity extraction (item 8) -------------------------------
@@ -2884,22 +2906,100 @@ function englishNumberRunValue(words) {
   return any ? total + current : null;
 }
 
-const conclusoryNumber = `(?:[0-9]+(?:\\.[0-9]+)?(?:\\s*[–—-]\\s*[0-9]+(?:\\.[0-9]+)?)?|[〇零一二两三四五六七八九十百千万亿]+|\\b(?:${enWordsAlt})(?:[\\s-]+(?:${enWordsAlt}))*\\b)`;
+const conclusoryNumber = `(?:${SIGNED_ARABIC_ATOM}(?:\\s*[–—-]\\s*${SIGNED_ARABIC_ATOM})?|[〇零一二两三四五六七八九十百千万亿]+|\\b(?:${enWordsAlt})(?:[\\s-]+(?:${enWordsAlt}))*\\b)`;
 // A unit or statistic marks the number as a measured quantity. The trailing
 // (?![A-Za-z]) keeps a bare letter unit (g, L) from matching the start of an
 // ordinary word (groups, guideline). Chinese dose units are included so a dose
 // like 100毫克 is audited.
-const conclusoryUnit = "(?:%|‰|倍|percent|fold|times|mg|µg|μg|ug|mcg|ng|kg|g|mmol\\/?L?|mol|mmHg|mL|ml|L|IU|毫克|微克|纳克|千克|克|毫升|微升|升|毫摩尔|摩尔|国际单位|片|粒|支|滴|例次|人次|例患者|例|名|人|患者|项|次|周|月|年|天|日|岁|weeks?|months?|years?|days?|participants|patients|subjects|trials|studies|cases)(?![A-Za-z])";
+const conclusoryUnit = "(?:%|‰|倍|percent|fold|times|mg|µg|μg|ug|mcg|ng|kg|g|mmol\\/?L?|µmol\\/?L?|μmol\\/?L?|umol\\/?L?|mol|mmHg|mL|ml|µL|μL|uL|ul|L|IU|毫克|微克|纳克|千克|克|毫升|微升|升|毫摩尔|摩尔|国际单位|片|粒|支|滴|例次|人次|例患者|例|名|人|患者|项|次|周|月|年|天|日|岁|weeks?|months?|years?|days?|participants|patients|subjects|trials|studies|cases)(?![A-Za-z])";
 // Effect-size / rate labels. The separator before the number may be "=", ":", a
 // comparison operator, or a Chinese connective (为/是/约); a bare space also
 // works. Without this an "OR=4.2" or "风险比为3.8" would escape the audit.
-const ratioPrefix = "(?<![A-Za-z])(?:HR|aHR|OR|aOR|RR|aRR|风险比|比值比|危险比|相对危险度|CI|置信区间|发生率|有效率|敏感度|特异度|阳性率|死亡率|发病率|中位数|中位|平均|均值|百分之)";
+const ratioPrefix = "(?<![A-Za-z])(?:HR|aHR|OR|aOR|RR|aRR|MD|SMD|WMD|RD|β|beta|风险比|比值比|危险比|相对危险度|CI|置信区间|发生率|有效率|敏感度|特异度|阳性率|死亡率|发病率|中位数|中位|平均|均值|百分之)";
 // Sample-size / p-value labels keep their required operator, so nodal staging
 // like N1/N2 or a token like P2 is not mistaken for a conclusory quantity.
-const statPrefix = "(?<![A-Za-z])(?:n|N|p|P)\\s*[<>=]";
+const statPrefix = "(?<![A-Za-z])(?:n|N|p|P)\\s*[<>=≤≥]";
 const conclusoryConnector = "[\\s=:：<>≈~〜约为是]*";
-const conclusorySuffixPattern = new RegExp(`(${conclusoryNumber})\\s*${conclusoryUnit}`, "gi");
+const conclusorySuffixPattern = new RegExp(`(${conclusoryNumber})\\s*(${conclusoryUnit})`, "gi");
 const conclusoryPrefixPattern = new RegExp(`(?:${ratioPrefix}${conclusoryConnector}|${statPrefix}\\s*)(${conclusoryNumber})`, "gi");
+
+/**
+ * Canonical (dimension, unit) pairs for unit-fidelity auditing (A2).
+ * Two quantities sharing a dimension (`mass`, `amount`, `volume`, `proportion`, `time`)
+ * must share the same canonical unit (`5 g` never matches `5 mg`, while `5 毫克` matches `5 mg`).
+ * @type {Record<string, { dim: string, unit: string }>}
+ */
+const CANONICAL_UNIT_DIM = Object.freeze({
+  kg: { dim: "mass", unit: "kg" }, "千克": { dim: "mass", unit: "kg" },
+  g: { dim: "mass", unit: "g" }, "克": { dim: "mass", unit: "g" },
+  mg: { dim: "mass", unit: "mg" }, "毫克": { dim: "mass", unit: "mg" },
+  "µg": { dim: "mass", unit: "ug" }, "μg": { dim: "mass", unit: "ug" }, ug: { dim: "mass", unit: "ug" }, mcg: { dim: "mass", unit: "ug" }, "微克": { dim: "mass", unit: "ug" },
+  ng: { dim: "mass", unit: "ng" }, "纳克": { dim: "mass", unit: "ng" },
+  mol: { dim: "amount", unit: "mol" }, "摩尔": { dim: "amount", unit: "mol" },
+  mmol: { dim: "amount", unit: "mmol" }, "mmol/l": { dim: "amount", unit: "mmol" }, "毫摩尔": { dim: "amount", unit: "mmol" },
+  "µmol": { dim: "amount", unit: "umol" }, "μmol": { dim: "amount", unit: "umol" }, umol: { dim: "amount", unit: "umol" },
+  "µmol/l": { dim: "amount", unit: "umol" }, "μmol/l": { dim: "amount", unit: "umol" }, "umol/l": { dim: "amount", unit: "umol" },
+  l: { dim: "volume", unit: "l" }, "升": { dim: "volume", unit: "l" },
+  ml: { dim: "volume", unit: "ml" }, "毫升": { dim: "volume", unit: "ml" },
+  "µl": { dim: "volume", unit: "ul" }, "μl": { dim: "volume", unit: "ul" }, ul: { dim: "volume", unit: "ul" }, "微升": { dim: "volume", unit: "ul" },
+  "%": { dim: "proportion", unit: "%" }, percent: { dim: "proportion", unit: "%" },
+  "‰": { dim: "proportion", unit: "‰" },
+  year: { dim: "time", unit: "year" }, years: { dim: "time", unit: "year" }, "年": { dim: "time", unit: "year" },
+  month: { dim: "time", unit: "month" }, months: { dim: "time", unit: "month" }, "月": { dim: "time", unit: "month" },
+  week: { dim: "time", unit: "week" }, weeks: { dim: "time", unit: "week" }, "周": { dim: "time", unit: "week" },
+  day: { dim: "time", unit: "day" }, days: { dim: "time", unit: "day" }, "天": { dim: "time", unit: "day" }, "日": { dim: "time", unit: "day" },
+});
+
+/** Shared source normalization for conclusory quantity and unit extraction (keeps the single idiom regex). @param {unknown} text */
+function normalizeConclusorySource(text) {
+  return spelledNumerals(text)
+    // A thousands separator is part of the number: read raw, 「84,284 months」 stated 284.
+    .replace(/(?<=\d),(?=\d{3}(?:\D|$))/g, "")
+    .replace(/%(\s*[–—-]\s*)(?=[-−－]?\d)/g, "$1")
+    // "一次10丸、一日3次" says ten pills, three times a day. The 一 in 一次 and
+    // 一日 is the Chinese for "per", not a quantity, but it reads as the CJK
+    // numeral one against the units 次 and 日 — so a faithfully quoted dosing
+    // line reported the unsupported numeric fact 1, three times in one report.
+    // Only where the real quantity follows immediately, which is the idiom.
+    .replace(/一(?:次|日|天)(?=\s*[0-9〇零一二两三四五六七八九十])/g, "");
+}
+
+/** Extract (canonicalNumber, dim, canonicalUnit, rawUnit) tuples from text. @param {unknown} text */
+function quantitiesWithUnits(text) {
+  const source = normalizeConclusorySource(text);
+  /** @type {Array<{ token: string, dim: string, unit: string, rawUnit: string }>} */
+  const out = [];
+  conclusorySuffixPattern.lastIndex = 0;
+  for (const match of source.matchAll(conclusorySuffixPattern)) {
+    const rawUnit = String(match[2] ?? "").trim();
+    const info = CANONICAL_UNIT_DIM[rawUnit.toLowerCase()] ?? CANONICAL_UNIT_DIM[rawUnit];
+    if (!info) continue;
+    for (const token of canonicalNumbers(match[1])) {
+      if (token.includes("..")) continue;
+      out.push({ token, dim: info.dim, unit: info.unit, rawUnit });
+    }
+  }
+  return out;
+}
+
+const P_COMPARATOR_PATTERN = /(?<![A-Za-z])p\s*([<>≤≥=])\s*([0-9]+(?:\.[0-9]+)?)/gi;
+
+/** Extract p-value inequality directions (`lt` / `gt` / `eq`) per canonical numeric value. @param {unknown} text */
+function pValueComparators(text) {
+  const source = spelledNumerals(text);
+  /** @type {Map<string, Set<string>>} */
+  const map = new Map();
+  P_COMPARATOR_PATTERN.lastIndex = 0;
+  for (const match of source.matchAll(P_COMPARATOR_PATTERN)) {
+    const op = match[1];
+    const dir = op === "<" || op === "≤" ? "lt" : op === ">" || op === "≥" ? "gt" : "eq";
+    const val = canonicalSignedAtom(match[2]);
+    const set = map.get(val) ?? new Set();
+    set.add(dir);
+    map.set(val, set);
+  }
+  return map;
+}
 
 /** @param {string} text @returns {string[]} */
 function canonicalNumbers(text) {
@@ -2925,21 +3025,14 @@ export function conclusoryQuantities(text) {
   // "98.5%-99.7%" and "98.5–99.7%" are the same interval to it; without the
   // same normalisation here the two extractors disagreed about the same figure,
   // and a claim quoting an interval faithfully was reported as unsupported.
-  const source = spelledNumerals(text)
-    // A thousands separator is part of the number: read raw, 「84,284 months」 stated 284.
-    .replace(/(?<=\d),(?=\d{3}(?:\D|$))/g, "")
-    .replace(/%(\s*[–—-]\s*)(?=\d)/g, "$1")
-    // "一次10丸、一日3次" says ten pills, three times a day. The 一 in 一次 and
-    // 一日 is the Chinese for "per", not a quantity, but it reads as the CJK
-    // numeral one against the units 次 and 日 — so a faithfully quoted dosing
-    // line reported the unsupported numeric fact 1, three times in one report.
-    // Only where the real quantity follows immediately, which is the idiom.
-    .replace(/一(?:次|日|天)(?=\s*[0-9〇零一二两三四五六七八九十])/g, "");
+  const source = normalizeConclusorySource(text);
   const numbers = new Set();
   for (const pattern of [conclusorySuffixPattern, conclusoryPrefixPattern]) {
     pattern.lastIndex = 0;
     for (const match of source.matchAll(pattern)) {
-      for (const token of canonicalNumbers(match[1])) numbers.add(token);
+      for (const token of canonicalNumbers(match[1])) {
+        if (!token.includes("..")) numbers.add(token);
+      }
     }
   }
   // Standalone calendar years are publication metadata, not a conclusory finding.
@@ -2972,11 +3065,49 @@ export function claimQuantitiesNotInQuote(claim) {
   const quoted = quotes.join(" ");
   const offered = new Set([...supportNumericTokens(quoted), ...conclusoryQuantities(quoted)]);
   const countsSources = claim.claimType === "synthesized" && sourceCountWordPattern.test(String(claim.claim ?? ""));
-  return [...conclusoryQuantities(claim.claim)].filter((token) => {
+  const missing = [...conclusoryQuantities(claim.claim)].filter((token) => {
     if (offered.has(token)) return false;
     const asCount = Number(token);
     return !(countsSources && Number.isInteger(asCount) && asCount >= 1 && asCount <= sources.length);
   });
+  // A2: unit fidelity — if a claim's numeric value appears in the quotation under a conflicting unit of the same
+  // physical dimension (e.g. claim "5 g" vs quote "5 mg") and never under the claimed unit, flag it.
+  const quoteUnits = quantitiesWithUnits(quoted);
+  if (quoteUnits.length) {
+    /** @type {Map<string, Set<string>>} */
+    const quoteUnitsByKey = new Map();
+    for (const item of quoteUnits) {
+      const key = `${item.token}\u0000${item.dim}`;
+      const set = quoteUnitsByKey.get(key) ?? new Set();
+      set.add(item.unit);
+      quoteUnitsByKey.set(key, set);
+    }
+    for (const item of quantitiesWithUnits(claim.claim)) {
+      const key = `${item.token}\u0000${item.dim}`;
+      const offeredUnits = quoteUnitsByKey.get(key);
+      if (offeredUnits && !offeredUnits.has(item.unit)) {
+        const label = `${item.token} ${item.rawUnit}`;
+        if (!missing.includes(label)) missing.push(label);
+      }
+    }
+  }
+  // A1: comparator fidelity — p < x vs p > x is a direction flip even though x appears in both texts.
+  const quoteComps = pValueComparators(quoted);
+  if (quoteComps.size) {
+    for (const [val, dirs] of pValueComparators(claim.claim)) {
+      const offeredDirs = quoteComps.get(val);
+      if (!offeredDirs) continue;
+      if (dirs.has("lt") && offeredDirs.has("gt") && !offeredDirs.has("lt")) {
+        const label = `p<${val}`;
+        if (!missing.includes(label)) missing.push(label);
+      }
+      if (dirs.has("gt") && offeredDirs.has("lt") && !offeredDirs.has("gt")) {
+        const label = `p>${val}`;
+        if (!missing.includes(label)) missing.push(label);
+      }
+    }
+  }
+  return missing;
 }
 
 /** @param {unknown} value @returns {string[]} */

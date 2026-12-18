@@ -1,0 +1,12 @@
+{
+  "id": "E6-8e8b22e44",
+  "commit": "8e8b22e44",
+  "date": "2026-09-28",
+  "subject": "fix(meta): the claim-support gate checks a GRADE starting level against the starting fact",
+  "class": "statistics",
+  "source": [
+    "E6 §C sample #155"
+  ],
+  "kind": "property",
+  "test": "../项目代码/meta/tests/test_release_gate_conformance.py::test_a_starting_certainty_statement_is_checked_against_the_starting_level"
+}

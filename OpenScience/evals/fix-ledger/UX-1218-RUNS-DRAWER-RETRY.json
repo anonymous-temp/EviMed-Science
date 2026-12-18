@@ -1,0 +1,13 @@
+{
+  "id": "UX-1218-RUNS-DRAWER-RETRY",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(ui): ProgrammeRunsDrawer offers 重试 on an unreadable run record and says a run with no files",
+  "source": [
+    "Wave 1 UX audit G2/V4."
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/runs/ProgrammeRunsDrawer.test.tsx::offers a retry when a run's record cannot be read, and reads the record again — a failure is not a dead end",
+  "note": "History failure now uses LoadError with the shared retry; files-unreadable (retry) and files-empty (plain line, never while running) are told apart.",
+  "class": "ui-copy"
+}

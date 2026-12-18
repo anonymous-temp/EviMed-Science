@@ -1,0 +1,12 @@
+{
+  "id": "R1212-OL2",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "foreign labels remain reference only",
+  "class": "provenance",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_R1212_OL2_another_jurisdictions_label_never_decides_the_local_status"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "E6-0393cb6ad",
+  "commit": "0393cb6ad",
+  "date": "2026-10-10",
+  "subject": "fix(vcr): matching progress finds a denominator's batches by a stored, indexed manifest digest (E-23)",
+  "class": "migration",
+  "source": [
+    "E6 §C sample #113"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrOpenmed.integration.test.mjs::the batches of one candidate denominator are found by a stored, indexed digest of the manifest without its offset, which the migration fills for older rows (E-23)"
+}

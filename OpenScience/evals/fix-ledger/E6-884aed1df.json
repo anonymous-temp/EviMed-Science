@@ -1,0 +1,12 @@
+{
+  "id": "E6-884aed1df",
+  "commit": "884aed1df",
+  "date": "2026-10-24",
+  "subject": "fix(knowledge-plugin): WeChat's daily Dajiala cap is ¥90 by default, and the compose overlay forwards ¥90",
+  "class": "config",
+  "source": [
+    "E6 §C sample #78"
+  ],
+  "kind": "property",
+  "test": "../项目代码/knowledge-plugin/tests/social/test_social_media_spend.py::test_the_dajiala_cap_is_ninety_yuan_a_day_and_the_deployment_forwards_it"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "E6-1ad941517",
+  "commit": "1ad941517",
+  "date": "2026-10-04",
+  "subject": "fix(results): only the revised form of the selected output supersedes it",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #138"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/resultRevisionCapture.test.mjs::a copy of the selected bytes is not a revision of them"
+}

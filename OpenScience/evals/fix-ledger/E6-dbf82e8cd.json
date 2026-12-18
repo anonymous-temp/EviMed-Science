@@ -1,0 +1,12 @@
+{
+  "id": "E6-dbf82e8cd",
+  "commit": "dbf82e8cd",
+  "date": "2026-10-04",
+  "subject": "fix(review): the gateway answers for the review ids the service mints",
+  "class": "registry",
+  "source": [
+    "E6 §C sample #137"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/reviewGateway.test.mjs::the id a review is started under is an id the gateway will answer for"
+}

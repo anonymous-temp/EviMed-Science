@@ -1,0 +1,12 @@
+{
+  "id": "E6-df17091ad",
+  "commit": "df17091ad",
+  "date": "2026-10-28",
+  "subject": "fix(geo): copy, scanner and switch test after the monitoring merge",
+  "class": "test-harness",
+  "source": [
+    "E6 §C sample #53"
+  ],
+  "kind": "not-property-testable",
+  "reason": "test-harness"
+}

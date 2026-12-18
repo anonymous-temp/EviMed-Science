@@ -1,0 +1,12 @@
+{
+  "id": "E6-bf1daa1e5",
+  "commit": "bf1daa1e5",
+  "date": "2026-09-07",
+  "subject": "fix: clean MR private scratch under the analysis identity (GREEN)",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #189"
+  ],
+  "kind": "property",
+  "test": "deploy/specialist-adapter/test_mr_cleanup.py::test_analysis_owned_private_directories_preserve_outcome_and_cleanup"
+}

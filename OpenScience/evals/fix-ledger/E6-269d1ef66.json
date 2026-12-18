@@ -1,0 +1,12 @@
+{
+  "id": "E6-269d1ef66",
+  "commit": "269d1ef66",
+  "date": "2026-10-10",
+  "subject": "fix(run): a run's delivery receipt and summary are files of its own (D1)",
+  "class": "wire",
+  "source": [
+    "E6 §C sample #127"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runReceiptScope.test.mjs::two runs of one project each read their own receipt, whatever the other delivered"
+}

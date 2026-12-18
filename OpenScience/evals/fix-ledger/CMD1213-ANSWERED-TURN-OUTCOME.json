@@ -1,0 +1,12 @@
+{
+  "id": "CMD1213-ANSWERED-TURN-OUTCOME",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(runs): an answered turn is not \"未完成\": one decision for a finished run's research outcome",
+  "class": "lifecycle",
+  "source": [
+    "A prose-only follow-up in a tool conversation succeeded and was recorded 「未完成」 with the inbox line 「没有可交付的分析结果」 (pre-release review, finding 1)"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/researchOutcome.test.mjs::L4 property (pure exhaustive table): decideRunResearchOutcome is total and every reader agrees on status, word and notice"
+}

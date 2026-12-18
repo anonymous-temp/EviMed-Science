@@ -4,7 +4,8 @@ import { Link } from "react-router";
 import { safeWorkspacePath } from "@/lib/claimCitations";
 import { ChevronLeft, FileText } from "lucide-react";
 import { sourceCitationProse, workStateLabel } from "@evimed/domain";
-import { getWebConversationHistory, listWebAgentRuns, webErrorMessage, type PreservedConversationHistory } from "@/lib/apiClient";
+import { getWebConversationHistory, listWebAgentRuns, webErrorMessage, type PreservedConversationHistory, type WebRunProgress } from "@/lib/apiClient";
+import { currentPhaseLabel, parseRunProgress, progressCountsLine } from "@/lib/runProgress";
 import type { ProgrammeRun, ProgrammeRunPage } from "@/lib/programmeRuns";
 import type { RunStateKey } from "@/lib/runPresentation";
 import { ShowMore } from "@/components/ui/ShowMore";
@@ -169,15 +170,24 @@ const recordLink = (href: string | undefined, children: ReactNode): ReactNode =>
   ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-2">{children}</a>
   : <span>{children}</span>);
 
+/** 「14:32」 from an ISO time, or nothing when it is not one. */
+function formatClock(value: string): string {
+  const at = new Date(value);
+  return Number.isFinite(at.getTime()) ? `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}` : "";
+}
+
 /** What one run said and wrote, as the platform kept it: read-only, with no way into the conversation it was made in. */
 function ProgrammeRunRecord({ run, projectId, readRecord, onBack }: { run: ProgrammeRun; projectId: string; readRecord?: ProgrammeRecordReader; onBack: () => void }) {
   const [history, setHistory] = useState<PreservedConversationHistory | "error" | null>(null);
   const [files, setFiles] = useState<Array<{ runId: string; path: string; href?: string }> | "error" | null>(null);
   const [round, setRound] = useState(0);
+  // What the run has counted so far, read from its record beside the files: an odometer of observed counts, never a percentage.
+  const [progress, setProgress] = useState<WebRunProgress | null>(null);
   useEffect(() => {
     let live = true;
     setHistory(null);
     setFiles(null);
+    setProgress(null);
     if (readRecord) {
       void readRecord(run).then(value => {
         if (value.history.sessionId !== run.sessionId || value.files.some(file => file.runId !== run.runId)) throw new Error('The handling record does not match the selected run.');
@@ -188,6 +198,8 @@ function ProgrammeRunRecord({ run, projectId, readRecord, onBack }: { run: Progr
     void listWebAgentRuns({ projectId }).then((runs) => {
       if (!live) return;
       const seen = new Set<string>();
+      const mine = runs.find((candidate) => candidate.sessionId === run.sessionId && (!run.runId || candidate.id === run.runId));
+      setProgress(mine ? parseRunProgress(mine.progress) : null);
       setFiles(runs.filter((candidate) => candidate.sessionId === run.sessionId && (!run.runId || candidate.id === run.runId)).flatMap((candidate) => {
         const paths = [...(candidate.artifacts ?? []), ...(candidate.unverifiedArtifacts ?? []), ...(candidate.outputFiles ?? []), ...(candidate.presentedFiles ?? [])];
         return paths.flatMap((path) => {
@@ -215,8 +227,14 @@ function ProgrammeRunRecord({ run, projectId, readRecord, onBack }: { run: Progr
           {metaOf(run)}
         </span>
       </div>
-      {files === "error" ? <LoadError message="结果文件暂时读不到。" onRetry={() => setRound((value) => value + 1)} />
-        : files && files.length > 0 ? (
+      {run.state === "running" && (currentPhaseLabel(progress) || progressCountsLine(progress)) ? (
+        <p role="status" data-programme-run-progress="" className="text-caption text-text-3">
+          {[currentPhaseLabel(progress), progressCountsLine(progress), progress?.updatedAt ? `更新于 ${formatClock(progress.updatedAt)}` : ""].filter(Boolean).join(" · ")}
+        </p>
+      ) : null}
+      {/* One failure is said once: when the record failed too, its retry reads the files again as well (the same round). */}
+      {files === "error" && history !== "error" ? <LoadError message="结果文件暂时读不到。" onRetry={() => setRound((value) => value + 1)} />
+        : files && files !== "error" && files.length > 0 ? (
           <div className="rounded-card border border-border bg-surface-1 p-3">
             <p className="mb-2 px-2 text-caption text-text-3">结果文件</p>
             <List label="结果文件" divided>
@@ -230,9 +248,12 @@ function ProgrammeRunRecord({ run, projectId, readRecord, onBack }: { run: Progr
               ))}
             </List>
           </div>
+        ) : files && files !== "error" && run.state !== "running" && history !== null && history !== "error" ? (
+          // A finished read with no file is said, not left blank: it is a different fact from files that could not be read.
+          <p data-programme-run-nofiles="" className="text-caption text-text-3">这次运行没有产出文件。</p>
         ) : null}
       {history === null ? <RunsSkeleton />
-        : history === "error" ? <p className="rounded-card border border-border bg-surface-1 px-4 py-8 text-center text-ui text-text-3">这次运行的记录暂时读不到。</p>
+        : history === "error" ? <LoadError message="这次运行的记录暂时读不到。" onRetry={() => setRound((value) => value + 1)} />
           : history.messages.length === 0 ? <p className="rounded-card border border-border bg-surface-1 px-4 py-8 text-center text-ui text-text-3">这次运行还没有留下文字记录。</p>
             : <div className="flex flex-col gap-3">
               {history.messages.map((message) => ({ ...message, text: withoutPlatformText(message.text) })).filter((message) => message.text).map((message) => (

@@ -1,0 +1,12 @@
+{
+  "id": "REVIEW-E2-liveness-1-record-first",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a run past its deadline is settled by the kernel's record before the clock ends it",
+  "class": "lifecycle",
+  "source": [
+    "review of adopt-1211, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runOverdueRecordFirst.test.mjs::E2-liveness-1-record-first a run past its deadline is settled by the kernel's record when it has one, and ended by the clock, with its turn stopped, only when it does not (fast-check, monitor and sweep)"
+}

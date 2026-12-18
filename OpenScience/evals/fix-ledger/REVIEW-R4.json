@@ -1,0 +1,12 @@
+{
+  "id": "REVIEW-R4",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a failed claim after the finish job is enqueued leaves it to the worker, never an unjournaled second run",
+  "class": "idempotency",
+  "source": [
+    "review of adopt-1211, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runFinishedJobsClaim.test.mjs::R4 whatever fails between the enqueue and the claim, every finishing step of a run runs exactly once (fast-check)"
+}

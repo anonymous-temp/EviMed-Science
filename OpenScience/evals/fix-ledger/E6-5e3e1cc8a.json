@@ -1,0 +1,12 @@
+{
+  "id": "E6-5e3e1cc8a",
+  "commit": "5e3e1cc8a",
+  "date": "2026-10-17",
+  "subject": "fix(web): VCR home libraries share the page's one toolbar, 确认预算 is the header's primary, empty states have a mark and a way on",
+  "class": "ui-layout",
+  "source": [
+    "E6 §C sample #100"
+  ],
+  "kind": "not-property-testable",
+  "reason": "ui-design"
+}

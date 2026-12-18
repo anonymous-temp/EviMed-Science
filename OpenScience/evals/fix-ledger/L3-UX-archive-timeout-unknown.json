@@ -1,0 +1,12 @@
+{
+  "id": "L3-UX-archive-timeout-unknown",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "an archive that timed out keeps the change and says the outcome is unknown",
+  "class": "error-mapping",
+  "source": [
+    "lane L3, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/sidebar/ConversationMenu.test.tsx::keeps the conversation archived on a timeout and says the result is not yet known, never 「没能归档」"
+}

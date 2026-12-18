@@ -1,0 +1,12 @@
+{
+  "id": "E6-d8aed40af",
+  "commit": "d8aed40af",
+  "date": "2026-10-24",
+  "subject": "fix: require valid repeat evidence for citation presence",
+  "class": "statistics",
+  "source": [
+    "E6 §C sample #81"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoAnalysisD2.test.mjs::V22 only valid linked repeats supply presence while non-valid URL provenance stays drillable"
+}

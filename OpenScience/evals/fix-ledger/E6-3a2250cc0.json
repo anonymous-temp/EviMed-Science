@@ -1,0 +1,12 @@
+{
+  "id": "E6-3a2250cc0",
+  "commit": "3a2250cc0",
+  "date": "2026-09-21",
+  "subject": "fix(runtime): background projects never take a researcher's runtime slot",
+  "class": "budget",
+  "source": [
+    "E6 §C sample #177"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runtimeController.test.mjs::runtime controller never counts the platform's background projects against a researcher's ceiling"
+}

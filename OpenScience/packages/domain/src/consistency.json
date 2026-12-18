@@ -16,8 +16,8 @@
       "data": "research credits settlements — evimed_credits.settlements",
       "level": "strong",
       "holds": "run id primary key, the insert in the wallet draw's transaction, advisory locks in a fixed order",
-      "tests": ["apps/server/test/evimedCredits.integration.test.mjs"],
-      "constraints": [],
+      "tests": ["apps/server/test/evimedCredits.integration.test.mjs", "apps/server/test/invariants/billingConventions.test.mjs"],
+      "constraints": ["settlement_arithmetic"],
       "reconcile": ["usage_settled_run_has_settlement", "credits_month_entries_vs_settlements"],
       "gaps": "every finished chargeable run is settled only by the in-process run hook (E7 C-02, lane L1); the hold TTL follows the restartable monitor bound (C-18, lane L1)"
     },

@@ -1,0 +1,12 @@
+{
+  "id": "E6-b1a17b386",
+  "commit": "b1a17b386",
+  "date": "2026-10-25",
+  "subject": "fix(geo): choosing no document in a module conversation keeps \"no document\", never the whole project",
+  "class": "empty-ok",
+  "source": [
+    "E6 §C sample #72"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/app/routes/RuntimeUiFrame.test.tsx::forwards an explicit zero-document selection to the module conversation's source scope"
+}

@@ -337,7 +337,12 @@ export function createVcrSeal({ store, dataPlane = null, modelPlans = null, audi
       const result = await mutateSeal(store, studyId, actor, (study) => {
         const seal = object(study.outcomeSeal);
         const fields = [...new Set([...list(seal.outcomeFieldsRead).map(String), ...named])].sort().slice(0, 200);
-        const first = typeof seal.outcomeFirstReadAt === "string" ? seal.outcomeFirstReadAt : moment;
+        const existing = typeof seal.outcomeFirstReadAt === "string" ? seal.outcomeFirstReadAt : null;
+        const existingMs = existing ? Date.parse(existing) : Number.NaN;
+        const momentMs = Date.parse(moment);
+        const first = existing && (!Number.isFinite(momentMs) || (Number.isFinite(existingMs) && existingMs <= momentMs))
+          ? existing
+          : moment;
         const next = { ...seal, outcomeFirstReadAt: first, outcomeFieldsRead: fields };
         const unchanged = seal.outcomeFirstReadAt === first && list(seal.outcomeFieldsRead).length === fields.length;
         return {

@@ -195,6 +195,70 @@ describe("ReportReader", () => {
     expect(screen.queryByRole("note")).toBeNull();
   });
 
+  // Wave 1 V2: a report whose checks failed, never ran, or could not be read used to look exactly like a fully checked one.
+  describe("says once, above the text, when the checks are not there to lean on", () => {
+    const checkNote = () => document.querySelector("[data-report-check-state]") as HTMLElement | null;
+
+    it("is silent while they are read, and silent when they were read — a pass is never tallied", async () => {
+      let arrive!: (value: unknown) => void;
+      mocks.readClaimVerification.mockReturnValue(new Promise((resolve) => { arrive = resolve; }));
+      renderReader();
+      await screen.findByRole("tab", { name: "证据矩阵 2" });
+      expect(checkNote()).toBeNull();
+      arrive({ claims: [{ claimId: "CLM-001", claimType: "direct", status: "verified", sources: [] }, { claimId: "CLM-002", claimType: "direct", status: "verified", sources: [] }], counts: { verified: 2 } });
+      await waitFor(() => expect(screen.getAllByText(/✓|已核对/).length).toBeGreaterThan(0));
+      expect(checkNote()).toBeNull();
+    });
+
+    it("says they could not be read, offers 重试, and reads them again", async () => {
+      mocks.readClaimVerification.mockRejectedValueOnce(new Error("offline"));
+      renderReader();
+      await waitFor(() => expect(checkNote()).not.toBeNull());
+      expect(checkNote()).toHaveAttribute("data-report-check-state", "unavailable");
+      expect(checkNote()).toHaveTextContent("核对结果暂时读取不到。");
+      await userEvent.click(within(checkNote()!).getByRole("button", { name: "重试" }));
+      await waitFor(() => expect(checkNote()).toBeNull());
+      expect(mocks.readClaimVerification).toHaveBeenCalledTimes(2);
+    });
+
+    it("says a report with a matrix and no check record was not checked — not unavailable, and no retry", async () => {
+      mocks.readClaimVerification.mockResolvedValue(null);
+      renderReader();
+      await waitFor(() => expect(checkNote()).not.toBeNull());
+      expect(checkNote()).toHaveAttribute("data-report-check-state", "unchecked");
+      expect(checkNote()).toHaveTextContent("这份报告没有逐句核对记录，正文里不会出现 ✓ 或 ⚠。");
+      expect(within(checkNote()!).queryByRole("button")).toBeNull();
+    });
+
+    it("tells apart a matrix that is missing, one with no claims, and one that could not be read", async () => {
+      mocks.readArtifact.mockResolvedValue(null);
+      const missing = renderReader();
+      await waitFor(() => expect(checkNote()).toHaveAttribute("data-report-check-state", "unchecked"));
+      expect(checkNote()).toHaveTextContent("没有逐句证据记录");
+      missing.unmount();
+
+      mocks.readArtifact.mockResolvedValue({ path: MATRIX_PATH, mime: "application/json", encoding: "utf8", size: 2, data: JSON.stringify({ claims: [] }) });
+      const empty = renderReader();
+      await waitFor(() => expect(checkNote()).toHaveAttribute("data-report-check-state", "empty"));
+      expect(checkNote()).toHaveTextContent("没有逐句结论");
+      empty.unmount();
+
+      mocks.readArtifact.mockRejectedValue(new Error("offline"));
+      renderReader();
+      await waitFor(() => expect(checkNote()).toHaveAttribute("data-report-check-state", "unavailable"));
+      expect(checkNote()).toHaveTextContent("逐句证据记录暂时读取不到。");
+      expect(within(checkNote()!).getByRole("button", { name: "重试" })).toBeInTheDocument();
+    });
+
+    it("says nothing about a Markdown file that is not a report", async () => {
+      mocks.readArtifact.mockResolvedValue(null);
+      renderReader({ path: "notes/README.md", run: null, runId: null });
+      await screen.findByRole("heading", { name: "局限性" });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(checkNote()).toBeNull();
+    });
+  });
+
   it("opens a claim of the matrix tab in a drawer beside the report, with its quotation and check", async () => {
     renderReader();
     await userEvent.click(await screen.findByRole("tab", { name: "证据矩阵 2" }));

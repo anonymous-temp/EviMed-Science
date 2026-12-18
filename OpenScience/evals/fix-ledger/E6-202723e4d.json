@@ -1,0 +1,12 @@
+{
+  "id": "E6-202723e4d",
+  "commit": "202723e4d",
+  "date": "2026-10-31",
+  "subject": "fix(deps): follow-redirects 1.16.2 (GHSA-mrwp-f3q8-3g9p) and a named exception for minimatch's GHSA-g3hv-75wg-m249",
+  "class": "dependency",
+  "source": [
+    "E6 §C sample #46"
+  ],
+  "kind": "not-property-testable",
+  "reason": "dependency"
+}

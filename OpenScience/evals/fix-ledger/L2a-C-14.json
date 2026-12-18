@@ -1,0 +1,12 @@
+{
+  "id": "L2a-C-14",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "source sync defers through the job ledger instead of re-arming attempts",
+  "class": "lifecycle",
+  "source": [
+    "lane L2a, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/reliabilityBounds.test.mjs::C-14 property: for every queue row the claims are at most max attempts plus max deferrals, and every row ends or stays claimable within its cap"
+}

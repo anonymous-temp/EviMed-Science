@@ -1,0 +1,12 @@
+{
+  "id": "REVIEW-drug-safety-concurrency",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "the drug-safety engine keeps the concurrency setting its runner path reads",
+  "class": "config",
+  "source": [
+    "CI python-services on PR #37, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/invariants/fixLedgerUpgrades.test.mjs::REVIEW-drug-safety-concurrency every settings.<attr> attribute read in safety_agent exists on Settings config"
+}

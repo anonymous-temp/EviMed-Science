@@ -10,6 +10,7 @@ import { after, before, test } from "node:test";
 import fc from "fast-check";
 import { researchMoneyUnits } from "@evimed/domain";
 import { loadConfig } from "../../src/config.mjs";
+import { CONSISTENCY_CONSTRAINTS } from "../../src/consistencyConstraints.mjs";
 import { ControlPlaneDatabase } from "../../src/controlPlaneDatabase.mjs";
 import { AgentRunStore } from "../../src/agentRuns.mjs";
 import { EvimedCreditsService } from "../../src/evimedCreditsService.mjs";
@@ -53,20 +54,39 @@ test("E7-L7 the wallet's settle always splits the requested amount exactly: take
   assert.ok(shortfalls > 0 && full > 0, `shortfall ${shortfalls}, full ${full}: both branches ran`);
 });
 
-test("E7-L7 latent counterexample (open): a replayed request id returns the first charge with no shortfall, whatever is asked now, so taken + absorbed ≠ requested", options, async () => {
-  // Unreachable from the two settlement writers today: both call settle inside the transaction that writes the settlement row
-  // (evimedCreditsService.mjs `#settleExact` and the pending row's retry), so a deduct entry never commits without its row. A third
-  // caller, or a settle moved out of that transaction, would write a row breaking credits = requested − absorbed.
-  const wallet = new SimulatedWallet({ database, startCredits: 0, signupGiftDays: 30, monthlyGift: 0, now: clock("2026-12-11T03:00:00.000Z").now });
-  const payer = freshPayer("l7cx");
-  payers.push(payer);
-  await wallet.grant({ payer, requestId: `grant_${randomUUID().slice(0, 12)}`, source: "campaign", amount: "1.00", days: 30 });
-  const requestId = `run_${randomUUID()}`;
-  const first = await wallet.settle({ payer, requestId, amount: "3.00" });
-  assert.deepEqual([first.taken, first.shortfall].map(units), [units("1.00"), units("2.00")]);
-  const replay = await wallet.settle({ payer, requestId, amount: "3.00" });
-  assert.equal(replay.replay, true);
-  assert.notEqual(units(replay.taken) + units(replay.shortfall), units("3.00"), "the replay now reports the shortfall: the latent counterexample is gone");
+test("E7-L7 replayed settlements (exact and legacy NULL-requested rows) preserve credits = requested − absorbed, and settlement_arithmetic is registered watch-only (real PostgreSQL, fast-check)", options, async () => {
+  const constraint = CONSISTENCY_CONSTRAINTS.find((item) => item.name === "settlement_arithmetic");
+  assert.ok(constraint, "settlement_arithmetic must be registered in CONSISTENCY_CONSTRAINTS");
+  assert.equal(constraint.enforced, false, "new DB check starts watch-only (principle 4 / 9)");
+  assert.match(constraint.check, /credits\s*=\s*requested\s*-\s*absorbed/);
+
+  let replaysWithShortfall = 0;
+  let legacyReplays = 0;
+  await fc.assert(fc.asyncProperty(money, money, fc.boolean(), async (grant, requested, simulateLegacyNullRequested) => {
+    if (units(requested) === 0n) return;
+    const wallet = new SimulatedWallet({ database, startCredits: 0, signupGiftDays: 30, monthlyGift: 0, now: clock("2026-12-11T03:00:00.000Z").now });
+    const payer = freshPayer("l7rep");
+    payers.push(payer);
+    if (units(grant) > 0n) {
+      await wallet.grant({ payer, requestId: `grant_${randomUUID().slice(0, 12)}`, source: "campaign", amount: grant, days: 30 });
+    }
+    const requestId = `run_${randomUUID()}`;
+    const first = await wallet.settle({ payer, requestId, amount: requested });
+    assert.equal(units(first.taken) + units(first.shortfall), units(requested));
+
+    if (simulateLegacyNullRequested && units(first.taken) > 0n) {
+      // Simulate a deduct entry written before the requested/shortfall columns existed.
+      await database.query("UPDATE evimed_credits.simulated_entries SET requested = NULL, shortfall = 0 WHERE request_id = $1", [requestId]);
+      legacyReplays += 1;
+    }
+    const replay = await wallet.settle({ payer, requestId, amount: requested });
+    if (units(first.taken) > 0n) assert.equal(replay.replay, true);
+    assert.equal(units(replay.taken), units(first.taken), "replay never double-charges");
+    assert.equal(units(replay.taken) + units(replay.shortfall), units(requested),
+      `replay broke E7-L7: taken=${replay.taken} shortfall=${replay.shortfall} requested=${requested}`);
+    if (units(replay.shortfall) > 0n) replaysWithShortfall += 1;
+  }), { numRuns: 30 });
+  assert.ok(replaysWithShortfall > 0 && legacyReplays > 0, `exercised ${replaysWithShortfall} shortfall replays and ${legacyReplays} legacy replays`);
 });
 
 test("E7-L8 a hold covers the deadline and one full configured sweep plus processing time", async () => {

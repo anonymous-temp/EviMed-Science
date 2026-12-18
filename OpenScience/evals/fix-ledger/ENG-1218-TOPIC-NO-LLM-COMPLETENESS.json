@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-TOPIC-NO-LLM-COMPLETENESS",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(topic): remove the model-made chain_completeness number",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-13: a 0-1 score nobody defined or computed was shown as a metric and the report was told to discuss it."
+  ],
+  "kind": "property",
+  "test": "../项目代码/科研选题/tests/test_evidence_chain_share.py::test_chain_completeness_is_gone_from_the_prompt_schema_the_data_and_the_report_instruction",
+  "note": "Removed from the M3 schema, the module data, the stage-fields table and the report instruction (which now says not to give a completeness score).",
+  "class": "provenance"
+}

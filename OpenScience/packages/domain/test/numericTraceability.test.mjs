@@ -16,7 +16,8 @@ test('every number an output holds is read: nested JSON, numeric strings, groupe
 
 test('a stated number is verified at the precision it is written with, a near miss is mismatched', () => {
   const outputs = [-0.1234, 0.234, 95.3, 3.4149]
-  assert.equal(traceNumber('0.12', outputs), 'verified', 'a negative estimate stated by magnitude')
+  assert.equal(traceNumber('-0.12', outputs), 'verified', 'a negative estimate with matching sign')
+  assert.equal(traceNumber('0.12', outputs), 'mismatched', 'a sign-flipped estimate is mismatched, never verified')
   assert.equal(traceNumber('23.4', outputs), 'verified', 'a percentage of a stored fraction')
   assert.equal(traceNumber('3.41', outputs), 'verified')
   assert.equal(traceNumber('3.42', outputs), 'mismatched', 'rounded wrong')

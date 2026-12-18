@@ -1,0 +1,12 @@
+{
+  "id": "R1213-TOPIC",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "account for the review-topic route without asserting a computation",
+  "class": "lifecycle",
+  "source": [
+    "PR 39 release review B1"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/researchOutcome.test.mjs::only a unique explicit no-job receipt accounts for the topic record (property)"
+}

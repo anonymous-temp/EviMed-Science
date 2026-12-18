@@ -1,0 +1,12 @@
+{
+  "id": "E6-17badef32",
+  "commit": "17badef32",
+  "date": "2026-11-01",
+  "subject": "fix(vcr): the findings of CI on the remediation tip: the home's grey sentence, the chip's task name, the skill's pointer to the two delivery steps",
+  "class": "ui-copy",
+  "source": [
+    "E6 §C sample #41"
+  ],
+  "kind": "not-property-testable",
+  "reason": "ui-design"
+}

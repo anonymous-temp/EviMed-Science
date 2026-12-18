@@ -1,0 +1,13 @@
+{
+  "id": "OPS-1217-STARTUP-STEPS",
+  "commit": null,
+  "date": "2026-12-17",
+  "subject": "fix(runtime): observe personal skills, extension generation, composite rebase and verification startup steps",
+  "source": [
+    "Production 2026-12-16: runtime starts stalled 104-122 s under backup load inside the unobserved gap between capsule_methods and memory_gateway_plan, causing start_runtime to time out at 120 s with nothing in the startup log naming which preparation step hung."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runtimeStartupSteps.test.mjs::every preparation between capsule_methods and memory_gateway_plan reports its step name and elapsed time in order",
+  "note": "Wraps personal_skills, extension_generation, composite_rebase and personal_skills_verify in observe() without changing try/catch fallbacks or fail-closed verification; counterexamples verify error codes and fallback outcomes, and the positive control verifies ordinary starts without personal skills or extensions.",
+  "class": "lifecycle"
+}

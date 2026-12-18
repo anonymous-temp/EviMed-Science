@@ -1,0 +1,12 @@
+{
+  "id": "E6-b2bb7fc16",
+  "commit": "b2bb7fc16",
+  "date": "2026-10-25",
+  "subject": "fix(frontier-track): the year's count reaches back to the first day an approval was reported, not to the oldest decision date",
+  "class": "time",
+  "source": [
+    "E6 §C sample #69"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/frontierTrack.integration.test.mjs::the approval list: the last 90 days by the decision's day, `other` left out, an agency's own, a page at a time, the year's count by agency"
+}

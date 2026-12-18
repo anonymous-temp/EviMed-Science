@@ -1,0 +1,12 @@
+{
+  "id": "L1-INV-terminal",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "terminal run phases are absorbing",
+  "class": "lifecycle",
+  "source": [
+    "lane L1, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runDeadline.test.mjs::INV-terminal-absorbing for any sequence of lifecycle operations after a run ends, its status, code, finish time and terminal phase do not move (fast-check)"
+}

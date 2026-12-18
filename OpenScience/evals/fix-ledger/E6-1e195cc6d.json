@@ -1,0 +1,13 @@
+{
+  "id": "E6-1e195cc6d",
+  "commit": "1e195cc6d",
+  "date": "2026-09-10",
+  "subject": "fix(socket): the source retry recognises every spelling of a research tool",
+  "class": "registry",
+  "source": [
+    "E6 §C sample #187",
+    "E6 §E #10"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixedBugProperties.test.mjs::E6-10 1e195cc6d every spelling of every research tool resolves to its base name, and no consumer classifies by a hand-written prefix"
+}

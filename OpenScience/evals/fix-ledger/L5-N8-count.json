@@ -1,0 +1,12 @@
+{
+  "id": "L5-N8-count",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "terminal notices are counted once per run by code",
+  "class": "empty-ok",
+  "source": [
+    "lane L5, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runNotices.test.mjs::N8: a run that ended saying its research tools were absent is counted once, by code, when its end is written"
+}

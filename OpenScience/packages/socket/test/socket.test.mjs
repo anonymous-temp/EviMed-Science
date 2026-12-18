@@ -157,10 +157,13 @@ test("the kernel's own sub-agent is under the run's child budgets, like a delega
   // The answer names a sibling. The scoped lifecycle owns its running slot.
   const { NATIVE_CHILD_TOOL_DENY } = await import("../src/runPolicy.mjs");
   assert.ok(NATIVE_CHILD_TOOL_DENY.includes("present"), "the parent hands files to the user, not a child");
-  const policy = await readFile(new URL("../plugins/run-policy.mjs", import.meta.url), "utf8");
+  const policy = [
+    await readFile(new URL("../plugins/run-policy.mjs", import.meta.url), "utf8"),
+    await readFile(new URL("../src/run/hooks.mjs", import.meta.url), "utf8"),
+  ].join("\n");
   assert.match(policy, /if \(decision\.allow && call\.name === NATIVE_SUBAGENT_TOOL\) \{\n\s+entry\.budget\.children \+= 1/, "an admitted call is counted against the run's total");
   assert.match(policy, /nativeChildCalls\?\.delete\(String\(call\.callId/, "the call no longer counts once it answered");
-  assert.match(policy, /onSubagentActivations\(ctx, trackNativeChild, /, "the lifecycle holds a child until settlement");
+  assert.match(policy, /onSubagentActivations\(ctx, nativeChildren\.trackNativeChild, /, "the lifecycle holds a child until settlement");
   assert.match(policy, /runningChildren: runningDelegations\(entry\)\.length \+ entry\.nativeChildCalls\.size \+ \(entry\.nativeChildren\?\.size \?\? 0\)/);
 });
 
@@ -221,7 +224,7 @@ test("the work happens in the conversation, and delegation states what it is for
   assert.doesNotMatch(preset, /立即委派/, "nothing orders a delegation any more");
   assert.doesNotMatch(preset, /evimed_complete_run/, "the completion tool is gone");
 
-  const policy = await readFile(new URL("../plugins/run-policy.mjs", import.meta.url), "utf8");
+  const policy = await readFile(new URL("../src/run/tools/delegation.mjs", import.meta.url), "utf8");
   assert.match(policy, /默认不用它：一件交付物就在这次对话里做完/);
   // Still true of a delegation that does happen: retrieving for a child you
   // are about to start is work the child will do again in its own context.

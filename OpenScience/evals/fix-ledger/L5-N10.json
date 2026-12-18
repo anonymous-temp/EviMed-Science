@@ -1,0 +1,12 @@
+{
+  "id": "L5-N10",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "every rewrite of a kernel tool definition is a declared seam",
+  "class": "registry",
+  "source": [
+    "lane L5, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/seamRewritesDeclared.test.mjs::N10: every in-place rewrite of a kernel tool definition the port makes is declared in the seam manifest"
+}

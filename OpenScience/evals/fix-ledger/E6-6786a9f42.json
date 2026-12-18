@@ -1,0 +1,12 @@
+{
+  "id": "E6-6786a9f42",
+  "commit": "6786a9f42",
+  "date": "2026-10-22",
+  "subject": "fix(knowledge-plugin): the reader's text keeps its paragraphs — WeChat from the article's own HTML, pages by trafilatura, abstracts by section",
+  "class": "parsing",
+  "source": [
+    "E6 §C sample #91"
+  ],
+  "kind": "property",
+  "test": "../项目代码/knowledge-plugin/tests/test_reader_text.py::test_a_wechat_body_is_read_from_the_article_s_own_html"
+}

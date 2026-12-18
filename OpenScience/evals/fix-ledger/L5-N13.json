@@ -1,0 +1,12 @@
+{
+  "id": "L5-N13",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a missing gate seam degrades what reads it; only the sandbox stops the process",
+  "class": "guard",
+  "source": [
+    "lane L5, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/port.test.mjs::N13: the startup probe names a missing gate seam as a gap, degrades on a missing enhancement, and stops only for the sandbox"
+}

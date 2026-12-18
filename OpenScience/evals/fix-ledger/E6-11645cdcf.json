@@ -1,0 +1,13 @@
+{
+  "id": "E6-11645cdcf",
+  "commit": "11645cdcf",
+  "date": "2026-09-30",
+  "subject": "fix(runs): describe preserved files accurately after cancellation",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #145"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/agentRunUnverifiedNotice.test.mjs::a ${status} run preserves files without inventing a failed quality check",
+  "note": "parametrised over the run statuses, canceled among them"
+}

@@ -31,6 +31,7 @@ import {
   AVAILABILITY_RECORD_VERSION,
   CAPABILITY_DISPLAY,
   CONNECTOR_CREDENTIALS,
+  capabilityWithdrawal,
   connectorDeploymentSource,
   countAvailabilityStates,
   projectAvailability,
@@ -193,21 +194,18 @@ export class AvailabilityService {
     const reasons = [];
     const module = moduleOfCapability(manifest.id);
     const moduleStatus = module ? moduleState(facts.config, facts.subject, module) : "on";
-    if (module && moduleStatus !== "on") {
-      reasons.push({ code: moduleStatus === "off" ? "module-off" : "module-not-open", detail: module, source: "deployment-composition" });
-    }
+    const withdrawal = capabilityWithdrawal(manifest, facts.declined, { moduleStatus });
+    if (withdrawal) reasons.push(withdrawal);
     const declared = [...new Set([...(manifest.requiredTools ?? []), ...(manifest.optionalTools ?? [])])];
     // The engines a capability is built on: its managed-job tools. Losing all of them leaves nothing to run.
     const engineTools = declared.filter((tool) => ENGINE_TOOL_ADAPTER_KEYS[tool]);
-    const missingEngines = engineTools.filter((tool) => facts.declined.has(tool));
-    if (engineTools.length && missingEngines.length === engineTools.length) {
-      const why = facts.declined.get(missingEngines[0])?.why ?? "unknown";
-      reasons.push({ code: why === "engine-not-configured" ? "engine-not-configured" : "required-tool-not-offered", detail: missingEngines[0], source: "deployment-composition", facts: { why } });
-    }
+    const enginesWithdrawn = withdrawal?.code === "engine-not-configured"
+      || (withdrawal?.code === "required-tool-not-offered" && engineTools.includes(withdrawal.detail));
     for (const tool of declared) {
       const declined = facts.declined.get(tool);
       if (!declined || (declined.module && declined.module === module && moduleStatus !== "on")) continue;
-      if (engineTools.length && missingEngines.length === engineTools.length && engineTools.includes(tool)) continue;
+      if (enginesWithdrawn && engineTools.includes(tool)) continue;
+      if (withdrawal?.code === "required-tool-not-offered" && withdrawal.detail === tool) continue;
       reasons.push({ code: "optional-tool-not-offered", detail: tool, source: "deployment-composition", facts: { why: declined.why } });
     }
     for (const tool of engineTools.filter((name) => !facts.declined.has(name))) {

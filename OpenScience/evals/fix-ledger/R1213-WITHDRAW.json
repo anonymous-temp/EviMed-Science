@@ -1,0 +1,12 @@
+{
+  "id": "R1213-WITHDRAW",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "invalidate a statement when a cited version is withdrawn even with other current sources",
+  "class": "provenance",
+  "source": [
+    "withdrawal replay across multi-source statements"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/test_oa_evidence.py::test_source_revision_retracts_dependent_claim_even_with_other_support"
+}

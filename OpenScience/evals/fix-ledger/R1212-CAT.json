@@ -1,0 +1,12 @@
+{
+  "id": "R1212-CAT",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "a stalled registry is bounded and recoverable",
+  "class": "time",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runtimeUiCapabilityCatalogue.test.mjs::A stalled or empty registry degrades, coalesces concurrent reads and can recover from a fresh load"
+}

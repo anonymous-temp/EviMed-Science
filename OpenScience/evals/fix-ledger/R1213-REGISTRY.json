@@ -1,0 +1,12 @@
+{
+  "id": "R1213-REGISTRY",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "count registry versions available at the question date",
+  "class": "provenance",
+  "source": [
+    "a historical review of completed trials cannot answer a current overlap question"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_registry_history.py::test_later_results_cannot_change_the_earlier_screen"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "W2-RSI-B5-MODULE",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(rsi-campaigns): enforce shared paid-dispatch budget, balance floor, and off-peak UTC window in campaign_runner.mjs and module_arms.mjs",
+  "class": "budget",
+  "source": [
+    "Wave 2 Lane 2 (@rsi-papers) B5"
+  ],
+  "kind": "property",
+  "test": "evals/rsi-campaigns/tests/plugPromotion.test.mjs::B5: paidCampaignPreflight and runModuleArms enforce CNY 3,000 ceiling, CNY 200 floor, and off-peak UTC window",
+  "note": "Blocks paid execution before model gateway dispatch on peak UTC window, >CNY 3,000 cumulative spend, <CNY 200 balance, or non-finite inputs"
+}

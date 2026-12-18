@@ -90,7 +90,15 @@ test("the adapter ships the domain's records byte for byte and cuts the same dig
     "from evimed_specialist_adapter import deterministic_replay as replay",
     "print(json.dumps({method: replay.record_identity(method) for method in replay.METHODS}))",
   ].join("\n"));
-  assert.deepEqual(Object.keys(identities).sort(), ["bibliometric.network", "faers.signals", "meta.dl"]);
+  assert.deepEqual(Object.keys(identities).sort(), [
+    "bibliometric.network",
+    "faers.signals",
+    "meta.dl",
+    "meta.re",
+    "mr.overlap_bias",
+    "mr.power",
+    "review.consistency",
+  ]);
   for (const [method, identity] of Object.entries(identities)) {
     assert.deepEqual(identity, { id: method, version: methodRecord(method).version, digest: replayDigest(methodRecord(method)) }, method);
   }

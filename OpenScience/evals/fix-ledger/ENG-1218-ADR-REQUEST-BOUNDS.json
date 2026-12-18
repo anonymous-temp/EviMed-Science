@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-ADR-REQUEST-BOUNDS",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(drug-safety): bound reactions (20 x 200 characters) and the drug name (200) before anything is spent",
+  "source": [
+    "wave1-faers-port.md P1 (M11 residual): each extra reaction costs 2-3 openFDA counts and a normalisation call; the cap lived on the retired HTTP layer."
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_concordance_and_overlap.py::test_counterexamples_oversized_requests_are_refused_before_any_call",
+  "note": "Refusal, not truncation; blanks dropped and exact repeats collapsed; the limits themselves are accepted (positive control).",
+  "class": "budget"
+}

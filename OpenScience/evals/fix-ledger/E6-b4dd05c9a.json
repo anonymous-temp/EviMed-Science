@@ -1,0 +1,13 @@
+{
+  "id": "E6-b4dd05c9a",
+  "commit": "b4dd05c9a",
+  "date": "2026-09-11",
+  "subject": "fix(memory): narrow the audit's tolerance, and three fidelity fixes from review",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #186"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/relationalIntegrity.test.mjs::a missing capsule owner key is a readiness failure rather than an optional table",
+  "note": "the audit-tolerance class; the three researchMemory fidelity fixes went with the legacy memory engine (2026-10-25)"
+}

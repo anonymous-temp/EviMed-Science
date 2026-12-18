@@ -1,0 +1,12 @@
+{
+  "id": "R1213-TIMELINE",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "ensure trial reports allow enough calendar time for their last follow-up",
+  "class": "time",
+  "source": [
+    "two publication dates predated follow-up"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/scenarios/test_cases.py::test_report_timelines_are_possible"
+}

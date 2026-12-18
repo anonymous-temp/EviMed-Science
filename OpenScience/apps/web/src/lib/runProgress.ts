@@ -172,16 +172,21 @@ export const DELIVERABLE_STATUS_LABEL: Record<WebRunDeliverableStatus, string> =
 
 /**
  * The odometer line: 「检索 6 次 · 纳入 23 篇 · 全文 13 篇 · 结论 41/72 已核对」.
- * Only what has happened is named; a plain question makes no tool call and
- * gets no line at all (principle 12).
+ * Only what has been observed is named; a plain question makes no tool call and gets no line at all (principle 12).
+ *
+ * A zero is a count too (Wave 1 V4): once a run has searched, 「纳入 0 篇」 is what it found, and 「全文 0 篇」 is what it could read once
+ * it tried; a counter is left out only while the phase that produces it has not been seen. A run with no observed phase says nothing.
+ * The frame draws the same line from the same record (`runOdometer` in `runtimeUiPanels.mjs`); `runProgress.test.ts` holds the two equal.
  */
 export function progressCountsLine(progress: WebRunProgress | null): string {
   if (!progress) return "";
+  const { phaseCounts, sources, claims } = progress;
   const parts: string[] = [];
-  if (progress.phaseCounts.search > 0) parts.push(`检索 ${progress.phaseCounts.search} 次`);
-  if (progress.sources.included > 0) parts.push(`纳入 ${progress.sources.included} 篇`);
-  if (progress.sources.fullText > 0) parts.push(`全文 ${progress.sources.fullText} 篇`);
-  if (progress.claims.total > 0) parts.push(`结论 ${progress.claims.verified}/${progress.claims.total} 已核对`);
+  if (phaseCounts.search > 0) parts.push(`检索 ${phaseCounts.search} 次`);
+  if (sources.included > 0 || phaseCounts.search > 0) parts.push(`纳入 ${sources.included} 篇`);
+  if (sources.fullText > 0 || phaseCounts.fulltext > 0) parts.push(`全文 ${sources.fullText} 篇`);
+  if (claims.total > 0) parts.push(`结论 ${claims.verified}/${claims.total} 已核对`);
+  else if (phaseCounts.claims > 0) parts.push("结论 0 条");
   return parts.join(" · ");
 }
 
@@ -204,10 +209,12 @@ export function childrenLine(progress: WebRunProgress | null): string | null {
 /**
  * The single most useful sentence on a delivered row:
  * 「72 条结论，68 条引文已核对，4 条未核对」 (review B §4e). From the ledger's
- * `claimSummary`; nothing when the run made no claims.
+ * `claimSummary`. A summary that says there were no claims says so — 「没有逐句结论可核对」, which is not a pass; no summary at all is
+ * nothing (unknown).
  */
 export function claimSummaryLine(summary: WebAgentRun["claimSummary"]): string | null {
-  if (!summary || !(summary.total > 0)) return null;
+  if (!summary) return null;
+  if (!(summary.total > 0)) return "没有逐句结论可核对";
   const unverified = Math.max(0, summary.unverified ?? summary.total - summary.verified);
   return unverified > 0
     ? `${summary.total} 条结论，${summary.verified} 条引文已核对，${unverified} 条未核对`

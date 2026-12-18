@@ -94,8 +94,12 @@ const R_ENGINE_METHODS = Object.freeze(Object.keys(RESULT_R_REPLAY_METHOD_KINDS)
  */
 const PYTHON_ENGINE_ROOTS = Object.freeze({
   'meta.dl': 'EVIMED_REPLAY_META_ROOT',
+  'meta.re': 'EVIMED_REPLAY_META_ROOT',
   'faers.signals': 'EVIMED_REPLAY_SAFETY_ROOT',
   'bibliometric.network': 'EVIMED_REPLAY_BIBLIOMETRIC_ROOT',
+  'mr.power': 'EVIMED_REPLAY_FORMULAS_ROOT',
+  'mr.overlap_bias': 'EVIMED_REPLAY_FORMULAS_ROOT',
+  'review.consistency': 'EVIMED_REPLAY_FORMULAS_ROOT',
 })
 const PYTHON_ENGINE_SOURCE = 'deploy/specialist-adapter/evimed_specialist_adapter/deterministic_replay.py'
 const R_ENGINE_SOURCE = '项目代码/vcr-engine/README.md'

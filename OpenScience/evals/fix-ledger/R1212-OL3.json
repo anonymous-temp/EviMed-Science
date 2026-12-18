@@ -1,0 +1,12 @@
+{
+  "id": "R1212-OL3",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "conflicting label versions withhold classification",
+  "class": "provenance",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_R1212_OL3_disagreeing_label_versions_are_shown_side_by_side_without_a_status"
+}

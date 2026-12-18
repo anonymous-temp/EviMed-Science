@@ -1,0 +1,13 @@
+{
+  "id": "E6-d1bb38424",
+  "commit": "d1bb38424",
+  "date": "2026-09-07",
+  "subject": "fix(runtime): scope bounded workflow completion and cancellation",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #190"
+  ],
+  "kind": "not-property-testable",
+  "note": "code deleted: autopilotRunCompletion.mjs went with the control-plane scheduler (2026-11-05)",
+  "reason": "retired"
+}

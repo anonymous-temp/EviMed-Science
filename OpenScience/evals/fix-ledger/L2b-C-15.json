@@ -1,0 +1,12 @@
+{
+  "id": "L2b-C-15",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "every list CHECK is refreshed at start",
+  "class": "migration",
+  "source": [
+    "lane L2b, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vocabularyChecksRegistered.test.mjs::C-15: every module that declares a vocabulary CHECK refreshes it on start, and the refresh reads each literal one"
+}

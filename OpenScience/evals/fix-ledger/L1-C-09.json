@@ -1,0 +1,12 @@
+{
+  "id": "L1-C-09",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "exactly one module writes a project's run ledger",
+  "class": "concurrency",
+  "source": [
+    "lane L1, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runLedgerWriters.test.mjs::C-09 exactly one module writes a project's runs.jsonl, and only the composition root constructs a run store that writes"
+}

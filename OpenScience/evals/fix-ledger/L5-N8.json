@@ -1,0 +1,12 @@
+{
+  "id": "L5-N8",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a session without research tools is told so once and the run records it",
+  "class": "empty-ok",
+  "source": [
+    "lane L5, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "packages/socket/test/combinedPlan.test.mjs::N8: a session whose research server registered no tools is told so once, at its first root step, and the run records it"
+}

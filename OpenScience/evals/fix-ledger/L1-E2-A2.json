@@ -1,0 +1,12 @@
+{
+  "id": "L1-E2-A2",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a run waiting on a question publishes one inbox item and says it is waiting",
+  "class": "lifecycle",
+  "source": [
+    "lane L1, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runDeadline.test.mjs::E2-A2 a run waiting on the person's answer is seen from its history: the last ask_user_question call with no result"
+}

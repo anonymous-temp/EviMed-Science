@@ -1,0 +1,13 @@
+{
+  "id": "E6-0a43ab2ba",
+  "commit": "0a43ab2ba",
+  "date": "2026-11-14",
+  "subject": "fix(memory): follow withdrawal ancestry and remove exact copies",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #9"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/memoryForgetPropagation.test.mjs::a paraphrased method and a merge inherit source withdrawal; undo restores without changing stored records",
+  "note": "exact copies: nativeMemoryForgetEverywhere.test.mjs 'an exact copy in another file is removed, whatever date it wears'"
+}

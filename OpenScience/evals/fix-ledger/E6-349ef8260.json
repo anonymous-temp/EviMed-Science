@@ -1,0 +1,12 @@
+{
+  "id": "E6-349ef8260",
+  "commit": "349ef8260",
+  "date": "2026-11-02",
+  "subject": "fix(vcr): a conversation's second design is its own object and its own job (REVIEWFIX 1)",
+  "class": "idempotency",
+  "source": [
+    "E6 §C sample #38"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrSubjects.test.mjs::a conversation that states other numbers than the design the study holds files a design of its own, and the same numbers are the one it holds"
+}

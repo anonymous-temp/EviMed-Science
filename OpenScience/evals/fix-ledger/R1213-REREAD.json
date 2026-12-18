@@ -1,0 +1,12 @@
+{
+  "id": "R1213-REREAD",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "reject the same marked report as a second or third vote",
+  "class": "provenance",
+  "source": [
+    "a repeated report counted as two independent readers"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_adjudication.py::test_one_report_cannot_supply_two_votes"
+}

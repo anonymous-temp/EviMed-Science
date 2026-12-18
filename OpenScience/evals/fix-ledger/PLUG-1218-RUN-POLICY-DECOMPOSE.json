@@ -1,0 +1,13 @@
+{
+  "id": "PLUG-1218-RUN-POLICY-DECOMPOSE",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "refactor(socket): decompose run-policy monolith into src/run modules with hook-order snapshot",
+  "source": [
+    "Wave 1 plug-architect audit F3/F4/P4: plugins/run-policy.mjs was a 4,139-line single closure mixing GEO module scope, brief loading, review watching, delegation, claims, and receipts."
+  ],
+  "kind": "property",
+  "test": "packages/socket/test/runPolicyHookOrder.test.mjs::run-policy preserves exact hook and tool registration order with claim tools present",
+  "note": "Decomposes plugins/run-policy.mjs into 12 acyclic modules under packages/socket/src/run/ (isolating GEO native-route scope in geoModuleScope.mjs) while preserving a single cordis plugin row, single off-switch, exact Cordis hook/tool registration order, and non-vacuous liveness/emitter checks across all src/run/**/*.mjs modules. Adds generalPromptFootprint.test.mjs snapshotting the native control arm vs ordinary prompt vs routed meta-analysis positive control.",
+  "class": "lifecycle"
+}

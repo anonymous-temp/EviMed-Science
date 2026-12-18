@@ -1,0 +1,12 @@
+{
+  "id": "E6-3315acdbf",
+  "commit": "3315acdbf",
+  "date": "2026-09-25",
+  "subject": "fix(geo): a provider outage never costs an answer its judgement; an empty probe reply and a waiting probe are named",
+  "class": "error-mapping",
+  "source": [
+    "E6 §C sample #171"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoMeasure.integration.test.mjs::a provider outage stops the judge without spending attempts; an answer the judge keeps failing on is written unjudged and counted as unparsed"
+}

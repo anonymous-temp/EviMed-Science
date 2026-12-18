@@ -1,0 +1,12 @@
+{
+  "id": "W2-V1-zero-test-and-pg-invariants-ci",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(ci): route core package test scripts through runNodeTests, guard Python 3.10 unittest zero-test passes, and execute PG invariants with zero skips in web.yml",
+  "class": "test-harness",
+  "source": [
+    "Wave 2 Lane 4 invariants-prover"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/invariants/register.test.mjs::REGISTER-5 every PG-gated invariant test file is executed by CI with PostgreSQL and zero skips, and core package suites use runNodeTests.mjs"
+}

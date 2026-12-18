@@ -1,0 +1,12 @@
+{
+  "id": "REVIEW-R6",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a memory-index rebuild whose account went away closes its job",
+  "class": "lifecycle",
+  "source": [
+    "review of adopt-1211, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/memoryIndexing.test.mjs::R6 a rebuild whose account went away during the engine writes closes its job with a named status, never leaves it running"
+}

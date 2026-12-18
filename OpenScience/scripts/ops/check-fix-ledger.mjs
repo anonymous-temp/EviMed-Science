@@ -16,14 +16,15 @@
  * @module check-fix-ledger
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const OPEN_SCIENCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-export const LEDGER_PATH = path.join(OPEN_SCIENCE, "evals/fix-ledger.json");
+export const LEDGER_DIR = path.join(OPEN_SCIENCE, "evals/fix-ledger");
+export const LEDGER_PATH = LEDGER_DIR;
 
-const FIX_SUBJECT = /^(?:fix|hotfix)(?:\(|:|!)/;
+const FIX_SUBJECT = /^(?:fix|hotfix)(?:\(|:|!)/i;
 const SOURCE_FILE = /\.(?:mjs|cjs|js|ts|tsx|py|R|r|sh|sql)$/;
 // A fix can ship entirely through a loaded skill, tool catalogue, manifest or policy.
 const RUNTIME_DATA = /^(?:OpenScience\/)?(?:capability-skills|capabilities|runtime\/(?:mcp|skills)|packages\/(?:domain|socket)\/src|apps\/server\/src)\/.+\.(?:json|ya?ml|toml|md|txt|jinja2?)$/;
@@ -77,9 +78,33 @@ export function commitsSince(since, { cwd = OPEN_SCIENCE, git = (args) => execFi
   });
 }
 
+/**
+ * Load the fix ledger from either the conflict-free per-row directory (`evals/fix-ledger/` with `_schema.json` + `<id>.json`)
+ * or a legacy single JSON file path. Returns the canonical `{ ...schema, entries }` object.
+ * @param {string} [targetPath]
+ * @returns {any}
+ */
+export function loadLedger(targetPath = LEDGER_DIR) {
+  const stat = statSync(targetPath);
+  if (!stat.isDirectory()) return JSON.parse(readFileSync(targetPath, "utf8"));
+  const schema = JSON.parse(readFileSync(path.join(targetPath, "_schema.json"), "utf8"));
+  const files = readdirSync(targetPath)
+    .filter((name) => name.endsWith(".json") && name !== "_schema.json")
+    .sort();
+  const entries = files.map((file) => {
+    const row = JSON.parse(readFileSync(path.join(targetPath, file), "utf8"));
+    const expected = `${row?.id}.json`;
+    if (file !== expected) {
+      throw new Error(`fix ledger file ${file} must match row id (${expected})`);
+    }
+    return row;
+  });
+  return { ...schema, entries };
+}
+
 /** @param {{ ledgerPath?: string, cwd?: string }} [options] @returns {{ checked: number, fixes: number, uncovered: Commit[] }} */
-export function checkFixLedger({ ledgerPath = LEDGER_PATH, cwd = OPEN_SCIENCE } = {}) {
-  const ledger = JSON.parse(readFileSync(ledgerPath, "utf8"));
+export function checkFixLedger({ ledgerPath = LEDGER_DIR, cwd = OPEN_SCIENCE } = {}) {
+  const ledger = loadLedger(ledgerPath);
   const commits = commitsSince(ledger.since, { cwd });
   return { checked: commits.length, fixes: commits.filter(isFixCommit).length, uncovered: uncoveredFixCommits(commits, ledger) };
 }
@@ -88,9 +113,9 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   try {
     const { checked, fixes, uncovered } = checkFixLedger();
     if (uncovered.length) {
-      console.error(`fix ledger: ${uncovered.length} of ${fixes} fix commits since the ledger's start have no row in evals/fix-ledger.json:`);
+      console.error(`fix ledger: ${uncovered.length} of ${fixes} fix commits since the ledger's start have no row in evals/fix-ledger/:`);
       for (const commit of uncovered) console.error(`  ${commit.hash.slice(0, 12)} ${commit.subject}`);
-      console.error("Add a row (commit or exact subject; or put `Fix-Ledger: <row id>` in the commit message) naming the property, eval case or reason that holds the fix.");
+      console.error("Add a row file evals/fix-ledger/<id>.json (commit or exact subject; or put `Fix-Ledger: <row id>` in the commit message) naming the property, eval case or reason that holds the fix.");
       process.exitCode = 1;
     } else {
       console.log(`fix ledger: ${fixes} fix commits of ${checked} since the ledger's start, every one with a row`);

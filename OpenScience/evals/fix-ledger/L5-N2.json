@@ -1,0 +1,12 @@
+{
+  "id": "L5-N2",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "the one-entry model catalogue keeps the kernel's native update modes",
+  "class": "config",
+  "source": [
+    "lane L5, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/dshProfilePatch.test.mjs::N2: the one-entry catalogue keeps the native update modes the kernel's own catalogue gives the model"
+}

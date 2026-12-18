@@ -1,0 +1,13 @@
+{
+  "id": "E6-60382e394",
+  "commit": "60382e394",
+  "date": "2026-11-07",
+  "subject": "fix(vcr): register the lab's error codes and run its engine-backed integration tests where R is",
+  "class": "registry",
+  "source": [
+    "E6 §C sample #15"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrErrorCodesRegistered.test.mjs::every code the module's sources spell is registered, and the walk proves it walked",
+  "note": "the CI half: vcrCiWorkflow.test.mjs 'the tests that need the engine's R and Python are exactly the ones the durable-state step leaves out'"
+}

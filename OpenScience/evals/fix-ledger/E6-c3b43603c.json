@@ -1,0 +1,12 @@
+{
+  "id": "E6-c3b43603c",
+  "commit": "c3b43603c",
+  "date": "2026-10-03",
+  "subject": "fix: match Docker writable mount inspection defaults",
+  "class": "config",
+  "source": [
+    "E6 §C sample #140"
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/extensionSaasJourney.test.mjs::actual Docker omitted ReadOnly false is normalized narrowly while volume ownership/subpaths and explicit invalid flags still refuse"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "REVIEW-R2",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "the runtime controller receives the child wall-clock limit, and the env probe uses values bounded settings accept",
+  "class": "config",
+  "source": [
+    "review of adopt-1211, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/deploymentEnvReachesTheContainer.test.mjs::every setting the controller's launch plan reads reaches the controller wherever it reaches the web API"
+}

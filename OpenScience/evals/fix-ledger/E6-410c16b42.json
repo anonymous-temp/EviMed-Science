@@ -1,0 +1,12 @@
+{
+  "id": "E6-410c16b42",
+  "commit": "410c16b42",
+  "date": "2026-11-07",
+  "subject": "fix(vcr): space between a design's name and the label of its number in inbox titles",
+  "class": "ui-copy",
+  "source": [
+    "E6 §C sample #16"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrOrchestrator.test.mjs::a notice title puts a space between the design's name and the label of its number (live D9)"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "E6-3972dfcdb",
+  "commit": "3972dfcdb",
+  "date": "2026-10-07",
+  "subject": "fix: with 循证进化 off the source-request manifest is a JSON 404, and the plugin defers on a page",
+  "class": "error-mapping",
+  "source": [
+    "E6 §C sample #132"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/server.test.mjs::an API or gateway path no route serves is a 404 in JSON, never the page",
+  "note": "the plugin half: ../项目代码/knowledge-plugin/tests/test_source_requests.py::test_a_page_where_the_manifest_should_be_is_deferred_not_raised"
+}

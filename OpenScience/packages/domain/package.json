@@ -12,6 +12,7 @@
   "exports": {
     ".": "./index.mjs",
     "./answer-evidence-grade": "./src/answerEvidenceGrade.mjs",
+    "./check-state": "./src/checkState.mjs",
     "./clinical-evidence": "./src/clinicalEvidence.mjs",
     "./entity-keys": "./src/entityKeys.mjs",
     "./follow-up-examples": "./src/followUpExamples.mjs",
@@ -26,7 +27,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "test": "node --import ../../scripts/test/localhostProbeGuard.mjs --test test/*.test.mjs",
+    "test": "node ../../scripts/test/runNodeTests.mjs --import=../../scripts/test/localhostProbeGuard.mjs test/*.test.mjs",
     "lint": "eslint src test index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

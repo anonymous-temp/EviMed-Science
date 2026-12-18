@@ -1,0 +1,13 @@
+{
+  "id": "E6-c45ff5c0f",
+  "commit": "c45ff5c0f",
+  "date": "2026-10-24",
+  "subject": "fix(geo): preserve original occurrence timing on identity migration",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #85"
+  ],
+  "kind": "property",
+  "note": "PostgreSQL positive and negative cases, including a replay. Reintroducing the former defect fails this case.",
+  "test": "apps/server/test/geoLegacyIdentity.integration.test.mjs::identity migration keeps the original occurrence clock on same-snapshot and older replays and advances it only for a newer occurrence"
+}

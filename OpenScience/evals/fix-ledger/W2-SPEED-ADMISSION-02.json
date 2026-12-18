@@ -1,0 +1,13 @@
+{
+  "id": "W2-SPEED-ADMISSION-02",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "Refactor PluginService.withAdmission to commit a durable lease row and release the PostgreSQL transaction/connection BEFORE executing Docker runtime startup or long I/O",
+  "class": "concurrency",
+  "source": [
+    "OpenScience/apps/server/src/pluginService.mjs"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/speed100xProperties.test.mjs::PluginService.withAdmission releases its DB transaction before operation() runs, allowing N concurrent operations on a 1-connection pool while fencing apply",
+  "note": "INV-ADMISSION-NO-TX-HOLD: zero PostgreSQL transactions remain open while operation() runs, while the committed plugin_prompt_admissions lease row continues to exclude exclusive workers and retain unknown prompt receipts"
+}

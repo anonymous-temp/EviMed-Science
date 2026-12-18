@@ -1,0 +1,12 @@
+{
+  "id": "R1212-MR",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "the cleanup fixture includes the live dependency",
+  "class": "test-harness",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "deploy/specialist-adapter/test_mr_inputs.py::test_analysis_scratch_is_cleaned_and_never_published"
+}

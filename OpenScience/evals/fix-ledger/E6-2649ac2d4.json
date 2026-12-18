@@ -1,0 +1,14 @@
+{
+  "id": "E6-2649ac2d4",
+  "commit": "2649ac2d4",
+  "date": "2026-09-08",
+  "subject": "fix(socket): emit the observation's own topic, not \"compaction/undefined\"",
+  "class": "registry",
+  "source": [
+    "E6 §C sample #188",
+    "E6 §E #11"
+  ],
+  "kind": "not-property-testable",
+  "note": "code deleted: the socket compaction plugin no longer emits observations (structured compaction deleted 2026-10-25)",
+  "reason": "retired"
+}

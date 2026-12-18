@@ -1,0 +1,12 @@
+{
+  "id": "R1213-COUNTRY-CREDIT",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "use the same publication set for country participation and correspondent credit",
+  "class": "statistics",
+  "source": [
+    "country rank changes when the eligible population or unit changes"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_publication_credit.py::test_same_complete_case_subset_across_all_three_definitions"
+}

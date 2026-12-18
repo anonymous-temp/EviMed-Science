@@ -1,0 +1,12 @@
+{
+  "id": "E6-3dd909450",
+  "commit": "3dd909450",
+  "date": "2026-11-04",
+  "subject": "fix(vcr): the clause segmenter reads headings by shape, keeps alternatives whole and leaves a number inside an item alone",
+  "class": "parsing",
+  "source": [
+    "E6 §C sample #29"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/vcrTrialJudgment.test.mjs::clauses: a number inside an item does not start the next one"
+}

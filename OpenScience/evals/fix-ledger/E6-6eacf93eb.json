@@ -1,0 +1,12 @@
+{
+  "id": "E6-6eacf93eb",
+  "commit": "6eacf93eb",
+  "date": "2026-09-24",
+  "subject": "fix(memory): what a deleted document or project put in the capsule goes with it",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #173"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/derivedMemory.integration.test.mjs::deleting a document withdraws every memory it yielded, in the same transaction, and nothing else"
+}

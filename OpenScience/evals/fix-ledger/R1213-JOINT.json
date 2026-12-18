@@ -1,0 +1,12 @@
+{
+  "id": "R1213-JOINT",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "condition event bounds on the actual union size when testing joint reachability",
+  "class": "statistics",
+  "source": [
+    "the two attainable marginal ranges include impossible joint assignments"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_overlap.py::test_fixed_union_size_rules_out_unattainable_endpoint_combinations"
+}

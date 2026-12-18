@@ -1,0 +1,12 @@
+{
+  "id": "E6-43613457f",
+  "commit": "43613457f",
+  "date": "2026-09-05",
+  "subject": "fix: bind native frames to signed login and project identity",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #195"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runtimeUiFrames.test.mjs::signed frame claims bind the login fingerprint and reject tampering, expiry, audience and path substitution"
+}

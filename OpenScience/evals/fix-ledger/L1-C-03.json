@@ -1,0 +1,12 @@
+{
+  "id": "L1-C-03",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a superseded placeholder run ends through the one finishing funnel",
+  "class": "lifecycle",
+  "source": [
+    "lane L1, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runDeadline.test.mjs::C-03 a dispatch that takes over an adopted placeholder ends it through the finishing function: hooks run, its busy kernel turn is stopped first"
+}

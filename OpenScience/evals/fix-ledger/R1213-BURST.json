@@ -1,0 +1,12 @@
+{
+  "id": "R1213-BURST",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "the web evaluation runs the real positive burst chart alongside both empty controls",
+  "class": "dependency",
+  "source": [
+    "PR 39 web job 150664496779"
+  ],
+  "kind": "property",
+  "test": "evals/research-methods/test_research_methods.py::test_burst_not_computable_differs_from_computed_with_no_burst"
+}

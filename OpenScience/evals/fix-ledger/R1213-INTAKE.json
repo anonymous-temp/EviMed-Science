@@ -1,0 +1,12 @@
+{
+  "id": "R1213-INTAKE",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "reject an empty or duplicated inventory and quarantined discoveries",
+  "class": "empty-ok",
+  "source": [
+    "Learning pilot, full-text intake controls"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/test_evimed_fulltext.py::test_empty_or_duplicated_inventory_and_quarantined_discovery_are_refused"
+}

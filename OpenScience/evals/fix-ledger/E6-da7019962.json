@@ -1,0 +1,13 @@
+{
+  "id": "E6-da7019962",
+  "commit": "da7019962",
+  "date": "2026-10-23",
+  "subject": "fix: replay empty GEO cohorts and reject empty daily member dates",
+  "class": "empty-ok",
+  "source": [
+    "E6 §C sample #87"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoReadScope.test.mjs::a provided daily member date is required to be a real nonempty day",
+  "note": "the empty-cohort replay half (contextRoundWhere) has no unit property"
+}

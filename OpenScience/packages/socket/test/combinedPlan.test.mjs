@@ -1788,8 +1788,13 @@ test("the claim tools refuse what they cannot write safely, and never overwrite 
   const noReport = await f.execute("evimed_render_report", { deliverableId: "d-clin" });
   assert.equal(noReport.value.code, "report_missing");
 
-  // A contract without an evidence matrix is not the claim tools' business.
-  const other = await combinedFixture();
+  // Without any matrix-declaring capability in the catalogue, claim tools are not registered at all.
+  const withoutMatrix = await combinedFixture();
+  assert.equal(withoutMatrix.ctx.toolNames().includes("evimed_claim_upsert"), false);
+  assert.equal(withoutMatrix.ctx.toolNames().includes("evimed_render_report"), false);
+
+  // When a matrix-declaring capability is offered alongside non-matrix ones, a contract without an evidence matrix is refused.
+  const other = await combinedFixture({ capabilities: [CLINICAL, BIBLIOMETRIC, APPRAISAL] });
   await other.step(1);
   await other.plan();
   const bib = await other.execute("evimed_claim_upsert", { deliverableId: "d-bib", claim: clinicalClaim() });

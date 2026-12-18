@@ -1,0 +1,13 @@
+{
+  "id": "OPS-1216-ENGINE-INIT",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(deploy): specialist engines run under an init that reaps zombie health checks",
+  "source": [
+    "Release-3 evaluation 2026-12-16: staging engine containers held 187-189 of 192 pids in zombie python processes left by timed-out health checks (uvicorn is PID 1 and never reaps); research-topic hit pids.max 5800 times, so engine jobs could not fork (topic jobs failed, peer-review/MR/ADR engines never started)."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/engineInit.test.mjs::every pid-limited specialist engine with a health check runs under an init that reaps zombies",
+  "note": "Counterexample: removing init from any pid-limited engine fails the property. Production engines sat at 2-6 pids only because they saw little load.",
+  "class": "guard"
+}

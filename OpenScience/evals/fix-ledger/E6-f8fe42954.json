@@ -1,0 +1,12 @@
+{
+  "id": "E6-f8fe42954",
+  "commit": "f8fe42954",
+  "date": "2026-10-10",
+  "subject": "fix(geo): a write the store's own constraint refuses is a named rejection, not an outage (D-01)",
+  "class": "error-mapping",
+  "source": [
+    "E6 §C sample #129"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoGateway.test.mjs::a write the database refuses by a constraint of its own is the payload's fault, not an outage"
+}

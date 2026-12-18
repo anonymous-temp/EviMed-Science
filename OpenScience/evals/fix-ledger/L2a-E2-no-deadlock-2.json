@@ -1,0 +1,12 @@
+{
+  "id": "L2a-E2-no-deadlock-2",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "no advisory lock is held across engine calls in the memory index rebuild",
+  "class": "concurrency",
+  "source": [
+    "lane L2a, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/memoryIndexing.test.mjs::E2-no-deadlock-2: rebuild holds no database lock or pooled connection across an engine call"
+}

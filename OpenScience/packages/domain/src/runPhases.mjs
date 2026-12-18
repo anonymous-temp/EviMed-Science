@@ -54,7 +54,7 @@ const FULLTEXT_TOOLS = new Set(['open_access_full_text', 'web_read', 'clinical_t
 // from SOCKET_TOOL_NAMES so this table does not break while a tool is being
 // introduced; an unknown name here simply never matches.
 /** @type {ReadonlySet<string>} */
-const CLAIM_TOOLS = new Set(['evimed_claim_upsert', 'evimed_package_check', 'locate_quote'])
+const CLAIM_PHASE_TOOLS = new Set(['evimed_claim_upsert', 'evimed_package_check', 'locate_quote'])
 /** @type {ReadonlySet<string>} */
 const DELIVER_TOOLS = new Set([SOCKET_TOOL_NAMES.submitDeliverable, RETIRED_SOCKET_TOOL_NAMES.completeRun])
 /** @type {ReadonlySet<string>} */
@@ -94,7 +94,7 @@ export function phaseOfToolCall(toolName, input = null) {
   if (SEARCH_TOOLS.has(base)) return 'search'
   if (SCREEN_TOOLS.has(base)) return 'screen'
   if (FULLTEXT_TOOLS.has(base)) return 'fulltext'
-  if (CLAIM_TOOLS.has(base)) return 'claims'
+  if (CLAIM_PHASE_TOOLS.has(base)) return 'claims'
   if (DELIVER_TOOLS.has(base)) return 'deliver'
   if (base === 'evimed_render_report') return 'write'
   if (WRITE_TOOLS.has(base) && isDeliverablePath(pathOf(input))) return 'write'

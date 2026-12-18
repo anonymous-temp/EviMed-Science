@@ -1,0 +1,13 @@
+{
+  "id": "R1213-RESEARCH-REFERENCES",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "verify the seven research service origins before releasing a deployment drain",
+  "class": "guard",
+  "source": [
+    "32 web readiness checks passed while the staged pharmacy adapter without its reference index was unhealthy",
+    "MR reported ready with different source access on the live and rehearsal stacks"
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/researchServices.test.mjs::a responding adapter without its reference index blocks admission"
+}

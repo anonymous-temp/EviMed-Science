@@ -16,7 +16,7 @@
  */
 
 import { errorMessage } from '../src/runPolicy.mjs'
-import { validateCapabilityManifest } from '@evimed/domain'
+import { capabilityWithdrawal, validateCapabilityManifest } from '@evimed/domain'
 import {
   configSchema,
   isLaunchFlagEnabled,
@@ -68,7 +68,7 @@ export const Config = Schema.object({
   reviewEnabled: Schema.boolean().default(false)
     .description('Whether the cross-deliverable reviewer is composed in this deployment.'),
   disabledToolsFile: Schema.string().default('')
-    .description('File holding the base tool names this runtime does not offer (the MCP server\'s EVIMED_DISABLED_TOOLS); a capability built on a switched-off module tool is not offered. Empty offers every capability.'),
+    .description('File holding the base tool names this runtime does not offer (the MCP server\'s EVIMED_DISABLED_TOOLS plus unconfigured managed-job engines); capabilities withdrawn by `capabilityWithdrawal` are omitted from the catalogue. Empty offers every capability.'),
   // The switches of the rows whose tools this text names. Each switch has to
   // leave a coherent session: the guidance names no plan, delegation or
   // submission tool when run-policy is off, and no capsule tool when the
@@ -212,20 +212,9 @@ export async function loadCapabilities(ctx, directory) {
 }
 
 /**
- * Tools a capability cannot work without because they ARE its module: the
- * 「循证 GEO」 capabilities read and write the project's GEO record through
- * `geo_read`/`geo_write`, and the five 「虚拟临床研究」 capabilities read and write
- * the study through `vcr_read`/`vcr_write`; and the control plane switches them off (`EVIMED_DISABLED_TOOLS`)
- * wherever the module is not open to the account. A capability declaring one
- * of them is not offered there, so plain chat with the module off is what it
- * was before the module existed (build spec 2026-09-25 §0.1).
- */
-export const MODULE_TOOLS = Object.freeze(['geo_read', 'geo_write', 'vcr_read', 'vcr_write'])
-
-/**
  * The file the control plane wrote before the kernel started. Absent or
  * unreadable reads as nothing switched off: every capability stays offered,
- * which is what a runtime without the module ever saw.
+ * which is what a runtime without the file ever saw.
  * @param {any} ctx @param {string} file
  * @returns {Promise<string>}
  */
@@ -242,9 +231,10 @@ export async function readDisabledTools(ctx, file) {
 
 /**
  * The capabilities this runtime offers: the mounted manifests, less those
- * built on a switched-off module tool. What the guidance lists and the
- * run-policy validates plans against — the run-policy reads it itself when
- * the guidance row is switched off, so a plan still has a catalogue.
+ * withdrawn by the domain's single `capabilityWithdrawal` predicate (switched-off
+ * modules and disabled or unconfigured managed-job engines). What the guidance
+ * lists and the run-policy validates plans against — the run-policy reads it
+ * itself when the guidance row is switched off, so a plan still has a catalogue.
  * @param {any} ctx @param {string} capabilitiesDir @param {string} disabledToolsFile
  * @returns {Promise<Record<string, any>[]>}
  */
@@ -263,8 +253,6 @@ export function disabledTools(raw) {
  * @returns {Record<string, any>[]}
  */
 export function offeredCapabilities(manifests, disabled) {
-  const off = MODULE_TOOLS.filter((tool) => disabled.has(tool))
-  if (!off.length) return manifests
-  return manifests.filter((manifest) => !(manifest.tools ?? []).some((/** @type {unknown} */ tool) =>
-    off.includes(String(tool).replace(/^mcp__evimed__/, ''))))
+  if (!disabled || disabled.size === 0) return manifests
+  return manifests.filter((manifest) => !capabilityWithdrawal(manifest, disabled))
 }

@@ -1,0 +1,12 @@
+{
+  "id": "R1213-MISSING",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "keep the reviewed replies in an incomplete run and expose empty samples",
+  "class": "statistics",
+  "source": [
+    "review join lost available replies after one missing cell"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_paired.py::test_missing_reply_preserves_other_reviews_and_zero_stays_unmeasured"
+}

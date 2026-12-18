@@ -1,0 +1,13 @@
+{
+  "id": "E6-c5a6fd222",
+  "commit": "c5a6fd222",
+  "date": "2026-09-27",
+  "subject": "fix(geo): the judge's daily budget counts an uncertain call at what it can have cost",
+  "class": "budget",
+  "source": [
+    "E6 §C sample #165",
+    "E6 §E #26"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoMeasure.integration.test.mjs::the daily budget counts an uncertain call at what it can have cost, and at its reservation only when nothing was counted"
+}

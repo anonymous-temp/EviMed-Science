@@ -1,0 +1,13 @@
+{
+  "id": "E6-fbc6bca84",
+  "commit": "fbc6bca84",
+  "date": "2026-10-10",
+  "subject": "fix(geo): a cited link's domain is its host, not whatever follows it (Q-15)",
+  "class": "guard",
+  "source": [
+    "E6 §C sample #123",
+    "E6 §E #13"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixedBugProperties.test.mjs::E6-13 fbc6bca84 a citation is ours only by its parsed host: a stored domain string never decides by suffix"
+}

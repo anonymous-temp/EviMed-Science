@@ -1,0 +1,12 @@
+{
+  "id": "L6-E8-cache",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "public reads are shared across runs, never a credentialed or failed answer",
+  "class": "cache",
+  "source": [
+    "lane L6, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/publicSourceCache.test.mjs::E8-cache-1: a repeated public GET is served from the cache, whatever order its query parameters came in"
+}

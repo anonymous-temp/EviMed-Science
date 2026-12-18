@@ -1,0 +1,13 @@
+{
+  "id": "E6-db0c92ddd",
+  "commit": "db0c92ddd",
+  "date": "2026-11-08",
+  "subject": "fix(web): a conversation opened during a source cleanup waits like one opened during a plugin apply",
+  "class": "registry",
+  "source": [
+    "E6 §C sample #13",
+    "E6 §E #12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixedBugProperties.test.mjs::E6-12 db0c92ddd a definitive admission refusal is a wait, never an error the person must retry (open counterexamples listed)"
+}

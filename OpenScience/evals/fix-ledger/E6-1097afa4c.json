@@ -1,0 +1,12 @@
+{
+  "id": "E6-1097afa4c",
+  "commit": "1097afa4c",
+  "date": "2026-10-03",
+  "subject": "fix: preserve native browser controls through polling and cached history restores",
+  "class": "cache",
+  "source": [
+    "E6 §C sample #141"
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/runtimeUiManagedBrowser.test.mjs::concurrent presentation snapshots coalesce so toolbar actions cannot silently disappear behind obsolete polls"
+}

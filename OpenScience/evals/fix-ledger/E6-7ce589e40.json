@@ -1,0 +1,13 @@
+{
+  "id": "E6-7ce589e40",
+  "commit": "7ce589e40",
+  "date": "2026-09-28",
+  "subject": "fix(mr): a proxy that is set but unusable says so in the log, by code",
+  "class": "error-mapping",
+  "source": [
+    "E6 §C sample #157"
+  ],
+  "kind": "not-property-testable",
+  "note": "code deleted: the MR edge-proxy egress (_Egress._unusable) went with the Tokyo relay",
+  "reason": "retired"
+}

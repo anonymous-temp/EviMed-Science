@@ -1,0 +1,12 @@
+{
+  "id": "R1212-END",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "unfinished engine work is never a completed analysis",
+  "class": "lifecycle",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/researchOutcome.test.mjs::end to end: an engine still running when the turn ended is an analysis that did not finish, its report kept and timed"
+}

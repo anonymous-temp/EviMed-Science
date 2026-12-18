@@ -1,0 +1,12 @@
+{
+  "id": "E6-af168b360",
+  "commit": "af168b360",
+  "date": "2026-09-29",
+  "subject": "fix: bind engine reasoning to job tokens and exact tool execution context",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #150"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/modelGatewayEngineTokens.test.mjs::different engine jobs retain their signed reasoning choice despite interleaved bodies"
+}

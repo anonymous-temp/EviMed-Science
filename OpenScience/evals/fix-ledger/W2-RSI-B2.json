@@ -1,0 +1,13 @@
+{
+  "id": "W2-RSI-B2",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(paper-gold): refuse method cards learned from retracted or unverified development sources and decline retracted sources with retracted_source",
+  "class": "provenance",
+  "source": [
+    "Wave 2 Lane 2 (@rsi-papers) B2"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/replication/test_replication.py::test_b2_card_learnt_from_retracted_or_unverified_development_source_is_refused",
+  "note": "check_cards() enforces source_hygiene.check_retraction_clearance on every learnedFrom family; verified-method always declines REFUSED_RETRACTION with reason retracted_source"
+}

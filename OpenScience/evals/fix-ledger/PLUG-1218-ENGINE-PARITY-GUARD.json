@@ -1,0 +1,13 @@
+{
+  "id": "PLUG-1218-ENGINE-PARITY-GUARD",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "test(domain): enforce managed-job engine registry parity across domain, server, judge gateway, metering, and MCP specs",
+  "source": [
+    "Wave 1 plug-architect audit F6/P3: the six managed-job engines were restated across 7+ files with no cross-file parity guard."
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/engineParity.test.mjs::P3 engine parity: MCP_MANAGED_JOB_BASE_NAMES, ENGINE_TOOL_ADAPTER_KEYS, ENGINE_KINDS, metering, judgeGateway, and specialist_jobs.SPECS stay equal",
+  "note": "Adds packages/domain/test/engineParity.test.mjs verifying exact set parity across MCP_MANAGED_JOB_BASE_NAMES, ENGINE_TOOL_ADAPTER_KEYS, ENGINE_KINDS, REFERENCE_PRICE_LIST.specialistJob, judgeGateway.allowed, and runtime/mcp/evimed-research/specialist_jobs.py SPECS without introducing a new generator framework.",
+  "class": "registry"
+}

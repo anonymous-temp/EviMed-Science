@@ -1,0 +1,12 @@
+{
+  "id": "E6-100e8a100",
+  "commit": "100e8a100",
+  "date": "2026-07-21",
+  "subject": "fix: support safety timeouts on Python 3.10",
+  "class": "test-harness",
+  "source": [
+    "E6 §C sample #198"
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_pipeline.py::test_pipeline_timeout_enforced"
+}

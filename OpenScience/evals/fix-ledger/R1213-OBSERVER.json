@@ -1,0 +1,12 @@
+{
+  "id": "R1213-OBSERVER",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "separate observed empty mounts from absent observations across the runner boundary",
+  "class": "provenance",
+  "source": [
+    "delivery fields previously existed only in local instrumentation"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_receipt.py::test_actual_observer_shape_distinguishes_missing_wrong_and_unopened_methods"
+}

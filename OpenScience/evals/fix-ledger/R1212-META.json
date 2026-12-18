@@ -1,0 +1,12 @@
+{
+  "id": "R1212-META",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "the screening cap equals its declared inputs",
+  "class": "budget",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "../项目代码/meta/tests/test_audit_1210_engine_properties.py::test_screening_ledger_matches_the_actual_budget"
+}

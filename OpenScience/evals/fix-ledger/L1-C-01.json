@@ -1,0 +1,12 @@
+{
+  "id": "L1-C-01",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "VCR running marks fold against the run ledger",
+  "class": "lifecycle",
+  "source": [
+    "lane L1, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrFoldRuns.integration.test.mjs::C-01 for any terminal outcome, a running mark whose run ended without a hook leaves running within one pass, and a late hook changes nothing (fast-check)"
+}

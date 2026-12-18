@@ -1,0 +1,12 @@
+{
+  "id": "E6-a00f346b3",
+  "commit": "a00f346b3",
+  "date": "2026-12-10",
+  "subject": "fix(mr): an odds ratio is reported only for a binary outcome; derived columns reach the analysis; a relaxed threshold is stated",
+  "class": "statistics",
+  "source": [
+    "E6 §E #25"
+  ],
+  "kind": "property",
+  "test": "../项目代码/孟德尔随机化/tests/test_audit_1210_fixes.py::test_no_odds_ratio_is_printed_for_a_non_binary_outcome"
+}

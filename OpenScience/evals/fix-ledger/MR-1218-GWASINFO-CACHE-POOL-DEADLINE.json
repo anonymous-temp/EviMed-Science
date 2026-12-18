@@ -1,0 +1,13 @@
+{
+  "id": "MR-1218-GWASINFO-CACHE-POOL-DEADLINE",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "perf(mr): read-only adapter gwasinfo cache, both directions in one pool, interpretations side by side, LLM call deadline",
+  "source": [
+    "wave1-engines-perf.md #4, #5, #12: gwasinfo re-downloaded per job; reverse runs waited for every forward run; serial interpretation; 5x3x300 s retry stack"
+  ],
+  "kind": "property",
+  "test": "../项目代码/孟德尔随机化/tests/test_mr_speedups.py::test_an_llm_call_stops_at_its_total_deadline",
+  "note": "EVIMED_MR_GWASINFO_CACHE_DIR (24 h, size-bounded, no symlinks, same API base, stale/foreign ignored); _execute_both_directions returns exactly step 7 + step 8 order; EVIMED_MR_INTERPRET_CONCURRENCY (3); SDK max_retries=0 and EVIMED_MR_LLM_CALL_DEADLINE_SECONDS (600). Tests in tests/test_gwasinfo_cache.py and tests/test_mr_speedups.py.",
+  "class": "cache"
+}

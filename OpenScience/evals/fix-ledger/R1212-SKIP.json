@@ -1,0 +1,12 @@
+{
+  "id": "R1212-SKIP",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "unattempted confirmation cases remain in the denominator",
+  "class": "empty-ok",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/replication/replication.test.mjs::a confirmation case the arm did not run counts as not reproduced, so leaving out a failure does not qualify"
+}

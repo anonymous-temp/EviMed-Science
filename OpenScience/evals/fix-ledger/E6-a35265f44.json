@@ -1,0 +1,13 @@
+{
+  "id": "E6-a35265f44",
+  "commit": "a35265f44",
+  "date": "2026-11-12",
+  "subject": "fix: rotate full run ledgers before terminal writes",
+  "class": "wire",
+  "source": [
+    "E6 §C sample #11",
+    "E6 §E #22"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/agentRuns.test.mjs::rotation commits an adopted cancellation and replacement together and tolerates a prefix without a final newline"
+}
