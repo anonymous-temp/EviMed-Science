@@ -5428,7 +5428,7 @@
    "repair-list-1216 #13 and #14 (drug-selection): partial drug_label_search reads requesting only indications/specification/dosage dropped contraindications and cross-referenced sections (leaving inline 【禁忌】 pointers unresolved) and missed renal stop boundaries stored in precautions; full reads also risked starving contraindications behind long adverse-reactions sections under MAX_LABEL_TEXT_CHARS."
   ],
   "kind": "property",
-  "test": "runtime/mcp/evimed-research/test/test_drug_label_index.py::test_extracted_renal_passages_are_always_exact_substrings_and_cross_refs_resolve_cleanly",
+  "test": "runtime/mcp/evimed-research/test/test_drug_label_index.py::test_cross_references_resolve_cleanly",
   "note": "drug_label_index.format_label_read now allocates reply text budget safety-first (contraindications, indications, dosage, precautions before adverse-reactions), auto-includes contraindications on partial clinical reads and any section cross-referenced as 【heading】/[heading], warns on missing cross-referenced sections, and exposes structured contraindications and renalDosing fields (verbatim locate_quote-exact passages, unit-anchored ranges/bounds, lowestClearanceBound, dialysisMentioned, and boundaryNote when numeric renal thresholds lack a lower clearance bound). Covered by synthetic counterexamples, positive controls, and a 100-example Hypothesis property test.",
   "class": "parsing"
  },
@@ -5445,6 +5445,19 @@
   "test": "packages/socket/test/skillBodies.test.mjs::each paired research case has a reachable method section after skill capping",
   "note": "Minimal guidance update in capability-skills/drug-selection/references/product-evidence.md (Coverage and Adjustment ranges) instructing runs to read 【禁忌】 before scoring, follow inline cross-references rather than truncating quotes at pointers, and state the lower stop boundary or trial exclusion cutoff alongside any renal dose-reduction threshold (or mark it unverified). Complements deterministic label-read fixes in R3-1218-DRUG-LABEL-SECTIONS.",
   "class": "model-language"
+ },
+ {
+  "id": "R3-1218-DRUG-PRECAUTIONS-COMPANION",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(research): dosage label reads carry the precautions section, replacing a keyword renal-threshold extractor",
+  "source": [
+   "repair-list-1216 #14 (drug-selection): the renal stop boundary (CrCl <15 mL/min, dialysis) of an NMPA label sits in 【注意事项】 while the run read only indications, specification and dosage; review of R3-1218-DRUG-LABEL-SECTIONS found its renalDosing field classified label prose with renal, analyte and flow-rate keyword regexes (CLAUDE.md principle 2; owner rule: no regex over language)."
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_label_index.py::test_dosage_read_carries_precautions_where_the_renal_stop_boundary_lives",
+  "note": "A partial read carries the label's own safety sections by section, the document structure: 【禁忌】 with indications or dosage, 【注意事项】 with dosage. The keyword extractor (renalDosing, boundaryNote, the renal/analyte/flow-rate term lists) is removed; the model reads the boundary verbatim from the section and the product-evidence guidance asks it to state the lower stop boundary or trial exclusion cutoff.",
+  "class": "provenance"
  }
  ]
 }

@@ -470,8 +470,8 @@ class ServerTests(BuiltIndex):
             self.assertEqual(self.server.call_tool("health", {})["data"]["drugLabelIndex"], {"configured": False})
 
 
-class LabelSafetySectionsAndRenalBoundsTests(unittest.TestCase):
-    """Counterexamples and positive controls for structured contraindications, cross-references and renal bounds."""
+class LabelSafetySectionsTests(unittest.TestCase):
+    """Counterexamples and positive controls for safety companions, structured contraindications and cross-references."""
 
     XREF_APPROVAL = "国药准字H20990001"
     BULK_APPROVAL = "国药准字H20990002"
@@ -581,7 +581,7 @@ class LabelSafetySectionsAndRenalBoundsTests(unittest.TestCase):
     def read(self, **arguments):
         return self.server.call_tool("drug_label_search", arguments)
 
-    def test_partial_read_resolves_contraindications_cross_reference_and_renal_bounds(self):
+    def test_partial_read_resolves_contraindications_cross_reference(self):
         # Counterexample for R3 #13: partial read of indications/specification/dosage where dosage cites （参见【禁忌】）.
         result = self.read(
             labelId="label:" + self.XREF_APPROVAL,
@@ -601,19 +601,7 @@ class LabelSafetySectionsAndRenalBoundsTests(unittest.TestCase):
             [("dosage", "contraindications")],
         )
 
-        renal = label["renalDosing"]
-        self.assertEqual(renal["status"], "present")
-        self.assertEqual(renal["sectionsWithRenalGuidance"], ["dosage", "contraindications"])
-        self.assertEqual(renal["lowestClearanceBound"]["operator"], "<")
-        self.assertEqual(renal["lowestClearanceBound"]["value"], 30)
-        self.assertEqual(renal["lowestClearanceBound"]["unit"], "mL/min")
-        self.assertTrue(any(item["kind"] == "range" and item["min"] == 30 and item["max"] == 50 for item in renal["thresholds"]))
-        for passage in renal["passages"]:
-            located = self.server.call_tool("locate_quote", {"sourceId": passage["sectionId"], "quote": passage["text"]})
-            self.assertTrue(located["data"]["found"], passage)
-            self.assertEqual(located["data"]["matches"][0]["match"], "exact")
-
-    def test_partial_read_surfaces_renal_stop_boundary_from_precautions_and_companion_contraindications(self):
+    def test_dosage_read_carries_precautions_where_the_renal_stop_boundary_lives(self):
         # Counterexample for R3 #14 + #13: dosage has zero renal limits while precautions carries CrCl 15-29 and <15 + dialysis.
         result = self.read(
             labelId="label:" + self.PRECAUTION_RENAL_APPROVAL,
@@ -627,17 +615,18 @@ class LabelSafetySectionsAndRenalBoundsTests(unittest.TestCase):
         self.assertEqual(by_section["contraindications"]["includedBecause"], "safety_companion")
         self.assertIn("text", by_section["contraindications"])
 
-        renal = label["renalDosing"]
-        self.assertEqual(renal["status"], "present")
-        self.assertEqual(renal["sectionsWithRenalGuidance"], ["precautions"])
-        self.assertTrue(renal["dialysisMentioned"])
-        self.assertEqual(renal["lowestClearanceBound"]["operator"], "<")
-        self.assertEqual(renal["lowestClearanceBound"]["value"], 15)
-        self.assertEqual(renal["lowestClearanceBound"]["section"], "precautions")
-        self.assertTrue(any(item["kind"] == "range" and item["min"] == 15 and item["max"] == 29 for item in renal["thresholds"]))
-        for passage in renal["passages"]:
-            located = self.server.call_tool("locate_quote", {"sourceId": passage["sectionId"], "quote": passage["text"]})
-            self.assertTrue(located["data"]["found"], passage)
+        # The stop boundary (CrCl <15, dialysis) is in 注意事项 only; a dosage read now carries that section whole.
+        self.assertEqual(by_section["precautions"]["includedBecause"], "safety_companion")
+        precautions = by_section["precautions"]["text"]
+        self.assertIn("不推荐肌酐清除率<15 mL/min者及血液透析患者使用", precautions)
+        located = self.server.call_tool("locate_quote", {"sourceId": by_section["precautions"]["sectionId"], "quote": precautions})
+        self.assertTrue(located["data"]["found"])
+
+        # An indications-only read carries 【禁忌】 but not 【注意事项】.
+        narrow = self.read(labelId="label:" + self.PRECAUTION_RENAL_APPROVAL, sections=["indications"])
+        narrow_sections = {entry["section"]: entry for entry in narrow["data"]["label"]["sections"]}
+        self.assertIn("text", narrow_sections["contraindications"])
+        self.assertNotIn("text", narrow_sections["precautions"])
 
     def test_safety_sections_are_not_starved_by_bulk_adverse_reactions_and_colon_doses_stay_attached(self):
         with mock.patch.object(self.server, "MAX_LABEL_TEXT_CHARS", 1200):
@@ -648,37 +637,18 @@ class LabelSafetySectionsAndRenalBoundsTests(unittest.TestCase):
             self.assertIn("text", by_section[critical], f"{critical} must fit before bulk adverse-reactions")
         self.assertIn("omitted", by_section["adverse-reactions"])
 
-        renal = label["renalDosing"]
-        self.assertEqual(renal["lowestClearanceBound"]["value"], 15)
-        self.assertTrue(any("推荐剂量为15mg每日一次" in passage["text"] for passage in renal["passages"]))
-        self.assertTrue(any(item["kind"] == "range" and item["min"] == 30 and item["max"] == 49 for item in renal["thresholds"]))
-        self.assertTrue(any(item["kind"] == "range" and item["min"] == 15 and item["max"] == 29 for item in renal["thresholds"]))
-
-    def test_missing_contraindications_and_open_ended_renal_threshold_are_flagged_explicitly(self):
+    def test_missing_contraindications_are_flagged_explicitly(self):
         missing_ci = self.read(labelId="label:" + self.MISSING_CI_APPROVAL, sections=["dosage"])
         label = missing_ci["data"]["label"]
         self.assertEqual(label["contraindications"]["status"], "absent_from_index")
         self.assertEqual(label["unresolvedCrossReferences"][0]["targetSection"], "contraindications")
         self.assertTrue(any("absent from the indexed snapshot" in item for item in missing_ci["warnings"]))
 
-        open_renal = self.read(labelId="label:" + self.OPEN_RENAL_APPROVAL, sections=["dosage"])
-        renal = open_renal["data"]["label"]["renalDosing"]
-        self.assertEqual(renal["status"], "present")
-        self.assertIsNone(renal["lowestClearanceBound"])
-        self.assertTrue(any(item["measure"] == "SCr" and item["operator"] == ">=" and item["value"] == 1.5 for item in renal["thresholds"]))
-        self.assertIn("without an explicit lower clearance boundary", renal["boundaryNote"])
-
-    def test_positive_control_non_renal_label_has_no_spurious_renal_or_cross_reference_fields(self):
+    def test_positive_control_label_without_cross_references_gets_none(self):
         result = self.read(labelId="label:" + self.CONTROL_APPROVAL, sections=["indications", "dosage"])
         label = result["data"]["label"]
         self.assertEqual(label["contraindications"]["status"], "present")
         self.assertIn("局部皮肤破溃", label["contraindications"]["text"])
-        self.assertEqual(label["renalDosing"]["status"], "not_found_in_label_sections")
-        self.assertEqual(label["renalDosing"]["passages"], [])
-        self.assertEqual(label["renalDosing"]["thresholds"], [])
-        self.assertIsNone(label["renalDosing"]["lowestClearanceBound"])
-        self.assertFalse(label["renalDosing"]["dialysisMentioned"])
-        self.assertNotIn("boundaryNote", label["renalDosing"])
         self.assertNotIn("resolvedCrossReferences", label)
         self.assertNotIn("unresolvedCrossReferences", label)
 
@@ -686,19 +656,7 @@ class LabelSafetySectionsAndRenalBoundsTests(unittest.TestCase):
         by_section = {entry["section"]: entry for entry in ci_only["data"]["label"]["sections"]}
         self.assertNotIn("text", by_section["dosage"], "reading contraindications alone still omits unrequested dosage")
 
-    def test_continuation_stop_boundary_repeated_units_and_giant_contraindications_budget(self):
-        # Continuation sentence carries only the unit-anchored cutoff without repeating the renal term.
-        egfr_text = "肾小球滤过率30 mL/(min·1.73m²)～59 mL/(min·1.73m²)者减半。＜15 mL/(min·1.73m²)者禁用。"
-        renal = labels.extract_renal_dosing(
-            [{"section": "precautions", "title": "注意事项", "sectionId": "label:国药准字H20990098#precautions", "text": egfr_text}],
-            {"precautions.md": ".evimed-sources/drug-labels/y/precautions.md"},
-        )
-        self.assertEqual(renal["passages"][0]["text"], egfr_text)
-        self.assertTrue(any(item["kind"] == "range" and item["min"] == 30 and item["max"] == 59 and item["unit"] == "mL/min/1.73m2" for item in renal["thresholds"]))
-        self.assertEqual(renal["lowestClearanceBound"]["operator"], "<")
-        self.assertEqual(renal["lowestClearanceBound"]["value"], 15)
-        self.assertEqual(renal["lowestClearanceBound"]["unit"], "mL/min/1.73m2")
-
+    def test_giant_contraindications_stay_in_sections_without_inline_duplication(self):
         # Giant contraindications text stays in sections without being duplicated in the top-level field.
         giant = "禁用条款。" * (labels.MAX_CONTRAINDICATIONS_INLINE_CHARS // 4)
         synthetic = {
@@ -716,52 +674,28 @@ class LabelSafetySectionsAndRenalBoundsTests(unittest.TestCase):
         self.assertTrue(shown["contraindications"]["inSection"])
         self.assertNotIn("text", shown["contraindications"])
 
-    def test_half_open_ranges_chinese_units_and_non_renal_numbers_are_not_misclassified(self):
-        # Half-open interval 15至<30 mL/min must stay a range (not a false <30 stop bound), and mL/分钟 normalizes to mL/min.
-        half_open = "肌酐清除率≥15至<30 mL/分钟者减半；CrCl<15 mL/分钟者禁用。"
-        renal = labels.extract_renal_dosing(
-            [{"section": "dosage", "title": "用法用量", "sectionId": "label:国药准字H20990096#dosage", "text": half_open}],
-            {"dosage.md": ".evimed-sources/drug-labels/z/dosage.md"},
-        )
-        ranges = [item for item in renal["thresholds"] if item["kind"] == "range"]
-        self.assertEqual(len(ranges), 1)
-        self.assertEqual((ranges[0]["min"], ranges[0]["max"], ranges[0]["unit"]), (15, 30, "mL/min"))
-        self.assertTrue(ranges[0].get("maxExclusive"))
-        self.assertEqual(renal["lowestClearanceBound"]["operator"], "<")
-        self.assertEqual(renal["lowestClearanceBound"]["value"], 15)
-
-        # Positive control against false positives: infusion rates (mL/min) and bilirubin (mg/dL) in a renal sentence are ignored.
-        non_renal_nums = "肾功能不全者静脉滴注速度不超过5 mL/min，且血清胆红素>3.0 mg/dL禁用。"
-        spurious = labels.extract_renal_dosing(
-            [{"section": "precautions", "title": "注意事项", "sectionId": "label:国药准字H20990095#precautions", "text": non_renal_nums}],
-            {"precautions.md": ".evimed-sources/drug-labels/w/precautions.md"},
-        )
-        self.assertEqual(spurious["status"], "present")
-        self.assertEqual(spurious["thresholds"], [])
-        self.assertIsNone(spurious["lowestClearanceBound"])
-        self.assertNotIn("boundaryNote", spurious)
-
+    def test_cross_reference_inside_a_companion_section_resolves(self):
         # Cross-reference inside a safety-companion contraindications section also resolves on a partial dosage read.
         chained = {
             "approvalNumber": "国药准字H20990094",
             "sections": [
                 {"section": "dosage", "title": "用法用量", "sectionId": "label:国药准字H20990094#dosage", "chars": 6, "text": "每日一次。"},
-                {"section": "contraindications", "title": "禁忌", "sectionId": "label:国药准字H20990094#contraindications", "chars": 15, "text": "过敏者禁用，详见【注意事项】。"},
-                {"section": "precautions", "title": "注意事项", "sectionId": "label:国药准字H20990094#precautions", "chars": 12, "text": "监测凝血与肾功能指标。"},
+                {"section": "contraindications", "title": "禁忌", "sectionId": "label:国药准字H20990094#contraindications", "chars": 15, "text": "过敏者禁用，详见【老年用药】。"},
+                {"section": "geriatric", "title": "老年用药", "sectionId": "label:国药准字H20990094#geriatric", "chars": 7, "text": "老年患者减量。"},
             ],
         }
         paths = {
             "dosage.md": "p/dosage.md",
             "contraindications.md": "p/contraindications.md",
-            "precautions.md": "p/precautions.md",
+            "geriatric.md": "p/geriatric.md",
             labels.LABEL_METADATA_NAME: "p/label.json",
         }
         shown, _warnings = labels.format_label_read(chained, paths, ["dosage"], 30_000)
         by_section = {entry["section"]: entry for entry in shown["sections"]}
         self.assertIn("text", by_section["contraindications"])
-        self.assertIn("text", by_section["precautions"])
-        self.assertEqual(by_section["precautions"]["includedBecause"], "cross_referenced")
-        self.assertEqual(by_section["precautions"]["crossReferencedBy"], ["contraindications"])
+        self.assertIn("text", by_section["geriatric"], "a section no companion rule names arrives only through the cross-reference")
+        self.assertEqual(by_section["geriatric"]["includedBecause"], "cross_referenced")
+        self.assertEqual(by_section["geriatric"]["crossReferencedBy"], ["contraindications"])
 
     @settings(max_examples=100, deadline=None)
     @given(
@@ -770,19 +704,11 @@ class LabelSafetySectionsAndRenalBoundsTests(unittest.TestCase):
         stop=st.integers(min_value=5, max_value=30),
         target=st.sampled_from(("禁忌", "注意事项", "老年用药", "药物相互作用")),
     )
-    def test_extracted_renal_passages_are_always_exact_substrings_and_cross_refs_resolve_cleanly(self, lo, span, stop, target):
+    def test_cross_references_resolve_cleanly(self, lo, span, stop, target):
         hi = lo + span
         dosage_text = f"成人常用量每次10mg。肌酐清除率{lo}-{hi} mL/min减半；CrCl<{stop} mL/min停用（参见【{target}】）。"
         refs = labels.section_cross_references("dosage", dosage_text)
         self.assertEqual(refs, [labels.section_slug(target)])
-        sections = [{"section": "dosage", "title": "用法用量", "sectionId": "label:国药准字H20990099#dosage", "text": dosage_text}]
-        renal = labels.extract_renal_dosing(sections, {"dosage.md": ".evimed-sources/drug-labels/x/dosage.md"})
-        self.assertEqual(renal["status"], "present")
-        self.assertTrue(renal["passages"])
-        for passage in renal["passages"]:
-            self.assertIn(passage["text"], dosage_text)
-        self.assertEqual(renal["lowestClearanceBound"]["operator"], "<")
-        self.assertEqual(renal["lowestClearanceBound"]["value"], stop)
 
 
 if __name__ == "__main__":

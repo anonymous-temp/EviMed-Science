@@ -84,8 +84,14 @@ SECTION_ALIASES = {
 # The sections a label is judged complete by when two copies of one approval
 # number disagree.
 CORE_SECTIONS = ("indications", "dosage", "adverse-reactions", "contraindications", "precautions", "interactions")
-# Clinical sections whose partial reads always carry 【禁忌】 beside them when present.
-SAFETY_COMPANION_TRIGGERS = frozenset({"indications", "dosage"})
+# A partial read of a clinical section carries the label's own safety sections beside it when present:
+# 【禁忌】 with 【适应症】 or 【用法用量】, and 【注意事项】 with 【用法用量】, where NMPA labels put the
+# renal, hepatic and dialysis limits a dose statement depends on (repair-list-1216 #13, #14). The choice is
+# by section, the label's document structure; nothing classifies the prose.
+SAFETY_COMPANIONS = {
+    "indications": ("contraindications",),
+    "dosage": ("contraindications", "precautions"),
+}
 # Order in which the reply text budget is allocated across eligible sections so
 # safety-critical sections are never starved by a long adverse-reactions or
 # pharmacology dump; the returned sections list still keeps canonical SECTIONS order.
@@ -109,58 +115,12 @@ BUDGET_PRIORITY = (
     "shelf-life",
 )
 BUDGET_RANK = {slug: index for index, slug in enumerate(BUDGET_PRIORITY)}
-# Clinical sections scanned for verbatim renal dosing and stop-boundary passages.
-RENAL_SECTIONS = ("dosage", "contraindications", "precautions", "geriatric", "pharmacokinetics")
-MAX_RENAL_PASSAGES = 12
-MAX_RENAL_TEXT_CHARS = 4_000
 # Cap inline duplication in the top-level contraindications field so a giant
 # contraindications section cannot double-spend the reply budget near the
 # kernel's ~50,000-character tool-answer cut.
 MAX_CONTRAINDICATIONS_INLINE_CHARS = 6_000
 
 _SECTION_BRACKET_REF = re.compile(r"[【\[]([^【】\[\]\n]{1,24})[】\]]")
-_RENAL_TERM = re.compile(
-    r"(?:内生)?肌酐清除率|肾小球滤过率|血(?:清)?肌酐|肾功能(?:不全|损害|受损|减退|障碍|异常|衰竭)"
-    r"|肾损害|肾衰竭|肾衰|终末期肾病|尿毒症|(?:血液|腹膜)?透析"
-    r"|\b(?:CrCl|CLcr|Ccr|eGFR|GFR|SCr|ESRD)\b"
-    r"|\b(?:creatinine\s+clearance|serum\s+creatinine|glomerular\s+filtration\s+rate"
-    r"|renal\s+(?:impairment|insufficiency|failure|dysfunction)|end[- ]stage\s+renal|(?:hemo|peritoneal\s+)?dialysis)\b",
-    re.I,
-)
-_DIALYSIS_TERM = re.compile(
-    r"(?:血液|腹膜)?透析|终末期肾病|\b(?:ESRD|end[- ]stage\s+renal|(?:hemo|peritoneal\s+)?dialysis)\b",
-    re.I,
-)
-_RENAL_UNIT = (
-    r"(?:mL\s*/\s*\(?min\s*(?:/|·|\*)\s*1\.73\s*(?:m(?:\^?2|²)|㎡)\)?|"
-    r"mL\s*/\s*(?:min|分钟|分)|mg\s*/\s*dL|[μµu]mol\s*/\s*L)"
-)
-_RENAL_RANGE_RE = re.compile(
-    r"(?P<lo_op>>=|≥|≧|>|＞)?\s*(?P<lo>\d+(?:\.\d+)?)(?:\s*(?P<lo_unit>%s))?"
-    r"\s*(?:[-~～—–－]|至|到|\bto\b)\s*(?P<hi_op><=|≤|≦|<|＜)?\s*(?P<hi>\d+(?:\.\d+)?)\s*(?P<unit>%s)"
-    % (_RENAL_UNIT, _RENAL_UNIT),
-    re.I,
-)
-_NON_CREATININE_ANALYTE_RE = re.compile(
-    r"胆红素|尿酸|血糖|血钾|血钠|血钙|胆固醇|甘油三酯|白蛋白|血红蛋白"
-    r"|\b(?:bilirubin|uric\s+acid|glucose|cholesterol|triglyceride|albumin|hemoglobin|potassium|sodium|calcium)\b",
-    re.I,
-)
-_FLOW_RATE_RE = re.compile(
-    r"滴注|输注|静滴|静推|静脉|滴速|速率|速度|流量|\b(?:infusion|rate|flow)\b",
-    re.I,
-)
-_RENAL_PREFIX_BOUND_RE = re.compile(
-    r"(?P<op><=|>=|≤|≥|≦|≧|<|>|＜|＞|小于等于|大于等于|不超过|不低于|低于|小于|不足|高于|大于|超过)"
-    r"\s*(?P<val>\d+(?:\.\d+)?)\s*(?P<unit>%s)" % _RENAL_UNIT,
-    re.I,
-)
-_RENAL_SUFFIX_BOUND_RE = re.compile(
-    r"(?P<val>\d+(?:\.\d+)?)\s*(?P<unit>%s)\s*(?P<op>以下|以上)" % _RENAL_UNIT,
-    re.I,
-)
-_SENTENCE_END_RE = re.compile(r"[。！？]|(?<!\d)\.(?!\d)(?=\s|$)")
-
 _CJK = "%s-%s" % (chr(0x3400), chr(0x9FFF))
 _CJK_RUN = re.compile("[%s]+" % _CJK)
 _SCRIPT_BOUNDARY = re.compile("(?<=[%s])(?=[^%s])|(?<=[^%s])(?=[%s])" % (_CJK, _CJK, _CJK, _CJK))
@@ -664,7 +624,7 @@ def capture_artifacts(label: dict) -> dict[str, bytes]:
 
 
 # ---------------------------------------------------------------------------
-# Structured presentation: cross-references, contraindications, renal bounds
+# Structured presentation: cross-references, contraindications and safety companions
 # ---------------------------------------------------------------------------
 def section_cross_references(source_slug: str, text: str) -> list[str]:
     """Canonical section slugs explicitly pointed to as 【<heading>】 or [<heading>] inside text."""
@@ -674,253 +634,6 @@ def section_cross_references(source_slug: str, text: str) -> list[str]:
         if target is not None and target != source_slug and target not in found:
             found.append(target)
     return sorted(found, key=lambda slug: SECTION_ORDER[slug])
-
-
-def _sentence_spans(text: str) -> list[tuple[int, int]]:
-    """Exact (start, end) spans of lines/sentences in text, keeping semicolon-joined clauses intact."""
-    spans = []
-    for line_match in re.finditer(r"[^\n]+", text):
-        line_start = line_match.start()
-        line = line_match.group(0)
-        cursor = 0
-        for end_match in _SENTENCE_END_RE.finditer(line):
-            end = end_match.end()
-            segment = line[cursor:end]
-            left = len(segment) - len(segment.lstrip())
-            right = len(segment.rstrip())
-            if right > left:
-                spans.append((line_start + cursor + left, line_start + cursor + right))
-            cursor = end
-        if cursor < len(line):
-            segment = line[cursor:]
-            left = len(segment) - len(segment.lstrip())
-            right = len(segment.rstrip())
-            if right > left:
-                spans.append((line_start + cursor + left, line_start + cursor + right))
-    return spans
-
-
-def _parse_number(raw: str) -> int | float:
-    value = float(raw)
-    return int(value) if value.is_integer() else value
-
-
-def _normalize_unit(raw: str) -> str:
-    compact = re.sub(r"\s+", "", unicodedata.normalize("NFKC", raw)).casefold()
-    if "1.73" in compact:
-        return "mL/min/1.73m2"
-    if compact in ("ml/min", "ml/分", "ml/分钟"):
-        return "mL/min"
-    if compact == "mg/dl":
-        return "mg/dL"
-    return "umol/L"
-
-
-def _normalize_operator(raw: str) -> str:
-    op = unicodedata.normalize("NFKC", raw).strip()
-    mapping = {
-        "<": "<", "<=": "<=", "≤": "<=", "≦": "<=",
-        ">": ">", ">=": ">=", "≥": ">=", "≧": ">=",
-        "低于": "<", "小于": "<", "不足": "<",
-        "小于等于": "<=", "不超过": "<=", "以下": "<=",
-        "高于": ">", "大于": ">", "超过": ">",
-        "大于等于": ">=", "不低于": ">=", "以上": ">=",
-    }
-    return mapping[op]
-
-
-def _clearance_measure(window: str) -> str | None:
-    if re.search(r"\beGFR\b|肾小球滤过率", window, re.I):
-        return "eGFR"
-    if re.search(r"\bGFR\b", window, re.I):
-        return "GFR"
-    if re.search(r"肌酐清除率|\b(?:CrCl|CLcr|Ccr)\b|creatinine\s+clearance", window, re.I):
-        return "CrCl"
-    return None
-
-
-def _infer_renal_measure(context: str, unit: str, snippet_clearance: str | None = None) -> str | None:
-    tail = context[-40:]
-    clause = re.split(r"[,，。；;（(\n]", tail)[-1]
-    if unit == "mL/min/1.73m2":
-        return _clearance_measure(clause) or _clearance_measure(tail) or "eGFR"
-    if unit in ("mg/dL", "umol/L"):
-        if _NON_CREATININE_ANALYTE_RE.search(clause):
-            return None
-        for window in (clause, tail):
-            if re.search(r"血(?:清)?肌酐|肌酐|\bSCr\b|creatinine", window, re.I):
-                return "SCr"
-        return None
-    if _FLOW_RATE_RE.search(clause):
-        return None
-    return _clearance_measure(clause) or _clearance_measure(tail) or snippet_clearance
-
-
-def extract_renal_thresholds(section: str, section_identifier: str, text: str) -> list[dict]:
-    """Deterministically parse unit-anchored renal ranges and bounds from a verbatim passage."""
-    covered: list[tuple[int, int]] = []
-    hits: list[tuple[int, dict]] = []
-    snippet_clearance = _clearance_measure(text)
-
-    def overlaps(start: int, end: int) -> bool:
-        return any(not (end <= left or start >= right) for left, right in covered)
-
-    for match in _RENAL_RANGE_RE.finditer(text):
-        start, end = match.span()
-        unit = _normalize_unit(match.group("unit"))
-        lo_unit = match.group("lo_unit")
-        if lo_unit and _normalize_unit(lo_unit) != unit:
-            continue
-        measure = _infer_renal_measure(text[:start], unit, snippet_clearance)
-        if measure is None:
-            continue
-        lo, hi = _parse_number(match.group("lo")), _parse_number(match.group("hi"))
-        lo_op = _normalize_operator(match.group("lo_op")) if match.group("lo_op") else None
-        hi_op = _normalize_operator(match.group("hi_op")) if match.group("hi_op") else None
-        if lo > hi:
-            lo, hi = hi, lo
-            lo_op, hi_op = None, None
-        covered.append((start, end))
-        entry = {
-            "kind": "range",
-            "measure": measure,
-            "min": lo,
-            "max": hi,
-            "unit": unit,
-            "section": section,
-            "sectionId": section_identifier,
-            "raw": match.group(0).strip(),
-        }
-        if lo_op == ">":
-            entry["minExclusive"] = True
-        if hi_op == "<":
-            entry["maxExclusive"] = True
-        hits.append((start, entry))
-
-    for pattern in (_RENAL_PREFIX_BOUND_RE, _RENAL_SUFFIX_BOUND_RE):
-        for match in pattern.finditer(text):
-            start, end = match.span()
-            if overlaps(start, end):
-                continue
-            unit = _normalize_unit(match.group("unit"))
-            measure = _infer_renal_measure(text[:start], unit, snippet_clearance)
-            if measure is None:
-                continue
-            value = _parse_number(match.group("val"))
-            operator = _normalize_operator(match.group("op"))
-            covered.append((start, end))
-            hits.append((start, {
-                "kind": "bound",
-                "measure": measure,
-                "operator": operator,
-                "value": value,
-                "unit": unit,
-                "section": section,
-                "sectionId": section_identifier,
-                "raw": match.group(0).strip(),
-            }))
-
-    hits.sort(key=lambda item: item[0])
-    deduped, seen = [], set()
-    for _pos, entry in hits:
-        key = (
-            entry["kind"], entry["measure"], entry.get("operator"),
-            entry.get("min"), entry.get("max"), entry.get("minExclusive"), entry.get("maxExclusive"),
-            entry.get("value"), entry["unit"], entry["section"],
-        )
-        if key not in seen:
-            seen.add(key)
-            deduped.append(entry)
-    return deduped
-
-
-def _has_renal_threshold(sentence: str) -> bool:
-    return bool(
-        _RENAL_RANGE_RE.search(sentence)
-        or _RENAL_PREFIX_BOUND_RE.search(sentence)
-        or _RENAL_SUFFIX_BOUND_RE.search(sentence)
-    )
-
-
-def extract_renal_dosing(sections: list[dict], paths: dict[str, str]) -> dict:
-    """Verbatim renal dosing and stop-boundary passages across clinical label sections."""
-    by_slug = {entry["section"]: entry for entry in sections}
-    checked = [slug for slug in RENAL_SECTIONS if slug in by_slug]
-    passages = []
-    thresholds = []
-    sections_with_guidance = []
-    dialysis_mentioned = False
-    truncated = False
-    total_chars = 0
-
-    for slug in checked:
-        entry = by_slug[slug]
-        text = entry.get("text") or ""
-        spans = _sentence_spans(text)
-        selected = set()
-        for index, (start, end) in enumerate(spans):
-            sentence = text[start:end]
-            if _RENAL_TERM.search(sentence) or (index - 1 in selected and _has_renal_threshold(sentence)):
-                selected.add(index)
-                if sentence.endswith((":", "：")) and index + 1 < len(spans):
-                    selected.add(index + 1)
-        if not selected:
-            continue
-        sections_with_guidance.append(slug)
-        merged: list[tuple[int, int]] = []
-        for index in sorted(selected):
-            start, end = spans[index]
-            if merged and index - 1 in selected:
-                prev_start, _prev_end = merged[-1]
-                merged[-1] = (prev_start, end)
-            else:
-                merged.append((start, end))
-        artifact_path = paths.get("%s.md" % slug)
-        for start, end in merged:
-            snippet = text[start:end]
-            if _DIALYSIS_TERM.search(snippet):
-                dialysis_mentioned = True
-            thresholds.extend(extract_renal_thresholds(slug, entry["sectionId"], snippet))
-            if len(passages) < MAX_RENAL_PASSAGES and total_chars + len(snippet) <= MAX_RENAL_TEXT_CHARS:
-                passage = {
-                    "section": slug,
-                    "title": entry["title"],
-                    "sectionId": entry["sectionId"],
-                    "text": snippet,
-                }
-                if artifact_path:
-                    passage["artifactPath"] = artifact_path
-                passages.append(passage)
-                total_chars += len(snippet)
-            else:
-                truncated = True
-
-    lower_bounds = [
-        item for item in thresholds
-        if item["kind"] == "bound" and item["measure"] in ("CrCl", "eGFR", "GFR") and item["operator"] in ("<", "<=")
-    ]
-    lowest_clearance = min(
-        lower_bounds,
-        key=lambda item: (item["value"], 0 if item["operator"] == "<" else 1, BUDGET_RANK.get(item["section"], 99)),
-    ) if lower_bounds else None
-
-    result: dict = {
-        "status": "present" if sections_with_guidance else "not_found_in_label_sections",
-        "sectionsChecked": checked,
-        "sectionsWithRenalGuidance": sections_with_guidance,
-        "passages": passages,
-        "thresholds": thresholds,
-        "lowestClearanceBound": lowest_clearance,
-        "dialysisMentioned": dialysis_mentioned,
-    }
-    if truncated:
-        result["passagesTruncated"] = True
-    if thresholds and lowest_clearance is None:
-        result["boundaryNote"] = (
-            "Numeric renal thresholds appear in this label snapshot without an explicit lower clearance boundary "
-            "(e.g., CrCl/eGFR < cutoff); verify severe renal impairment and dialysis stop boundaries in the full current label."
-        )
-    return result
 
 
 def format_label_read(
@@ -942,9 +655,11 @@ def format_label_read(
     else:
         seed = [slug for slug in requested if slug in present]
         eligible = set(seed)
-        if set(requested) & SAFETY_COMPANION_TRIGGERS and "contraindications" in present and "contraindications" not in eligible:
-            eligible.add("contraindications")
-            extra_reasons.setdefault("contraindications", set()).add("safety_companion")
+        for slug in requested:
+            for companion in SAFETY_COMPANIONS.get(slug, ()):
+                if companion in present and companion not in eligible:
+                    eligible.add(companion)
+                    extra_reasons.setdefault(companion, set()).add("safety_companion")
 
     for slug in sorted(eligible, key=lambda name: SECTION_ORDER.get(name, len(SECTION_ORDER))):
         for target in section_cross_references(slug, present[slug].get("text") or ""):
@@ -1032,7 +747,6 @@ def format_label_read(
         "currentLabelVerified": False,
         "sections": sections,
         "contraindications": contraindications,
-        "renalDosing": extract_renal_dosing(label["sections"], paths),
         "labelFile": paths[LABEL_METADATA_NAME],
     }
     missing = [section for section in requested if section not in present]
