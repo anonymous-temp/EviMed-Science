@@ -40,12 +40,15 @@ export async function selectPersonalSkillMounts({ service, user, project, maxSki
   }
   // A saved disabled id that no longer names a skill the platform ships (or one that became required) is published as
   // nothing and reported: a generation never carries an id its runtime proof could not find to restrict.
-  const known = typeof service.platformSkillIds === "function" ? await service.platformSkillIds(user) : null;
-  const { disabled, stale } = currentDisabledPlatformSkills(selected.payload.disabledPlatformSkills ?? [], known);
+  const disabledRaw = selected.payload.disabledPlatformSkills ?? [];
+  const known = disabledRaw.length > 0 && typeof service.platformSkillIds === "function" ? await service.platformSkillIds(user) : null;
+  const { disabled, stale } = currentDisabledPlatformSkills(disabledRaw, known);
   for (const platformSkillId of stale) findings.push({ platformSkillId, code: "platform_skill_stale" });
   // Selection changes during asynchronous validation are not silently published under the earlier digest.
-  const current = await service.projectSelections(user, project, { activation: false });
-  if (current.revision !== selected.revision) throw new HttpError(409, "product_revision_conflict", "Project skills changed before preparation finished.");
+  if (selected.payload.skills.length > 0 || disabledRaw.length > 0) {
+    const current = await service.projectSelections(user, project, { activation: false });
+    if (current.revision !== selected.revision) throw new HttpError(409, "product_revision_conflict", "Project skills changed before preparation finished.");
+  }
   return { selectionRevision: selected.revision, skills, findings, instructionBytes: bytes,
     platformSkills: { disabled, disabledPlugins: selected.payload.disabledBuiltinPlugins ?? [] } };
 }
