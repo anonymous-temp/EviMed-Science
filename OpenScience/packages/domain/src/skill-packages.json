@@ -5651,11 +5651,11 @@
       "origin": "office",
       "source": {"kind":"release"},
       "licence": {"id":"MIT","basis":"inventory"},
-      "digest": "sha256:d7c303b068330895e9cd55f415b0b5b1f7718522c30fc2fd2c8e7c19f0d22c6e",
+      "digest": "sha256:ed1f267d7ef1162352d37b7ab9c0841e57448c13b6ff25c6dc40c63cb0060b11",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"scripts/create_xlsx.py","sha256":"6035b7d828d9efe7c5cd8eee9b473705db449fe2256841a88d98ea7de417107c"},
-        {"path":"scripts/xlsx_tool.py","sha256":"7825dff50fe5893f60dbb0b8c6fcd1a07c19983921a3d53774d8c31c9fd7adb6"}
+        {"path":"scripts/xlsx_tool.py","sha256":"fce6b5db8ea7eaa105bf4dc546b54ac50a4658e5388788fca0cd0d842536d8af"}
       ],
       "dependencies": [
         {

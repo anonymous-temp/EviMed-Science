@@ -5416,6 +5416,19 @@
   "test": "evals/statistical-analysis/test_methods_reference.py::test_group_and_category_shares_emit_n_denominator_and_percent_counterexample_and_control",
   "note": "Emits exact {n, denominator, proportion, percent} shares in analysis_methods.py (groupShares/totalN in compare_groups, rowShares/cellShares in contingency_test, outcomeShares in logistic_regression, groupShares/eventShares in kaplan_meier, per-group shares in log_rank, eventShares in cox_regression) and categoryShares in curated statistical-analysis execute_skill.py, updates statistical-analysis SKILL.md and references/execution.md minimally to read reply and report shares from executed output, and covers absent/mis-derived share counterexamples plus positive controls.",
   "class": "statistics"
+ },
+ {
+  "id": "OFFICE-1218-XLSX-FORMAT-REPORT",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(office): report per-sheet header row, empty label cells and formulas in xlsx checkers",
+  "source": [
+   "R3-controls.md G04 (repair-list-1216 #17): candidate make_budget.py wrote 1月 data one row early and overwrote the row-4 column headers, failing xlsx_budget ('no profit label') while existing xlsx_tool.py and office_check.py checks passed without reporting the actual header row, empty label cells or formula cells."
+  ],
+  "kind": "property",
+  "test": "runtime/skills/office/shared/test_office_flows.py::test_xlsx_format_report_catches_overwritten_headers_and_empty_labels_with_positive_control",
+  "note": "Adds deterministic stdlib OOXML per-sheet structure reporting (rows, columns, header_row with text/numeric/formula counts and values, empty_label_cells, formula_count, and bounded head+tail formula_cells) to runtime/skills/office/shared/office_check.py and shares it in runtime/skills/office/xlsx/scripts/xlsx_tool.py scan() (used by both check and recalc) without adding any blocking rule or prose rule. Covered by overwritten-header and missing-label counterexamples plus intact-table, empty-sheet and 5000-row bounded controls.",
+  "class": "parsing"
  }
  ]
 }

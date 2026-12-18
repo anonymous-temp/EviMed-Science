@@ -158,6 +158,114 @@ class StructuralChecker(Workdir):
         sheets = office_kit.check(fixtures.make_sales(self.dir / "sales.xlsx", rows=20))[0]["summary"]["sheets"]
         self.assertEqual(sheets[0]["name"], "Data")
 
+    def test_xlsx_format_report_catches_overwritten_headers_and_empty_labels_with_positive_control(self) -> None:
+        import xlsxwriter
+        import office_check
+
+        # Counterexample 1: data written one row early overwrites the row-4 headers.
+        overwritten = self.dir / "overwritten-headers.xlsx"
+        wb = xlsxwriter.Workbook(str(overwritten))
+        ws = wb.add_worksheet("Summary")
+        ws.merge_range("A1:E1", "Quarterly Plan")
+        ws.merge_range("A2:E2", "Placeholder figures in thousands")
+        for col, label in enumerate(["Period", "Income", "Cost A", "Cost B", "Net"]):
+            ws.write(3, col, label)
+        for idx, (inc, ca, cb) in enumerate([(100, 40, 15), (110, 42, 18), (120, 45, 20)]):
+            r = 3 + idx  # off-by-one: overwrites row 4 (0-indexed row 3)
+            ws.write(r, 0, f"P{idx + 1}")
+            ws.write_number(r, 1, inc)
+            ws.write_number(r, 2, ca)
+            ws.write_number(r, 3, cb)
+            ws.write_formula(r, 4, f"=B{r + 1}-C{r + 1}-D{r + 1}")
+        ws.write(6, 0, "Total")
+        for col, letter in [(1, "B"), (2, "C"), (3, "D"), (4, "E")]:
+            ws.write_formula(6, col, f"=SUM({letter}4:{letter}6)")
+        wb.close()
+
+        report, status = office_check.check(overwritten)
+        self.assertEqual((status, report["verdict"]), (0, "pass"))
+        sheet = report["summary"]["sheets"][0]
+        self.assertEqual(sheet["name"], "Summary")
+        self.assertEqual(sheet["header_row"]["row"], 4)
+        self.assertIs(sheet["header_row"]["all_text"], False)
+        self.assertEqual(sheet["header_row"]["text_cells"], 1)
+        self.assertEqual(sheet["header_row"]["numeric_cells"], 3)
+        self.assertEqual(sheet["header_row"]["formula_cells"], 1)
+        self.assertEqual(sheet["header_row"]["values"]["E4"], "=B4-C4-D4")
+        self.assertEqual(sheet["formula_count"], 7)
+        self.assertIn({"cell": "E4", "formula": "=B4-C4-D4"}, sheet["formula_cells"])
+        self.assertIn({"cell": "E7", "formula": "=SUM(E4:E6)"}, sheet["formula_cells"])
+
+        tool_report = json.loads(run(XLSX, "check", overwritten).stdout)
+        self.assertEqual(tool_report["sheets"][0]["header_row"], sheet["header_row"])
+        self.assertEqual(tool_report["sheets"][0]["formula_cells"], sheet["formula_cells"])
+
+        # Counterexample 2: missing column header (E4) and unlabeled totals row (A7).
+        missing_labels = self.dir / "missing-labels.xlsx"
+        wb = xlsxwriter.Workbook(str(missing_labels))
+        ws = wb.add_worksheet("Summary")
+        ws.merge_range("A1:E1", "Quarterly Plan")
+        for col, label in enumerate(["Period", "Income", "Cost A", "Cost B"]):
+            ws.write(3, col, label)  # E4 intentionally omitted
+        for idx, (inc, ca, cb) in enumerate([(100, 40, 15), (110, 42, 18)]):
+            r = 4 + idx
+            ws.write(r, 0, f"P{idx + 1}")
+            ws.write_number(r, 1, inc)
+            ws.write_number(r, 2, ca)
+            ws.write_number(r, 3, cb)
+            ws.write_formula(r, 4, f"=B{r + 1}-C{r + 1}-D{r + 1}")
+        for col, letter in [(1, "B"), (2, "C"), (3, "D"), (4, "E")]:
+            ws.write_formula(6, col, f"=SUM({letter}5:{letter}6)")  # A7 intentionally omitted
+        wb.close()
+
+        missing_report, status = office_check.check(missing_labels)
+        self.assertEqual((status, missing_report["verdict"]), (0, "pass"))
+        self.assertEqual(missing_report["summary"]["sheets"][0]["empty_label_cells"], ["E4", "A7"])
+        tool_missing = json.loads(run(XLSX, "check", missing_labels).stdout)
+        self.assertEqual(tool_missing["sheets"][0]["empty_label_cells"], ["E4", "A7"])
+
+        # Positive control: intact header row, labeled rows, formulas, plus an empty second sheet.
+        clean = self.dir / "clean-plan.xlsx"
+        wb = xlsxwriter.Workbook(str(clean))
+        ws = wb.add_worksheet("Summary")
+        ws.merge_range("A1:E1", "Quarterly Plan")
+        ws.merge_range("A2:E2", "Placeholder figures in thousands")
+        for col, label in enumerate(["Period", "Income", "Cost A", "Cost B", "Net"]):
+            ws.write(3, col, label)
+        for idx, (inc, ca, cb) in enumerate([(100, 40, 15), (110, 42, 18)]):
+            r = 4 + idx
+            ws.write(r, 0, f"P{idx + 1}")
+            ws.write_number(r, 1, inc)
+            ws.write_number(r, 2, ca)
+            ws.write_number(r, 3, cb)
+            ws.write_formula(r, 4, f"=B{r + 1}-C{r + 1}-D{r + 1}")
+        ws.write(6, 0, "Total")
+        for col, letter in [(1, "B"), (2, "C"), (3, "D"), (4, "E")]:
+            ws.write_formula(6, col, f"=SUM({letter}5:{letter}6)")
+        wb.add_worksheet("Notes")
+        wb.close()
+
+        clean_report, status = office_check.check(clean)
+        self.assertEqual((status, clean_report["verdict"]), (0, "pass"))
+        summary_sheet, empty_sheet = clean_report["summary"]["sheets"]
+        self.assertEqual(summary_sheet["header_row"]["row"], 4)
+        self.assertIs(summary_sheet["header_row"]["all_text"], True)
+        self.assertEqual(summary_sheet["header_row"]["text_cells"], 5)
+        self.assertEqual(summary_sheet["header_row"]["numeric_cells"], 0)
+        self.assertEqual(summary_sheet["header_row"]["formula_cells"], 0)
+        self.assertEqual(summary_sheet["header_row"]["values"]["E4"], "Net")
+        self.assertEqual(summary_sheet["empty_label_cells"], [])
+        self.assertEqual(summary_sheet["formula_count"], 6)
+        self.assertEqual(empty_sheet, {
+            "name": "Notes",
+            "rows": 0,
+            "columns": 0,
+            "header_row": None,
+            "empty_label_cells": [],
+            "formula_count": 0,
+            "formula_cells": [],
+        })
+
 
 class XlsxFlows(Workdir):
     def setUp(self) -> None:
@@ -188,8 +296,16 @@ class XlsxFlows(Workdir):
     def test_a_workbook_with_formulas_but_no_results_is_reported(self) -> None:
         done = run(XLSX, "check", self.add_column_and_totals())
         self.assertEqual(done.returncode, 1)
-        self.assertEqual(json.loads(done.stdout)["formulas"], 5002)
-        self.assertTrue(json.loads(done.stdout)["without_result"])
+        report = json.loads(done.stdout)
+        self.assertEqual(report["formulas"], 5002)
+        self.assertTrue(report["without_result"])
+        sheet = report["sheets"][0]
+        self.assertEqual(sheet["header_row"]["row"], 1)
+        self.assertIs(sheet["header_row"]["all_text"], True)
+        self.assertEqual(sheet["empty_label_cells"], [])
+        self.assertEqual(len(sheet["formula_cells"]), 25)
+        self.assertEqual(sheet["formula_cells"][0], {"cell": "F2", "formula": "=D2*E2"})
+        self.assertEqual(sheet["formula_cells"][-1], {"cell": "F5002", "formula": "=SUM(F2:F5001)"})
 
     @needs_kit
     def test_formulas_are_recalculated_and_stay_formulas(self) -> None:
