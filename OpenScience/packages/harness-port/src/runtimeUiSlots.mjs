@@ -24,7 +24,12 @@
  * `conversation.session.header.views.actions` and `sidebar.right.tab.guide.actions`, which only the
  * kernel's `entry-customization` row (hidden by the hosted profile) occupies.
  * `dsh-client-connection`, which provides `connection`, now serves the browser
- * `lib/client.browser.js` through its `./client` export instead of `lib/client.js`. Three rules of that registry decide whether an occupant
+ * `lib/client.browser.js` through its `./client` export instead of `lib/client.js`. At 0.3.0-rc.4
+ * (2026-12-18) every client package declaring or occupying a slot below was diffed against 0.3.0-rc.2:
+ * all layout, conversation, chat, sidebar-right, documentpreview, renderer and model-selection bundles
+ * are byte-identical, `ui-sidebar` changed only its build version string, and `ui-tool` changed only
+ * `terminal-card-model.ts` (`shellCall`). The slot catalog added only `app-cast.overlay` and a CUA
+ * `FirstUseNotice` entry on `conversation.composer`, both under disabled `ui-cua`/`cua-runtime` rows. Three rules of that registry decide whether an occupant
  * appears at all, and each has already cost this codebase a shipped no-op:
  *
  *  - A list slot takes `options.id`; a keyed slot takes `options.key`; a chain
@@ -58,7 +63,7 @@
  */
 
 /** The kernel client version these contracts were read from. */
-export const RUNTIME_UI_KERNEL_PIN = '0.3.0-rc.2';
+export const RUNTIME_UI_KERNEL_PIN = '0.3.0-rc.4';
 
 /** Public keyed body/title cell registered by the pinned sidebar-browser client. */
 export const RUNTIME_UI_NATIVE_BROWSER_KEY = '@deepseek-ai/dsh-client-ui-sidebar-browser';

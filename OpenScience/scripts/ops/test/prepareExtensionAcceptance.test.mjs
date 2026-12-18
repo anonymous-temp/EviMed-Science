@@ -70,7 +70,7 @@ test('the SDK fixture runs the Node line the pinned kernel requires, by digest o
   const ref=ACCEPTANCE_SDK_NODE_BASES[platform],[major,minor]=ref.match(/^node:(\d+)\.(\d+)\.\d+-bookworm-slim@sha256:[a-f0-9]{64}$/).slice(1).map(Number);
   assert(major>24||(major===24&&minor>=22),ref);
  }
- assert.equal(deps.dsh.version,'0.3.0-rc.2','move this base with the kernel pin');
+ assert.equal(deps.dsh.version,'0.3.0-rc.4','move this base with the kernel pin');
 });
 test('a base the daemon holds under neither name is pulled from Docker Hub, then from the mirror',async()=>{
  const pinned=ACCEPTANCE_SDK_NODE_BASES['linux/amd64'],mirror='docker.m.daocloud.io/library/'+pinned,held=new Set(),pulls=[];

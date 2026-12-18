@@ -342,3 +342,12 @@ test("the methods 0.2.0 added to the wire are classified, and the proxy's own de
   // Open on purpose: the page's own question dialog answers through it, and it is the one write a browser is meant to make.
   assert.ok(!RUNTIME_UI_DENIED_NAMESPACES.includes("userQuestions"));
 });
+
+test("the blocking-timeout methods 0.3.0 added to userQuestions are denied to the adapter and open to owner frames", () => {
+  const classified = new Set([...SEAMS.wire.unary, ...SEAMS.wire.denied]);
+  for (const method of ["userQuestions/holdTimeout", "userQuestions/watchTimeout"]) {
+    assert.ok(classified.has(method), `${method} is shipped by the pinned kernel and unclassified`);
+    assert.ok(!SEAMS.wire.unary.includes(method), `${method} would be callable by the control plane's adapter`);
+    assert.ok(!isDeniedRuntimeUiMethod(method), `${method} should stay open on owner frames for blocking question countdowns`);
+  }
+});
