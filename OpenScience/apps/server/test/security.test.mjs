@@ -593,3 +593,38 @@ test("the details vocabulary is declared once and both sides read that declarati
     assert.ok(errorDetailShapes[code], `${code} must be able to name the ceiling it refused on`);
   }
 });
+
+test("directorySize ignores interior symlinks, refuses a symlinked root, handles deep trees and enforces maxEntries", async () => {
+  const base = await mkdtemp(path.join(tmpdir(), "os-dirsize-bounds-"));
+  try {
+    const root = path.join(base, "tree");
+    const outside = path.join(base, "outside");
+    await mkdir(outside, { recursive: true });
+    await writeFile(path.join(outside, "big.bin"), Buffer.alloc(8192));
+
+    // Build a 40-level nested tree (beyond the parent-FD depth cap of 32) plus an interior symlink.
+    let current = root;
+    for (let depth = 0; depth < 40; depth += 1) {
+      current = path.join(current, `d${depth}`);
+    }
+    await mkdir(current, { recursive: true });
+    await writeFile(path.join(root, "top.txt"), "a".repeat(123));
+    await writeFile(path.join(current, "leaf.txt"), "b".repeat(456));
+    await symlink(outside, path.join(root, "escape-link"));
+
+    assert.equal(await directorySize(root, { maxEntries: 200 }), 123 + 456);
+    await assert.rejects(
+      () => directorySize(root, { maxEntries: 10 }),
+      (error) => error instanceof HttpError && error.status === 413 && error.code === "project_scan_too_large",
+    );
+
+    const linkedRoot = path.join(base, "linked-root");
+    await symlink(root, linkedRoot);
+    await assert.rejects(
+      () => directorySize(linkedRoot, { maxEntries: 200 }),
+      (error) => error instanceof HttpError && error.status === 403 && error.code === "path_forbidden",
+    );
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});

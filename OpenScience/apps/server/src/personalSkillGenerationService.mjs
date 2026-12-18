@@ -209,10 +209,10 @@ export class PersonalSkillGenerationService {
     this.database = database; this.config = config; this.skills = skillService; this.plugins = pluginService
     this.resolveUser = resolveUser; this.identities = identities; this.ledgerBusy = ledgerBusy; this.documents = documents; this.jobs = jobs
   }
-  /** @param {any} project */
-  async current(project) {
-    const user = await this.resolveUser(project)
-    await this.skills.requireProject(user, project)
+  /** @param {any} project @param {any} [resolvedUser] */
+  async current(project, resolvedUser = null) {
+    const user = resolvedUser ?? await this.resolveUser(project)
+    if (!resolvedUser) await this.skills.requireProject(user, project)
     return this.documents.get(user.id, 'extension-generation', stateId(project))
   }
   /** A cold runtime must earn a new epoch-bound proof even when its immutable bytes did not change.
@@ -248,8 +248,8 @@ export class PersonalSkillGenerationService {
       effective: current?.payload.effective ?? null, lastGood: current?.payload.lastGood ?? null, runtimeGeneration: current?.payload.runtimeGeneration ?? null, phase: 'failed', error: 'personal_skill_apply_failed',
     }, { expectedRevision: current?.revision ?? 0, projectId: project.id })
   }
-  /** @param {any} user @param {any} project */
-  async reconcile(user, project) {
+  /** @param {any} user @param {any} project @param {{identity?:any}} [options] */
+  async reconcile(user, project, options = {}) {
     await this.skills.requireProject(user, project)
     await this.skills.initializeProject(user, project)
     if (!['docker', 'agentbay'].includes(String(this.config.runtimeProvider ?? 'docker'))) throw new HttpError(503, 'product_state_unavailable', 'Personal skill runtime mounting is unavailable for this provider.')
@@ -257,7 +257,7 @@ export class PersonalSkillGenerationService {
     const borrowedScope = this.plugins.borrowAdmission(`${user.id}:${project.id}`, client => this.plugins.scope(user, project, client))
     const scope = borrowedScope ? await borrowedScope : await this.database.transaction(client => this.plugins.scope(user, project, client))
     let trusted
-    try { trusted = await this.identities(project) }
+    try { trusted = options.identity ?? await this.identities(project) }
     catch {
       return this.database.transaction(client => this.database.withTransactionClient(client, async () => {
         const locked = await client.query(`SELECT revision FROM evimed_product.documents WHERE user_id=$1 AND kind='extension-defaults'
@@ -284,65 +284,33 @@ export class PersonalSkillGenerationService {
     const reference = { ownerHash: sha(user.id), projectHash: sha(project.id), generationHash }
     const root = personalGenerationRoot(this.config, reference)
     const files = []; const pins = []; let total = 0
+    /** @type {{ relative: string, target: string, mode: number, bytes: Buffer }[]} */
+    const staged = []
     const ownerRoot = path.join(this.config.dataDir, '.openscience', 'personal-skill-generations', reference.ownerHash)
     const owned = await openScopedDirectoryNoFollow(this.config.dataDir, ownerRoot, { create: true })
     await owned.handle.close()
     /** @param {string} relative @param {Buffer} bytes */
-    const publishImmutable = async (relative, bytes) => {
+    const stageFile = (relative, bytes) => {
       const target = path.join(root, filePath(relative, relative.startsWith('skills/')))
       const mode = relative.startsWith('skills/') ? 0o444 : 0o400
-      // Only the advisory lock is a database effect here. Rolling back this
-      // savepoint releases it as soon as the quota-checked bytes are on disk,
-      // even when project admission will stay open through kernel startup.
-      const write = () => this.database.transaction(async client => {
-        await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", ['evimed-personal-skill-storage'])
-        // Reusing an immutable generation consumes no new bytes, even at capacity.
-        let existing
-        try { existing = await openScopedFileNoFollow(this.config.dataDir, target) }
-        catch (error) { if (!['ENOENT', 'file_not_found'].includes(error.code)) throw error }
-        if (existing) {
-          try {
-            if (existing.stat.size !== bytes.length || !bytes.equals(await readStableFileHandle(existing.handle, existing.stat))) throw fail()
-            await existing.handle.chmod(mode)
-          }
-          finally { await existing.handle.close() }
-          return
-        }
-        await assertProjectCapacity({ baseDir: ownerRoot, maxBytes: 256 * 1024 * 1024 }, target, bytes.length, { maxProjectUsageScanEntries: scanBound(this.config?.maxProjectUsageScanEntries) })
-        const globalRoot = path.dirname(ownerRoot)
-        const extensionRoot = path.join(this.config.dataDir, '.openscience', 'extension-generations')
-        let extensionBytes = 0
-        try {
-          const companion = await openScopedDirectoryNoFollow(this.config.dataDir, extensionRoot)
-          await companion.handle.close()
-          extensionBytes = await directorySize(extensionRoot, { maxEntries: 50000 })
-        } catch (error) { if (!['ENOENT', 'file_not_found'].includes(error.code)) throw error }
-        const used = await directorySize(globalRoot, { maxEntries: 50000 })
-          + await directorySize(this.skills.artifacts.root, { maxEntries: 50000 }) + extensionBytes
-        const disk = await fs.statfs(globalRoot)
-        if (used + bytes.length > this.skills.artifacts.maxGlobalBytes || disk.bavail * disk.bsize < bytes.length + this.skills.artifacts.minFreeBytes) {
-          throw new HttpError(503, 'extension_storage_capacity', 'Personal skill generation is waiting for storage space.')
-        }
-        await writeFileExclusiveNoFollow(this.config.dataDir, target, bytes, { mode })
-        // A restrictive web-process umask must not make the selected projection
-        // unreadable to its distinct runtime UID. Clamp through the vetted FD.
-        const written = await openScopedFileNoFollow(this.config.dataDir, target)
-        try { await written.handle.chmod(mode) }
-        finally { await written.handle.close() }
-      }, { rollbackOnly: true })
-      try { await write() }
-      catch (error) {
-        if (error.code !== 'EEXIST') throw error
-        const existing = await openScopedFileNoFollow(this.config.dataDir, target)
-        try { if (existing.stat.size !== bytes.length || !bytes.equals(await readStableFileHandle(existing.handle, existing.stat))) throw fail() }
-        finally { await existing.handle.close() }
-      }
+      staged.push({ relative, target, mode, bytes })
     }
     /** @param {string} relative @param {Buffer} bytes */
-    const publish = async (relative, bytes) => {
+    const stageSkillFile = (relative, bytes) => {
       if (files.length >= 512 || (total += bytes.length) > 64 * 1024 * 1024) throw fail()
-      await publishImmutable(relative, bytes)
+      stageFile(relative, bytes)
       files.push({ path: relative, size: bytes.length, digest: `sha256:${sha(bytes)}` })
+    }
+    /** @param {{ target: string, mode: number, bytes: Buffer }} entry @returns {Promise<boolean>} */
+    const reuseExisting = async (entry) => {
+      let existing
+      try { existing = await openScopedFileNoFollow(this.config.dataDir, entry.target) }
+      catch (error) { if (!['ENOENT', 'file_not_found'].includes(error.code)) throw error; return false }
+      try {
+        if (existing.stat.size !== entry.bytes.length || !entry.bytes.equals(await readStableFileHandle(existing.handle, existing.stat))) throw fail()
+        if ((existing.stat.mode & 0o7777) !== entry.mode) await existing.handle.chmod(entry.mode)
+        return true
+      } finally { await existing.handle.close() }
     }
     for (const pin of selected.skills) {
       const row = await this.skills.atRevision(user, pin.skillId, pin.revision)
@@ -350,12 +318,78 @@ export class PersonalSkillGenerationService {
       const original = await this.skills.artifacts.preparedRoot(user, row.payload)
       pins.push({ ...pin, resources: row.payload.resources })
       const opened = await openScopedFileNoFollow(this.skills.artifacts.root, path.join(original, pin.nativeName, 'SKILL.md'))
-      try { await publish(`skills/${pin.nativeName}/SKILL.md`, await readStableFileHandle(opened.handle, opened.stat)) }
+      try { stageSkillFile(`skills/${pin.nativeName}/SKILL.md`, await readStableFileHandle(opened.handle, opened.stat)) }
       finally { await opened.handle.close() }
       for (const resource of row.payload.resources) {
         if (canonicalPersonalSkillResourcePath(resource.path.split('/').at(-1)).key === 'skill.md') throw fail()
-        await publish(`skills/${pin.nativeName}/${filePath(resource.path)}`, await this.skills.artifacts.read(user, { resource }))
+        stageSkillFile(`skills/${pin.nativeName}/${filePath(resource.path)}`, await this.skills.artifacts.read(user, { resource }))
       }
+    }
+    const manifest = { schemaVersion: 1, reference, identity, scope, selectionRevision: selected.selectionRevision, platformSkills: selected.platformSkills,
+      pins, files: files.sort((a, b) => a.path.localeCompare(b.path)) }
+    const manifestBytes = Buffer.from(`${canonicalJson(manifest)}\n`)
+    if (manifestBytes.length > 1024 * 1024) throw fail()
+    stageFile('manifest.json', manifestBytes)
+    // Reusing an immutable generation consumes no new bytes and takes no global
+    // storage lock, even at capacity. Missing files are quota-checked and written
+    // in a single rollback-only advisory-lock batch.
+    /** @type {{ relative: string, target: string, mode: number, bytes: Buffer }[]} */
+    const missing = []
+    for (const entry of staged) {
+      if (!(await reuseExisting(entry))) missing.push(entry)
+    }
+    if (missing.length > 0) {
+      // Only the advisory lock is a database effect here. Rolling back this
+      // savepoint releases it as soon as the quota-checked bytes are on disk,
+      // even when project admission will stay open through kernel startup.
+      await this.database.transaction(async client => {
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", ['evimed-personal-skill-storage'])
+        /** @type {{ relative: string, target: string, mode: number, bytes: Buffer }[]} */
+        const toWrite = []
+        for (const entry of missing) {
+          if (!(await reuseExisting(entry))) toWrite.push(entry)
+        }
+        if (toWrite.length === 0) return
+        const incomingBytes = toWrite.reduce((sum, entry) => sum + entry.bytes.length, 0)
+        const globalRoot = path.dirname(ownerRoot)
+        const extensionRoot = path.join(this.config.dataDir, '.openscience', 'extension-generations')
+        const extensionBytesPromise = (async () => {
+          try {
+            const companion = await openScopedDirectoryNoFollow(this.config.dataDir, extensionRoot)
+            await companion.handle.close()
+            return await directorySize(extensionRoot, { maxEntries: 50000 })
+          } catch (error) {
+            if (!['ENOENT', 'file_not_found'].includes(error.code)) throw error
+            return 0
+          }
+        })()
+        const [, extensionBytes, globalBytes, libraryBytes, disk] = await Promise.all([
+          assertProjectCapacity({ baseDir: ownerRoot, maxBytes: 256 * 1024 * 1024 }, toWrite[0].target, incomingBytes, { maxProjectUsageScanEntries: scanBound(this.config?.maxProjectUsageScanEntries) }),
+          extensionBytesPromise,
+          directorySize(globalRoot, { maxEntries: 50000 }),
+          directorySize(this.skills.artifacts.root, { maxEntries: 50000 }),
+          fs.statfs(globalRoot),
+        ])
+        const used = globalBytes + libraryBytes + extensionBytes
+        if (used + incomingBytes > this.skills.artifacts.maxGlobalBytes || disk.bavail * disk.bsize < incomingBytes + this.skills.artifacts.minFreeBytes) {
+          throw new HttpError(503, 'extension_storage_capacity', 'Personal skill generation is waiting for storage space.')
+        }
+        for (const entry of toWrite) {
+          try {
+            await writeFileExclusiveNoFollow(this.config.dataDir, entry.target, entry.bytes, { mode: entry.mode })
+          } catch (error) {
+            if (error.code !== 'EEXIST') throw error
+            const existing = await openScopedFileNoFollow(this.config.dataDir, entry.target)
+            try { if (existing.stat.size !== entry.bytes.length || !entry.bytes.equals(await readStableFileHandle(existing.handle, existing.stat))) throw fail() }
+            finally { await existing.handle.close() }
+          }
+          // A restrictive web-process umask must not make the selected projection
+          // unreadable to its distinct runtime UID. Clamp through the vetted FD.
+          const written = await openScopedFileNoFollow(this.config.dataDir, entry.target)
+          try { if ((written.stat.mode & 0o7777) !== entry.mode) await written.handle.chmod(entry.mode) }
+          finally { await written.handle.close() }
+        }
+      }, { rollbackOnly: true })
     }
     // Only the selected mount subtree is readable across runtime UIDs; the
     // owner/project/generation ancestors and its manifest remain private.
@@ -366,14 +400,9 @@ export class PersonalSkillGenerationService {
     }
     for (const relative of readableDirectories) {
       const directory = await openScopedDirectoryNoFollow(this.config.dataDir, path.join(root, relative), { create: true })
-      try { await directory.handle.chmod(0o755) }
+      try { if ((directory.stat.mode & 0o7777) !== 0o755) await directory.handle.chmod(0o755) }
       finally { await directory.handle.close() }
     }
-    const manifest = { schemaVersion: 1, reference, identity, scope, selectionRevision: selected.selectionRevision, platformSkills: selected.platformSkills,
-      pins, files: files.sort((a, b) => a.path.localeCompare(b.path)) }
-    const manifestBytes = Buffer.from(`${canonicalJson(manifest)}\n`)
-    if (manifestBytes.length > 1024 * 1024) throw fail()
-    await publishImmutable('manifest.json', manifestBytes)
     await verifyPersonalSkillGeneration(this.config, project, reference, trusted.baseRuntimeImageDigest)
     const candidate = { reference, pins, selectionRevision: selected.selectionRevision, platformSkills: selected.platformSkills, findings: selected.findings, identity, scope }
     return this.database.transaction(client => this.database.withTransactionClient(client, async () => {
@@ -420,7 +449,8 @@ export class PersonalSkillGenerationService {
    * @param {any} project */
   async prepareForRuntime(project) {
     const user = await this.resolveUser(project)
-    let state = await this.current(project)
+    await this.skills.requireProject(user, project)
+    let state = await this.current(project, user)
     const selection = await this.skills.projectSelections(user, project, { activation: false })
     const identity = await this.identities(project).catch(() => null)
     /** @param {string|null} code what kept the saved choice out of this start, recorded for the page; null when the state already says it */
@@ -429,9 +459,13 @@ export class PersonalSkillGenerationService {
       return { reference: null, pins: [], selectionRevision: selection.revision, findings: [] }
     }
     const compatible = candidate => personalGenerationCompatible(identity, candidate)
+    let reconciled = null
     if (!identity || !state || state.payload.desired?.selectionRevision !== selection.revision
       || !compatible(state.payload.desired)) {
-      try { await this.reconcile(user, project); state = await this.current(project) }
+      try {
+        reconciled = await this.reconcile(user, project, identity ? { identity } : undefined)
+        state = await this.current(project, user)
+      }
       catch { return baseline('runtime_composition_unavailable') }
     }
     // Cold recovery must not depend on a retired image. Existing active runtime
@@ -441,8 +475,16 @@ export class PersonalSkillGenerationService {
     // No candidate: a changed selection is not mounted under work in flight, and its apply job is already queued.
     const candidate = await personalGenerationForStart({ state, identity, busy: () => this.ledgerBusy(project) })
     if (!candidate) return baseline(null)
-    try { await verifyPersonalSkillGeneration(this.config, project, candidate.reference, identity.baseRuntimeImageDigest) }
-    catch { return baseline('runtime_composition_unavailable') }
+    // `reconcile` just verified this exact immutable generation against the
+    // same image digest; avoid re-walking the tree back-to-back. Every non-
+    // freshly-reconciled candidate (and every provider/controller launch) still
+    // verifies independently.
+    const freshlyVerified = reconciled?.reference?.generationHash === candidate.reference?.generationHash
+      && reconciled?.identity?.baseRuntimeImageDigest === identity.baseRuntimeImageDigest
+    if (!freshlyVerified) {
+      try { await verifyPersonalSkillGeneration(this.config, project, candidate.reference, identity.baseRuntimeImageDigest) }
+      catch { return baseline('runtime_composition_unavailable') }
+    }
     // Startup is not proof: markEffective remains the leased worker's decision.
     return candidate
   }
