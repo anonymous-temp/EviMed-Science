@@ -2,7 +2,11 @@
 
 ## Eligibility and attachments
 
-For each eligibility or attachment statement in the audit and summary, quote the applicable official passage with its location and check that the claim neither reverses nor broadens it. Preserve the applicant category, stage, conditions, exceptions and exact force of the rule. Distinguish an obligation from permission, an exemption from a prohibition. An obligation to obtain or retain a document does not itself require submitting it. If the relevant text is unavailable or ambiguous, mark the rule unverified and identify what needs clarification. Never infer it from customary practice.
+For every eligibility or attachment statement across excerpts, ledgers, requirements, audits and summaries, quote the complete applicable official passage—including any scoping question, proviso or exception—with its location, and check across related call documents that the claim neither reverses nor broadens it. Never truncate a clause before its exception or condense a qualified restriction into a blanket ban. Preserve the applicant category, stage, conditions, exceptions and exact force of the rule, distinguishing obligation from permission, exemption from prohibition, and retaining a document from submitting it. If the relevant text is unavailable or ambiguous, mark the rule unverified and identify what needs clarification; never infer it from customary practice.
+
+## Counting limits and workarounds
+
+When a call caps counted entities (such as collaborating institutions, participants or applications), quote the full rule—including what triggers counting and any stated exclusions—with its official source. Never advise workarounds that relabel actual participants, collaborators or roles (for example under data or consulting agreements) to avoid being counted against a cap. Distinguish genuine non-participant external services only where the official text or host policy draws that boundary, and leave borderline cases to the host institution or funder.
 
 ## Responsibilities
 

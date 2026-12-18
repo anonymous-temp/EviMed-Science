@@ -160,19 +160,19 @@ test("each paired research case has a reachable method section after skill cappi
       const link = posix.relative(skill, reference);
       assert.ok(body?.includes(`](${link})`), `${skill} must link to ${reference} inline`);
       const { sections } = splitSkillSections(await readFile(new URL(reference, root), "utf8"));
-      for (const { section, prompt, expect, control, expectControl } of cases) {
+      for (const { id, section, prompt, expect, control, expectControl } of cases) {
         assert.ok([prompt, expect, control, expectControl].every(value => value?.trim()), section);
         assert.notEqual(prompt, control);
         const method = sections.find(entry => entry.heading === section);
         assert.ok(method?.text.split("\n").slice(1).join("").trim(), `${reference} / ${section}`);
         assert.notEqual(expect, expectControl);
-        const key = `${skill} / ${section}`;
+        const key = id ? `${skill} / ${section} / ${id}` : `${skill} / ${section}`;
         assert.ok(!checked.has(key), `duplicate pair: ${key}`);
         checked.add(key);
       }
     }
   }
-  assert.equal(checked.size, 21, "thirteen single-workflow cases and four cases in both product workflows");
+  assert.equal(checked.size, 27, "seventeen single-workflow cases and five shared two-workflow cases");
   for (const key of [
     "research-topic-selection / Staffing",
     "research-topic-selection / Attribution",
@@ -181,5 +181,11 @@ test("each paired research case has a reachable method section after skill cappi
     "research-grant-development / Budget authority",
     "research-grant-development / Aim dependencies",
     "peer-review / Secondary estimates",
+    "clinical-evidence-synthesis / Analysis population",
+    "clinical-evidence-synthesis / Off-treatment and post-trial exposure",
+    "clinical-evidence-synthesis / Noninferiority and equivalence",
+    "research-grant-development / Eligibility and attachments / exceptions",
+    "research-grant-development / Counting limits and workarounds",
+    "research-grant-development / Noninferiority and equivalence",
   ]) assert.ok(checked.has(key), key);
 });
