@@ -8,7 +8,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
-  apply, BODY, documentNameOf, runOdometer, runVerdictLabel, fileAddress, fileCardsModel, fileTypeOf, formatBytes, hasReport, KERNEL_FILES_TAB, openDeliveredFile, turnCarriesRun,
+  apply, BODY, documentNameOf, fileAddress, fileCardsModel, fileTypeOf, formatBytes, hasReport, KERNEL_FILES_TAB, openDeliveredFile, turnCarriesRun,
 } from '../src/runtimeUiPanels.mjs';
 import { apply as applyReplyChecks } from '../src/runtimeUiReplyChecks.mjs';
 import { fakeCtx, fakeTarget, kernelSlots, kitFor, realReact, renderStatic } from './helpers/frameFakes.mjs';
