@@ -5390,6 +5390,20 @@
   "test": "apps/server/test/nativeMemoryWriteFence.integration.test.mjs::no-op background maintenance (instruction hold release and idle consolidation) takes no native writer lease, while real work still fences exclusively",
   "note": "releaseUnfoundedInstructionHolds now checks eligible unfounded holds outside the fence and re-reads under the exclusive lease only when eligible work exists; NativeMemoryConsolidation.tick checks applicable, timing and activity gates outside the fence before taking a lease and re-checks inside #tickOwned. Both paths retain positive controls proving real work still holds the exclusive lease and rejects concurrent writers with 409 memory_source_cleanup_busy.",
   "class": "concurrency"
+ },
+ {
+  "id": "R3-1218-TOPIC-PER-QUESTION-FEASIBILITY",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(skills): check research-topic feasibility independently per question and estimand",
+  "source": [
+   "R3 research-topic-selection paired review (2026-12-16, repair-list-1216 rows 3-5): C2 kept Q2 under mode-only transport data despite requiring per-trip events; C3 stopped at Q1 when transport linkage failed despite Q4 attendance-only outcomes; C4 collapsed Q1 to a single prevalence estimate when reason/reschedule fields were absent despite computable windows and denominators."
+  ],
+  "kind": "eval",
+  "eval": "evals/capability-audit/fixtures/topic-feasibility-guidance.json#topic-feasibility-guidance",
+  "test": "packages/socket/test/topicFeasibilityGuidance.test.mjs::per-question topic feasibility cases reach the updated Feasibility section after skill capping",
+  "note": "Replaces Feasibility in capability-skills/research-topic-selection/references/design.md with one coherent per-question, per-estimand rule (exact fields/granularity/linkage/history per estimand; refuse coarser substitutes; drop only dependent questions or components and keep everything still computable across study plans, risk tables and next steps) while keeping repair-list-1214 #19 intact and researchContext bounded. Three paired synthetic cases await independent live verification.",
+  "class": "model-language"
  }
  ]
 }

@@ -213,7 +213,7 @@ question. Separate a proposed hypothesis or method from an established finding;
 a registry entry or protocol establishes a planned study, not an observed effect.
 If the relevant registry is unavailable, record the unresolved overlap check.
 
-Before ranking designs, check [estimands, interactions, data and staffing](references/design.md).
+Before specifying designs, fallbacks or rankings, check [estimands, interactions, per-question feasibility and staffing](references/design.md).
 
 ## Proportional evidence coverage
 
