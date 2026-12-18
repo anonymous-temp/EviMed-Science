@@ -22,7 +22,7 @@ function passingChecks() {
       ok: true,
       mode: "kernel",
       kernel: "dsh",
-      kernelVersion: "0.3.0-rc.2",
+      kernelVersion: "0.3.0-rc.4",
       sandboxMode: "docker",
       controlPlane: "controller_socket",
     },

@@ -42,7 +42,7 @@ async function fixture(t) {
   const profile = path.join(root, 'profile')
   const bundle = path.join(root, 'bundle')
   await mkdir(profile); await mkdir(bundle)
-  await writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'dsh-native-test', version: '0.3.0-rc.2', dependencies: {} }))
+  await writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'dsh-native-test', version: '0.3.0-rc.4', dependencies: {} }))
   await writeFile(path.join(profile, 'package.json'), JSON.stringify({ name: 'native-test-profile', private: true, packageManager: `pnpm@${SEAMS.pnpm}`, dsh: { profile: { bundles: [] } } }))
   await writeFile(path.join(profile, 'cordis.patch.yml'), '[]\n')
   await writeFile(path.join(profile, 'pnpm-workspace.yaml'), 'packages:\n  - .\nupdateNotifier: false\n')

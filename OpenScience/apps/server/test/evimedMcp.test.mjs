@@ -82,7 +82,7 @@ function dshConfig(overrides = {}) {
     evimedWorkloadSigningSecret: signingSecret,
     evimedWorkloadTokenTtlSeconds: 300,
     socketBundleVersion: "0.1.0",
-    dshVersion: "0.3.0-rc.2",
+    dshVersion: "0.3.0-rc.4",
     runtimeSandboxEnforcement: "full",
     evimedAdapterUrls: {},
     ...overrides,

@@ -9,7 +9,7 @@
       "version": "0.2.0",
       "publishTimestamp": 1794700800,
       "source": { "type": "npm" },
-      "engines": { "dsh": "0.3.0-rc.2" }
+      "engines": { "dsh": "0.3.0-rc.4" }
     }]
   }]
 }

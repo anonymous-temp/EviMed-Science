@@ -364,7 +364,7 @@ password is read from a file, never from the command line.
 READMEs included), independent of the hosted runtime's socket/universal preset.
 Build the standalone npm tarball from its package directory. The package README describes local installation, owner publication and market-index validation.
 
-1. Use DSH `0.3.0-rc.2` on Node `^24.22.3||>=26.13.1`. Its exact compatibility range is the
+1. Use DSH `0.3.0-rc.4` on Node `^24.22.3||>=26.13.1`. Its exact compatibility range is the
    candidate DSH pin; another preview version needs a new contract check.
 2. On `/app/account`, create a named key with “读取记忆与做法” (`memory.read`),
    optionally “提出待确认的记忆” (`memory.write`). Copy the one-time secret into
