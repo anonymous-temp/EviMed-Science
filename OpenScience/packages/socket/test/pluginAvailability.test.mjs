@@ -47,7 +47,7 @@ function testHarness() {
   return ctx;
 }
 
-const CAPABILITIES_DIR = fileURLToPath(new URL("../capabilities/", import.meta.url));
+const CAPABILITIES_DIR = fileURLToPath(new URL("../../../deploy/runtime-dsh/capabilities/", import.meta.url));
 
 /** The 12 public research entries defined by OpenScience/AGENTS.md. */
 const PUBLIC_12_PLUGS = Object.freeze([

@@ -120,7 +120,7 @@ test("a module-only capability is attributed to its module, and a module is on, 
   assert.equal(moduleState({ geoEnabled: true, geoAudience: "all" }, { id: "u" }, "geo"), "on");
 });
 
-const SOCKET_CAPABILITIES_DIR = fileURLToPath(new URL("../../../packages/socket/capabilities/", import.meta.url));
+const SOCKET_CAPABILITIES_DIR = fileURLToPath(new URL("../../../deploy/runtime-dsh/capabilities/", import.meta.url));
 
 test("P1 parity: disabled-tools file, socket catalogue withdrawal, and server availability withdrawal agree across the deployment matrix", async () => {
   const manifestFiles = (await readdir(SOCKET_CAPABILITIES_DIR)).filter((name) => name.endsWith(".json")).sort();

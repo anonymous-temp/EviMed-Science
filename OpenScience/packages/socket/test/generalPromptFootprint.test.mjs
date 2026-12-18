@@ -82,7 +82,7 @@ function testHarness() {
   return ctx;
 }
 
-const CAPABILITIES_DIR = path.resolve(fileURLToPath(new URL("../capabilities/", import.meta.url)));
+const CAPABILITIES_DIR = path.resolve(fileURLToPath(new URL("../../../deploy/runtime-dsh/capabilities/", import.meta.url)));
 const SKILLS_DIR = path.resolve(fileURLToPath(new URL("../../../capability-skills/", import.meta.url)));
 
 /**

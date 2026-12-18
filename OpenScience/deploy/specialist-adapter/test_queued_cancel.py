@@ -207,7 +207,5 @@ def test_queued_job_self_cancels_when_liveness_endpoint_reports_conversation_end
         assert not (output_root / "ran.txt").exists()
     finally:
         holder.release()
-        if "thread" in locals():
-            thread.join(timeout=5.0)
         server.shutdown()
         server.server_close()
