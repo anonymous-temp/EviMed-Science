@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,7 +35,13 @@ describe("KnowledgePageView", () => {
     mocks.page.mockImplementation(async (id: string) => (id === absent.sourceId ? absent : mine));
     mocks.status.mockResolvedValue(statusCompiled as unknown as KnowledgeStatus);
   });
-  afterEach(() => vi.restoreAllMocks());
+  // Unmount while the client mocks are still installed: navigation tests can leave a passive effect
+  // queued on MemoryRouter's location update, which Testing Library's later cleanup() would otherwise
+  // flush after vi.restoreAllMocks() has stripped mocks.page.
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
   it("scrolls in a region a keyboard can reach and a screen reader can name — the page's own title", async () => {
     renderView(mine);
