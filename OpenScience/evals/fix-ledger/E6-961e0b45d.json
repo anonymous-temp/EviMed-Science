@@ -1,0 +1,12 @@
+{
+  "id": "E6-961e0b45d",
+  "commit": "961e0b45d",
+  "date": "2026-10-10",
+  "subject": "fix(geo-web): the coverage sentence says how many answers did not address the claim (D-11)",
+  "class": "ui-copy",
+  "source": [
+    "E6 §C sample #120"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/geo/tabs/ValueSection.test.tsx::keeps 未涉及 beside the headline and outside it: the parts of the headline add up to what was assessed, the unspoken ones are a count of their own (G10d)"
+}

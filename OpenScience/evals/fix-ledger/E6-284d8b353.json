@@ -1,0 +1,14 @@
+{
+  "id": "E6-284d8b353",
+  "commit": "284d8b353",
+  "date": "2026-09-28",
+  "subject": "fix(socket): a run cannot read the gate by naming its directory without a slash",
+  "class": "guard",
+  "source": [
+    "E6 §C sample #159",
+    "E6 §E #14"
+  ],
+  "kind": "not-property-testable",
+  "reason": "needs-seam",
+  "note": "needs-seam: text guard isGateImplementationPath is bypassable via shell spellings; removal condition is masking /opt/evimed/socket and node_modules/@evimed in evimed-landlock-run.sh and verifying in runtimeLandlockRunner.test.mjs"
+}

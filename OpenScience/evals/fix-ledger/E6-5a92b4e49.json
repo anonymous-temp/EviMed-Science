@@ -1,0 +1,12 @@
+{
+  "id": "E6-5a92b4e49",
+  "commit": "5a92b4e49",
+  "date": "2026-10-14",
+  "subject": "fix(memory): the native gateway attributes a captured message to the turn it was spoken in",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #104"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/memoryGateway.test.mjs::admission: a captured message belongs to the turn it was spoken in, then to the turn in progress"
+}

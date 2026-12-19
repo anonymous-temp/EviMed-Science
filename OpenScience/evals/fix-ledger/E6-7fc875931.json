@@ -1,0 +1,12 @@
+{
+  "id": "E6-7fc875931",
+  "commit": "7fc875931",
+  "date": "2026-10-22",
+  "subject": "fix(deps): ip-address 10.7.4 under the AgentBay SDK — GHSA-rxp7-6hxx-x8q5 failed the dependency audit",
+  "class": "dependency",
+  "source": [
+    "E6 §C sample #90"
+  ],
+  "kind": "not-property-testable",
+  "reason": "dependency"
+}

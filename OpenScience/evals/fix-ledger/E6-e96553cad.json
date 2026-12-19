@@ -1,0 +1,12 @@
+{
+  "id": "E6-e96553cad",
+  "commit": "e96553cad",
+  "date": "2026-11-01",
+  "subject": "fix(web): the shared rail, tabs, step state and strip speak the work vocabulary; tests follow",
+  "class": "ui-copy",
+  "source": [
+    "E6 §C sample #43"
+  ],
+  "kind": "not-property-testable",
+  "reason": "ui-design"
+}

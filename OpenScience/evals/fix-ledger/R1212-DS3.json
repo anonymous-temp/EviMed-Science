@@ -1,0 +1,12 @@
+{
+  "id": "R1212-DS3",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "unsourced equivalence never establishes comparability",
+  "class": "provenance",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_R1212_DS3_an_unsupported_or_conflicting_mapping_is_not_applied"
+}

@@ -8349,10 +8349,10 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         // the rules as a net under the model took a sales spreadsheet, a
         // message-queue comparison and a pull request into medical pipelines.
         //
-        // So a structured choice routes by name, the model decides everything
-        // else and its answer is final, and the only rule left is the data one:
-        // a high-risk medicine from the pharmacists' list asked about in a
-        // report request always reaches the clinical gate (specialistRouting.mjs).
+        // So a structured choice routes by name, the model classifier decides
+        // everything else and its answer is final, and safetyMedicineNamed only
+        // supplies a closed-vocabulary signal from clinical-safety-rules.json
+        // to that classifier (specialistRouting.mjs).
         /** @type {{ agentId: string, agentVersion: string, runtimeAgent: string, reason: string } | null} */
         let routedSpecialist = chosenLine?.agent
           ? { agentId: chosenLine.agent.id, agentVersion: chosenLine.agent.version, runtimeAgent: chosenLine.agent.runtimeAgent, reason: `choice:${chosenLine.agent.id}` }

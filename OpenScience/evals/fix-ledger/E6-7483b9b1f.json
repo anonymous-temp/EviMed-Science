@@ -1,0 +1,13 @@
+{
+  "id": "E6-7483b9b1f",
+  "commit": "7483b9b1f",
+  "date": "2026-09-19",
+  "subject": "fix(web-read): robots.txt patterns match in linear time, with caps on what one verdict weighs",
+  "class": "guard",
+  "source": [
+    "E6 §C sample #179",
+    "E6 §E #15"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/webReadRobots.test.mjs::a hostile pattern costs a verdict milliseconds, not the event loop"
+}

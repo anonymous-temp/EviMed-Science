@@ -1,0 +1,13 @@
+{
+  "id": "META-1218-WLS-PET-PEESE-PETERS",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(meta): PET-PEESE by WLS with the conditional estimator, Peters' test for OR/RR, fail-safe N out of the manuscript",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-2: unweighted PET pinned by test_statistical_edge_behaviors.py; fail-safe N written into the manuscript; Egger only for binary outcomes"
+  ],
+  "kind": "property",
+  "test": "../项目代码/meta/tests/test_statistical_edge_behaviors.py::test_pet_peese_is_weighted_least_squares_as_r_lm_with_inverse_variance_weights",
+  "note": "BCG log RR: PET, PEESE and Peters equal R 4.3.3 lm(weights=1/vi) to 1e-9 (coefficients equal metafor FE meta-regression); counterexample: the unweighted intercept differs. GRADE publication bias reads Peters for OR/RR when it ran.",
+  "class": "statistics"
+}

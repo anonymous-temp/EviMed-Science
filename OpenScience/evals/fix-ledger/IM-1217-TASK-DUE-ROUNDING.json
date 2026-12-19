@@ -1,0 +1,13 @@
+{
+  "id": "IM-1217-TASK-DUE-ROUNDING",
+  "commit": null,
+  "date": "2026-12-17",
+  "subject": "fix(channels): truncate next_check_at to milliseconds so created and woken tasks are immediately claimable",
+  "source": [
+    "CI web job 2026-12-17 (run 49961622233), 'Test durable product state': apps/server/test/imService.integration.test.mjs:296 failed assert.ok(linked) after one service.processTasks(). evimed_channels.tasks.next_check_at is timestamptz(3) with DEFAULT clock_timestamp(), which rounds microsecond clock_timestamp() half-up by up to 500 us into the future (~50% of inserts and wakeTask calls); claimTasks compares next_check_at <= clock_timestamp() at microsecond precision and misses a newly created or woken task claimed in the same millisecond."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/channelStore.integration.test.mjs::a created or woken task is immediately claimable without timestamptz(3) rounding pushing it past clock_timestamp()",
+  "note": "createTask, wakeTask, and the column default (plus an idempotent upgrade block for existing databases) now write date_trunc('milliseconds', clock_timestamp()), so a due-now timestamp never rounds ahead of clock_timestamp(); future-scheduled tasks remain unclaimed until due (positive control).",
+  "class": "time"
+}

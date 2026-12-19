@@ -1,0 +1,12 @@
+{
+  "id": "R1213-AMBIGUOUS-SOURCE",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "keep ambiguous derived evidence links unchecked",
+  "class": "provenance",
+  "source": [
+    "the last duplicate claim ID could silently replace an incompatible input"
+  ],
+  "kind": "property",
+  "test": "evals/clinical-methods/test_claim_context.py::test_a_repeated_source_id_is_ambiguous_in_either_order"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "L2b-C-23",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "an unknown GEO order is re-announced and re-checked within bounds",
+  "class": "lifecycle",
+  "source": [
+    "lane L2b, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoUnknownOrders.test.mjs::E2-liveness-4: the announcements due grow as T, 2T, 4T … — floor(log2(age/T)) + 1 from T on"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "E6-ef25521be",
+  "commit": "ef25521be",
+  "date": "2026-11-10",
+  "subject": "fix(matching): what leaves for a registry, a reranker or a model masks contacts again",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-ef25521be text that leaves the deployment carries no contact: every generated mobile number and address is masked, and the outbound modules use the outbound mask"
+}

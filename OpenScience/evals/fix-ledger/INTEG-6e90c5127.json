@@ -1,0 +1,12 @@
+{
+  "id": "INTEG-6e90c5127",
+  "commit": "6e90c5127",
+  "date": "2026-12-11",
+  "subject": "fix(web): one import of announceRunsChanged in the kernel frame",
+  "class": "test-harness",
+  "source": [
+    "integ/aliyun-1210, merged 2026-12-11"
+  ],
+  "kind": "not-property-testable",
+  "reason": "test-harness"
+}

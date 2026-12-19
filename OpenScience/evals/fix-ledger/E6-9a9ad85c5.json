@@ -1,0 +1,12 @@
+{
+  "id": "E6-9a9ad85c5",
+  "commit": "9a9ad85c5",
+  "date": "2026-10-14",
+  "subject": "fix(vcr): the study's conversation is minted by the kernel, as every conversation is; no runtime to open leaves it for the owner's next read",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #103"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrStartsWork.integration.test.mjs::a study made while no runtime can be opened has no conversation yet — never an id nobody made — and its owner's next read makes it"
+}

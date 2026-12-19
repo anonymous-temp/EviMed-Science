@@ -1,0 +1,13 @@
+{
+  "id": "E6-748c05a52",
+  "commit": "748c05a52",
+  "date": "2026-07-22",
+  "subject": "fix: track Memos server entrypoint",
+  "class": "config",
+  "source": [
+    "E6 §C sample #197"
+  ],
+  "kind": "not-property-testable",
+  "note": "code deleted: the 记忆模块 Memos service left the repository with usememos",
+  "reason": "retired"
+}

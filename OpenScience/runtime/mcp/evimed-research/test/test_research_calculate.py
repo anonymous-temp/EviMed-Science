@@ -151,7 +151,7 @@ class ResearchCalculationTests(unittest.TestCase):
         meta = research_calculate.describe("meta.dl")["data"]
         self.assertEqual(meta["inputShape"], "{studies[{id,label,yi,vi}],effectMeasure:MD|SMD|RD|OR|RR|HR|IRR,outcome}")
         self.assertEqual(research_calculate.describe("bibliometric.network")["data"]["parameters"]["required"], ["maxNodes"])
-        self.assertEqual(research_calculate.describe("faers.signals")["data"]["parameters"]["optional"], ["yates", "correctZeroCells"])
+        self.assertEqual(research_calculate.describe("faers.signals")["data"]["parameters"]["optional"], ["yates", "correctZeroCells", "correction"])
         self.assertIn("Use curve_digitize or script-read supplementary table points", research_calculate.describe("evidence.reconstruct_km")["data"]["note"])
         listing = research_calculate.describe()["data"]["methods"]
         self.assertEqual(list(listing), list(research_calculate.METHODS))
@@ -166,10 +166,13 @@ class ResearchCalculationTests(unittest.TestCase):
 
     def test_the_executor_runs_every_described_input_and_refuses_each_step_away_from_it(self):
         executed = set(calculation_inputs.deterministic_replay.METHODS)
-        self.assertEqual(len(executed), 3)
+        self.assertEqual(executed, {"meta.dl", "meta.re", "faers.signals", "bibliometric.network", "mr.power",
+                                    "mr.overlap_bias", "review.consistency"})
         for method in sorted(executed):
             inputs, parameters = calculation_inputs.cases(method), calculation_inputs.parameter_cases(method)
-            self.assertGreaterEqual(len(inputs["refused"]), 8, method)
+            # Each required key dropped and one unread key added, at least; eight for the inputs with that many keys.
+            required = calculation_inputs._expand(research_calculate.METHOD_INPUTS[method]["input"], optional=False)[0]
+            self.assertGreaterEqual(len(inputs["refused"]), min(8, len(required) + 1), method)
             for value in inputs["admitted"]:
                 for accepted in parameters["admitted"]:
                     with self.subTest(method=method, admitted=value, parameters=accepted):

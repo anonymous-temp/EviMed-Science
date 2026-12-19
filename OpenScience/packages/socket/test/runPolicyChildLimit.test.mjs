@@ -50,7 +50,11 @@ test('E2-liveness-2 the configured limit is read safely: a minute at least, a da
 })
 
 test('E2-liveness-2 the run policy arms the limit for each native child, settles it on the child\'s end, interrupts and records an expired one, and the deployment sets it', async () => {
-  const policy = await readFile(new URL('../plugins/run-policy.mjs', import.meta.url), 'utf8')
+  const policy = [
+    await readFile(new URL('../plugins/run-policy.mjs', import.meta.url), 'utf8'),
+    await readFile(new URL('../src/run/nativeChildren.mjs', import.meta.url), 'utf8'),
+    await readFile(new URL('../src/run/receipts.mjs', import.meta.url), 'utf8'),
+  ].join('\n')
   assert.match(policy, /armChildLimit\(\{ limitMs: nativeChildMaxMs\(config\.childMaxMs\), expire: \(\) => expireNativeChild\(entry, childId\) \}\)/)
   assert.match(policy, /entry\.nativeChildren\?\.get\(childId\)\?\.limit\?\.settle\?\.\(\)/, 'a settled child disarms its limit')
   const expire = policy.slice(policy.indexOf('const expireNativeChild'), policy.indexOf('const trackNativeChild'))

@@ -1,0 +1,12 @@
+{
+  "id": "E6-4df0779f1",
+  "commit": "4df0779f1",
+  "date": "2026-10-09",
+  "subject": "fix(domain): annotate callback types for checkJs",
+  "class": "test-harness",
+  "source": [
+    "E6 §C sample #131"
+  ],
+  "kind": "not-property-testable",
+  "reason": "test-harness"
+}

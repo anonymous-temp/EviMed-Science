@@ -257,27 +257,44 @@ else
     const fs = require("node:fs");
     const file = process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN_FILE;
     const token = (file ? fs.readFileSync(file, "utf8") : process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN || "").trim();
-    fetch("http://127.0.0.1:8787/api/ops/maintenance?activity=1", { headers: { authorization: "Bearer " + token } })
-      .then((r) => r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)))
-      .then((body) => {
+    const expectedLease = process.argv[1] || "";
+    const maxSamples = Math.max(1, Math.min(10, Number(process.argv[2] || 3) || 3));
+    const delayMs = Math.max(0, Math.min(5000, Number(process.argv[3] || 1000) || 1000));
+    const counts = ["activeMutations", "activeCommands", "activeTasks", "backgroundOperations", "runningAgentRuns",
+      "runningProductJobs", "pendingPromptAdmissions", "activeDatabaseSessions", "busyRuntimes", "unknownRuntimes", "unknown"];
+    const nonDbCounts = counts.filter((key) => key !== "activeDatabaseSessions");
+    const allZero = (values, keys) => values && keys.every((key) => values[key] === 0)
+      && Object.entries(values).every(([key, value]) => Number.isSafeInteger(value) && (key === "activeDatabaseSessions" && keys === nonDbCounts ? value >= 0 : value === 0));
+    const onlyDbSessions = (a, b) => allZero(a, nonDbCounts) && allZero(b, nonDbCounts)
+      && ((a.activeDatabaseSessions ?? 0) > 0 || (b.activeDatabaseSessions ?? 0) > 0);
+    const sampleOnce = () => fetch("http://127.0.0.1:8787/api/ops/maintenance?activity=1", { headers: { authorization: "Bearer " + token } })
+      .then((r) => r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)));
+    (async () => {
+      let body;
+      for (let attempt = 1; attempt <= maxSamples; attempt += 1) {
+        body = await sampleOnce();
         const a = body.data.activity;
-        const counts = ["activeMutations", "activeCommands", "activeTasks", "backgroundOperations", "runningAgentRuns",
-          "runningProductJobs", "pendingPromptAdmissions", "activeDatabaseSessions", "busyRuntimes", "unknownRuntimes", "unknown"];
-        const drained = (values) => values && counts.every((key) => values[key] === 0)
-          && Object.values(values).every((value) => Number.isSafeInteger(value) && value === 0);
+        const b = body.data.blockers;
         const expiresAt = Date.parse(body.data.lease?.expiresAt);
-        if (process.argv[1] && (body.data.state !== "idle" || body.data.lease?.requestId !== process.argv[1]
-          || !Number.isFinite(expiresAt) || expiresAt <= Date.now()
-          || !drained(a) || !drained(body.data.blockers))) throw new Error("maintenance is not owned and drained: " + JSON.stringify({ state: body.data.state, lease: body.data.lease, activity: a, blockers: body.data.blockers }));
-        // `interactive`: the runs and runtimes of projects a researcher owns (maintenanceService.interactiveActivity). When
-        // the live release says so, the platform own background work and its leased jobs are reported and do not refuse
-        // a switch; a release that does not say (older, or its inspection failed) is asked about everything, as before.
-        const i = body.data.interactive;
-        const scoped = i && Number.isSafeInteger(i.runningAgentRuns) && Number.isSafeInteger(i.busyRuntimes);
-        console.log([scoped ? i.runningAgentRuns : a.runningAgentRuns, a.runningProductJobs, scoped ? i.busyRuntimes : a.busyRuntimes,
-          scoped ? "interactive" : "all"].join(" "));
-      })
-      .catch((error) => { console.log("unknown " + error.message); });' "$MAINTENANCE_REQUEST_ID" 2>/dev/null || echo "unknown no-web-container")
+        if (!expectedLease) break;
+        const leaseOwned = body.data.state === "idle" && body.data.lease?.requestId === expectedLease
+          && Number.isFinite(expiresAt) && expiresAt > Date.now();
+        if (leaseOwned && allZero(a, counts) && allZero(b, counts)) break;
+        if (leaseOwned && attempt < maxSamples && onlyDbSessions(a, b)) {
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          continue;
+        }
+        throw new Error("maintenance is not owned and drained: " + JSON.stringify({ state: body.data.state, lease: body.data.lease, activity: a, blockers: b, attempt }));
+      }
+      const a = body.data.activity;
+      // `interactive`: the runs and runtimes of projects a researcher owns (maintenanceService.interactiveActivity). When
+      // the live release says so, the platform own background work and its leased jobs are reported and do not refuse
+      // a switch; a release that does not say (older, or its inspection failed) is asked about everything, as before.
+      const i = body.data.interactive;
+      const scoped = i && Number.isSafeInteger(i.runningAgentRuns) && Number.isSafeInteger(i.busyRuntimes);
+      console.log([scoped ? i.runningAgentRuns : a.runningAgentRuns, a.runningProductJobs, scoped ? i.busyRuntimes : a.busyRuntimes,
+        scoped ? "interactive" : "all"].join(" "));
+    })().catch((error) => { console.log("unknown " + error.message); });' "$MAINTENANCE_REQUEST_ID" "${EVIMED_SWITCH_ACTIVITY_SAMPLES:-3}" "${EVIMED_SWITCH_ACTIVITY_SAMPLE_DELAY_MS:-1000}" 2>/dev/null || echo "unknown no-web-container")
   if ! [[ "$ACTIVITY" =~ ^[0-9]+\ [0-9]+\ [0-9]+(\ interactive|\ all)?$ || "$ACTIVITY" == unknown\ * ]]; then ACTIVITY="unknown ${ACTIVITY:-no answer}"; fi
   # The scope token is optional (a release that predates it prints three numbers, and means `all`).
   ACTIVITY_SCOPE=all
@@ -710,6 +727,7 @@ set +e
 timeout "$WALK_TIMEOUT" docker run --rm --env-file "$WALK_ENV" \
   -e OPEN_SCIENCE_WALK_OUT=/walk-out -e OPEN_SCIENCE_WALK_USER= -e OPEN_SCIENCE_WALK_PASSWORD_FILE= \
   -e OPEN_SCIENCE_WALK_CHROMIUM=/usr/bin/chromium -e OPEN_SCIENCE_WALK_ONLY= \
+  -e "OPEN_SCIENCE_WALK_EXPECTED_RELEASE_ID=${EXPECTED_RELEASE_ID}" \
   -v "${walk_out}:/walk-out" \
   -v "${ROOT}/current/OpenScience/scripts/ops/ui-walk.mjs:/walk/ui-walk.mjs:ro" \
   -v "${ROOT}/current/OpenScience/scripts/ops/throwaway-account.mjs:/walk/throwaway-account.mjs:ro" \

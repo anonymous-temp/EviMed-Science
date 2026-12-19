@@ -187,6 +187,9 @@ CREATE INDEX IF NOT EXISTS evimed_simulated_entries_payer_idx
   ON evimed_credits.simulated_entries(payer, created_at DESC, entry_id DESC);
 -- The lot a grant or a top-up line created, so a statement can say its source and expiry.
 ALTER TABLE evimed_credits.simulated_entries ADD COLUMN IF NOT EXISTS lot_id bigint REFERENCES evimed_credits.simulated_lots(lot_id) ON DELETE SET NULL;
+-- The requested charge and platform-absorbed shortfall of a deduct entry (E7-L7), so a replayed settle returns exact arithmetic.
+ALTER TABLE evimed_credits.simulated_entries ADD COLUMN IF NOT EXISTS requested numeric(20,8) CHECK (requested IS NULL OR requested >= 0);
+ALTER TABLE evimed_credits.simulated_entries ADD COLUMN IF NOT EXISTS shortfall numeric(20,8) NOT NULL DEFAULT 0 CHECK (shortfall >= 0);
 -- Which lots one charge or one expiry took from, and how much of each.
 CREATE TABLE IF NOT EXISTS evimed_credits.simulated_draws (
   entry_id bigint NOT NULL REFERENCES evimed_credits.simulated_entries(entry_id) ON DELETE CASCADE,
@@ -772,11 +775,22 @@ export class CreditWallet {
       // done is charged, and an account that never opened the page has the gift
       // it would have been granted when it did.
       const { at } = await this.#prepare(tx, payer);
-      const prior = (await tx.query("SELECT entry_id,payer,kind,credits::text AS credits,balance_after::text AS balance_after,receipt_id,created_at FROM evimed_credits.simulated_entries WHERE request_id=$1", [requestId])).rows[0];
+      const prior = (await tx.query("SELECT entry_id,payer,kind,credits::text AS credits,requested::text AS requested,shortfall::text AS shortfall,balance_after::text AS balance_after,receipt_id,created_at FROM evimed_credits.simulated_entries WHERE request_id=$1", [requestId])).rows[0];
       if (prior) {
         if (prior.payer !== payer || prior.kind !== "deduct") throw new SimulatedWalletRefusal("simulated_wallet_request_conflict", 409);
-        return { taken: String(prior.credits), shortfall: researchMoneyDecimal(0n), lots: await this.#draws(tx, prior.entry_id), balance: String(prior.balance_after),
-          receiptId: String(prior.receipt_id), at: new Date(prior.created_at).toISOString(), replay: true };
+        const takenUnits = unitsOf(prior.credits);
+        const storedRequested = prior.requested != null ? unitsOf(prior.requested) : (requested > takenUnits ? requested : takenUnits);
+        const storedShortfall = prior.requested != null ? unitsOf(prior.shortfall) : (storedRequested - takenUnits);
+        return {
+          taken: String(prior.credits),
+          requested: researchMoneyDecimal(storedRequested),
+          shortfall: researchMoneyDecimal(storedShortfall),
+          lots: await this.#draws(tx, prior.entry_id),
+          balance: String(prior.balance_after),
+          receiptId: String(prior.receipt_id),
+          at: new Date(prior.created_at).toISOString(),
+          replay: true,
+        };
       }
       /** @type {Date | null} */
       let asOf = null;
@@ -814,9 +828,9 @@ export class CreditWallet {
         balance = await this.#syncBalance(tx, payer);
         receiptId = `sim_rcpt_${digest(requestId).slice(0, 24)}`;
         const entry = (await tx.query(
-          `INSERT INTO evimed_credits.simulated_entries(payer,kind,request_id,credits,balance_after,receipt_id,occurred_at,created_at)
-           VALUES($1,'deduct',$2,$3,$4,$5,$6::timestamptz,$7::timestamptz) RETURNING entry_id`,
-          [payer, requestId, researchMoneyDecimal(take), researchMoneyDecimal(balance), receiptId, stamp, at.toISOString()])).rows[0];
+          `INSERT INTO evimed_credits.simulated_entries(payer,kind,request_id,credits,requested,shortfall,balance_after,receipt_id,occurred_at,created_at)
+           VALUES($1,'deduct',$2,$3,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz) RETURNING entry_id`,
+          [payer, requestId, researchMoneyDecimal(take), researchMoneyDecimal(requested), researchMoneyDecimal(requested - take), researchMoneyDecimal(balance), receiptId, stamp, at.toISOString()])).rows[0];
         for (const { row, amount: part } of plan) {
           await tx.query("INSERT INTO evimed_credits.simulated_draws(entry_id,lot_id,amount) VALUES($1,$2,$3)", [entry.entry_id, row.lot_id, researchMoneyDecimal(part)]);
           draws.push({ lotId: String(row.lot_id), kind: row.kind, source: row.source, expiresAt: row.expires_at == null ? null : new Date(row.expires_at).toISOString(), amount: researchMoneyDecimal(part) });
@@ -827,7 +841,7 @@ export class CreditWallet {
       // past its date goes right after, as a line of its own that records its own balance.
       const afterCharge = balance;
       await this.#expireDue(tx, payer, at);
-      return { taken: researchMoneyDecimal(take), shortfall: researchMoneyDecimal(requested - take), lots: draws, balance: researchMoneyDecimal(afterCharge),
+      return { taken: researchMoneyDecimal(take), requested: researchMoneyDecimal(requested), shortfall: researchMoneyDecimal(requested - take), lots: draws, balance: researchMoneyDecimal(afterCharge),
         receiptId, at: at.toISOString(), replay: false };
     });
   }

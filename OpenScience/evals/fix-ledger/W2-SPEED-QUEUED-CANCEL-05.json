@@ -1,0 +1,15 @@
+{
+  "id": "W2-SPEED-QUEUED-CANCEL-05",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "Add explicit action=cancel for queued (slot-waiting) and running specialist jobs across specialist-adapter and MCP, with 1s queue cancellation poll, post-acquire TOCTOU slot release, and optional liveness self-cancel",
+  "class": "concurrency",
+  "source": [
+    "OpenScience/deploy/specialist-adapter/evimed_specialist_adapter/service.py",
+    "OpenScience/runtime/mcp/evimed-research/specialist_jobs.py",
+    "OpenScience/runtime/mcp/evimed-research/server.py"
+  ],
+  "kind": "property",
+  "test": "deploy/specialist-adapter/test_queued_cancel.py::test_cancel_queued_job_releases_slot_wait_immediately_and_never_executes_engine",
+  "note": "INV-SLOT-CANCEL-LIVENESS: canceling a queued specialist job releases waiting-*.lock promptly, never executes the engine body even across a slot-acquisition race, and is idempotent on terminal states"
+}

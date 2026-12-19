@@ -1,0 +1,13 @@
+{
+  "id": "VCR-1216-FIT-DECISION-PROVIDER",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(vcr): ask the configured decision provider for the patient-matching typed fit",
+  "source": [
+    "The typed fit always called TypeSafe Jev whatever OPEN_SCIENCE_DECISION_PROVIDER said. TypeSafe answers HTTP 451 to the Beijing host, so production switched the fit off and ranked by rerank alone."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/patientMatchingDecisionProvider.test.mjs::property: every fit request goes to the configured provider with its own model and key, and the reply names both (200 configurations)",
+  "note": "The pre-fix routing replayed under a dashscope configuration fails the oracle; the current path passes it. Bailian 404, 429 and timeout leave every unanswered candidate unscored and the rerank order standing. The triallink-3 fusion weights were fitted on Jev readings and are unchanged pending a Bailian measurement.",
+  "class": "guard"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "R1213-QUEUE",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "a recovered report cannot turn an unfinished or failed job into a success",
+  "class": "lifecycle",
+  "source": [
+    "PR 39 release review N2"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/researchOutcome.test.mjs::a direct finish cannot call a queued or failed analysis successful"
+}

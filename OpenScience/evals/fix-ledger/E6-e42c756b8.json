@@ -1,0 +1,13 @@
+{
+  "id": "E6-e42c756b8",
+  "commit": "e42c756b8",
+  "date": "2026-09-30",
+  "subject": "fix: persist bounded handbook receipts across run learning updates",
+  "class": "budget",
+  "source": [
+    "E6 §C sample #149"
+  ],
+  "kind": "not-property-testable",
+  "note": "code deleted: normalizeCapabilityHandbooks went with the capability-handbook arm (2026-10-25)",
+  "reason": "retired"
+}

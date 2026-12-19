@@ -1,0 +1,13 @@
+{
+  "id": "W2-RSI-GROK11",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(paper-gold): refuse unknown cost and missed retraction decline labels, guard null share() comparisons, and split Tier-1 floor from G>=25 productionPromotionEligible",
+  "class": "guard",
+  "source": [
+    "Wave 2 Lane 2 (@rsi-papers) Grok #11"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/replication/replication.test.mjs::Grok #11: unknown cost, missed retraction label, and G<25 vs G>=25 production promotion split",
+  "note": "Adds promotion_cost_unknown and promotion_retraction_label_missed to decide.mjs and separates deterministicReplicationFloorMet from productionPromotionEligible (G>=25)"
+}

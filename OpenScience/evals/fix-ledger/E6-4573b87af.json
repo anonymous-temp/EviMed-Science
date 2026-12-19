@@ -1,0 +1,13 @@
+{
+  "id": "E6-4573b87af",
+  "commit": "4573b87af",
+  "date": "2026-10-26",
+  "subject": "fix(web): no 「时间未知」 sentences, an exact percent round trip, no empty spinner slot, and a batch of four at a time",
+  "class": "time",
+  "source": [
+    "E6 §C sample #62",
+    "E6 §E #17"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixedBugProperties.test.mjs::E6-17 4573b87af a percent quantity round-trips exactly: what is typed is what is shown again, and a stored value shows as typed"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "CMD1213-SUBMISSION-RECONCILIATION",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(socket): a submission names a companion file that still repeats what the revision withdrew, so the model fixes it in its own turn",
+  "class": "provenance",
+  "source": [
+    "Production runs with OPEN_SCIENCE_GATE_REPAIR_ROUNDS=0, so the server-side repair of stale companion copies (09a37c0db) never fires there; the comprehensive-drug-evaluation incident of 2026-12-13 (withdrawn reimbursement claim kept in evaluation-summary.json and evidence-snapshot.json) needs the fix while the model still holds its turn"
+  ],
+  "kind": "property",
+  "test": "packages/socket/test/combinedPlan.test.mjs::a submitted evaluation must reconcile retained copies before the next clean submission",
+  "note": "Counterexample: a revised report submitted while evaluation-summary.json repeated the withdrawn sentence twice returned ok=true; it now returns the required revision-copy issue (file, first location, count, never the text) and the identical clean resubmission is accepted. Positive controls: consistent packages, failed and foreign edits, ordinary file deliverables unchanged. Same 14-code-point minimum and bounds as the server check."
+}

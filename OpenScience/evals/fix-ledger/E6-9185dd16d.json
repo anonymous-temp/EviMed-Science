@@ -1,0 +1,13 @@
+{
+  "id": "E6-9185dd16d",
+  "commit": "9185dd16d",
+  "date": "2026-10-28",
+  "subject": "fix(runs): a plan piece the run works on itself reads in progress, and an unchanged notice is not written again",
+  "class": "idempotency",
+  "source": [
+    "E6 §C sample #54",
+    "E6 §E #21"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/agentRuns.test.mjs::a notice the run already carries is neither written again nor folded twice"
+}

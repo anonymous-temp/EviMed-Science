@@ -9,7 +9,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Callable, Iterable, Optional, TypeVar
 
 import requests
 
@@ -21,6 +21,13 @@ BASE_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 _EFETCH_TIMEOUT = 120  # EFetch 单批次可能返回大量 XML，需要更长超时
 _PAGE = 9999  # E-utilities return at most the first 9,999 ids of one esearch result
 _FIRST_PUBMED_YEAR = 1781  # earliest publication year PubMed indexes (the census starts here)
+
+_T = TypeVar("_T")
+_R = TypeVar("_R")
+
+
+class PhaseDeadlineExceeded(requests.RequestException):
+    """The total budget of a PubMed phase ran out; finished work is kept."""
 
 
 def _year_of(date: Optional[str]) -> Optional[int]:
@@ -69,6 +76,45 @@ class PubMedConnector:
         self._throttle_lock = threading.Lock()  # 多线程并发时保护速率限制
         self.last_search: dict = {}  # filled by search(): true Count, sort, cap, sampling rule
         self.last_fetch: dict = {}  # filled by fetch_details(): batches lost after their retries
+        self.last_totals: dict = {}  # filled by year_totals(): how many background years were read
+        self._deadline: Optional[float] = None  # time.monotonic() at which the running phase must stop
+        self._local = threading.local()  # one requests.Session per worker thread
+        #: Optional ``callback(phase, counts)`` for progress; never raises into the fetch.
+        self.progress: Optional[Callable[[str, dict], None]] = None
+
+    def _workers(self) -> int:
+        """Concurrent requests: the shared rate limit decides, the config caps."""
+        return max(1, min(int(self.config.pubmed_max_workers), int(self.config.rate_limit)))
+
+    def _thread_session(self) -> requests.Session:
+        if threading.current_thread() is threading.main_thread():
+            return self.session
+        session = getattr(self._local, "session", None)
+        if session is None:
+            session = self._local.session = requests.Session()
+        return session
+
+    def _parallel(self, function: Callable[[_T], _R], items: Iterable[_T]) -> list[_R]:
+        """``[function(x) for x in items]`` on a bounded pool, in input order."""
+        items = list(items)
+        if len(items) < 2 or self._workers() < 2:
+            return [function(item) for item in items]
+        with ThreadPoolExecutor(max_workers=min(self._workers(), len(items)), thread_name_prefix="pubmed") as pool:
+            return list(pool.map(function, items))
+
+    def _start_phase(self, budget_seconds: float) -> None:
+        self._deadline = time.monotonic() + max(1.0, float(budget_seconds))
+
+    def _check_deadline(self) -> None:
+        if self._deadline is not None and time.monotonic() >= self._deadline:
+            raise PhaseDeadlineExceeded("the PubMed phase budget was spent")
+
+    def _report(self, phase: str, **counts) -> None:
+        if self.progress is not None:
+            try:
+                self.progress(phase, counts)
+            except Exception:  # noqa: BLE001 - progress is never worth a failed fetch
+                logger.debug("progress callback failed", exc_info=True)
 
     def _throttle(self):
         """Enforce rate limit between requests (thread-safe)."""
@@ -91,9 +137,10 @@ class PubMedConnector:
     def _request_with_retry(self, url: str, params: dict) -> requests.Response:
         """Make HTTP GET request with retry logic."""
         for attempt in range(self.config.max_retries):
+            self._check_deadline()
             self._throttle()
             try:
-                resp = self.session.get(url, params=params, timeout=30)
+                resp = self._thread_session().get(url, params=params, timeout=30)
                 resp.raise_for_status()
                 return resp
             except requests.RequestException as e:
@@ -104,6 +151,7 @@ class PubMedConnector:
                     e,
                 )
                 if attempt < self.config.max_retries - 1:
+                    self._check_deadline()
                     time.sleep(self.config.retry_delay * (attempt + 1))
                 else:
                     raise
@@ -128,6 +176,7 @@ class PubMedConnector:
         ``self.last_search`` so every output can state them.
         """
         sort = getattr(self.config, "esearch_sort", "") or "relevance"
+        self._start_phase(self.config.pubmed_search_budget_seconds)
         params = {
             **self._base_params(),
             "term": query,
@@ -151,6 +200,8 @@ class PubMedConnector:
             "year_census": {},
             "census_total": 0,
             "allocation": {},
+            # When PubMed answered: the counts are the index's at that moment.
+            "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
         if total_found == 0:
             self.last_search["retrieved"] = 0
@@ -195,6 +246,32 @@ class PubMedConnector:
         resp = self._request_with_retry(f"{BASE_URL}/esearch.fcgi", params)
         return self._parse_search_response(resp.text)
 
+    def year_totals(self, years: list[int]) -> dict[int, int]:
+        """PubMed's own record count per publication year (one esearch count per year).
+
+        The denominator for the growth model: it tells a topic growing from a
+        database growing. Years that could not be read are absent, never zero;
+        a failing request is retried within a small budget and then skipped.
+        Public index metadata only (no query text is sent); ``fetched_at`` is
+        kept on ``last_totals``.
+        """
+        self._start_phase(max(30.0, self.config.pubmed_search_budget_seconds / 4))
+        base = {**self._base_params(), "term": "all[sb]", "sort": "relevance"}
+
+        def one(year: int):
+            try:
+                return year, self._count(base, (f"{year}/01/01", f"{year}/12/31"))
+            except (requests.RequestException, ValueError):
+                return year, None
+
+        counted = self._parallel(one, sorted(set(int(y) for y in years)))
+        totals = {y: n for y, n in counted if n is not None}
+        self.last_totals = {
+            "requested_years": len(counted), "read_years": len(totals),
+            "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
+        return totals
+
     def _year_census(self, base_params: dict, date_from, date_to, total_found: int) -> dict[int, int]:
         """Records PubMed matched per publication year (``pdat``), by bisection.
 
@@ -211,46 +288,70 @@ class PubMedConnector:
                 date_to if b == hi and date_to else f"{b}/12/31",
             )
 
-        def walk(a: int, b: int, known: Optional[int]) -> None:
-            count = self._count(base_params, window(a, b)) if known is None else known
-            if count == 0:
-                return
-            if a == b:
-                census[a] = count
-                return
-            mid = (a + b) // 2
-            walk(a, mid, None)
-            walk(mid + 1, b, None)
-
-        walk(lo, hi, total_found)
+        # Level by level: the two halves of a window are independent, so each
+        # level's counts are read concurrently. The census is the same one the
+        # depth-first walk produced, whatever the order the answers arrive in.
+        level: list[tuple[int, int, Optional[int]]] = [(lo, hi, total_found)]
+        while level:
+            unknown = [(a, b) for a, b, known in level if known is None]
+            counted = dict(zip(unknown, self._parallel(lambda w: self._count(base_params, window(*w)), unknown)))
+            following: list[tuple[int, int, Optional[int]]] = []
+            for a, b, known in level:
+                count = known if known is not None else counted[(a, b)]
+                if count == 0:
+                    continue
+                if a == b:
+                    census[a] = count
+                    continue
+                mid = (a + b) // 2
+                following.extend([(a, mid, None), (mid + 1, b, None)])
+            level = following
         return census
 
     def _stratified_pmids(
         self, base_params: dict, query: str, date_from, date_to,
         total_found: int, max_results: int,
     ) -> list[str]:
-        census = self._year_census(base_params, date_from, date_to, total_found)
+        try:
+            census = self._year_census(base_params, date_from, date_to, total_found)
+        except PhaseDeadlineExceeded:
+            # A partial census would skew the allocation, so none is used; the
+            # fallback below says so instead of presenting a stratified sample.
+            census = {}
+            self.last_search["census_incomplete"] = "search_budget_exhausted"
         census_total = sum(census.values())
         self.last_search["year_census"] = {str(y): n for y, n in sorted(census.items())}
         self.last_search["census_total"] = census_total
         if census_total == 0:
             # No year could be read: say so and take PubMed's own order.
             self.last_search["sampling_rule"] = f"first_{max_results}_in_{base_params['sort']}_order"
+            self._start_phase(self.config.pubmed_search_budget_seconds / 2)  # the fallback reads get a fresh, smaller budget
             return self._page_ids(base_params, max_results)
         allocation = allocate_by_year(census, max_results)
         self.last_search["sampling_rule"] = f"year_stratified_proportional_{base_params['sort']}_within_year"
         self.last_search["allocation"] = {str(y): n for y, n in sorted(allocation.items())}
-        pmids: list[str] = []
-        for year, quota in sorted(allocation.items()):
-            if quota <= 0:
-                continue
+
+        def year_ids(item: tuple[int, int]):
+            year, quota = item
             year_params = {
                 **base_params,
                 "mindate": date_from if year == _year_of(date_from) and date_from else f"{year}/01/01",
                 "maxdate": date_to if year == _year_of(date_to) and date_to else f"{year}/12/31",
                 "datetype": "pdat",
             }
-            pmids.extend(self._page_ids(year_params, quota))
+            try:
+                return year, self._page_ids(year_params, quota), None
+            except requests.RequestException as error:
+                return year, [], type(error).__name__
+
+        results = self._parallel(year_ids, [(y, q) for y, q in sorted(allocation.items()) if q > 0])
+        failed_years = {str(year): kind for year, ids, kind in results if kind}
+        if results and len(failed_years) == len(results):
+            raise requests.RequestException(f"PubMed year pages failed for all {len(results)} years")
+        if failed_years:
+            # Valid years stand; the missing ones are named, not silently thinner.
+            self.last_search["failed_years"] = failed_years
+        pmids = [p for _, ids, _ in results for p in ids]
         seen: set[str] = set()
         return [p for p in pmids if not (p in seen or seen.add(p))]
 
@@ -270,6 +371,7 @@ class PubMedConnector:
 
         session = requests.Session()
         for attempt in range(self.config.max_retries):
+            self._check_deadline()
             self._throttle()
             try:
                 resp = session.post(
@@ -290,6 +392,7 @@ class PubMedConnector:
                     e,
                 )
                 if attempt < self.config.max_retries - 1:
+                    self._check_deadline()
                     time.sleep(self.config.retry_delay * (attempt + 1))
                 else:
                     raise
@@ -297,8 +400,8 @@ class PubMedConnector:
     def fetch_details(self, pmids: list[str]) -> list[str]:
         """Fetch detailed records for given PMIDs concurrently.
 
-        Splits PMIDs into batches and fetches them in parallel (up to 3 workers)
-        to reduce total wall-clock time. Results are returned in original order.
+        Splits PMIDs into batches and fetches them in parallel (bounded by the
+        rate limit and ``pubmed_max_workers``) to reduce total wall-clock time. Results are returned in original order.
         Uses POST to avoid 414 Request-URI Too Long when batch_size is large.
         """
         if not pmids:
@@ -310,9 +413,10 @@ class PubMedConnector:
         results: list[Optional[str]] = [None] * len(batches)
         failures: dict[int, str] = {}
 
-        # 最多 3 个并发批次：NCBI 单次 EFetch 耗时约 2 分钟，
-        # 3 路并发可将 2000 篇的拉取时间从 ~8 分钟压缩到 ~3 分钟
-        max_workers = min(3, len(batches))
+        # Concurrent batches follow the shared rate limit (3 requests/s, 10 with a
+        # key; the throttle still spaces every request) up to pubmed_max_workers.
+        max_workers = min(self._workers(), len(batches))
+        self._start_phase(self.config.pubmed_fetch_budget_seconds)
         logger.info(
             "Fetching %d records in %d batches (%d workers)",
             total, len(batches), max_workers,
@@ -335,12 +439,14 @@ class PubMedConnector:
                     failures[idx] = type(error).__name__
                     continue
                 results[idx] = text
+                self._report("fetch", fetched=min(total, sum(len(batches[i]) for i, r in enumerate(results) if r is not None)), total=total)
 
         lost = sum(len(batches[i]) for i in failures)
         self.last_fetch = {
             "requested": total, "batches": len(batches),
             "failed_batches": len(failures), "failed_records": lost,
             "failure_kinds": sorted(set(failures.values())),
+            "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
         if failures:
             logger.warning("EFetch lost %d of %d batches (%d records)", len(failures), len(batches), lost)

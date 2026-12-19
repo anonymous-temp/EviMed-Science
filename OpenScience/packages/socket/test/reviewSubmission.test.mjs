@@ -218,6 +218,6 @@ test('an answered finding is no longer owed: not counted, not marked, however ma
 })
 
 test('the tool says before it is called what its result says after: ok stands, and only an owed answer is a reason to submit again', async () => {
-  const source = await readFile(new URL('../plugins/run-policy.mjs', import.meta.url), 'utf8')
+  const source = await readFile(new URL('../src/run/tools/submitAndClaims.mjs', import.meta.url), 'utf8')
   assert.match(source, /ok 之后交付物已成立，不需要再提交，除非审查标了「需回应」的发现/)
 })

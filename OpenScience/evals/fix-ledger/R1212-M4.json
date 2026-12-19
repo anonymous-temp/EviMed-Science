@@ -1,0 +1,12 @@
+{
+  "id": "R1212-M4",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "truncated labels are indeterminate",
+  "class": "empty-ok",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_review_fixes_1210.py::test_nothing_found_in_a_truncated_label_is_undetermined_not_unlabeled"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "E6-0405c79b3",
+  "commit": "0405c79b3",
+  "date": "2026-09-28",
+  "subject": "fix(deploy): the compose fallback and env example carry the pinned cordis",
+  "class": "config",
+  "source": [
+    "E6 §C sample #154",
+    "E6 §E #8"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/pinsWrittenOnce.test.mjs::a pinned bundle version is written once: no copy outside deps-version.json and the copies a test holds equal"
+}

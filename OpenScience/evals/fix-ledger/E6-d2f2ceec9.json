@@ -1,0 +1,13 @@
+{
+  "id": "E6-d2f2ceec9",
+  "commit": "d2f2ceec9",
+  "date": "2026-12-11",
+  "subject": "fix(bibliometrics, drug safety): the whole result set or a stated sample; one 2x2 universe; signals by the stated rule",
+  "class": "statistics",
+  "source": [
+    "E6 §C sample #1"
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_properties_round2.py::test_W2_6_D1_1_live_cells_are_counted_over_one_report_set",
+  "note": "one 2x2 universe; the bibliometric half (whole set or stated sample) is ../项目代码/文献剂量分析/tests/test_properties_round2.py::test_W3_8_the_cut_is_stratified_by_year_and_every_year_is_stated, the signal rule test_E2_14_the_signal_flag_follows_the_stated_thresholds_with_yates_chi2"
+}

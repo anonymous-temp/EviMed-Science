@@ -1,0 +1,12 @@
+{
+  "id": "E6-a41a36b89",
+  "commit": "a41a36b89",
+  "date": "2026-10-06",
+  "subject": "fix: every line has its own switch, default off",
+  "class": "config",
+  "source": [
+    "E6 §C sample #133"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/capsuleShareRoutes.test.mjs::with the share switch off every sharing route is a 404 by name and reaches nothing; the capsule's own routes are untouched"
+}

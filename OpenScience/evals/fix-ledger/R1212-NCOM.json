@@ -1,0 +1,12 @@
+{
+  "id": "R1212-NCOM",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "stale replay and abandonment cannot replace a settled memory commit",
+  "class": "concurrency",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/invariants/nativeCommitStates.test.mjs::E7-SM-NATIVE-COMMIT stale replay and abandonment cannot replace a settled state or reschedule it"
+}

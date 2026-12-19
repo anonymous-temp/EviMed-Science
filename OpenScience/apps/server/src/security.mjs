@@ -401,36 +401,168 @@ function assertProjectScanCapacity(count, limit) {
  */
 export const DEFAULT_SCAN_ENTRIES = 100_000;
 
+const DIRECTORY_SIZE_MAX_CONCURRENT = 8;
+const DIRECTORY_SIZE_MAX_FD_DEPTH = 32;
+
 export async function directorySize(rootDir, options = {}) {
   let total = 0;
   let entriesSeen = 0;
+  let activeWorkers = 0;
+  let aborted = false;
   const maxEntries = finitePositiveInteger(options.maxEntries);
 
-  async function walkDir(dir) {
-    const opened = await openScopedDirectoryNoFollow(rootDir, dir).catch((err) => {
-      if (err?.code === "ENOENT") return null;
-      throw err;
-    });
-    if (!opened) return;
-    try {
-      const entries = await fs.readdir(opened.path, { withFileTypes: true });
-      for (const entry of entries) {
-        entriesSeen += 1;
-        assertProjectScanCapacity(entriesSeen, maxEntries);
-        const full = path.join(dir, entry.name);
+  const rootOpened = await openScopedDirectoryNoFollow(rootDir, rootDir).catch((err) => {
+    if (err?.code === "ENOENT") return null;
+    throw err;
+  });
+  if (!rootOpened) return 0;
+
+  const isLinux = process.platform === "linux";
+  const realRoot = isLinux ? await fs.realpath(path.resolve(rootDir)) : null;
+  const openDirFlags = fsConstants.O_RDONLY | (fsConstants.O_DIRECTORY ?? 0);
+
+  async function walkHandle(handle, dir, depth) {
+    if (aborted) return;
+    const openedPath = isLinux ? descriptorPath(handle) : dir;
+    const entries = await fs.readdir(openedPath, { withFileTypes: true });
+    const subdirs = [];
+    const filesToStat = [];
+    for (const entry of entries) {
+      if (aborted) return;
+      entriesSeen += 1;
+      assertProjectScanCapacity(entriesSeen, maxEntries);
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) {
+        subdirs.push(entry.name);
+      } else {
+        filesToStat.push(entry.name);
+      }
+    }
+    if (filesToStat.length > 0) {
+      const statOne = async (name) => {
+        if (aborted) return;
         // A file that vanished between readdir and lstat is a live workspace,
         // not a fault. The directory case was already tolerated and the file
         // case was not, so a run deleting its own scratch file while the quota
         // monitor happened to be walking raised a raw ENOENT — which is not an
         // HttpError, so it fell through to "the check itself failed" and the
         // guard stopped the runtime. Seventeen queued analyses never ran.
+        const stat = await fs.lstat(path.join(openedPath, name)).catch((err) => {
+          if (err?.code === "ENOENT") return null;
+          throw err;
+        });
+        if (!stat) return;
+        if (stat.isDirectory()) {
+          subdirs.push(name);
+        } else if (stat.isFile()) {
+          total += stat.size;
+        }
+      };
+      if (filesToStat.length <= 2) {
+        for (const name of filesToStat) await statOne(name);
+      } else {
+        for (let i = 0; i < filesToStat.length; i += DIRECTORY_SIZE_MAX_CONCURRENT) {
+          if (aborted) return;
+          await Promise.all(filesToStat.slice(i, i + DIRECTORY_SIZE_MAX_CONCURRENT).map(statOne));
+        }
+      }
+    }
+
+    const visitSubdir = async (name) => {
+      if (aborted) return;
+      const full = path.join(dir, name);
+      if (isLinux && depth < DIRECTORY_SIZE_MAX_FD_DEPTH) {
+        let child;
+        try {
+          child = await fs.open(path.join(openedPath, name), noFollowFlags(openDirFlags));
+        } catch (err) {
+          if (err?.code === "ENOENT") return;
+          if (err?.code === "ELOOP") {
+            throw new HttpError(403, "path_forbidden", "symbolic links are not allowed in hosted workspaces.");
+          }
+          if (err?.code === "ENOTDIR") {
+            const stat = await fs.lstat(path.join(openedPath, name)).catch((lerr) => {
+              if (lerr?.code === "ENOENT") return null;
+              throw lerr;
+            });
+            if (!stat) return;
+            if (stat.isSymbolicLink()) {
+              throw new HttpError(403, "path_forbidden", "symbolic links are not allowed in hosted workspaces.");
+            }
+            if (stat.isFile()) total += stat.size;
+            return;
+          }
+          throw err;
+        }
+        try {
+          const actual = await descriptorRealPath(child);
+          if (actual !== realRoot && !actual.startsWith(realRoot + path.sep)) {
+            throw new HttpError(403, "path_forbidden", "opened file escapes the workspace.");
+          }
+          await walkHandle(child, full, depth + 1);
+        } finally {
+          await child.close();
+        }
+        return;
+      }
+      await walkScoped(full, depth + 1);
+    };
+
+    if (subdirs.length <= 1 || activeWorkers >= DIRECTORY_SIZE_MAX_CONCURRENT) {
+      for (const name of subdirs) await visitSubdir(name);
+      return;
+    }
+
+    const extra = Math.min(subdirs.length - 1, DIRECTORY_SIZE_MAX_CONCURRENT - activeWorkers);
+    activeWorkers += extra;
+    let index = 0;
+    const worker = async () => {
+      while (index < subdirs.length) {
+        if (aborted) return;
+        const name = subdirs[index++];
+        try {
+          await visitSubdir(name);
+        } catch (err) {
+          aborted = true;
+          throw err;
+        }
+      }
+    };
+    const results = await Promise.allSettled(Array.from({ length: extra + 1 }, worker)).finally(() => {
+      activeWorkers -= extra;
+    });
+    const rejected = results.find((result) => result.status === "rejected");
+    if (rejected) {
+      aborted = true;
+      throw rejected.reason;
+    }
+  }
+
+  // Fallback for non-Linux or trees deeper than DIRECTORY_SIZE_MAX_FD_DEPTH:
+  // closes each directory handle before recursing into its children so open FDs
+  // remain bounded regardless of nesting depth.
+  async function walkScoped(dir, depth) {
+    if (aborted) return;
+    const opened = await openScopedDirectoryNoFollow(rootDir, dir).catch((err) => {
+      if (err?.code === "ENOENT") return null;
+      throw err;
+    });
+    if (!opened) return;
+    const subdirs = [];
+    try {
+      const entries = await fs.readdir(opened.path, { withFileTypes: true });
+      for (const entry of entries) {
+        if (aborted) return;
+        entriesSeen += 1;
+        assertProjectScanCapacity(entriesSeen, maxEntries);
+        if (entry.isSymbolicLink()) continue;
         const stat = await fs.lstat(path.join(opened.path, entry.name)).catch((err) => {
           if (err?.code === "ENOENT") return null;
           throw err;
         });
         if (!stat) continue;
         if (stat.isDirectory()) {
-          await walkDir(full);
+          subdirs.push(path.join(dir, entry.name));
         } else if (stat.isFile()) {
           total += stat.size;
         }
@@ -438,8 +570,25 @@ export async function directorySize(rootDir, options = {}) {
     } finally {
       await opened.handle.close();
     }
+    for (const full of subdirs) {
+      await walkScoped(full, depth + 1);
+    }
   }
-  await walkDir(rootDir);
+
+  try {
+    if (isLinux) {
+      await walkHandle(rootOpened.handle, rootDir, 0);
+    } else {
+      await rootOpened.handle.close();
+      await walkScoped(rootDir, 0);
+      return total;
+    }
+  } catch (err) {
+    aborted = true;
+    throw err;
+  } finally {
+    await rootOpened.handle.close().catch(() => {});
+  }
   return total;
 }
 
@@ -596,22 +745,26 @@ const deletedDescriptorSuffix = " (deleted)";
  *  spurious "no such file". */
 async function descriptorRealPath(handle) {
   const descriptor = descriptorPath(handle);
+  const link = await fs.readlink(descriptor);
+  if (!link.endsWith(deletedDescriptorSuffix)) {
+    return link;
+  }
   try {
     return await fs.realpath(descriptor);
   } catch (error) {
     if (error?.code !== "ENOENT") throw error;
   }
-  const [link, stat] = await Promise.all([fs.readlink(descriptor), handle.stat()]);
-  if (stat.nlink > 0 || !link.endsWith(deletedDescriptorSuffix)) {
+  const stat = await handle.stat();
+  if (stat.nlink > 0) {
     throw new HttpError(403, "path_forbidden", "opened file has no resolvable path.");
   }
   return link.slice(0, -deletedDescriptorSuffix.length);
 }
 
-async function assertHandleWithinRoot(rootDir, handle, { allowHardLinks = false } = {}) {
-  const stat = await handle.stat();
+async function assertHandleWithinRoot(rootDir, handle, { allowHardLinks = false, realRoot = null, stat = null } = {}) {
+  const resolvedStat = stat ?? await handle.stat();
   if (process.platform === "linux") {
-    const root = await fs.realpath(path.resolve(rootDir));
+    const root = realRoot ?? await fs.realpath(path.resolve(rootDir));
     const actual = await descriptorRealPath(handle);
     if (actual !== root && !actual.startsWith(root + path.sep)) {
       throw new HttpError(403, "path_forbidden", "opened file escapes the workspace.");
@@ -624,10 +777,10 @@ async function assertHandleWithinRoot(rootDir, handle, { allowHardLinks = false 
   // Directories are exempt — their nlink counts subdirectories. The one caller
   // that may pass `allowHardLinks` is the backup writer, and only for a file
   // whose every name it walked inside one workspace (backup-archive.mjs).
-  if (stat.isFile() && stat.nlink > 1 && !allowHardLinks) {
+  if (resolvedStat.isFile() && resolvedStat.nlink > 1 && !allowHardLinks) {
     throw new HttpError(403, "path_forbidden", "hard-linked files are not allowed in hosted workspaces.");
   }
-  return stat;
+  return resolvedStat;
 }
 
 async function openDirectoryPathNoFollow(directory) {
@@ -638,7 +791,7 @@ async function openDirectoryPathNoFollow(directory) {
     await handle.close();
     throw new HttpError(400, "not_a_directory", "path is not a directory.");
   }
-  return handle;
+  return { handle, stat };
 }
 
 export async function openScopedDirectoryNoFollow(rootDir, targetPath, { create = false } = {}) {
@@ -647,14 +800,15 @@ export async function openScopedDirectoryNoFollow(rootDir, targetPath, { create 
     await assertNoSymlinkPath(root, target, { allowMissingTail: create });
     if (create) await ensureDir(target);
     await assertNoSymlinkPath(root, target);
-    const handle = await openDirectoryPathNoFollow(target);
-    await assertHandleWithinRoot(root, handle);
-    return { handle, path: target, stat: await handle.stat() };
+    const { handle, stat } = await openDirectoryPathNoFollow(target);
+    await assertHandleWithinRoot(root, handle, { stat });
+    return { handle, path: target, stat };
   }
 
-  let handle = await openDirectoryPathNoFollow(root);
+  let { handle, stat } = await openDirectoryPathNoFollow(root);
   try {
-    await assertHandleWithinRoot(root, handle);
+    const realRoot = await fs.realpath(root);
+    await assertHandleWithinRoot(root, handle, { realRoot, stat });
     for (const part of parts) {
       const childPath = path.join(descriptorPath(handle), part);
       if (create) {
@@ -663,11 +817,11 @@ export async function openScopedDirectoryNoFollow(rootDir, targetPath, { create 
         });
       }
       const child = await openDirectoryPathNoFollow(childPath);
-      await assertHandleWithinRoot(root, child);
+      await assertHandleWithinRoot(root, child.handle, { realRoot, stat: child.stat });
       await handle.close();
-      handle = child;
+      handle = child.handle;
+      stat = child.stat;
     }
-    const stat = await handle.stat();
     return { handle, path: descriptorPath(handle), stat };
   } catch (err) {
     await handle.close().catch(() => {});

@@ -16,7 +16,16 @@ import { ARTIFACT_ROLES } from './artifactPresentation.mjs';
 
 import { isContractKind } from './contractKinds.mjs'
 import { SAFETY_CLASSES } from './contractKinds.mjs'
-import { MCP_TOOL_NAMES, SOCKET_TOOL_NAMES, SOCKET_TOOL_NAME_LIST, PATIENT_MATCHING_TOOL_NAMES, mcpToolBaseName, mcpToolName } from './toolNames.mjs'
+import {
+  MCP_MANAGED_JOB_BASE_NAMES,
+  MCP_TOOL_NAMES,
+  SOCKET_TOOL_NAMES,
+  SOCKET_TOOL_NAME_LIST,
+  PATIENT_MATCHING_TOOL_NAMES,
+  mcpToolBaseName,
+  mcpToolName,
+} from './toolNames.mjs'
+import { VCR_CAPABILITIES } from './vcrVocabulary.mjs'
 
 /**
  * Tools every delegated child gets regardless of its manifest (§9.5 step 3).
@@ -385,6 +394,176 @@ export const EVIDENCE_MATRIX_OUTPUT = 'clinical-evidence-matrix.json'
 export const CLAIM_TOOLS = Object.freeze([SOCKET_TOOL_NAMES.claimUpsert, SOCKET_TOOL_NAMES.renderReport])
 
 /**
+ * The 「循证 GEO」 capabilities, by id. The VCR ones are `VCR_CAPABILITIES`.
+ */
+export const GEO_CAPABILITY_IDS = Object.freeze(['geo-insight', 'geo-strategy', 'geo-content', 'geo-proposal'])
+
+/**
+ * The product module a capability is opened from, or null for an ordinary one.
+ * @param {unknown} capabilityId
+ * @returns {'geo' | 'vcr' | null}
+ */
+export function moduleOfCapability(capabilityId) {
+  const id = String(capabilityId ?? '')
+  if (GEO_CAPABILITY_IDS.includes(id)) return 'geo'
+  if (VCR_CAPABILITIES.includes(id)) return 'vcr'
+  return null
+}
+
+/**
+ * Base tools that represent a product module's read/write surface. When any of
+ * them is declined (module off, account outside audience, or module gateway
+ * unconfigured), every capability of that module is withdrawn — including
+ * module capabilities whose own tool list uses separate tools (`vcr-matching`).
+ */
+const MODULE_GATE_TOOLS = Object.freeze({
+  geo: Object.freeze(['geo_read', 'geo_write']),
+  vcr: Object.freeze(['vcr_read', 'vcr_write']),
+})
+
+/**
+ * Base tool names declared on a capability manifest, covering both the YAML /
+ * socket shape (`tools`) and the control-plane registry shape (`requiredTools`
+ * + `optionalTools`).
+ * @param {Record<string, any> | null | undefined} manifest
+ * @returns {string[]}
+ */
+function declaredBaseTools(manifest) {
+  const raw = [
+    ...(Array.isArray(manifest?.tools) ? manifest.tools : []),
+    ...(Array.isArray(manifest?.requiredTools) ? manifest.requiredTools : []),
+    ...(Array.isArray(manifest?.optionalTools) ? manifest.optionalTools : []),
+  ]
+  return [...new Set(raw.map((tool) => String(tool ?? '').replace(/^mcp__evimed__/, '')).filter(Boolean))]
+}
+
+/**
+ * @typedef {{
+ *   code: 'module-off' | 'module-not-open' | 'engine-not-configured' | 'required-tool-not-offered',
+ *   detail: string,
+ *   source: 'deployment-composition',
+ *   facts?: { why: string },
+ * }} CapabilityWithdrawalReason
+ */
+
+/**
+ * The single shared plug-availability withdrawal predicate read by both the
+ * control-plane availability ladder (`availabilityService.mjs`) and the
+ * runtime socket capability catalogue (`guidance.mjs`).
+ *
+ * A capability is withdrawn when:
+ * 1. It belongs to a product module (`geo` / `vcr`) whose status is not `on`
+ *    or whose module gate tools (`geo_read`/`geo_write`, `vcr_read`/`vcr_write`)
+ *    are declined.
+ * 2. All of its managed-job engine tools (`MCP_MANAGED_JOB_BASE_NAMES`) are
+ *    declined (operator-disabled or `engine-not-configured`). Losing a shared
+ *    or non-engine tool degrades a capability rather than withdrawing it.
+ *
+ * @param {Record<string, any> | null | undefined} manifest
+ * @param {ReadonlyMap<string, { why?: string }> | ReadonlySet<string> | readonly string[] | null | undefined} declined
+ * @param {{ moduleStatus?: 'on' | 'off' | 'not-open' | null }} [options]
+ * @returns {CapabilityWithdrawalReason | null}
+ */
+export function capabilityWithdrawal(manifest, declined, options = {}) {
+  if (!manifest || typeof manifest !== 'object') return null
+  const map = declined instanceof Map ? declined : null
+  const set = map ? null : declined instanceof Set ? declined : new Set(Array.isArray(declined) ? declined : [])
+  /** @param {string} tool */
+  const has = (tool) => (map ? map.has(tool) : Boolean(set?.has(tool)))
+  /** @param {string} tool */
+  const whyOf = (tool) => (map ? String(map.get(tool)?.why ?? 'unknown') : 'operator-disabled')
+
+  const module = moduleOfCapability(manifest.id)
+  if (module) {
+    const status = options?.moduleStatus
+    if (status && status !== 'on') {
+      return {
+        code: status === 'off' ? 'module-off' : 'module-not-open',
+        detail: module,
+        source: 'deployment-composition',
+      }
+    }
+    const gateOff = MODULE_GATE_TOOLS[module].find(has)
+    if (gateOff) {
+      const why = whyOf(gateOff)
+      if (!status) {
+        return {
+          code: why === 'module-not-open' ? 'module-not-open' : 'module-off',
+          detail: module,
+          source: 'deployment-composition',
+        }
+      }
+      return {
+        code: 'required-tool-not-offered',
+        detail: gateOff,
+        source: 'deployment-composition',
+        facts: { why },
+      }
+    }
+  }
+
+  const declared = declaredBaseTools(manifest)
+  if (!module && !options?.moduleStatus) {
+    for (const [mod, gateTools] of Object.entries(MODULE_GATE_TOOLS)) {
+      if (declared.some((tool) => gateTools.includes(tool)) && gateTools.some(has)) {
+        return { code: 'module-off', detail: mod, source: 'deployment-composition' }
+      }
+    }
+  }
+
+  const engineTools = declared.filter((tool) => MCP_MANAGED_JOB_BASE_NAMES.includes(tool))
+  const missingEngines = engineTools.filter(has)
+  if (engineTools.length > 0 && missingEngines.length === engineTools.length) {
+    const why = whyOf(missingEngines[0])
+    return {
+      code: why === 'engine-not-configured' ? 'engine-not-configured' : 'required-tool-not-offered',
+      detail: missingEngines[0],
+      source: 'deployment-composition',
+      facts: { why },
+    }
+  }
+  return null
+}
+
+/**
+ * Whether a capability manifest (or one named contract it produces) outputs the
+ * clinical evidence matrix (`clinical-evidence-matrix.json`), which activates
+ * claim tools, claim-matrix repair prompts, and evidence-synthesis AI step
+ * disclosures without hard-coding a capability id.
+ *
+ * Accepts both the capability manifest shape (`produces: [{ contractKind, outputs }]`)
+ * and the control-plane registry's flattened shape (`outputs: [{ path }]`).
+ * When `contractKind` is omitted on a multi-contract manifest, returns true if
+ * any contract outputs the matrix unless `options.exactSingle` is true.
+ *
+ * @param {Record<string, any> | null | undefined} manifest
+ * @param {string} [contractKind]
+ * @param {{ exactSingle?: boolean }} [options]
+ * @returns {boolean}
+ */
+export function contractUsesClaimMatrix(manifest, contractKind = '', options = {}) {
+  if (!manifest || typeof manifest !== 'object') return false
+  /** @param {unknown} outputs */
+  const hasMatrix = (outputs) =>
+    Array.isArray(outputs) && outputs.some((/** @type {any} */ output) => output?.path === EVIDENCE_MATRIX_OUTPUT)
+  if (Array.isArray(manifest.produces)) {
+    const produces = manifest.produces
+    if (contractKind) {
+      const contract = produces.find((/** @type {any} */ entry) => entry?.contractKind === contractKind)
+      return hasMatrix(contract?.outputs)
+    }
+    if (options.exactSingle) {
+      return produces.length === 1 && hasMatrix(produces[0]?.outputs)
+    }
+    return produces.some((/** @type {any} */ entry) => hasMatrix(entry?.outputs))
+  }
+  if (Array.isArray(manifest.outputs)) {
+    return hasMatrix(manifest.outputs)
+  }
+  return false
+}
+
+/**
  * The full tool allow-list for a delegated child: what the manifest asks for
  * plus the tools every child needs to be able to deliver at all (G3), plus the
  * claim tools when the delegated contract's outputs include an evidence matrix.
@@ -397,11 +576,7 @@ export const CLAIM_TOOLS = Object.freeze([SOCKET_TOOL_NAMES.claimUpsert, SOCKET_
 export function delegationToolFilter(manifest, options = {}) {
   const set = new Set([...DELEGATION_BASE_TOOLS, ...manifest.tools])
   if (options.allowBash) set.add('bash')
-  const produces = manifest.produces ?? []
-  const contract = options.contractKind
-    ? produces.find((entry) => entry.contractKind === options.contractKind)
-    : produces.length === 1 ? produces[0] : undefined
-  if (contract?.outputs?.some((output) => output.path === EVIDENCE_MATRIX_OUTPUT)) {
+  if (contractUsesClaimMatrix(manifest, options.contractKind ?? '', { exactSingle: true })) {
     for (const tool of CLAIM_TOOLS) set.add(tool)
   }
   return [...set].sort()

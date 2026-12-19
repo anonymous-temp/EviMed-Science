@@ -1,0 +1,14 @@
+{
+  "id": "E6-d4e899017",
+  "commit": "d4e899017",
+  "date": "2026-11-05",
+  "subject": "fix(vcr-engine): design.dose and design.win_ratio keep the replicate floor of the other simulated kinds",
+  "class": "statistics",
+  "source": [
+    "E6 §C sample #24",
+    "E6 §E #24"
+  ],
+  "kind": "property",
+  "note": "held by R numeric cases ../项目代码/vcr-engine/tests/numeric/N82_dose_finding_job.R vcr_case N82j and N87_win_ratio.R N87j",
+  "test": "../项目代码/vcr-engine/tests/numeric/N82_dose_finding_job.R::N82j"
+}

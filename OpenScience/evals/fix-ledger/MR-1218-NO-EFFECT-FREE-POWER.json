@@ -1,0 +1,13 @@
+{
+  "id": "MR-1218-NO-EFFECT-FREE-POWER",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(mr): delete the effect-free 'power' with its fabricated N=10,000; add mr.power and mr.overlap_bias",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-8: _check_power computed Phi(sqrt(N R^2/k) - z) with no effect term and fell back to N=10000"
+  ],
+  "kind": "property",
+  "test": "../项目代码/孟德尔随机化/tests/test_no_effect_free_power.py::test_no_power_metric_or_warning_without_a_sample_size",
+  "note": "research_calculate mr.power (Brion 2013 / Burgess 2014; power equals alpha at a null effect, monotone in effect and N; MDE inverts it; refuses without an effect or a target power) and mr.overlap_bias (Burgess 2016) in deploy/specialist-adapter/test_research_formulas.py; MR skill paragraph.",
+  "class": "statistics"
+}

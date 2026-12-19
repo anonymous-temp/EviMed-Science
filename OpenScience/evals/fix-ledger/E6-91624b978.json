@@ -1,0 +1,12 @@
+{
+  "id": "E6-91624b978",
+  "commit": "91624b978",
+  "date": "2026-09-20",
+  "subject": "fix(web): a chat address with a segment too many is the 404, not a hidden frame",
+  "class": "guard",
+  "source": [
+    "E6 §C sample #178"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/lib/runLocation.test.ts::recognises the surface, with and without a conversation, and nothing else"
+}

@@ -25,6 +25,7 @@
  */
 
 import { normalizeWorkspacePath } from "@evimed/domain";
+import { CHECK_STATES, normalizeCheckState } from "@evimed/domain/check-state";
 
 export const RESEARCH_EXECUTION_STATES = Object.freeze(/** @type {const} */ (["computed", "partial", "not_run", "incomplete", "unknown", "unrecorded"]));
 export const RESEARCH_COMPLETION_STATES = Object.freeze(/** @type {const} */ (["complete", "partial", "none"]));
@@ -41,11 +42,13 @@ const CODE = /^[a-z][a-z0-9_]{0,63}$/;
 
 /**
  * The record of one finished run.
+ * Never labels a 0-file, 0-claim, or explicitly ungated succeeded run as `clean` (L2 anti-vacuous-truth).
  * @param {{ status: string, verification?: string | null,
- *   engine?: { path: string, state: string, code: string | null } | null, usefulFiles: number }} input
+ *   engine?: { path: string, state: string, code: string | null } | null, usefulFiles: number,
+ *   claims?: number | null, checkedClaims?: number | null, gateChecked?: boolean | null }} input
  * @returns {ResearchOutcome}
  */
-export function researchOutcome({ status, verification = null, engine = null, usefulFiles }) {
+export function researchOutcome({ status, verification = null, engine = null, usefulFiles, claims = undefined, checkedClaims = undefined, gateChecked = undefined }) {
   const files = Number.isSafeInteger(usefulFiles) && usefulFiles > 0 ? usefulFiles : 0;
   const state = engine && RESEARCH_EXECUTION_STATES.includes(/** @type {any} */ (engine.state)) ? /** @type {ResearchOutcome['execution']} */ (engine.state) : "unrecorded";
   const succeeded = status === "succeeded";
@@ -57,8 +60,12 @@ export function researchOutcome({ status, verification = null, engine = null, us
   else if (state === "computed" || state === "partial" || files > 0) completion = "partial";
   else completion = "none";
   const mark = verification === "unverified" || verification === "unchecked" ? verification : null;
+  const claimCount = typeof checkedClaims === "number" && Number.isFinite(checkedClaims)
+    ? checkedClaims
+    : (typeof claims === "number" && Number.isFinite(claims) ? claims : undefined);
+  const vacuousClean = files === 0 || gateChecked === false || (claimCount !== undefined && claimCount <= 0);
   /** @type {ResearchOutcome['verification']} */
-  const verified = mark ?? (succeeded ? "clean" : "not_reached");
+  const verified = mark ?? (succeeded ? (vacuousClean ? "unchecked" : "clean") : "not_reached");
   /** @type {ResearchOutcome['delivery']} */
   const delivery = files === 0 ? "none" : completion === "complete" ? "delivered" : "partial";
   return {
@@ -70,6 +77,25 @@ export function researchOutcome({ status, verification = null, engine = null, us
     delivery,
     usefulFiles: files,
   };
+}
+
+/**
+ * Project a stored or computed research outcome into the shared four-state check vocabulary.
+ * Strictly requires positive check evidence (`checkedClaims > 0` or `gateChecked === true`) before answering `checked_clean`.
+ * @param {Pick<ResearchOutcome, "verification" | "usefulFiles"> | null | undefined} outcome
+ * @param {{ checkedClaims?: number | null, gateChecked?: boolean | null, unavailable?: boolean }} [evidence]
+ * @returns {import("@evimed/domain/check-state").CheckState}
+ */
+export function researchOutcomeCheckState(outcome, evidence = {}) {
+  if (evidence?.unavailable === true) return CHECK_STATES.UNAVAILABLE;
+  if (!outcome) return CHECK_STATES.UNCHECKED;
+  if (outcome.usefulFiles === 0 && outcome.verification !== "unverified") return CHECK_STATES.EMPTY;
+  if (outcome.verification !== "clean") return CHECK_STATES.UNCHECKED;
+  const count = typeof evidence?.checkedClaims === "number" && Number.isFinite(evidence.checkedClaims)
+    ? evidence.checkedClaims
+    : undefined;
+  const scope = evidence?.gateChecked === true ? "gate" : undefined;
+  return normalizeCheckState(CHECK_STATES.CHECKED_CLEAN, { checkedCount: count, scope });
 }
 
 /**

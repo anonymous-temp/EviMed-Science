@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-JOB-RUNTIME-PROGRESS",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "feat(service-kit): write_job_progress and retry_until_deadline, copied verbatim into three engines",
+  "source": [
+    "wave1-engines-perf.md section 4: only the topic engine published progress, so an 8-15 minute review looked like a dead job."
+  ],
+  "kind": "property",
+  "test": "../项目代码/service-kit/tests/test_job_runtime.py::test_property_whatever_the_input_the_file_the_adapter_reads_is_valid",
+  "note": "Stdlib-only module; the file is atomic (O_EXCL|O_NOFOLLOW), at most 4 KiB, stage at most 200 printable characters, percent monotone; first_look cannot point outside the output folder; byte-identity of the engine copies is a test; retry_until_deadline never sleeps past its budget (property).",
+  "class": "budget"
+}

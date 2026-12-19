@@ -1,0 +1,12 @@
+{
+  "id": "L1-E8-13",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a run ended by its deadline or monitor timeout also stops its kernel turn",
+  "class": "lifecycle",
+  "source": [
+    "lane L1, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runDeadline.test.mjs::E8-13 a run whose monitor runs out of polls is ended and its kernel turn is stopped, so ledger and kernel agree"
+}

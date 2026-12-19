@@ -97,7 +97,7 @@ test("C-02 for any crash point, every finishing step runs exactly once between t
   assert.equal(cases, 200);
 });
 
-test("C-02 the sweep enqueues one finish job for each terminal chargeable run in the window with no settlement, and only those", options, async () => {
+test("C-02/E7-X2 the sweep enqueues one finish job for every terminal run (chargeable and non-chargeable) in the window without a finish job, skipping already-settled chargeable runs", options, async () => {
   const database = new ControlPlaneDatabase({ databaseUrl: url, databasePoolMax: 2, databaseConnectionTimeoutMs: 2000 });
   const owner = `run_finished_sweep_${randomUUID()}`;
   try {
@@ -120,12 +120,82 @@ test("C-02 the sweep enqueues one finish job for each terminal chargeable run in
       chargeable: (_project, run) => !run.platform, unsettledRunIds: async (_user, ids) => new Set(ids.filter((id) => id !== "run_settled")),
       takeoverDelayMs: 10 * 60_000, sweepWindowMs: 2 * 86_400_000, now: () => new Date(now) });
     const first = await sweeper.sweep([project]);
-    assert.deepEqual(first, { candidates: 1, enqueued: 1 });
-    const queued = (await database.query("SELECT idempotency_key,kind FROM evimed_product.jobs WHERE user_id=$1", [owner])).rows;
-    assert.deepEqual(queued, [{ idempotency_key: runFinishedKey("run_unsettled"), kind: RUN_FINISHED_JOB_KIND }]);
-    assert.deepEqual(await sweeper.sweep([project]), { candidates: 1, enqueued: 0 }, "a run that has its job is not enqueued again");
-    const silent = new RunFinishedJobs({ jobs, complete: async () => {}, resolveProject: async () => project, readRuns: async () => runs, now: () => new Date(now) });
-    assert.deepEqual(await silent.sweep([project]), { candidates: 0, enqueued: 0 }, "with no settlement evidence the sweep does nothing");
+    // Both the unsettled chargeable run AND the non-chargeable platform run are swept (E7-X2); run_settled is skipped.
+    assert.deepEqual(first, { candidates: 2, enqueued: 2 });
+    const queued = (await database.query("SELECT idempotency_key,kind FROM evimed_product.jobs WHERE user_id=$1 ORDER BY idempotency_key", [owner])).rows;
+    assert.deepEqual(queued, [
+      { idempotency_key: runFinishedKey("run_platform"), kind: RUN_FINISHED_JOB_KIND },
+      { idempotency_key: runFinishedKey("run_unsettled"), kind: RUN_FINISHED_JOB_KIND },
+    ]);
+    assert.deepEqual(await sweeper.sweep([project]), { candidates: 2, enqueued: 0 }, "runs that already have their job are not enqueued again");
+    // Without unsettledRunIds (e.g. credits service absent), all terminal runs in the window without a finish job are swept.
+    const noCredits = new RunFinishedJobs({ jobs, complete: async () => {}, resolveProject: async () => project, readRuns: async () => runs,
+      takeoverDelayMs: 10 * 60_000, sweepWindowMs: 2 * 86_400_000, now: () => new Date(now) });
+    assert.deepEqual(await noCredits.sweep([project]), { candidates: 3, enqueued: 1 }, "only run_settled lacked a finish job when credits evidence is absent");
+  } finally {
+    await database.query("DELETE FROM evimed_product.jobs WHERE user_id=$1", [owner]).catch(() => {});
+    await database.query("DELETE FROM evimed_control.projects WHERE user_id=$1", [owner]).catch(() => {});
+    await database.query("DELETE FROM evimed_control.users WHERE id=$1", [owner]).catch(() => {});
+    await database.close();
+  }
+});
+
+test("E7-X2 failed fold steps retry with bounded attempts without re-running succeeded steps, and dead-letter when exhausted", options, async () => {
+  const database = new ControlPlaneDatabase({ databaseUrl: url, databasePoolMax: 2, databaseConnectionTimeoutMs: 2000 });
+  const owner = `run_finished_retry_${randomUUID()}`;
+  try {
+    await database.migrate();
+    await database.query("INSERT INTO evimed_control.users(id,name,auth_type) VALUES ($1,'Retry','development')", [owner]);
+    await database.query("INSERT INTO evimed_control.projects(user_id,id,name,quota_bytes) VALUES($1,'p','P',1048576)", [owner]);
+    const project = { userId: owner, id: "p" };
+    const jobs = new ProductJobs(database);
+
+    // 1. Transient failure in geo.complete succeeds on retry without re-running already-completed vcr.complete.
+    const transientRun = { id: `run_trans_${randomUUID().slice(0, 8)}`, status: "succeeded" };
+    let geoCalls = 0;
+    let vcrCalls = 0;
+    const transientComplete = async (_p, _r, journal) => {
+      await journal.onceIsolated("vcr.complete", async () => { vcrCalls += 1; });
+      await journal.onceIsolated("geo.complete", async () => {
+        geoCalls += 1;
+        if (geoCalls === 1) throw Object.assign(new Error("geo blip"), { code: "geo_transient" });
+      });
+    };
+    const runner = new RunFinishedJobs({ jobs, complete: transientComplete, resolveProject: async () => project,
+      readRuns: async () => [transientRun], maxStepAttempts: 3, retryDelayMs: 0 });
+    await runner.runNow(project, transientRun);
+    assert.equal(vcrCalls, 1);
+    assert.equal(geoCalls, 1);
+    const afterFirst = (await database.query("SELECT status,result FROM evimed_product.jobs WHERE user_id=$1 AND idempotency_key=$2", [owner, runFinishedKey(transientRun.id)])).rows[0];
+    assert.equal(afterFirst.status, "queued", "retryable fold failure re-queues the finish job");
+    await database.query("UPDATE evimed_product.jobs SET run_after=clock_timestamp()-interval '1 second' WHERE user_id=$1 AND idempotency_key=$2", [owner, runFinishedKey(transientRun.id)]);
+    await runner.tick();
+    assert.equal(vcrCalls, 1, "completed step must not re-run on retry");
+    assert.equal(geoCalls, 2, "failed step must retry and succeed");
+    const afterRetry = (await database.query("SELECT status,result FROM evimed_product.jobs WHERE user_id=$1 AND idempotency_key=$2", [owner, runFinishedKey(transientRun.id)])).rows[0];
+    assert.equal(afterRetry.status, "succeeded");
+    assert.deepEqual([...afterRetry.result.steps].sort(), ["geo.complete", "vcr.complete"]);
+
+    // 2. Permanent failure exhausts maxStepAttempts and records a visible dead-letter.
+    const permRun = { id: `run_perm_${randomUUID().slice(0, 8)}`, status: "succeeded" };
+    let permCalls = 0;
+    const permComplete = async (_p, _r, journal) => {
+      await journal.onceIsolated("inbox.run_finished", async () => {
+        permCalls += 1;
+        throw Object.assign(new Error("inbox broken"), { code: "inbox_perm_err" });
+      });
+    };
+    const permRunner = new RunFinishedJobs({ jobs, complete: permComplete, resolveProject: async () => project,
+      readRuns: async () => [permRun], maxStepAttempts: 2, retryDelayMs: 0 });
+    await permRunner.runNow(project, permRun);
+    await database.query("UPDATE evimed_product.jobs SET run_after=clock_timestamp()-interval '1 second' WHERE user_id=$1 AND idempotency_key=$2", [owner, runFinishedKey(permRun.id)]);
+    await permRunner.tick();
+    assert.equal(permCalls, 2, "bounded by maxStepAttempts=2");
+    assert.equal(permRunner.counters.deadLettered, 1, "dead-letter counter incremented");
+    const finalPerm = (await database.query("SELECT status,result FROM evimed_product.jobs WHERE user_id=$1 AND idempotency_key=$2", [owner, runFinishedKey(permRun.id)])).rows[0];
+    assert.equal(finalPerm.status, "succeeded");
+    assert.deepEqual(finalPerm.result.deadLetters, ["inbox.run_finished"]);
+    assert.equal(finalPerm.result.failed["inbox.run_finished"].deadLettered, true);
   } finally {
     await database.query("DELETE FROM evimed_product.jobs WHERE user_id=$1", [owner]).catch(() => {});
     await database.query("DELETE FROM evimed_control.projects WHERE user_id=$1", [owner]).catch(() => {});

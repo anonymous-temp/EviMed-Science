@@ -125,6 +125,20 @@ def _module_ledger(pipeline, report_written: bool) -> dict:
         else:
             modules["narrativeNumbers"] = _module("ok")
 
+    generation = stats.get("narrative_generation")
+    if isinstance(generation, dict) and generation.get("template_sections"):
+        # Deterministic template text is shipped (the report is complete), but a
+        # reader must not take it for model-written interpretation.
+        reason = str(generation.get("reason") or "").strip()
+        modules["narrative"] = _module(
+            "degraded",
+            f"{len(generation['template_sections'])} of {len(generation.get('model_sections', [])) + len(generation['template_sections'])} "
+            f"narrative sections are deterministic templates, not model text ({', '.join(generation['template_sections'])})"
+            + (f"; model call: {reason}" if reason else ""),
+        )
+    elif isinstance(generation, dict):
+        modules["narrative"] = _module("ok")
+
     modules["report"] = _module("ok") if report_written else _module(
         "failed", "the pipeline did not create a usable report", fatal=True
     )
@@ -238,6 +252,9 @@ def run(request_path: Path, output_dir: Path) -> int:
             "modules": modules,
             "degraded": _degraded(modules),
         }
+        methods = getattr(pipeline, "methods", None)
+        if methods:
+            result["methods"] = methods
         coverage = (getattr(pipeline, "stats", None) or {}).get("citation_coverage")
         if coverage is not None:
             result["citationCoverage"] = coverage

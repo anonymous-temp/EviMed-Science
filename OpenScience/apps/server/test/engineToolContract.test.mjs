@@ -223,7 +223,7 @@ test("research_calculate offers the domain's methods and describes inputs the VC
   assert.deepEqual(missingFrom(RESULT_REPLAY_METHODS, described.methods), [], "the control plane runs a method the tool does not offer");
   assert.deepEqual(missingFrom(described.methods, RESULT_REPLAY_METHODS), [], "the tool offers a method the control plane does not run");
   // Every method is asked about by one of the two suites; these are this one's.
-  assert.equal(described.executed.length, 3);
+  assert.equal(described.executed.length, 7);
   assert.deepEqual(Object.keys(described.cases).sort(), [...vcrHealth.methods].sort());
 
   const rootDir = await mkdtemp(path.join(os.tmpdir(), "evimed-engine-tool-contract-"));

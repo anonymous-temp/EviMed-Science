@@ -1,0 +1,13 @@
+{
+  "id": "R2-1215-RELATIVE-DELIVERY",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(ops): distinguish shared delivery failures from broken observations",
+  "source": [
+    "Release 2 relative gate review, 2026-12-14. The absolute gate rejected shared losses and the draft could admit an incomplete candidate capture."
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/researchRelease.test.mjs::only observed delivery failures shared by the same tool are repair items",
+  "note": "Across the roster a shared loss with independent usable evidence can qualify. Missing candidate files, broken captures, new losses and unusable reviews hold. Critical-error accounting is unchanged.",
+  "class": "guard"
+}

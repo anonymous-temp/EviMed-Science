@@ -1,0 +1,12 @@
+{
+  "id": "E6-59ee93214",
+  "commit": "59ee93214",
+  "date": "2026-11-03",
+  "subject": "fix(active research): a long goal survives a restart, stops when it has nothing to do, and LoopX can write its own directory",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #35"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/researchGoalService.test.mjs::a kernel that came back without the driver armed: work left is taken up, work done is not"
+}

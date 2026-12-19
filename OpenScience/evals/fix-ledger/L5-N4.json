@@ -1,0 +1,12 @@
+{
+  "id": "L5-N4",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "the platform's retry policy keeps the kernel's codes and adds a closed stream",
+  "class": "wire",
+  "source": [
+    "lane L5, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/kernelRetryDefaults.test.mjs::N4: every code the kernel retries by default is retried by the platform policy"
+}

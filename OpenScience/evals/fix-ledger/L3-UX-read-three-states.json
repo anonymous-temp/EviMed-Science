@@ -1,0 +1,12 @@
+{
+  "id": "L3-UX-read-three-states",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a failed read is never shown as empty",
+  "class": "empty-ok",
+  "source": [
+    "lane L3, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/ui/ReadView.test.tsx::renders the data, the empty view, and the failure with its retry as three different things"
+}

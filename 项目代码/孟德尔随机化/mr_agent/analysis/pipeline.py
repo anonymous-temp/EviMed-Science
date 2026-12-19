@@ -71,6 +71,18 @@ def pair_concurrency() -> int:
         return 3
     return max(1, value)
 
+def interpret_concurrency() -> int:
+    """Result interpretations run at once (EVIMED_MR_INTERPRET_CONCURRENCY, default 3, at least 1).
+
+    Each is one LLM call bounded by the client's total deadline (EVIMED_MR_LLM_CALL_DEADLINE_SECONDS); they are
+    independent, so a six-result job waits for about two calls instead of six."""
+    try:
+        value = int(os.getenv("EVIMED_MR_INTERPRET_CONCURRENCY", "").strip() or 3)
+    except ValueError:
+        return 3
+    return max(1, value)
+
+
 _CJK_RE = re.compile(r'[\u4e00-\u9fff\u3400-\u4dbf\uac00-\ud7af'
                       r'\u3040-\u309f\u30a0-\u30ff]')
 
@@ -278,9 +290,12 @@ class MRPipeline:
     ) -> list[MRAnalysisResult]:
         """Steps 7-9: execute MR, bidirectional, interpret, summary forest."""
         self.on_progress("执行MR分析...", 0.55)
-        results = self._step7_execute_mr(pairs, output_dir, slots)
-        self.on_progress("双向分析...", 0.75)
-        results = self._step8_bidirectional(results, pairs, output_dir, slots)
+        if slots.bidirectional:
+            # Reverse pairs do not read the forward results: both directions share one pool instead of the
+            # reverse runs waiting for every forward R run to finish (engines-perf #5).
+            results = self._execute_both_directions(pairs, output_dir, slots)
+        else:
+            results = self._step7_execute_mr(pairs, output_dir, slots)
         self.on_progress("解读分析结果...", 0.85)
         results = self._step9_interpret(results)
         require_report_ready(results)
@@ -502,33 +517,63 @@ class MRPipeline:
         ``pair_concurrency()``, 3 by default); the returned list is in the
         order of ``pairs``, exactly as the serial loop returned it.
         """
-        total = len(pairs)
+        groups = self._forward_groups(pairs)
+        workers = min(pair_concurrency(), len(groups)) or 1
+        if workers <= 1:
+            collected = [item for indexes in groups.values() for item in self._run_group(pairs, indexes, output_dir, slots)]
+        else:
+            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="evimed-mr-pair") as pool:
+                collected = [item for batch in pool.map(lambda indexes: self._run_group(pairs, indexes, output_dir, slots),
+                                                        groups.values()) for item in batch]
+        return [result for _, result in sorted(collected, key=lambda item: item[0])]
+
+    @staticmethod
+    def _forward_groups(pairs: list[tuple[str, str, str, str]]) -> dict[tuple[str, str], list[int]]:
+        """Pair indexes by exposure-outcome combination; fallback ids of one combination stay in one group."""
         groups: dict[tuple[str, str], list[int]] = {}
         for index, (_eid, _oid, exp_name, out_name) in enumerate(pairs):
             groups.setdefault((exp_name, out_name), []).append(index)
+        return groups
 
-        def run_group(indexes: list[int]) -> list[tuple[int, MRAnalysisResult]]:
-            produced: list[tuple[int, MRAnalysisResult]] = []
-            for position, index in enumerate(indexes):
-                eid, oid, exp_name, out_name = pairs[index]
-                if position and any(result.n_instruments > 0 for _, result in produced):
-                    logger.info(f"跳过备选 {eid}→{oid}，同E-O对已有有效结果")
-                    continue
-                pct = 0.55 + (0.2 * (index / max(total, 1)))
-                self._progress(f"分析 {eid} → {oid} ({index + 1}/{total})", pct)
-                result = self._run_single(eid, oid, exp_name, out_name, output_dir, slots)
-                if result.n_instruments > 0:
-                    self._progress(f"{eid} → {oid}: {result.n_instruments} IVs", pct)
-                produced.append((index, result))
-            return produced
+    def _run_group(self, pairs, indexes: list[int], output_dir: Path, slots: AnalysisSlots) -> list[tuple[int, MRAnalysisResult]]:
+        """One combination's candidates in order, skipping the rest once one has instruments."""
+        total = len(pairs)
+        produced: list[tuple[int, MRAnalysisResult]] = []
+        for position, index in enumerate(indexes):
+            eid, oid, exp_name, out_name = pairs[index]
+            if position and any(result.n_instruments > 0 for _, result in produced):
+                logger.info(f"跳过备选 {eid}→{oid}，同E-O对已有有效结果")
+                continue
+            pct = 0.55 + (0.2 * (index / max(total, 1)))
+            self._progress(f"分析 {eid} → {oid} ({index + 1}/{total})", pct)
+            result = self._run_single(eid, oid, exp_name, out_name, output_dir, slots)
+            if result.n_instruments > 0:
+                self._progress(f"{eid} → {oid}: {result.n_instruments} IVs", pct)
+            produced.append((index, result))
+        return produced
 
-        workers = min(pair_concurrency(), len(groups)) or 1
+    def _run_reverse(self, pairs, item: tuple[int, tuple[str, str, str, str]], output_dir: Path,
+                     slots: AnalysisSlots) -> MRAnalysisResult:
+        i, (eid, oid, exp_name, out_name) = item
+        total = len(pairs)
+        self._progress(f"反向分析 {oid} → {eid} ({i + 1}/{total})", 0.75 + (0.1 * (i / max(total, 1))))
+        return self._run_single(oid, eid, out_name, exp_name, output_dir, slots)
+
+    def _execute_both_directions(self, pairs, output_dir: Path, slots: AnalysisSlots) -> list[MRAnalysisResult]:
+        """Steps 7 and 8 in one pool of ``pair_concurrency()`` workers; the list is the forward results in pair order
+        followed by the reverse results in pair order, exactly as the two steps returned it one after the other."""
+        groups = self._forward_groups(pairs)
+        workers = min(pair_concurrency(), len(groups) + len(pairs)) or 1
         if workers <= 1:
-            collected = [item for indexes in groups.values() for item in run_group(indexes)]
+            forward = [item for indexes in groups.values() for item in self._run_group(pairs, indexes, output_dir, slots)]
+            reverse = [self._run_reverse(pairs, item, output_dir, slots) for item in enumerate(pairs)]
         else:
             with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="evimed-mr-pair") as pool:
-                collected = [item for batch in pool.map(run_group, groups.values()) for item in batch]
-        return [result for _, result in sorted(collected, key=lambda item: item[0])]
+                forward_jobs = [pool.submit(self._run_group, pairs, indexes, output_dir, slots) for indexes in groups.values()]
+                reverse_jobs = [pool.submit(self._run_reverse, pairs, item, output_dir, slots) for item in enumerate(pairs)]
+                forward = [item for job in forward_jobs for item in job.result()]
+                reverse = [job.result() for job in reverse_jobs]
+        return [result for _, result in sorted(forward, key=lambda item: item[0])] + reverse
 
     def _progress(self, message: str, pct: float) -> None:
         """Progress from any pair thread, one at a time (the callback is the caller's, not thread-safe)."""
@@ -544,18 +589,12 @@ class MRPipeline:
         if not slots.bidirectional:
             return results
         total = len(pairs)
-
-        def reverse(item: tuple[int, tuple[str, str, str, str]]) -> MRAnalysisResult:
-            i, (eid, oid, exp_name, out_name) = item
-            self._progress(f"反向分析 {oid} → {eid} ({i + 1}/{total})", 0.75 + (0.1 * (i / max(total, 1))))
-            return self._run_single(oid, eid, out_name, exp_name, output_dir, slots)
-
         workers = min(pair_concurrency(), total) or 1
         if workers <= 1:
-            results.extend(reverse(item) for item in enumerate(pairs))
+            results.extend(self._run_reverse(pairs, item, output_dir, slots) for item in enumerate(pairs))
         else:
             with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="evimed-mr-pair") as pool:
-                results.extend(pool.map(reverse, enumerate(pairs)))
+                results.extend(pool.map(lambda item: self._run_reverse(pairs, item, output_dir, slots), enumerate(pairs)))
         return results
 
     def _run_single(
@@ -592,9 +631,15 @@ class MRPipeline:
         return {"gwas_id": gwas_id}
 
     def _step9_interpret(self, results: list[MRAnalysisResult]) -> list[MRAnalysisResult]:
-        """Step 9: LLM interprets each result."""
+        """Step 9: LLM interprets each result, at most ``interpret_concurrency()`` at once.
+
+        The interpretations are independent, so they run side by side (each call bounded by the client's own total
+        deadline) instead of one after another; every result is attempted, and a failure in any is reported after all
+        have run, so a later result's work is kept rather than abandoned.
+        """
         # Keep the completed numerical work when generation fails afterwards.
         self.state.analysis_results = results
+        pending = []
         for r in results:
             if r.analysis_status != "completed":
                 r.interpretation_status = "not_applicable"
@@ -607,51 +652,64 @@ class MRPipeline:
                     else "Analysis produced no valid results — insufficient instruments or data unavailable."
                 )
                 continue
-            try:
-                interpretation = self._interpret_single(r)
-                if not isinstance(interpretation, str) or not interpretation.strip():
-                    raise EmptyInterpretationError("Empty interpretation")
-                r.interpretation = interpretation
-                r.interpretation_status = "succeeded"
-                r.interpretation_error_code = ""
-                r.interpretation_failure = None
-            except Exception as error:
-                r.interpretation = ""
-                r.interpretation_status = "failed"
-                r.interpretation_error_code = "mr_interpretation_failed"
-                error_type = type(error).__name__
-                if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", error_type):
-                    error_type = "Exception"
-                try:
-                    status_code = getattr(error, "status_code", None)
-                    finish_reason = getattr(error, "finish_reason", None)
-                except Exception:
-                    status_code = finish_reason = None
-                if type(status_code) is not int or not 100 <= status_code <= 599:
-                    status_code = None
-                if not isinstance(finish_reason, str) or finish_reason not in {
-                    "stop", "length", "content_filter", "tool_calls", "function_call",
-                }:
-                    finish_reason = None
-                try:
-                    diagnostic = getattr(error, "mr_diagnostics", {})
-                    diagnostic = {key: diagnostic[key] for key in ("category", "sdk_call_attempts", "calls")
-                                  if isinstance(diagnostic, dict) and key in diagnostic}
-                    failure = InterpretationFailure(
-                        error_type=error_type, status_code=status_code, finish_reason=finish_reason,
-                        **diagnostic,
-                    )
-                except (ValueError, TypeError, AttributeError):
-                    failure = InterpretationFailure(error_type=error_type, status_code=status_code,
-                                                    finish_reason=finish_reason)
-                if failure.calls:
-                    failure.finish_reason = failure.calls[-1].finish_reason
-                    failure.status_code = failure.calls[-1].status_code
-                r.interpretation_failure = failure
-                logger.warning("MR interpretation failed: mr_interpretation_failed; type=%s; status=%s; finish=%s",
-                    error_type, status_code, finish_reason)
-                raise MRDeliveryError("mr_interpretation_failed", "interpretation") from None
+            pending.append(r)
+        workers = min(interpret_concurrency(), len(pending)) or 1
+        if workers <= 1:
+            outcomes = [self._interpret_record(r) for r in pending]
+        else:
+            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="evimed-mr-interpret") as pool:
+                outcomes = list(pool.map(self._interpret_record, pending))
+        if not all(outcomes):
+            raise MRDeliveryError("mr_interpretation_failed", "interpretation") from None
         return results
+
+    def _interpret_record(self, r: MRAnalysisResult) -> bool:
+        """Interpret one result and record the outcome on it; True when it succeeded."""
+        try:
+            interpretation = self._interpret_single(r)
+            if not isinstance(interpretation, str) or not interpretation.strip():
+                raise EmptyInterpretationError("Empty interpretation")
+            r.interpretation = interpretation
+            r.interpretation_status = "succeeded"
+            r.interpretation_error_code = ""
+            r.interpretation_failure = None
+        except Exception as error:
+            r.interpretation = ""
+            r.interpretation_status = "failed"
+            r.interpretation_error_code = "mr_interpretation_failed"
+            error_type = type(error).__name__
+            if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", error_type):
+                error_type = "Exception"
+            try:
+                status_code = getattr(error, "status_code", None)
+                finish_reason = getattr(error, "finish_reason", None)
+            except Exception:
+                status_code = finish_reason = None
+            if type(status_code) is not int or not 100 <= status_code <= 599:
+                status_code = None
+            if not isinstance(finish_reason, str) or finish_reason not in {
+                "stop", "length", "content_filter", "tool_calls", "function_call",
+            }:
+                finish_reason = None
+            try:
+                diagnostic = getattr(error, "mr_diagnostics", {})
+                diagnostic = {key: diagnostic[key] for key in ("category", "sdk_call_attempts", "calls")
+                              if isinstance(diagnostic, dict) and key in diagnostic}
+                failure = InterpretationFailure(
+                    error_type=error_type, status_code=status_code, finish_reason=finish_reason,
+                    **diagnostic,
+                )
+            except (ValueError, TypeError, AttributeError):
+                failure = InterpretationFailure(error_type=error_type, status_code=status_code,
+                                                finish_reason=finish_reason)
+            if failure.calls:
+                failure.finish_reason = failure.calls[-1].finish_reason
+                failure.status_code = failure.calls[-1].status_code
+            r.interpretation_failure = failure
+            logger.warning("MR interpretation failed: mr_interpretation_failed; type=%s; status=%s; finish=%s",
+                error_type, status_code, finish_reason)
+            return False
+        return True
 
     def _interpret_single(self, r: MRAnalysisResult) -> str:
         """Get LLM interpretation of a single MR result."""

@@ -1,0 +1,12 @@
+{
+  "id": "E6-dac82c5bf",
+  "commit": "dac82c5bf",
+  "date": "2026-10-23",
+  "subject": "fix: keep GEO scoped responses on a single read snapshot",
+  "class": "concurrency",
+  "source": [
+    "E6 §C sample #88"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoReadScope.integration.test.mjs::a diagnosis keeps its error page on the selection snapshot during a concurrent correction"
+}

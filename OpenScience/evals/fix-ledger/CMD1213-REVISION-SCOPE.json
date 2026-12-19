@@ -1,0 +1,13 @@
+{
+  "id": "CMD1213-REVISION-SCOPE",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(socket): the removed-claims revision instruction travels with professional methods only, not in the submit tool every conversation sees",
+  "class": "model-language",
+  "source": [
+    "1b battery control G04 (spreadsheet) on candidate 98248063c: 46 model requests vs 8 and a wrong total row; investigation (lane G2) found the removed-claims instruction added in 98248063c inside the shared evimed_submit_deliverable schema mounted for ordinary sessions"
+  ],
+  "kind": "property",
+  "test": "packages/socket/test/consistency.test.mjs::revision evidence instructions travel with professional methods only",
+  "note": "Counterexample: the unbound submit schema carried the professional instruction. Positive control: one copy in each inline and delegated professional method prompt. One G04 sample cannot attribute the slowdown; behaviour to be re-measured."
+}

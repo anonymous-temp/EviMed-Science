@@ -1,0 +1,13 @@
+{
+  "id": "CMD1213-REVISION-COPIES-AND-VERDICT",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(delivery): the closing answer carries the platform's verification verdict, and text a revision withdrew is checked in every companion file",
+  "class": "provenance",
+  "source": [
+    "Release battery 2026-12-13 (independent review, critical; the live release makes the same classes of error): off-label-analysis replied that validation succeeded while run.json outcome.verification was unverified with three must-fix notices; comprehensive-drug-evaluation removed an unsupported reimbursement claim from report.md but evaluation-summary.json and evidence-snapshot.json kept it"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/revisionCopies.test.mjs::a withdrawn value is checked in every companion regardless of file order or edit mechanism",
+  "note": "Counterexample: the withdrawn reimbursement claim left in evaluation-summary.json after report.md changed (apps/server/test/agentRuns.test.mjs checks the terminal ledger and continued delivery). Verdict beside the answer: packages/harness-port/test/runtimeUiPanels.test.mjs::the closing answer carries the platform verdict even when every file was presented natively (unverified with three must-fix items). Positive control: a consistent package gets no finding and no change in delivery."
+}

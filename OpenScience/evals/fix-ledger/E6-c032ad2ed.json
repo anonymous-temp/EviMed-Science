@@ -1,0 +1,13 @@
+{
+  "id": "E6-c032ad2ed",
+  "commit": "c032ad2ed",
+  "date": "2026-09-06",
+  "subject": "fix: serialize concurrent run reconciliation",
+  "class": "concurrency",
+  "source": [
+    "E6 §C sample #191",
+    "E6 §E #19"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-c032ad2ed concurrent reconciliations of one session are one: callers join it, another session runs its own, and a later call runs again"
+}

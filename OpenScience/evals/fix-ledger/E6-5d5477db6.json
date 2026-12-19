@@ -1,0 +1,12 @@
+{
+  "id": "E6-5d5477db6",
+  "commit": "5d5477db6",
+  "date": "2026-10-13",
+  "subject": "fix(files): the pictures a render step writes to look at its own file are not the run's outputs",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #107"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runWorkspaceChanges.test.mjs::the pictures a render step writes to look at its own file are not the file; a folder the person named is"
+}

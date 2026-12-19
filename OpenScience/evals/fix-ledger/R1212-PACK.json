@@ -1,0 +1,12 @@
+{
+  "id": "R1212-PACK",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "prepack contains no retired skills",
+  "class": "registry",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/capabilityPreflightCopiesAgree.test.mjs::the generated prepack copy is the source, when one exists"
+}

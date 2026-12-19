@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-REVIEW-PARTIAL-KEPT",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(peer-review): a failure after the checklist stage delivers the checklist verdicts as a degraded partial result",
+  "source": [
+    "wave1-engines-perf.md #7 and AGENTS.md principle 4: any failure after stage 3 discarded every rubric finding."
+  ],
+  "kind": "property",
+  "test": "../项目代码/论文审稿/tests/test_overlap_and_partial.py::test_counterexample_a_narrative_failure_no_longer_discards_the_checklist_verdicts",
+  "note": "ReviewIncomplete (a RuntimeError) carries the verdicts; the runner writes peer-review-partial.md as soon as stage 3 ends and ships it as succeeded+partial+degraded with no recommendation or issue counts; the full report removes it. A failure before the checklists stays a plain failure.",
+  "class": "lifecycle"
+}

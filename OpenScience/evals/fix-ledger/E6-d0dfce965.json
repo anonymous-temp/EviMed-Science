@@ -1,0 +1,12 @@
+{
+  "id": "E6-d0dfce965",
+  "commit": "d0dfce965",
+  "date": "2026-11-05",
+  "subject": "fix(sources): run a lease's operation outside the lease transaction",
+  "class": "concurrency",
+  "source": [
+    "E6 §C sample #19"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-d0dfce965 a lease's operation runs with no transaction open, and the lease is checked before and after it"
+}

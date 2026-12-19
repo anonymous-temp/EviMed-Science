@@ -1,0 +1,13 @@
+{
+  "id": "W2-RSI-PLUG-PROMO",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(rsi-campaigns): add dual-key Ed25519 rsi-plug-promotion-v1 envelope and closed paper-manifest-v3 harness scorer",
+  "class": "provenance",
+  "source": [
+    "Wave 2 Lane 2 (@rsi-papers)"
+  ],
+  "kind": "property",
+  "test": "evals/rsi-campaigns/tests/plugPromotion.test.mjs::rsi-plug-promotion-v1 dual-key Ed25519 signing verifies cleanly and rejects any 1-bit tamper",
+  "note": "Enforces G>=25 eligibility, zero always-on char bloat, distinct Evaluator & Publisher Ed25519 keys, shadow-pr-only delivery (autoImport=false), and 1-bit tamper rejection"
+}

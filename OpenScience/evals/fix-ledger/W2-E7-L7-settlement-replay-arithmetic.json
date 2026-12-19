@@ -1,0 +1,12 @@
+{
+  "id": "W2-E7-L7-settlement-replay-arithmetic",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(billing): persist shortfall on simulated_entries for exact/legacy settle replay arithmetic and add watch-only settlement_arithmetic CHECK",
+  "class": "budget",
+  "source": [
+    "Wave 2 Lane 4 invariants-prover"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/invariants/billingConventions.test.mjs::E7-L7 replayed settlements (exact and legacy NULL-requested rows) preserve credits = requested − absorbed, and settlement_arithmetic is registered watch-only (real PostgreSQL, fast-check)"
+}

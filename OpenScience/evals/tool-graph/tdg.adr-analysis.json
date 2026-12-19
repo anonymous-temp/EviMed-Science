@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "adr-analysis",
-  "version": "sha256:0b8bb87c5c2b6b3a8b6d4867659c84092b693e606178b9089e1fe9e7cf76844f",
+  "version": "sha256:7e11af532a6fed26204824d59488a6d290ddd5ac3929189ca5803da4772ff60d",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 31,
@@ -867,7 +867,8 @@
             "enum": [
               "capabilities",
               "start",
-              "status"
+              "status",
+              "cancel"
             ]
           },
           "drug": {

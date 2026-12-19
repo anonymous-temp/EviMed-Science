@@ -83,16 +83,72 @@ def _auth_headers() -> dict:
     return {}
 
 
+# A cross-job copy of the public `/gwasinfo` listing, kept by the adapter (the trusted side) in a directory it mounts
+# read-only into the job. The runner only reads it: never writes, never follows a link, never reads past the size bound,
+# and ignores a copy older than the freshness bound or fetched from another API base. Off when the variable is unset.
+GWASINFO_CACHE_ENV = "EVIMED_MR_GWASINFO_CACHE_DIR"
+GWASINFO_CACHE_FILE = "gwasinfo.json"
+GWASINFO_CACHE_MAX_AGE_SECONDS = 24 * 3600
+GWASINFO_CACHE_MAX_BYTES = 128 * 1024 * 1024
+# Where the listing in memory came from, for the run's provenance: {"source": "cache"|"api", "fetched_at": ...}.
+gwas_db_provenance: dict | None = None
+
+
+def _read_gwasinfo_cache(now: float | None = None) -> tuple[dict, str] | None:
+    """The adapter's cached listing and its fetch time, or None when absent, stale, oversized or malformed."""
+    directory = os.getenv(GWASINFO_CACHE_ENV, "").strip()
+    if not directory:
+        return None
+    path = os.path.join(directory, GWASINFO_CACHE_FILE)
+    try:
+        if os.path.islink(path) or not os.path.isfile(path) or os.path.getsize(path) > GWASINFO_CACHE_MAX_BYTES:
+            return None
+        with open(path, "rb") as handle:
+            blob = handle.read(GWASINFO_CACHE_MAX_BYTES + 1)
+        payload = json.loads(blob)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(payload, dict) or payload.get("api") != OPENGWAS_API:
+        return None
+    data, fetched_at = payload.get("data"), payload.get("fetched_at")
+    if not isinstance(data, dict) or not data or not isinstance(fetched_at, (int, float)):
+        return None
+    age = (time.time() if now is None else now) - float(fetched_at)
+    if not 0 <= age <= GWASINFO_CACHE_MAX_AGE_SECONDS:
+        return None
+    return data, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(float(fetched_at)))
+
+
+def write_gwasinfo_cache(directory: str, data: dict, fetched_at: float | None = None) -> str:
+    """Write the listing for later jobs, atomically. For the adapter's refresh, never called by a job."""
+    if not isinstance(data, dict) or not data:
+        raise ValueError("refusing to cache an empty listing")
+    os.makedirs(directory, exist_ok=True)
+    target = os.path.join(directory, GWASINFO_CACHE_FILE)
+    temporary = target + ".tmp-%d" % os.getpid()
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump({"api": OPENGWAS_API, "fetched_at": time.time() if fetched_at is None else fetched_at, "data": data}, handle)
+    os.replace(temporary, target)
+    return target
+
+
 def _get_gwas_db() -> dict | None:
     """Fetch and cache the full OpenGWAS database (50k+ entries).
 
-    Thread-safe double-checked locking with retry.
+    Thread-safe double-checked locking with retry. A fresh copy in the adapter's read-only cache directory
+    (`EVIMED_MR_GWASINFO_CACHE_DIR`, at most 24 hours old) is used first; it saves the 15-30 s download per job.
     """
-    global _gwas_db_cache
+    global _gwas_db_cache, gwas_db_provenance
     if _gwas_db_cache is not None:
         return _gwas_db_cache
     with _gwas_db_lock:
         if _gwas_db_cache is not None:
+            return _gwas_db_cache
+        cached = _read_gwasinfo_cache()
+        if cached is not None:
+            _gwas_db_cache, fetched = cached
+            gwas_db_provenance = {"source": "cache", "fetched_at": fetched}
+            logger.info(f"OpenGWAS 数据库读取自缓存（{fetched}），共 {len(_gwas_db_cache)} 条记录")
             return _gwas_db_cache
         logger.info("首次拉取 OpenGWAS 全量数据库，约需 15-30 秒...")
         headers = _auth_headers()
@@ -109,6 +165,7 @@ def _get_gwas_db() -> dict | None:
                 data = resp.json()
                 if isinstance(data, dict) and data:
                     _gwas_db_cache = data
+                    gwas_db_provenance = {"source": "api", "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
                     logger.info(f"OpenGWAS 数据库已缓存，共 {len(data)} 条记录")
                     return _gwas_db_cache
             except OpenGwasAuthError:

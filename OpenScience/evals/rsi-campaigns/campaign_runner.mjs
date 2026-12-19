@@ -1,6 +1,7 @@
 /** Offline orchestration. Configuration/attestations are supplied by the lab owner, never a model. */
 import { createHash,createPublicKey,verify } from 'node:crypto';
 import { RSI_CAMPAIGN_SURFACES, rsiCampaignIssues, rsiCampaignMonth } from '../../packages/domain/src/rsiCampaign.mjs';
+import { checkRsiPaidDispatch } from '../../packages/domain/src/rsiBudgetGuard.mjs';
 import { rsiLabConfigurationIssues } from '../../apps/server/src/rsiLabConfiguration.mjs';
 import { ProductDocuments } from '../../apps/server/src/productStore.mjs';
 import {canonicalRsiJson,rsiDigest} from '../../apps/server/src/rsiCampaignBundle.mjs';
@@ -34,6 +35,11 @@ export function alphaLedger(manifest) {
 export function campaignPlan(manifest) { return {campaignId:manifest.id,automated:true,stages:['development','confirmation','evaluation'],unsupported:!Object.hasOwn(consumers,manifest.surface)}; }
 /** @param {string} instant @returns {string} the Asia/Shanghai calendar quarter, e.g. 2026-Q4 */
 export function rsiCampaignQuarter(instant) { const [year,month]=rsiCampaignMonth(instant).split('-').map(Number); return `${year}-Q${Math.ceil(month/3)}`; }
+/** Shared paid-dispatch preflight: enforces AGENTS.md CNY 3,000 ceiling, CNY 200 floor, and off-peak UTC window. */
+export function paidCampaignPreflight(budgetInput) {
+ const guard = checkRsiPaidDispatch(budgetInput);
+ return guard.allowed ? { status: 'ready', guard } : stop(guard.code ?? 'campaign_budget_unknown');
+}
 export async function labPreflight(configuration, attestLab) {
  const issues = rsiLabConfigurationIssues(configuration);
  if (issues.length) return stop(issues.includes('campaign_host_unavailable')?'campaign_host_unavailable':issues[0]);
@@ -265,9 +271,13 @@ function validateInputs(manifest, inputs) {
  if(manifest.data.classification!=='synthetic' && confirm.exposure!=='sealed' && !consumers[manifest.surface]?.exposedConfirmationAllowed?.(inputs.registration)) return 'campaign_confirmation_not_independent';
  return consumers[manifest.surface]?.validate(manifest,inputs,dev,confirm) ?? null;
 }
-export async function runCampaign({manifest,inputs,configuration,store,attestLab,now=()=>new Date().toISOString(),signal,attestEvaluation,statisticsPython,statisticsModulePath,incidentTransport}) {
+export async function runCampaign({manifest,inputs,configuration,store,attestLab,now=()=>new Date().toISOString(),signal,attestEvaluation,statisticsPython,statisticsModulePath,incidentTransport,budgetGuard}) {
  const preflight = await labPreflight(configuration,attestLab);
  if (preflight.status !== 'ready') return preflight;
+ if (budgetGuard !== undefined) {
+  const paidCheck = paidCampaignPreflight({ at: now(), ...budgetGuard });
+  if (paidCheck.status !== 'ready') return paidCheck;
+ }
  const issues = rsiCampaignIssues(manifest);
  if (issues.length) return stop(issues[0]);
  const incidentCurrent=async()=>{

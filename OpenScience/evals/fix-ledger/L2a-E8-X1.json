@@ -1,0 +1,12 @@
+{
+  "id": "L2a-E8-X1",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "an event pump loop that exits is restarted",
+  "class": "lifecycle",
+  "source": [
+    "lane L2a, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/reliabilityBounds.test.mjs::E8-X1: a downlink loop that exits is restarted by the supervisor and counted, instead of staying dead for the life of the process"
+}

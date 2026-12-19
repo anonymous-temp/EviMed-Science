@@ -1,0 +1,12 @@
+{
+  "id": "L5-N5",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "every answered stream is counted by what it carried",
+  "class": "empty-ok",
+  "source": [
+    "lane L5, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/modelGatewayMessages.test.mjs::N5: every answered stream is counted by what it carried, so a reasoning-only ending is measured, not guessed"
+}

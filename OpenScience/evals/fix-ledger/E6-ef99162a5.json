@@ -1,0 +1,12 @@
+{
+  "id": "E6-ef99162a5",
+  "commit": "ef99162a5",
+  "date": "2026-10-29",
+  "subject": "fix(evals bench): the dispatch call names automated itself, so the repository check can see it",
+  "class": "test-harness",
+  "source": [
+    "E6 §C sample #51"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/automatedDrivers.test.mjs::every script that starts a run is marked automated, or named here with the reason it cannot be"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "REVIEW-R7",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "every migration transaction raises the pool's lock and statement bounds before its schema lock",
+  "class": "migration",
+  "source": [
+    "review of adopt-1211, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/migrationBounds.test.mjs::R7 every migration transaction raises the maintenance bounds as the statement just before its schema lock (static scan)"
+}

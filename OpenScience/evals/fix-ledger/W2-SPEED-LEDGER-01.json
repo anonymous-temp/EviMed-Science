@@ -1,0 +1,13 @@
+{
+  "id": "W2-SPEED-LEDGER-01",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "Eliminate O(R*E) phase-history rescan in AgentRunStore.list(), add O(1)-projection getRun() & findByDispatchId(), and skip redundant second list() in recover() when zero dispatches mutated",
+  "class": "cache",
+  "source": [
+    "OpenScience/apps/server/src/agentRuns.mjs"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/speed100xProperties.test.mjs::differential property: O(R+E) list() and getRun() match exact event histories across randomized ledgers",
+  "note": "INV-LEDGER-PHASE-PARITY: single-pass O(R+E) list() and getRun(id) produce identical run projections to full event scan across randomized multi-run ledgers, while preserving LG3/LG4 prefix rotation guarantees"
+}

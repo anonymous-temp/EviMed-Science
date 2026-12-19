@@ -1,0 +1,13 @@
+{
+  "id": "E6-fb294bafb",
+  "commit": "fb294bafb",
+  "date": "2026-09-30",
+  "subject": "fix: retain native turn capability context across steers and canceled steps",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #148"
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/nativeStepInputs.test.mjs::a step canceled while the downstream decision settles never acknowledges attachment",
+  "note": "the steer half lived in nativeHandbookContext.mjs, deleted with the capability-handbook arm (2026-10-25); the aborted-step half in harness-port index.mjs is held here"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "E6-eb919c885",
+  "commit": "eb919c885",
+  "date": "2026-10-25",
+  "subject": "fix(runtime): a background start retired for a researcher is refused as a yield, not as an authority change",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #73"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/backgroundRuntimeYield.test.mjs::a background runtime still coming up is waited for, then retired, instead of refusing the researcher",
+  "note": "asserts the background start is refused with RUNTIME_YIELDED_CODE"
+}

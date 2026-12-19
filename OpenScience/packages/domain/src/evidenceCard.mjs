@@ -711,6 +711,7 @@ export const EVIDENCE_CALCULATION_EXTRA_VALUES = 6
 export const EVIDENCE_METHOD_ENGINES = Object.freeze({
   'faers.signals': 'drug_safety_analysis',
   'meta.dl': 'meta_analysis',
+  'meta.re': 'meta_analysis',
   'bibliometric.network': 'bibliometric',
 })
 /**

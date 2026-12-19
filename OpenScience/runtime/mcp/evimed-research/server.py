@@ -987,7 +987,7 @@ TOOL_DEFINITIONS = [
         "description": "Start or inspect a managed MetaAgent systematic-review and meta-analysis job. The job runs with DeepSeek V4.1 Flash, writes its auditable package into the current workspace, and preserves release-gate status.",
         "inputSchema": object_schema(
             {
-                "action": {"type": "string", "enum": ["capabilities", "start", "status"]},
+                "action": {"type": "string", "enum": ["capabilities", "start", "status", "cancel"]},
                 "topic": {"type": "string", "minLength": 1, "maxLength": 4000},
                 "jobId": {"type": "string", "pattern": r"^meta-[a-z0-9-]{8,80}$", "description": MANAGED_JOB_ID_DESCRIPTION},
                 "waitSeconds": STATUS_WAIT_SECONDS,
@@ -1018,7 +1018,7 @@ TOOL_DEFINITIONS = [
         'the installed MR engines.',
         "inputSchema": object_schema(
             {
-                "action": {"type": "string", "enum": ["capabilities", "start", "status"]},
+                "action": {"type": "string", "enum": ["capabilities", "start", "status", "cancel"]},
                 "exposure": STRING,
                 "outcome": STRING,
                 "jobId": {"type": "string", "pattern": r"^mr-[a-z0-9-]{8,80}$", "description": MANAGED_JOB_ID_DESCRIPTION},
@@ -1036,7 +1036,7 @@ TOOL_DEFINITIONS = [
         "description": "Start or inspect a managed PubMed bibliometric-analysis job with traceable records, networks, figures, and a research-frontier report.",
         "inputSchema": object_schema(
             {
-                "action": {"type": "string", "enum": ["capabilities", "start", "status"]},
+                "action": {"type": "string", "enum": ["capabilities", "start", "status", "cancel"]},
                 "topic": STRING,
                 "jobId": {"type": "string", "pattern": r"^bibliometric-[a-z0-9-]{8,80}$", "description": MANAGED_JOB_ID_DESCRIPTION},
                 "waitSeconds": STATUS_WAIT_SECONDS,
@@ -1053,7 +1053,7 @@ TOOL_DEFINITIONS = [
         "description": "Start or inspect a managed research-topic selection job that retrieves evidence, maps gaps, and proposes testable research directions.",
         "inputSchema": object_schema(
             {
-                "action": {"type": "string", "enum": ["capabilities", "start", "status"]},
+                "action": {"type": "string", "enum": ["capabilities", "start", "status", "cancel"]},
                 "researchDirection": {"type": "string", "minLength": 1, "maxLength": 4000},
                 "availableData": {"type": "string", "minLength": 1, "maxLength": 4000},
                 "population": {"type": "string", "minLength": 1, "maxLength": 1000},
@@ -1078,7 +1078,7 @@ TOOL_DEFINITIONS = [
         ),
         "inputSchema": object_schema(
             {
-                "action": {"type": "string", "enum": ["capabilities", "start", "status"]},
+                "action": {"type": "string", "enum": ["capabilities", "start", "status", "cancel"]},
                 "manuscript": {"type": "string", "minLength": 1, "maxLength": 512},
                 "jobId": {"type": "string", "pattern": r"^review-[a-z0-9-]{8,80}$", "description": MANAGED_JOB_ID_DESCRIPTION},
                 "waitSeconds": STATUS_WAIT_SECONDS,
@@ -1100,7 +1100,7 @@ TOOL_DEFINITIONS = [
         "description": "Start or inspect the managed pharmacovigilance specialist. It runs the deterministic signal pipeline, evidence retrieval, and report generation instead of estimating safety metrics in the language model.",
         "inputSchema": object_schema(
             {
-                "action": {"type": "string", "enum": ["capabilities", "start", "status"]},
+                "action": {"type": "string", "enum": ["capabilities", "start", "status", "cancel"]},
                 "drug": SHORT_STRING,
                 "reactions": {
                     "type": "array",
@@ -1627,8 +1627,22 @@ def _validated_sources(value):
 def _is_empty_data(data):
     if data is None or data == {} or data == []:
         return True
-    if isinstance(data, dict) and isinstance(data.get("items"), list):
-        return len(data["items"]) == 0
+    if isinstance(data, dict):
+        if isinstance(data.get("items"), list):
+            return len(data["items"]) == 0
+        # Recognize empty tabular/collection responses such as `{count: 0, rows: []}`
+        # so empty query answers are classified as empty rather than `adapter_contract_invalid` (A4).
+        collection_keys = ("rows", "records", "results", "matches", "entries")
+        present_collections = [key for key in collection_keys if isinstance(data.get(key), list)]
+        if present_collections and all(len(data[key]) == 0 for key in present_collections):
+            non_meta = [
+                key for key, value in data.items()
+                if key not in (*collection_keys, "count", "total", "totalCount", "returned", "outcome", "provenance", "query", "limit", "offset")
+                and value not in (None, "", 0, False, [], {})
+            ]
+            count_val = data.get("count", data.get("total", 0))
+            if not non_meta and (count_val in (None, 0) or count_val == "0"):
+                return True
     return False
 
 
@@ -2123,9 +2137,26 @@ def _normalize_tool_result(name, body, arguments, scope):
             return _adapter_contract_failure(name, "warnings must contain non-empty strings")
         if "next_actions" in body and not _nonempty_strings(body["next_actions"]):
             return _adapter_contract_failure(name, "next_actions must contain non-empty strings")
+        # A3: an empty response with zero supporting sources must never pass through as an
+        # unqualified success that looks like a negative finding (e.g. "No association...").
+        enriched_data = _data_with_provenance(body.get("data"), name, arguments, scope)
+        if not data_has_evidence and not sources and not body.get("warnings"):
+            if isinstance(enriched_data, dict) and "outcome" not in enriched_data:
+                enriched_data = {**enriched_data, "outcome": {"state": "empty", "returned": 0}}
+            return {
+                **body,
+                "status": "warning",
+                "data": enriched_data,
+                "warnings": [
+                    "Empty result with no supporting sources; absence of returned records is not evidence of a negative finding."
+                ],
+                "next_actions": body.get("next_actions") or [
+                    "Verify the query terms, filters, or source coverage before concluding no evidence exists."
+                ],
+            }
         return {
             **body,
-            "data": _data_with_provenance(body.get("data"), name, arguments, scope),
+            "data": enriched_data,
         }
 
     if status == "warning":
@@ -3039,27 +3070,14 @@ def _drug_label_read(arguments):
             ["Check the runtime's workspace configuration before reading labels."],
         )
     hashes = {paths[name]: hashlib.sha256(payload).hexdigest() for name, payload in artifacts.items()}
-    budget = MAX_LABEL_TEXT_CHARS
-    sections = []
-    for entry in label["sections"]:
-        record = {key: value for key, value in entry.items() if key != "text"}
-        # Each file's digest is in data.artifactSha256s, which is what the
-        # control plane reads; the run needs the path to cite.
-        record["artifactPath"] = paths["%s.md" % entry["section"]]
-        if not requested or entry["section"] in requested:
-            if len(entry["text"]) <= budget:
-                record["text"] = entry["text"]
-                budget -= len(entry["text"])
-            else:
-                record["omitted"] = "Longer than what is left of this reply's text budget; read the preserved file."
-        sections.append(record)
-    present = {entry["section"] for entry in label["sections"]}
-    shown = {**label, "currentLabelVerified": False, "sections": sections, "labelFile": paths[drug_label_index.LABEL_METADATA_NAME]}
-    missing = [section for section in requested if section not in present]
-    if missing:
-        shown["missingSections"] = missing
+    shown, extra_warnings = drug_label_index.format_label_read(label, paths, requested, MAX_LABEL_TEXT_CHARS)
+    warnings = list(result.get("warnings") or [])
+    for item in extra_warnings:
+        if item not in warnings:
+            warnings.append(item)
     return {
         **result,
+        "warnings": warnings,
         "data": {**data, "label": shown, "artifactSha256s": hashes},
         "artifacts": sorted(paths.values()),
     }

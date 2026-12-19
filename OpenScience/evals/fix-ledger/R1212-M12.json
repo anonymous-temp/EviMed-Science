@@ -1,0 +1,12 @@
+{
+  "id": "R1212-M12",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "same indication tables reuse the main report universe",
+  "class": "statistics",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_indication_stratum.py::test_stratum_rows_equal_the_brute_force_table_over_u_and_indication"
+}

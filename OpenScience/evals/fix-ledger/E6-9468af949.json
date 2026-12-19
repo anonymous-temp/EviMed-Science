@@ -1,0 +1,13 @@
+{
+  "id": "E6-9468af949",
+  "commit": "9468af949",
+  "date": "2026-10-30",
+  "subject": "fix(vcr): a criterion from another trial is dropped alone, and boilerplate is never another trial's",
+  "class": "parsing",
+  "source": [
+    "E6 §C sample #48"
+  ],
+  "kind": "not-property-testable",
+  "note": "code deleted: vcrPatientTrials.mjs and its tests went with the clause-compiling matcher (2026-11-04 free-text judgment)",
+  "reason": "retired"
+}

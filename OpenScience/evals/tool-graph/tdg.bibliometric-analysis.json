@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "bibliometric-analysis",
-  "version": "sha256:234312d6d1a3bcfb99923200479bc7166e83d146787e0555bfd49b382bb504ed",
+  "version": "sha256:db5abbf9364f29f7d422d8ebc39af418c4bbba63ac35ba9aa18625fb54111a6d",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 26,
@@ -458,7 +458,8 @@
             "enum": [
               "capabilities",
               "start",
-              "status"
+              "status",
+              "cancel"
             ]
           },
           "topic": {

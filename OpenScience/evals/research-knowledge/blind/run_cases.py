@@ -3,11 +3,13 @@
 import argparse
 from datetime import datetime, timezone
 import fcntl
+import importlib.util
 import os
 from pathlib import Path
 import re
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.parse import urlsplit
@@ -19,12 +21,25 @@ DRIVER = OPEN_SCIENCE / "scripts/ops/capability-acceptance.mjs"
 ARM_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 
 
+def _load_rsi_budget_guard():
+    module = sys.modules.get("_evimed_rsi_budget_guard")
+    if module is not None:
+        return module
+    guard_path = OPEN_SCIENCE / "evals/paper-gold/rsi_budget_guard.py"
+    spec = importlib.util.spec_from_file_location("_evimed_rsi_budget_guard", guard_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load rsi_budget_guard from {guard_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["_evimed_rsi_budget_guard"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 def dispatch_allowed(now):
     # The owner can lift the weekday spending windows for one run (2026-12-14: "不要都等着了，赶紧都全部执行完");
     # the override is an explicit environment value, logged by run.sh, never a default.
-    if os.environ.get("BLIND_OWNER_LIFTED_WINDOWS") == "1":
-        return True
-    return now.weekday() >= 5 or not (1 <= now.hour < 4 or 6 <= now.hour < 10)
+    guard = _load_rsi_budget_guard()
+    return guard.dispatch_allowed(now, override=os.environ.get("BLIND_OWNER_LIFTED_WINDOWS") == "1")
 
 
 def now_utc():

@@ -1,0 +1,46 @@
+{
+  "$comment": "Every fix commit as a property, an eval case, or a stated reason (2026-12-11, E6 §F). Checked by apps/server/test/fixLedger.test.mjs (every test it names exists) and scripts/ops/check-fix-ledger.mjs (every fix commit after `since` that changes a source file has a row: by commit hash, by exact subject, or by a `Fix-Ledger: <id>` trailer). `pending` is allowed only for rows dated on or before `sinceDate` (the historical backfill); `template` names E6 §D's property template it awaits.",
+  "since": "d1ead643a229ec13023030e762dada92d0d65b6b",
+  "sinceDate": "2026-12-11",
+  "kinds": [
+    "property",
+    "eval",
+    "not-property-testable",
+    "pending"
+  ],
+  "reasons": [
+    "language",
+    "dependency",
+    "test-harness",
+    "docs",
+    "ui-design",
+    "upstream-behaviour",
+    "needs-seam",
+    "retired"
+  ],
+  "classes": [
+    "budget",
+    "cache",
+    "concurrency",
+    "config",
+    "dependency",
+    "empty-ok",
+    "error-mapping",
+    "guard",
+    "idempotency",
+    "lifecycle",
+    "migration",
+    "model-language",
+    "parsing",
+    "provenance",
+    "regex-language",
+    "registry",
+    "statistics",
+    "tenancy",
+    "test-harness",
+    "time",
+    "ui-copy",
+    "ui-layout",
+    "wire"
+  ]
+}

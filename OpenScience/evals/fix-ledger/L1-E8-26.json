@@ -1,0 +1,12 @@
+{
+  "id": "L1-E8-26",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "the run monitor reads only what is new in a session",
+  "class": "cache",
+  "source": [
+    "lane L1, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/sessionTranscriptIncremental.test.mjs::E8-26 for any append-only log and any schedule of polls, the resumed read equals a fresh whole read, and an unchanged head reads no page (fast-check)"
+}

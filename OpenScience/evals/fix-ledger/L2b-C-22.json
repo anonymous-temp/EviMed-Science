@@ -1,0 +1,12 @@
+{
+  "id": "L2b-C-22",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a refused GEO order move no longer crashes the tick",
+  "class": "guard",
+  "source": [
+    "lane L2b, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoUnknownOrders.test.mjs::C-22: a problem order whose article was placed again is not resolved into a second live order; it stays, the refusal is recorded, operators are told"
+}

@@ -55,6 +55,37 @@ describe("UX-write-three-outcomes", () => {
     expect(Object.keys(WRITE_GRADES).length).toBeGreaterThanOrEqual(10);
   });
 
+  it("grades every billed start as keyed: never optimistic, applied only after the server confirmed, one id across an unknown retry", async () => {
+    const starts = ["dispatch.start", "engineJob.start", "researchCalculate.start"] as const;
+    expect(starts.map(writeGrade)).toEqual(["keyed", "keyed", "keyed"]);
+    // A positive control from the same table: a reversible write is applied before the server answers; a start must not be.
+    expect(writeGrade("conversation.archive")).toBe("optimistic");
+    for (const operation of starts) {
+      const events: string[] = [];
+      let release!: () => void;
+      const pending = performWrite(operation, {
+        write: () => new Promise<boolean>((resolve) => { events.push("write"); release = () => resolve(true); }),
+        apply: () => events.push("apply"),
+      });
+      expect(events).toEqual(["write"]);
+      release();
+      expect((await pending).kind).toBe("succeeded");
+      expect(events).toEqual(["write", "apply"]);
+      const unknown = await performWrite(operation, { write: () => Promise.reject(new TypeError("Failed to fetch")), apply: () => events.push("late") });
+      expect(unknown.kind).toBe("unknown");
+      expect(events).not.toContain("late");
+    }
+    const key = createRequestKey();
+    const id = key.current();
+    key.settle(await submitWrite(() => Promise.reject(new TypeError("Failed to fetch"))));
+    expect(key.current()).toBe(id);
+  });
+
+  it("keeps forgetting optimistic only while it is a restorable archive, and says so in the table", () => {
+    expect(writeGrade("memory.forget")).toBe("optimistic");
+    expect(writeGrade("memory.reject")).toBe("confirmFirst");
+  });
+
   it("keeps one request id per intent until the write is confirmed or refused", async () => {
     const key = createRequestKey();
     const first = key.current();

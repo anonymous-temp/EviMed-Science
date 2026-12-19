@@ -1,0 +1,13 @@
+{
+  "id": "E6-8679a6fb8",
+  "commit": "8679a6fb8",
+  "date": "2026-09-28",
+  "subject": "fix(meta): a thinking call's token budget covers its reasoning, and truncation retries stop at a cap",
+  "class": "budget",
+  "source": [
+    "E6 §C sample #158",
+    "E6 §E #27"
+  ],
+  "kind": "property",
+  "test": "../项目代码/meta/tests/test_llm_thinking_budget.py::test_truncation_retries_stop_at_the_cap"
+}

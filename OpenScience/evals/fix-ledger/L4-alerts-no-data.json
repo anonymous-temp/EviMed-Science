@@ -1,0 +1,12 @@
+{
+  "id": "L4-alerts-no-data",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "alerts whose silence means broken have absence companions",
+  "class": "empty-ok",
+  "source": [
+    "lane L4, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/monitoringNoData.test.mjs::E8-18 every alert whose silence would mean broken has a companion that fires when its data is absent"
+}

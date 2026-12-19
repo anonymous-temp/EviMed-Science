@@ -1,0 +1,12 @@
+{
+  "id": "L2a-E2-A5",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a withdrawal the index keeps refusing is held as stalled, not retried forever",
+  "class": "lifecycle",
+  "source": [
+    "lane L2a, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/memoryIndexWithdrawals.integration.test.mjs::E2-A5: a withdrawal the index keeps refusing stops at its attempt cap as stalled — counted, exported, kept — and a new ask gives it one more try"
+}

@@ -474,6 +474,7 @@ export const recoverableEvidenceSourceErrorCodes = new Set([
   // analysis as not finished rather than as wrong. `mr_analysis_timeout` is the
   // MR engine's own word for it.
   "specialist_job_timeout",
+  "specialist_job_canceled",
   "meta_agent_job_timeout",
   "mr_analysis_timeout",
   "upstream_failed",
@@ -901,6 +902,7 @@ export const terminalEvidenceSourceErrorCodes = new Set([
   // names the running job, which the run polls instead.
   "meta_job_already_running",
   "specialist_job_id_invalid",
+  "specialist_job_not_found",
   "specialist_job_state_invalid",
   "specialist_job_state_too_large",
   "specialist_output_scope_invalid",
@@ -3072,6 +3074,8 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   specialist_job_timeout:
     '专科引擎运行超过了部署设定的单次时限，已被停止。已经写出的文件保留在工作区里；'
     + '重新发起（范围较大的请求可以缩小范围）也许就能完成。',
+  specialist_job_canceled:
+    '专科引擎任务已取消。已经写出的文件保留在工作区里。',
   meta_agent_job_timeout:
     '荟萃分析引擎运行超过了部署设定的单次时限，已被停止。已经完成的步骤和写出的文件都保留着，'
     + '用同样的请求再发起一次会从上次完成的步骤接着做。',

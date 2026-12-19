@@ -13,7 +13,9 @@ accepts and what the method assumes. Write the file in that shape, by a script f
 
 | Method | What it computes |
 |---|---|
-| `meta.dl`, `evidence.pool` | random-effects pooling of study effects `yi` with variances `vi` (log scale for OR, RR, HR); `evidence.pool` adds its cross-checks |
+| `meta.dl`, `meta.re`, `evidence.pool` | pooling of study effects `yi` with variances `vi` (log scale for OR, RR, HR): `meta.dl` DerSimonian-Laird with a Wald interval, `meta.re` a named model (REML with HKSJ for few studies); `evidence.pool` adds its cross-checks |
+| `mr.power`, `mr.overlap_bias` | MR power or minimum detectable effect (needs a causal effect or a target power), and the bias from sample overlap |
+| `review.consistency` | printed statistics checked by code: test statistic and P, interval and P, GRIM, n/N and percent |
 | `evidence.network`, `evidence.dose_response`, `evidence.shrinkage` | network meta-analysis of connected contrasts; dose–response across grouped doses; shrinkage of one estimate |
 | `evidence.reconstruct_km` | individual time-to-event data reconstructed from a Kaplan–Meier curve and its risk table (Guyot). The points come from `curve_digitize` or from a script reading a supplementary table, never read off a figure by eye |
 | `faers.signals` | ROR, PRR, χ² and IC on 2×2 report tables (build them from `mcp__evimed__adr_case_query` counts) |

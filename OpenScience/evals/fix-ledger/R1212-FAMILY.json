@@ -1,0 +1,12 @@
+{
+  "id": "R1212-FAMILY",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "hold out transitive publication links before review",
+  "class": "provenance",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/test_evimed_candidates.py::test_duplicates_and_transitive_links_to_confirmation_are_always_quarantined"
+}

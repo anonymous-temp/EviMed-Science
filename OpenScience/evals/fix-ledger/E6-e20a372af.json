@@ -1,0 +1,12 @@
+{
+  "id": "E6-e20a372af",
+  "commit": "e20a372af",
+  "date": "2026-10-13",
+  "subject": "fix(evals): the web-unavailable judge accepts an answer resting on pages the shell fetched (the harness has network); README says so",
+  "class": "model-language",
+  "source": [
+    "E6 §C sample #105"
+  ],
+  "kind": "property",
+  "test": "evals/general-tasks/tests/test_judges.py::test_web_off_but_the_shell_fetched_the_cited_pages"
+}

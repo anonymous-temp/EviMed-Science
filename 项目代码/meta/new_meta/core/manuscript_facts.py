@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 from typing import Any
 
+from new_meta.core.imprecision import imprecision_assessment, imprecision_rationale
 from new_meta.core.comparison_population import (
     COMPARATIVE_FAMILIES, comparison_participant_total, comparison_rows_with_extractions,
 )
@@ -1148,10 +1149,12 @@ def _grade_facts(
                 )
             outcome_n = int(getattr(item, "n_studies", 0) or 0)
             if domain.domain == "publication_bias" and 0 < outcome_n < 10:
-                domain_data["rating"] = "no concern"
+                # Not assessed, never "no concern" (W2-1): no downgrade either way, but the structured rating and the
+                # recalculated certainty no longer read an untested domain as tested and clean.
+                domain_data["rating"] = "not assessed"
                 domain_data["rationale"] = (
                     f"Fewer than 10 studies contributed to this outcome (k={outcome_n}), so publication bias "
-                    "could not be assessed with small-study tests; no GRADE downgrade was applied for this "
+                    "was not assessed with small-study tests; no GRADE downgrade was applied for this "
                     "domain, and absence of publication bias is not claimed."
                 )
             domain_data["_original_rating"] = original_rating
@@ -1266,35 +1269,34 @@ def _repair_imprecision_domain(
     selected_total_n: int = 0,
     primary_n: int = 0,
 ) -> dict[str, Any]:
+    """Re-run the shared imprecision rule on the frozen selected-row participant count.
+
+    Reads the structured details the rule wrote (interval, measure, control event rate); it never parses an "OIS="
+    number out of prose, and a domain without those details is left as it is."""
+    details = domain_data.get("details") if isinstance(domain_data.get("details"), dict) else {}
     if not selected_total_n:
         return domain_data
-    rationale = str(domain_data.get("rationale") or "")
-    if "Total N=" not in rationale and "OIS=" not in rationale:
-        return domain_data
-
+    if details.get("ci_lower") is None or details.get("ci_upper") is None or not details.get("effect_measure"):
+        # A cached rating without its interval and measure cannot be re-rated, and the one it carries may rest on the
+        # fixed optimal information sizes that are no longer used: recorded as not assessed, never kept as rated.
+        repaired = dict(domain_data)
+        repaired.update({"rating": "not assessed", "details": {**details, "reason": "inputs_unavailable"},
+                         "rationale": "Imprecision was not assessed: the cached rating did not record the interval and "
+                                      "effect measure it was rated from, so it could not be re-rated on the selected rows."})
+        return repaired
+    assessment = imprecision_assessment(
+        effect_measure=str(details.get("effect_measure") or ""),
+        ci_lower=details.get("ci_lower"), ci_upper=details.get("ci_upper"),
+        total_participants=int(selected_total_n),
+        control_event_rate=details.get("control_event_rate"),
+        decision_threshold=details.get("decision_threshold"),
+    )
     repaired = dict(domain_data)
-    rationale = re.sub(r"Total N\s*=\s*\d+", f"Total N={int(selected_total_n)}", rationale)
-    ois_match = re.search(r"OIS\s*=\s*(\d+)", rationale)
-    crosses_match = re.search(r"CI crosses null\s*=\s*(True|False)", rationale, flags=re.I)
-    width_match = re.search(r"CI width\s*=\s*([0-9.]+)", rationale, flags=re.I)
-    if ois_match:
-        ois = int(ois_match.group(1))
-        crosses_null = crosses_match and crosses_match.group(1).lower() == "true"
-        ci_width = float(width_match.group(1)) if width_match else 0.0
-        concerns = 0
-        if selected_total_n < ois:
-            concerns += 1
-        if crosses_null:
-            concerns += 1
-        if primary_n and primary_n < 3 and ci_width > 1.0:
-            concerns += 1
-        if concerns >= 2:
-            repaired["rating"] = "very serious"
-        elif concerns == 1:
-            repaired["rating"] = "serious"
-        else:
-            repaired["rating"] = "no concern"
-    repaired["rationale"] = rationale
+    repaired_details = {**details, **assessment["details"], "reason": assessment["reason"],
+                        "n_studies": details.get("n_studies") or primary_n}
+    repaired["rating"] = assessment["rating"]
+    repaired["details"] = repaired_details
+    repaired["rationale"] = imprecision_rationale({**assessment, "details": repaired_details})
     return repaired
 
 

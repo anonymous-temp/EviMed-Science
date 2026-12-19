@@ -1,0 +1,14 @@
+{
+  "id": "E6-9ed251dcc",
+  "commit": "9ed251dcc",
+  "date": "2026-10-10",
+  "subject": "fix(web): keep the task pane's prompt when a later read of the tasks fails",
+  "class": "empty-ok",
+  "source": [
+    "E6 §C sample #121",
+    "E6 §E #18"
+  ],
+  "kind": "not-property-testable",
+  "note": "code deleted: AutopilotPage.tsx went with the control-plane scheduler (2026-11-05)",
+  "reason": "retired"
+}

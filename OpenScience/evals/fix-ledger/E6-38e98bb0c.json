@@ -1,0 +1,12 @@
+{
+  "id": "E6-38e98bb0c",
+  "commit": "38e98bb0c",
+  "date": "2026-11-05",
+  "subject": "fix: persist maintenance receipts for raw-only native sources",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #21"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runtimeSourceStorageController.test.mjs::raw sources without a cache directory receive a durable receipt mount before purge"
+}

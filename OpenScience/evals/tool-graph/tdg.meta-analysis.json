@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "meta-analysis",
-  "version": "sha256:f421f7b2e0dc3a7f857d00f005532be448a1caf5bf2221bd1a064efede75bc47",
+  "version": "sha256:b06f608b11eb89c8d2251981cf84f60ec7aa0bf18784f598f91894d8f7411da1",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 21,
@@ -458,7 +458,8 @@
             "enum": [
               "capabilities",
               "start",
-              "status"
+              "status",
+              "cancel"
             ]
           },
           "topic": {

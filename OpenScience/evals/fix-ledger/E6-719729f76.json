@@ -1,0 +1,12 @@
+{
+  "id": "E6-719729f76",
+  "commit": "719729f76",
+  "date": "2026-11-02",
+  "subject": "fix: clarify concurrent artifact uncertainty",
+  "class": "concurrency",
+  "source": [
+    "E6 §C sample #42"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runNotices.test.mjs::concurrent artifact ambiguity is plainly titled for the reader"
+}

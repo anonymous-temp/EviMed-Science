@@ -196,8 +196,8 @@ test("the method allow-list is derived from the seam manifest, and 0.1.1's dotte
   // automation tasks' and the session-state reads the page uses; the adapter calls `schedule/list` alone of them.
   // The patient-matching plugin adds its two status/cancel methods (allowed).
   // The memory bridge adds one read-only registration receipt method (allowed).
-  // 0.3 adds 108 methods and retires six. The adapter calls none of the additions.
-  assert.equal(ALLOWED_WIRE_METHODS.size + DENIED_WIRE_METHODS.size, 336);
+  // 0.3 adds 108 methods and retires six; 0.3.0-rc.4 adds the two userQuestions blocking-timeout methods (denied to the adapter). The adapter calls none of the additions.
+  assert.equal(ALLOWED_WIRE_METHODS.size + DENIED_WIRE_METHODS.size, 338);
   for (const method of ["subagents/interruptByUser", "subagents/prompt", "officeKit/render", "officeKit/generation", "workspaceFiles/search", "mcpManager/probe", "agentTeams/setEnabled", "cuaAccess/revoke"]) {
     assert.ok(DENIED_WIRE_METHODS.has(method), method);
   }

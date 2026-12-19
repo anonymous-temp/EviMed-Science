@@ -1,0 +1,12 @@
+{
+  "id": "R1212-MODE",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "refresh control-plane mode constraints on upgrades",
+  "class": "registry",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/invariants/controlVocabularyChecks.test.mjs::E7-S4 a restarted control plane restores every narrowed list including research session mode"
+}

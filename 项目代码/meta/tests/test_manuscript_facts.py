@@ -17,6 +17,7 @@ from new_meta.core.grade_inputs import (
     build_grade_input_snapshot,
     repair_grade_profile_with_snapshot,
 )
+from new_meta.core.imprecision import optimal_information_size
 from new_meta.core.manuscript_facts import (
     _compact_background_evidence_context,
     _domain_controversy_candidates,
@@ -641,6 +642,7 @@ def test_manuscript_facts_repairs_grade_imprecision_total_from_selected_rows(tmp
                         domain="imprecision",
                         rating="serious",
                         rationale="Total N=376 vs OIS=600; CI width=0.288; CI crosses null=False.",
+                        details={"effect_measure": "RR", "ci_lower": 0.75, "ci_upper": 1.00, "control_event_rate": 0.3},
                     ),
                     GRADEDomain(
                         domain="publication_bias",
@@ -654,9 +656,14 @@ def test_manuscript_facts_repairs_grade_imprecision_total_from_selected_rows(tmp
 
     grade = facts["grade"]["outcomes"][0]
     domains = {item["domain"]: item for item in grade["domains"]}
-    assert domains["imprecision"]["rationale"].startswith("Total N=90 vs OIS=600")
-    assert domains["imprecision"]["rating"] == "serious"
-    assert domains["publication_bias"]["rating"] == "no concern"
+    # The shared rule (W2-1) on the selected rows: N = 90 against the OIS for a 0.3 control event rate (no fixed 600),
+    # and an interval reaching 1.00 includes no effect, so both criteria fail. Below ten studies publication bias is
+    # not assessed, never "no concern".
+    assert domains["imprecision"]["details"]["total_n"] == 90
+    assert domains["imprecision"]["details"]["ois"] == optimal_information_size(0.3)
+    assert "OIS=600" not in domains["imprecision"]["rationale"]
+    assert domains["imprecision"]["rating"] == "very serious"
+    assert domains["publication_bias"]["rating"] == "not assessed"
     assert grade["certainty"] == "Very low"
 
 
@@ -704,6 +711,7 @@ def test_manuscript_facts_clears_imprecision_when_selected_total_meets_ois(tmp_p
                         domain="imprecision",
                         rating="serious",
                         rationale="Total N=376 vs OIS=600; CI width=0.428; CI crosses null=False.",
+                        details={"effect_measure": "OR", "ci_lower": 0.53, "ci_upper": 0.82, "control_event_rate": 50 / 130},
                     ),
                     GRADEDomain(
                         domain="publication_bias",
@@ -718,10 +726,28 @@ def test_manuscript_facts_clears_imprecision_when_selected_total_meets_ois(tmp_p
     grade = facts["grade"]["outcomes"][0]
     domains = {item["domain"]: item for item in grade["domains"]}
     assert facts["primary_population"]["selected_total_participants"] == 1750
-    assert domains["imprecision"]["rationale"].startswith("Total N=1750 vs OIS=600")
+    assert domains["imprecision"]["details"]["total_n"] == 1750
+    assert domains["imprecision"]["details"]["ois_status"] == "met"
     assert domains["imprecision"]["rating"] == "no concern"
-    assert domains["publication_bias"]["rating"] == "no concern"
+    assert domains["publication_bias"]["rating"] == "not assessed"
     assert grade["certainty"] == "Low"
+
+
+def test_a_cached_imprecision_rating_without_its_inputs_is_not_kept_as_rated(tmp_path: Path) -> None:
+    # Counterexample: a cached "serious" from the fixed OIS of 600, with no interval recorded, used to be re-rated by
+    # parsing "OIS=600" out of its prose. It is now not assessed.
+    project = Project("grade-imprecision-legacy", output_dir=tmp_path)
+    project.save_json("search_source_counts.json", {"OpenAlex": 3})
+    _save_verified_effect_selection(project)
+    facts = build_manuscript_facts(
+        protocol=_protocol(), meta_results=_meta(), project=project,
+        grade_profile=GRADEProfile(outcomes=[GRADEOutcome(
+            outcome_name="28-day all-cause mortality", n_studies=3, effect_summary="RR 0.86", certainty="Moderate",
+            domains=[GRADEDomain(domain="imprecision", rating="serious", rationale="Total N=376 vs OIS=600; CI crosses null=False.")])]),
+    )
+    imprecision = facts["grade"]["outcomes"][0]["domains"][0]
+    assert imprecision["rating"] == "not assessed" and imprecision["details"]["reason"] == "inputs_unavailable"
+    assert "OIS=600" not in imprecision["rationale"]
 
 
 def test_build_manuscript_facts_uses_review_decisions_to_clear_extraction_warnings(tmp_path: Path) -> None:
@@ -5227,7 +5253,7 @@ def test_manuscript_facts_does_not_downgrade_publication_bias_for_two_study_grad
 
     outcome = facts["grade"]["outcomes"][0]
     pub_bias = next(item for item in outcome["domains"] if item["domain"] == "publication_bias")
-    assert pub_bias["rating"] == "no concern"
+    assert pub_bias["rating"] == "not assessed"  # W2-1: unknown is not "no concern"; still no downgrade
     assert "absence of publication bias is not claimed" in pub_bias["rationale"]
     assert outcome["certainty"] == "High"
 

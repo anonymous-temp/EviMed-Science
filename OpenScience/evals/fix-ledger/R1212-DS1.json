@@ -1,0 +1,12 @@
+{
+  "id": "R1212-DS1",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "order requires a documented basis",
+  "class": "provenance",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_R1212_DS1_a_rubric_without_a_recorded_basis_never_orders_but_keeps_each_score"
+}

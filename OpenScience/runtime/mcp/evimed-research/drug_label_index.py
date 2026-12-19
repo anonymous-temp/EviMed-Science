@@ -72,6 +72,10 @@ SECTION_ALIASES = {
     "功能主治": "indications",
     "功能主治/适应症": "indications",
     "适应证": "indications",
+    "禁忌症": "contraindications",
+    "禁忌证": "contraindications",
+    "用法与用量": "dosage",
+    "相互作用": "interactions",
     "包装规格": "specification",
     "老人用药": "geriatric",
     "老年患者用药": "geriatric",
@@ -80,7 +84,43 @@ SECTION_ALIASES = {
 # The sections a label is judged complete by when two copies of one approval
 # number disagree.
 CORE_SECTIONS = ("indications", "dosage", "adverse-reactions", "contraindications", "precautions", "interactions")
+# A partial read of a clinical section carries the label's own safety sections beside it when present:
+# 【禁忌】 with 【适应症】 or 【用法用量】, and 【注意事项】 with 【用法用量】, where NMPA labels put the
+# renal, hepatic and dialysis limits a dose statement depends on (repair-list-1216 #13, #14). The choice is
+# by section, the label's document structure; nothing classifies the prose.
+SAFETY_COMPANIONS = {
+    "indications": ("contraindications",),
+    "dosage": ("contraindications", "precautions"),
+}
+# Order in which the reply text budget is allocated across eligible sections so
+# safety-critical sections are never starved by a long adverse-reactions or
+# pharmacology dump; the returned sections list still keeps canonical SECTIONS order.
+BUDGET_PRIORITY = (
+    "contraindications",
+    "indications",
+    "dosage",
+    "specification",
+    "precautions",
+    "geriatric",
+    "pregnancy-lactation",
+    "pediatric",
+    "interactions",
+    "overdose",
+    "composition",
+    "description",
+    "adverse-reactions",
+    "pharmacology-toxicology",
+    "pharmacokinetics",
+    "storage",
+    "shelf-life",
+)
+BUDGET_RANK = {slug: index for index, slug in enumerate(BUDGET_PRIORITY)}
+# Cap inline duplication in the top-level contraindications field so a giant
+# contraindications section cannot double-spend the reply budget near the
+# kernel's ~50,000-character tool-answer cut.
+MAX_CONTRAINDICATIONS_INLINE_CHARS = 6_000
 
+_SECTION_BRACKET_REF = re.compile(r"[【\[]([^【】\[\]\n]{1,24})[】\]]")
 _CJK = "%s-%s" % (chr(0x3400), chr(0x9FFF))
 _CJK_RUN = re.compile("[%s]+" % _CJK)
 _SCRIPT_BOUNDARY = re.compile("(?<=[%s])(?=[^%s])|(?<=[^%s])(?=[%s])" % (_CJK, _CJK, _CJK, _CJK))
@@ -581,3 +621,144 @@ def capture_artifacts(label: dict) -> dict[str, bytes]:
         json.dumps(metadata, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
     ).encode("utf-8")
     return artifacts
+
+
+# ---------------------------------------------------------------------------
+# Structured presentation: cross-references, contraindications and safety companions
+# ---------------------------------------------------------------------------
+def section_cross_references(source_slug: str, text: str) -> list[str]:
+    """Canonical section slugs explicitly pointed to as 【<heading>】 or [<heading>] inside text."""
+    found = []
+    for match in _SECTION_BRACKET_REF.finditer(text or ""):
+        target = section_slug(match.group(1))
+        if target is not None and target != source_slug and target not in found:
+            found.append(target)
+    return sorted(found, key=lambda slug: SECTION_ORDER[slug])
+
+
+def format_label_read(
+    label: dict,
+    paths: dict[str, str],
+    requested: list[str],
+    max_chars: int,
+) -> tuple[dict, list[str]]:
+    """Apply safety-first budgeting, cross-reference resolution, and structured fields to a preserved label read."""
+    present = {entry["section"]: entry for entry in label["sections"]}
+    extra_reasons: dict[str, set[str]] = {}
+    cross_refs_by_target: dict[str, list[str]] = {}
+    resolved_cross_refs: list[dict] = []
+    unresolved_cross_refs: list[dict] = []
+
+    if not requested:
+        seed = [entry["section"] for entry in label["sections"]]
+        eligible = set(seed)
+    else:
+        seed = [slug for slug in requested if slug in present]
+        eligible = set(seed)
+        for slug in requested:
+            for companion in SAFETY_COMPANIONS.get(slug, ()):
+                if companion in present and companion not in eligible:
+                    eligible.add(companion)
+                    extra_reasons.setdefault(companion, set()).add("safety_companion")
+
+    for slug in sorted(eligible, key=lambda name: SECTION_ORDER.get(name, len(SECTION_ORDER))):
+        for target in section_cross_references(slug, present[slug].get("text") or ""):
+            if target in present:
+                if requested and target not in eligible:
+                    eligible.add(target)
+                    extra_reasons.setdefault(target, set()).add("cross_referenced")
+                elif target in extra_reasons:
+                    extra_reasons[target].add("cross_referenced")
+                cross_refs_by_target.setdefault(target, []).append(slug)
+                resolved_cross_refs.append({
+                    "fromSection": slug,
+                    "targetSection": target,
+                    "targetTitle": SECTION_TITLES[target],
+                    "sectionId": present[target]["sectionId"],
+                    "artifactPath": paths["%s.md" % target],
+                })
+            else:
+                unresolved_cross_refs.append({
+                    "fromSection": slug,
+                    "targetSection": target,
+                    "targetTitle": SECTION_TITLES[target],
+                    "reason": "section_missing_from_index",
+                })
+
+    budget = max_chars
+    shown_text: dict[str, str] = {}
+    omitted_reason: dict[str, str] = {}
+    for slug in sorted(eligible, key=lambda name: (BUDGET_RANK.get(name, len(BUDGET_RANK)), SECTION_ORDER.get(name, len(SECTION_ORDER)))):
+        text = present[slug]["text"]
+        if len(text) <= budget:
+            shown_text[slug] = text
+            budget -= len(text)
+        else:
+            omitted_reason[slug] = "Longer than what is left of this reply's text budget; read the preserved file."
+
+    sections = []
+    for entry in label["sections"]:
+        slug = entry["section"]
+        record = {key: value for key, value in entry.items() if key != "text"}
+        record["artifactPath"] = paths["%s.md" % slug]
+        if slug in shown_text:
+            record["text"] = shown_text[slug]
+        elif slug in omitted_reason:
+            record["omitted"] = omitted_reason[slug]
+        if slug in extra_reasons:
+            record["includedBecause"] = "cross_referenced" if "cross_referenced" in extra_reasons[slug] else "safety_companion"
+        if slug in cross_refs_by_target:
+            record["crossReferencedBy"] = cross_refs_by_target[slug]
+        sections.append(record)
+
+    if "contraindications" in present:
+        ci = present["contraindications"]
+        contraindications: dict = {
+            "status": "present",
+            "sectionId": ci["sectionId"],
+            "title": ci["title"],
+            "artifactPath": paths["contraindications.md"],
+        }
+        if ci.get("possiblyTruncated"):
+            contraindications["possiblyTruncated"] = True
+        if "contraindications" in shown_text:
+            if len(shown_text["contraindications"]) <= MAX_CONTRAINDICATIONS_INLINE_CHARS:
+                contraindications["text"] = shown_text["contraindications"]
+            else:
+                contraindications["inSection"] = True
+        elif "contraindications" in omitted_reason:
+            contraindications["omitted"] = omitted_reason["contraindications"]
+        elif len(ci["text"]) <= min(max_chars, MAX_CONTRAINDICATIONS_INLINE_CHARS):
+            contraindications["text"] = ci["text"]
+        else:
+            contraindications["omitted"] = "Longer than this reply's text budget; read the preserved file."
+    else:
+        contraindications = {
+            "status": "absent_from_index",
+            "sectionId": None,
+            "note": (
+                "This indexed snapshot contains no 禁忌 (contraindications) section; "
+                "check the current official label before stating contraindications or their absence."
+            ),
+        }
+
+    shown = {
+        **label,
+        "currentLabelVerified": False,
+        "sections": sections,
+        "contraindications": contraindications,
+        "labelFile": paths[LABEL_METADATA_NAME],
+    }
+    missing = [section for section in requested if section not in present]
+    if missing:
+        shown["missingSections"] = missing
+    if resolved_cross_refs:
+        shown["resolvedCrossReferences"] = resolved_cross_refs
+    extra_warnings = []
+    if unresolved_cross_refs:
+        shown["unresolvedCrossReferences"] = unresolved_cross_refs
+        targets = ", ".join(dict.fromkeys("%s (%s)" % (item["targetTitle"], item["targetSection"]) for item in unresolved_cross_refs))
+        extra_warnings.append(
+            "Section(s) cross-referenced inside this label are absent from the indexed snapshot: %s. Check the current official label." % targets
+        )
+    return shown, extra_warnings

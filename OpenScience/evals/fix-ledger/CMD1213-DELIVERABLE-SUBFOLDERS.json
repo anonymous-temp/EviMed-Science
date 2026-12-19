@@ -1,0 +1,12 @@
+{
+  "id": "CMD1213-DELIVERABLE-SUBFOLDERS",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(runs): a deliverable package's figures and tables folders are part of what the run wrote",
+  "class": "registry",
+  "source": [
+    "Release battery 2026-12-13, bibliometric-analysis on both arms: the report linked 49 files under its package's figures/ and tables/ folders and the run registered 3 (the scan read only the top level of deliverables/<id>/)"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/deliverableSubfolders.test.mjs::property: over generated packages the cap holds, top-level files are never displaced by nested ones, and excluded ids stay out"
+}

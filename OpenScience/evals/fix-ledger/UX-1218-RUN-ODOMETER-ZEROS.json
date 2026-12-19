@@ -1,0 +1,13 @@
+{
+  "id": "UX-1218-RUN-ODOMETER-ZEROS",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(ui): draw the run odometer in the composer dock and keep observed zeros",
+  "source": [
+    "Wave 1 UX audit G1/V4: progressCountsLine/currentPhaseLabel had no consumer and dropped zero counts (检索 6 次 · 纳入 0 篇)."
+  ],
+  "kind": "property",
+  "test": "apps/web/src/lib/checkStateUi.test.ts::draws the same counts and phase in both places, zeros included",
+  "note": "runOdometer (frame) equals progressCountsLine/currentPhaseLabel over six progress shapes; a zero is shown only once its phase was observed, nothing observed draws nothing, and no percentage or countdown is ever drawn (runtimeUiPanels.test.mjs: the odometer of a running run...). ProgrammeRunRecord shows the same line for a running run read from listWebAgentRuns.",
+  "class": "ui-copy"
+}

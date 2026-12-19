@@ -1,0 +1,13 @@
+{
+  "id": "UX-1218-EXTENSIONS-ONE-AT-A-TIME",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(ui): extensions switches stay serialized; the row in flight is the one marked busy",
+  "source": [
+    "Wave 1 UX audit E1: investigate revisioned writes before replacing the global busy flag."
+  ],
+  "kind": "property",
+  "test": "apps/web/src/app/extensions/ExtensionsPage.test.tsx::marks only the row being saved as busy, holds the others until it is done, and then saves the next on the new revision",
+  "note": "Every switch saves a whole document under expectedRevision and re-reads its sibling documents, so per-row concurrency would send a stale revision; a per-row busy map was therefore not adopted (documented in ExtensionsPage.act). Evidence: the second flip is sent with revision 2 after the first returned.",
+  "class": "concurrency"
+}

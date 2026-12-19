@@ -1,0 +1,12 @@
+{
+  "id": "E6-0fb8cc7c5",
+  "commit": "0fb8cc7c5",
+  "date": "2026-11-08",
+  "subject": "fix(release): the switch stops when production state does not follow the release",
+  "class": "config",
+  "source": [
+    "E6 §C sample #14"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/hostReleaseScripts.test.mjs::the switch refuses a release whose production state (the engine's rendered configuration) does not follow it, before current moves"
+}

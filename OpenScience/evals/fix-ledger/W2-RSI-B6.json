@@ -1,0 +1,13 @@
+{
+  "id": "W2-RSI-B6",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(paper-gold): block non-numeric reference.value and wide reference.interval bypasses of tolerance.mjs bounds in evaluator.mjs",
+  "class": "statistics",
+  "source": [
+    "Wave 2 Lane 2 (@rsi-papers) B6"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/evaluator.test.mjs::B6: non-numeric values and wide intervals cannot bypass tolerance.mjs bounds",
+  "note": "numericScore rejects string/non-finite reference.value and clamps wide intervals against halfWidthCeiling so null OR 1.0 cannot pass printed 1.30"
+}

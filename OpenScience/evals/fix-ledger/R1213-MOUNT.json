@@ -1,0 +1,12 @@
+{
+  "id": "R1213-MOUNT",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "compare source, mounted method and observed bytes after JSONB frontmatter serialization",
+  "class": "provenance",
+  "source": [
+    "method delivery diagnostic"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_paired.py::test_wrong_or_missing_mounted_bytes_and_failed_startup_never_count_as_delivery"
+}

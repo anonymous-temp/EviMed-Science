@@ -101,6 +101,21 @@ def _finite(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def _shares(counts: dict[str, int], denominator: int) -> dict[str, dict[str, Any]]:
+    """Exact group or category counts, denominator, proportion and percentage."""
+    denom = int(denominator)
+    out: dict[str, dict[str, Any]] = {}
+    for key, count in counts.items():
+        n_value = int(count)
+        out[str(key)] = {
+            "n": n_value,
+            "denominator": denom,
+            "proportion": float(n_value / denom) if denom > 0 else None,
+            "percent": float(100.0 * n_value / denom) if denom > 0 else None,
+        }
+    return out
+
+
 def _entry(method: str, label: str | None, *, status: str = "complete", estimand: str, n: dict[str, Any],
            estimate: float | None = None, interval: tuple[float, float] | None = None, level: float = 0.95,
            p_value: float | None = None, values: dict[str, Any] | None = None, diagnostics: list[dict[str, Any]] | None = None,
@@ -301,7 +316,15 @@ def compare_groups(values: Any, groups: Any, *, contrast: tuple[Any, Any] | None
     means = {str(key): float(np.mean(sample[key])) for key in sample}
     sds = {str(key): float(np.std(sample[key], ddof=1)) for key in sample}
     difference = float(np.mean(sample[first]) - np.mean(sample[second]))
-    values_out: dict[str, Any] = {"means": means, "sds": sds, "difference": difference, "test": test}
+    total_n = int(n[str(first)] + n[str(second)])
+    values_out: dict[str, Any] = {
+        "means": means,
+        "sds": sds,
+        "difference": difference,
+        "test": test,
+        "totalN": total_n,
+        "groupShares": _shares({str(first): n[str(first)], str(second): n[str(second)]}, total_n),
+    }
     interval = None
     reported = difference
     if test in {"welch", "student"}:
@@ -411,8 +434,36 @@ def contingency_test(table: Any, *, correct_zero_cells: bool = False, family_siz
     if counts.sum() < 20:
         diagnostics.append(_diagnostic("small_total", NOTICE, total=int(counts.sum())))
     pearson = stats.chi2_contingency(counts, correction=False)
+    total_counts = int(counts.sum())
+    row_totals = counts.sum(axis=1)
+    row_shares = [
+        {
+            "row": int(r),
+            "n": int(row_totals[r]),
+            "denominator": total_counts,
+            "proportion": float(row_totals[r] / total_counts),
+            "percent": float(100.0 * row_totals[r] / total_counts),
+        }
+        for r in range(counts.shape[0])
+    ]
+    cell_shares = [
+        [
+            {
+                "n": int(counts[r, c]),
+                "rowDenominator": int(row_totals[r]),
+                "rowProportion": float(counts[r, c] / row_totals[r]),
+                "rowPercent": float(100.0 * counts[r, c] / row_totals[r]),
+                "totalDenominator": total_counts,
+                "totalProportion": float(counts[r, c] / total_counts),
+                "totalPercent": float(100.0 * counts[r, c] / total_counts),
+            }
+            for c in range(counts.shape[1])
+        ]
+        for r in range(counts.shape[0])
+    ]
     values: dict[str, Any] = {"pearsonChi2": float(pearson.statistic), "pearsonDf": int(pearson.dof), "pearsonP": float(pearson.pvalue),
-                              "expected": expected.tolist(), "primaryTest": "pearson" if smallest >= 5 else ("fisher_exact" if counts.shape == (2, 2) else "pearson")}
+                              "expected": expected.tolist(), "primaryTest": "pearson" if smallest >= 5 else ("fisher_exact" if counts.shape == (2, 2) else "pearson"),
+                              "rowShares": row_shares, "cellShares": cell_shares}
     cramers = math.sqrt(pearson.statistic / (counts.sum() * (min(counts.shape) - 1)))
     values["cramersV"] = cramers
     if counts.shape != (2, 2):
@@ -630,7 +681,8 @@ def logistic_regression(y: Any, X: Any, *, names: list[str] | None = None, subje
         row["oddsRatio"], row["oddsRatioLower"], row["oddsRatioUpper"] = math.exp(row["estimate"]), math.exp(row["lower"]), math.exp(row["upper"])
     primary = table[1] if len(table) > 1 else table[0]
     values = {"coefficients": table, "logLikelihood": float(fit.llf), "nullLogLikelihood": float(fit.llnull), "aic": float(fit.aic),
-              "likelihoodRatioChi2": float(2 * (fit.llf - fit.llnull)), "likelihoodRatioP": float(stats.chi2.sf(2 * (fit.llf - fit.llnull), len(predictors))) if predictors else None}
+              "likelihoodRatioChi2": float(2 * (fit.llf - fit.llnull)), "likelihoodRatioP": float(stats.chi2.sf(2 * (fit.llf - fit.llnull), len(predictors))) if predictors else None,
+              "outcomeShares": _shares({"events": events, "nonEvents": int(len(outcome) - events)}, len(outcome))}
     return _entry(method, label, estimand=estimand, n=n, estimate=primary["estimate"], interval=(primary["lower"], primary["upper"]), level=level,
                   p_value=primary["pValue"], values=values, diagnostics=diagnostics)
 
@@ -766,6 +818,8 @@ def kaplan_meier(time: Any, event: Any, group: Any = None, *, conf_type: str = "
     return _entry(method, label, status="complete" if reached else "partial", estimand=estimand, n=n, estimate=first["median"], interval=interval,
                   level=level, reason=None if reached else "median_not_reached",
                   values={"curves": curves, "confType": conf_type,
+                          "groupShares": _shares({name: curve["n"] for name, curve in curves.items()}, len(kept)),
+                          "eventShares": _shares({"events": n["events"], "censored": n["censored"]}, len(kept)),
                           "medianConvention": "summary(survfit)$table; midpoint to the next event when the curve equals 0.5",
                           "unitSurvivalBandConvention": "bounds 1 at survival 1, as in R survival 3.8-6; no-events findings still apply",
                           "medianNote": "the first group's median is the headline; see curves for every group"},
@@ -820,8 +874,19 @@ def log_rank(time: Any, event: Any, group: Any, *, strata: Any = None, label: st
         return _declined(method, label, "singular_variance", estimand=estimand, n=n, diagnostics=diagnostics)
     statistic = float(difference @ np.linalg.solve(reduced, difference))
     p_value = float(stats.chi2.sf(statistic, k - 1))
-    per_group = [{"group": str(level), "n": int((kept["group"] == level).sum()), "observed": float(observed[i]), "expected": float(expected[i])}
-                 for i, level in enumerate(levels)]
+    total_rows = int(len(kept))
+    per_group = []
+    for i, level in enumerate(levels):
+        group_n = int((kept["group"] == level).sum())
+        per_group.append({
+            "group": str(level),
+            "n": group_n,
+            "denominator": total_rows,
+            "proportion": float(group_n / total_rows),
+            "percent": float(100.0 * group_n / total_rows),
+            "observed": float(observed[i]),
+            "expected": float(expected[i]),
+        })
     n = {"rows": len(kept), "events": int(kept["event"].sum()), "groups": k}
     return _entry(method, label, estimand=estimand, n=n, estimate=statistic, p_value=p_value,
                   values={"chiSquare": statistic, "df": k - 1, "groups": per_group, "stratified": strata is not None}, diagnostics=diagnostics)
@@ -883,7 +948,8 @@ def cox_regression(time: Any, event: Any, X: Any, *, names: list[str] | None = N
     likelihood_ratio = float(2 * (fit.llf - null))
     values: dict[str, Any] = {"coefficients": table, "logLikelihood": float(fit.llf), "nullLogLikelihood": float(null), "ties": ties,
                               "likelihoodRatioChi2": likelihood_ratio, "likelihoodRatioDf": len(covariates),
-                              "likelihoodRatioP": float(stats.chi2.sf(likelihood_ratio, len(covariates)))}
+                              "likelihoodRatioP": float(stats.chi2.sf(likelihood_ratio, len(covariates))),
+                              "eventShares": _shares({"events": events, "censored": int(len(kept) - events)}, len(kept))}
     if stratum is None and not use_cluster:
         zph = _proportional_hazards_test(kept["time"].to_numpy(dtype=float), kept["event"].to_numpy(dtype=float), matrix, np.asarray(fit.params), ties, covariates)
         values["proportionalHazards"] = zph
@@ -979,3 +1045,391 @@ def adjust_pvalues(pvalues: Any, *, method: str = "holm", label: str | None = No
     result[order] = adjusted
     return _entry(record, label, estimand=f"{method} adjusted p values for {m} tests", n={"tests": m}, estimate=None,
                   values={"method": method, "adjusted": result.tolist(), "rejectedAt05": int((result <= 0.05).sum())})
+
+
+# -- paired binary, diagnostic accuracy, discrimination, agreement, competing risks, multiple imputation --------
+
+def _counts_2x2(table: Any) -> np.ndarray | None:
+    try:
+        counts = np.asarray(table, dtype=float)
+    except (TypeError, ValueError):
+        return None
+    if counts.shape != (2, 2) or not np.isfinite(counts).all() or (counts < 0).any() or (counts != np.round(counts)).any():
+        return None
+    return counts
+
+
+def mcnemar(table: Any, *, level: float = 0.95, label: str | None = None) -> dict[str, Any]:
+    """McNemar's test for a paired binary outcome: rows are the first measurement (yes, no), columns the second.
+
+    Only the discordant pairs b (yes then no) and c (no then yes) carry information. The p value is the exact
+    binomial test of b among b + c when b + c < 25, otherwise the continuity-corrected chi-square (R's mcnemar.test
+    default); both, the uncorrected chi-square and the mid-p are in `values`. The estimate is the difference of the
+    paired proportions (b - c) / n with its Wald interval, and the conditional odds ratio b / c with the exact interval
+    from the Clopper-Pearson interval of b / (b + c).
+    """
+    method = "mcnemar"
+    if not isinstance(level, (int, float)) or not math.isfinite(level) or not 0 < level < 1:
+        return _declined(method, label, "invalid_confidence_level")
+    counts = _counts_2x2(table)
+    if counts is None:
+        return _declined(method, label, "invalid_counts")
+    a, b, c, d = (int(counts[0, 0]), int(counts[0, 1]), int(counts[1, 0]), int(counts[1, 1]))
+    total = a + b + c + d
+    n = {"pairs": total, "discordant": b + c}
+    if b + c == 0:
+        return _declined(method, label, "no_discordant_pairs", n=n)
+    diagnostics = []
+    exact = stats.binomtest(b, b + c, 0.5)
+    lower_tail, upper_tail = stats.binom.cdf(min(b, c) - 1, b + c, 0.5), stats.binom.pmf(min(b, c), b + c, 0.5)
+    mid_p = min(1.0, 2 * (lower_tail + 0.5 * upper_tail))
+    chi2 = (b - c) ** 2 / (b + c)
+    chi2_corrected = (abs(b - c) - 1) ** 2 / (b + c) if abs(b - c) >= 1 else 0.0
+    use_exact = b + c < 25
+    if use_exact:
+        diagnostics.append(_diagnostic("exact_test_used", NOTICE, discordant=b + c))
+    p_value = exact.pvalue if use_exact else float(stats.chi2.sf(chi2_corrected, 1))
+    z = stats.norm.ppf(1 - (1 - level) / 2)
+    difference = (b - c) / total
+    se = math.sqrt(max((b + c) - (b - c) ** 2 / total, 0.0)) / total
+    proportion = exact.proportion_ci(confidence_level=level, method="exact")
+    ratio = (b / c) if c else None
+    to_ratio = lambda p: p / (1 - p) if p < 1 else None  # noqa: E731
+    values = {"discordantFirstOnly": b, "discordantSecondOnly": c, "chi2": chi2, "chi2Corrected": chi2_corrected,
+              "chi2CorrectedP": float(stats.chi2.sf(chi2_corrected, 1)), "chi2P": float(stats.chi2.sf(chi2, 1)),
+              "exactP": float(exact.pvalue), "midP": float(mid_p), "primaryTest": "exact_binomial" if use_exact else "chi2_corrected",
+              "proportionFirst": (a + b) / total, "proportionSecond": (a + c) / total,
+              "conditionalOddsRatio": ratio,
+              "conditionalOddsRatioInterval": [to_ratio(proportion.low), to_ratio(proportion.high)],
+              "shares": _shares({"bothYes": a, "firstOnly": b, "secondOnly": c, "bothNo": d}, total)}
+    if c == 0:
+        diagnostics.append(_diagnostic("conditional_odds_ratio_not_estimable", WARNING))
+    return _entry(method, label, estimand="difference of paired proportions, first measurement minus second", n=n,
+                  estimate=difference, interval=(difference - z * se, difference + z * se), level=level,
+                  p_value=p_value, values=values, diagnostics=diagnostics)
+
+
+def _proportion_interval(successes: int, trials: int, level: float, kind: str) -> tuple[float, float] | None:
+    if trials <= 0:
+        return None
+    if kind == "clopper-pearson":
+        ci = stats.binomtest(successes, trials).proportion_ci(confidence_level=level, method="exact")
+    else:
+        ci = stats.binomtest(successes, trials).proportion_ci(confidence_level=level, method="wilson")
+    return float(ci.low), float(ci.high)
+
+
+def diagnostic_accuracy(tp: Any, fp: Any, fn: Any, tn: Any, *, interval: str = "wilson", level: float = 0.95,
+                        label: str | None = None) -> dict[str, Any]:
+    """Sensitivity, specificity, predictive values, accuracy and likelihood ratios of a test against a reference.
+
+    Proportions carry Wilson (default) or Clopper-Pearson ("clopper-pearson") intervals; the likelihood ratios carry
+    the log-method interval of Simel, Samsa & Matchar (1991). Predictive values hold at the sample's prevalence only.
+    """
+    method = "diagnostic_accuracy"
+    if not isinstance(level, (int, float)) or not math.isfinite(level) or not 0 < level < 1:
+        return _declined(method, label, "invalid_confidence_level")
+    if interval not in {"wilson", "clopper-pearson"}:
+        raise ValueError("interval must be wilson or clopper-pearson")
+    counts = _counts_2x2([[tp, fp], [fn, tn]])
+    if counts is None:
+        return _declined(method, label, "invalid_counts")
+    tp, fp, fn, tn = (int(counts[0, 0]), int(counts[0, 1]), int(counts[1, 0]), int(counts[1, 1]))
+    n = {"total": tp + fp + fn + tn, "diseased": tp + fn, "nonDiseased": fp + tn}
+    if tp + fn == 0:
+        return _declined(method, label, "no_reference_positives", n=n)
+    if fp + tn == 0:
+        return _declined(method, label, "no_reference_negatives", n=n)
+    diagnostics = [_diagnostic("predictive_values_at_sample_prevalence", NOTICE, prevalence=(tp + fn) / n["total"])]
+
+    def share(successes, trials):
+        return {"estimate": successes / trials if trials else None, "n": successes, "denominator": trials,
+                "interval": list(_proportion_interval(successes, trials, level, interval)) if trials else None}
+
+    values = {"sensitivity": share(tp, tp + fn), "specificity": share(tn, fp + tn), "ppv": share(tp, tp + fp),
+              "npv": share(tn, fn + tn), "accuracy": share(tp + tn, n["total"]), "prevalence": share(tp + fn, n["total"]),
+              "intervalMethod": interval}
+    z = stats.norm.ppf(1 - (1 - level) / 2)
+    sens, spec = tp / (tp + fn), tn / (fp + tn)
+    if fp > 0 and tp > 0:
+        lr_pos = sens / (1 - spec)
+        se_pos = math.sqrt(1 / tp - 1 / (tp + fn) + 1 / fp - 1 / (fp + tn))
+        values["positiveLikelihoodRatio"] = {"estimate": lr_pos, "interval": [lr_pos * math.exp(-z * se_pos), lr_pos * math.exp(z * se_pos)]}
+    else:
+        values["positiveLikelihoodRatio"] = None
+        diagnostics.append(_diagnostic("likelihood_ratio_not_estimable", WARNING, ratio="positive"))
+    if fn > 0 and tn > 0:
+        lr_neg = (1 - sens) / spec
+        se_neg = math.sqrt(1 / fn - 1 / (tp + fn) + 1 / tn - 1 / (fp + tn))
+        values["negativeLikelihoodRatio"] = {"estimate": lr_neg, "interval": [lr_neg * math.exp(-z * se_neg), lr_neg * math.exp(z * se_neg)]}
+    else:
+        values["negativeLikelihoodRatio"] = None
+        diagnostics.append(_diagnostic("likelihood_ratio_not_estimable", WARNING, ratio="negative"))
+    if min(tp + fn, fp + tn) < 30:
+        diagnostics.append(_diagnostic("small_reference_group", NOTICE, smallest=min(tp + fn, fp + tn)))
+    return _entry(method, label, estimand="sensitivity and specificity of the index test against the reference standard",
+                  n=n, estimate=None, level=level, values=values, diagnostics=diagnostics)
+
+
+def roc_auc(scores: Any, labels: Any, *, level: float = 0.95, label: str | None = None) -> dict[str, Any]:
+    """Area under the ROC curve with the DeLong, DeLong & Clarke-Pearson (1988) variance and a normal interval on the
+    AUC scale clipped to [0, 1], as pROC's ci.auc(method = "delong"). `labels` are 0/1 (1 = positive); a higher score
+    is taken to indicate a positive. Ties count one half."""
+    method = "roc_auc"
+    if not isinstance(level, (int, float)) or not math.isfinite(level) or not 0 < level < 1:
+        return _declined(method, label, "invalid_confidence_level")
+    try:
+        frame = _frame({"score": scores, "label": labels})
+    except ValueError:
+        return _declined(method, label, "invalid_labels")
+    read = len(frame)
+    frame["score"] = pd.to_numeric(frame["score"], errors="coerce")
+    frame["label"] = pd.to_numeric(frame["label"], errors="coerce")
+    frame = frame.dropna()
+    if not frame["label"].isin([0, 1]).all():
+        return _declined(method, label, "invalid_labels")
+    positives = frame.loc[frame["label"] == 1, "score"].to_numpy(dtype=float)
+    negatives = frame.loc[frame["label"] == 0, "score"].to_numpy(dtype=float)
+    n = {"positives": len(positives), "negatives": len(negatives)}
+    if len(positives) < 2 or len(negatives) < 2:
+        return _declined(method, label, "single_class", n=n)
+    diagnostics = _missing_diagnostics(read, len(frame))
+    psi = (positives[:, None] > negatives[None, :]).astype(float) + 0.5 * (positives[:, None] == negatives[None, :])
+    auc = float(psi.mean())
+    v10, v01 = psi.mean(axis=1), psi.mean(axis=0)
+    variance = float(np.var(v10, ddof=1) / len(positives) + np.var(v01, ddof=1) / len(negatives))
+    se = math.sqrt(variance) if variance > 0 else 0.0
+    z = stats.norm.ppf(1 - (1 - level) / 2)
+    p_value = float(2 * stats.norm.sf(abs(auc - 0.5) / se)) if se > 0 else None
+    if auc < 0.5:
+        diagnostics.append(_diagnostic("auc_below_half", WARNING, auc=auc))
+    if se == 0:
+        diagnostics.append(_diagnostic("complete_separation", NOTICE))
+    return _entry(method, label, estimand="probability that a random positive scores above a random negative (ties count one half)",
+                  n=n, estimate=auc, interval=(max(0.0, auc - z * se), min(1.0, auc + z * se)), level=level, p_value=p_value,
+                  values={"auc": auc, "se": se, "variance": variance, "intervalMethod": "delong", "pAgainst": 0.5},
+                  diagnostics=diagnostics)
+
+
+def agreement(first: Any, second: Any = None, *, measure: str = "kappa", weights: str = "linear", categories: list | None = None,
+              level: float = 0.95, label: str | None = None) -> dict[str, Any]:
+    """Agreement between raters or methods.
+
+    - "kappa": Cohen's kappa of two raters' categories; "weighted_kappa": with linear or quadratic agreement weights
+      over the ordered `categories`. Both with the large-sample standard error of Fleiss, Cohen & Everitt (1969),
+      computed by statsmodels.
+    - "icc": `first` is a subjects x raters table (or `first` and `second` two raters): ICC(2,1) (two-way random,
+      absolute agreement) and ICC(3,1) (two-way mixed, consistency) of Shrout & Fleiss (1979) with the F-based intervals
+      of McGraw & Wong (1996). The estimate is ICC(2,1).
+    - "bland_altman": the mean difference first - second and the 95% limits of agreement, each with its t interval
+      (Bland & Altman 1986; SE of a limit sqrt(3 s^2 / n)).
+    """
+    method = "agreement"
+    if not isinstance(level, (int, float)) or not math.isfinite(level) or not 0 < level < 1:
+        return _declined(method, label, "invalid_confidence_level")
+    if measure not in {"kappa", "weighted_kappa", "icc", "bland_altman"}:
+        raise ValueError("measure must be kappa, weighted_kappa, icc or bland_altman")
+    alpha = 1 - level
+    if measure in {"kappa", "weighted_kappa"}:
+        try:
+            frame = _frame({"first": first, "second": second}).dropna()
+        except ValueError:
+            return _declined(method, label, "unequal_lengths")
+        levels = list(categories) if categories is not None else sorted(set(frame["first"]) | set(frame["second"]), key=str)
+        if not set(frame["first"]) | set(frame["second"]) <= set(levels):
+            return _declined(method, label, "unlisted_category")
+        if len(levels) < 2 or len(frame) < 2:
+            return _declined(method, label, "too_few_ratings", n={"subjects": len(frame)})
+        index = {value: position for position, value in enumerate(levels)}
+        table = np.zeros((len(levels), len(levels)))
+        for one, two in zip(frame["first"], frame["second"]):
+            table[index[one], index[two]] += 1
+        from statsmodels.stats.inter_rater import cohens_kappa
+        wt = None if measure == "kappa" else ("linear" if weights == "linear" else "quadratic")
+        if measure == "weighted_kappa" and weights not in {"linear", "quadratic"}:
+            raise ValueError("weights must be linear or quadratic")
+        fitted = cohens_kappa(table, wt=wt, return_results=True)
+        kappa, se = float(fitted.kappa), float(fitted.std_kappa)
+        z = stats.norm.ppf(1 - alpha / 2)
+        diagnostics = []
+        p_o = float(np.trace(table) / table.sum())
+        if (table.sum(axis=0) == 0).any() or (table.sum(axis=1) == 0).any():
+            diagnostics.append(_diagnostic("category_unused_by_a_rater", NOTICE))
+        return _entry(method, label, estimand=("Cohen's kappa" if measure == "kappa" else f"weighted kappa ({weights} weights)"),
+                      n={"subjects": int(table.sum()), "categories": len(levels)}, estimate=kappa,
+                      interval=(kappa - z * se, kappa + z * se), level=level,
+                      p_value=float(2 * stats.norm.sf(abs(kappa) / float(fitted.std_kappa0))) if float(fitted.std_kappa0) > 0 else None,
+                      values={"measure": measure, "kappa": kappa, "se": se, "seUnderNull": float(fitted.std_kappa0),
+                              "observedAgreement": p_o, "table": table.astype(int).tolist(), "categories": [str(item) for item in levels],
+                              **({"weights": weights} if measure == "weighted_kappa" else {})},
+                      diagnostics=diagnostics)
+    if measure == "icc":
+        if second is not None:
+            try:
+                ratings = _frame({"first": first, "second": second})
+            except ValueError:
+                return _declined(method, label, "unequal_lengths")
+        else:
+            ratings = pd.DataFrame(first).apply(pd.to_numeric, errors="coerce")
+        ratings = ratings.apply(pd.to_numeric, errors="coerce")
+        read = len(ratings)
+        ratings = ratings.dropna()
+        n_subjects, k = ratings.shape
+        if n_subjects < 2 or k < 2:
+            return _declined(method, label, "too_few_ratings", n={"subjects": n_subjects, "raters": k})
+        x = ratings.to_numpy(dtype=float)
+        grand = x.mean()
+        ss_rows = k * ((x.mean(axis=1) - grand) ** 2).sum()
+        ss_cols = n_subjects * ((x.mean(axis=0) - grand) ** 2).sum()
+        ss_error = ((x - grand) ** 2).sum() - ss_rows - ss_cols
+        msr, msc = ss_rows / (n_subjects - 1), ss_cols / (k - 1)
+        mse = ss_error / ((n_subjects - 1) * (k - 1))
+        if mse <= 0 or msr <= 0:
+            return _declined(method, label, "no_variation", n={"subjects": n_subjects, "raters": k})
+        icc3 = (msr - mse) / (msr + (k - 1) * mse)
+        icc2 = (msr - mse) / (msr + (k - 1) * mse + k * (msc - mse) / n_subjects)
+        df1, df2 = n_subjects - 1, (n_subjects - 1) * (k - 1)
+        f0 = msr / mse
+        fl, fu = f0 / stats.f.ppf(1 - alpha / 2, df1, df2), f0 * stats.f.ppf(1 - alpha / 2, df2, df1)
+        icc3_ci = ((fl - 1) / (fl + k - 1), (fu - 1) / (fu + k - 1))
+        a = k * icc2 / (n_subjects * (1 - icc2))
+        b = 1 + k * icc2 * (n_subjects - 1) / (n_subjects * (1 - icc2))
+        v = (a * msc + b * mse) ** 2 / ((a * msc) ** 2 / (k - 1) + (b * mse) ** 2 / df2)
+        f_star, f_star2 = stats.f.ppf(1 - alpha / 2, df1, v), stats.f.ppf(1 - alpha / 2, v, df1)
+        icc2_ci = (n_subjects * (msr - f_star * mse) / (f_star * (k * msc + (k * n_subjects - k - n_subjects) * mse) + n_subjects * msr),
+                   n_subjects * (f_star2 * msr - mse) / (k * msc + (k * n_subjects - k - n_subjects) * mse + n_subjects * f_star2 * msr))
+        diagnostics = _missing_diagnostics(read, n_subjects)
+        if n_subjects < 30:
+            diagnostics.append(_diagnostic("few_subjects", NOTICE, subjects=n_subjects))
+        return _entry(method, label, estimand="ICC(2,1): absolute agreement of a single rater, raters random", n={"subjects": n_subjects, "raters": k},
+                      estimate=icc2, interval=icc2_ci, level=level, p_value=float(stats.f.sf(f0, df1, df2)),
+                      values={"measure": "icc", "icc2_1": icc2, "icc2_1Interval": list(icc2_ci), "icc3_1": icc3,
+                              "icc3_1Interval": list(icc3_ci), "F": f0, "df1": df1, "df2": df2, "msRows": msr, "msColumns": msc, "msError": mse},
+                      diagnostics=diagnostics)
+    try:
+        frame = _frame({"first": first, "second": second}).apply(pd.to_numeric, errors="coerce")
+    except ValueError:
+        return _declined(method, label, "unequal_lengths")
+    read = len(frame)
+    frame = frame.dropna()
+    count = len(frame)
+    if count < 3:
+        return _declined(method, label, "too_few_ratings", n={"pairs": count})
+    difference = (frame["first"] - frame["second"]).to_numpy(dtype=float)
+    mean_value = ((frame["first"] + frame["second"]) / 2).to_numpy(dtype=float)
+    bias, sd = float(difference.mean()), float(difference.std(ddof=1))
+    t = stats.t.ppf(1 - alpha / 2, count - 1)
+    se_bias, se_limit = sd / math.sqrt(count), math.sqrt(3 * sd * sd / count)
+    lower, upper = bias - Z_975 * sd, bias + Z_975 * sd
+    diagnostics = _missing_diagnostics(read, count)
+    slope = stats.linregress(mean_value, difference) if np.ptp(mean_value) > 0 else None
+    if slope is not None and slope.pvalue < 0.05:
+        diagnostics.append(_diagnostic("proportional_bias", WARNING, slope=float(slope.slope), p=float(slope.pvalue)))
+    return _entry(method, label, estimand="mean difference first - second (bias) with 95% limits of agreement", n={"pairs": count},
+                  estimate=bias, interval=(bias - t * se_bias, bias + t * se_bias), level=level,
+                  values={"measure": "bland_altman", "bias": bias, "sdDifference": sd, "lowerLimit": lower, "upperLimit": upper,
+                          "lowerLimitInterval": [lower - t * se_limit, lower + t * se_limit],
+                          "upperLimitInterval": [upper - t * se_limit, upper + t * se_limit]},
+                  diagnostics=diagnostics)
+
+
+def cumulative_incidence(time: Any, event: Any, *, cause: Any = 1, times: list[float] | None = None,
+                         label: str | None = None) -> dict[str, Any]:
+    """Cumulative incidence of one cause in the presence of competing events: the Aalen-Johansen estimator.
+
+    `event` is 0 for censored and another code for each cause; `cause` names the one estimated. CIF(t) is the sum
+    over event times t_j <= t of S(t_j-) d_cause,j / n_j, with S the Kaplan-Meier survival from any event
+    (R survival::survfit with a factor status gives the same numbers). 1 - Kaplan-Meier with competing events
+    censored is reported beside it: it overstates the incidence. Intervals are not computed by this helper.
+    """
+    method = "cumulative_incidence"
+    try:
+        frame = _frame({"time": time, "event": event})
+    except ValueError:
+        return _declined(method, label, "invalid_survival_data")
+    read = len(frame)
+    frame["time"] = pd.to_numeric(frame["time"], errors="coerce")
+    frame = frame.dropna()
+    if len(frame) == 0 or (frame["time"] < 0).any():
+        return _declined(method, label, "invalid_survival_data", n={"rows": read})
+    status = frame["event"]
+    if not (status == cause).any():
+        return _declined(method, label, "no_events_of_cause", n={"rows": len(frame)})
+    competing = sorted({str(value) for value in status.unique() if value != 0 and value != cause})
+    times_sorted = np.sort(frame["time"].unique())
+    surv, cif, naive_surv = 1.0, 0.0, 1.0
+    rows = []
+    for t in times_sorted:
+        at_risk = int((frame["time"] >= t).sum())
+        here = frame[frame["time"] == t]
+        d_cause = int((here["event"] == cause).sum())
+        d_any = int((here["event"] != 0).sum())
+        if d_any == 0:
+            continue
+        cif += surv * d_cause / at_risk
+        surv *= 1 - d_any / at_risk
+        naive_surv *= 1 - d_cause / at_risk
+        rows.append({"time": float(t), "atRisk": at_risk, "eventsOfCause": d_cause, "eventsAny": d_any,
+                     "cumulativeIncidence": cif, "naiveOneMinusKm": 1 - naive_surv})
+    diagnostics = _missing_diagnostics(read, len(frame))
+    if competing:
+        diagnostics.append(_diagnostic("competing_events_present", NOTICE, causes=competing))
+    at = []
+    for t in times or []:
+        before = [row for row in rows if row["time"] <= t]
+        at.append({"time": float(t), "cumulativeIncidence": before[-1]["cumulativeIncidence"] if before else 0.0,
+                   "beyondFollowUp": bool(t > float(frame["time"].max()))})
+    return _entry(method, label, estimand=f"cumulative incidence of cause {cause} by time, competing events not censored",
+                  n={"rows": len(frame), "eventsOfCause": int((status == cause).sum()), "competingEvents": int(((status != 0) & (status != cause)).sum())},
+                  estimate=rows[-1]["cumulativeIncidence"] if rows else None,
+                  values={"cause": str(cause), "table": rows, "at": at, "intervals": "not computed"},
+                  diagnostics=diagnostics)
+
+
+def pool_imputations(estimates: Any, variances: Any, *, complete_data_df: float | None = None,
+                     level: float = 0.95, label: str | None = None) -> dict[str, Any]:
+    """Combine one parameter's estimate across m imputed datasets by Rubin's rules (Rubin 1987).
+
+    Q = mean estimate; W = mean within-imputation variance; B = between-imputation variance; T = W + (1 + 1/m) B.
+    The interval and p value use t on Rubin's df (m - 1)(1 + 1/r)^2, r = (1 + 1/m) B / W, or the Barnard-Rubin (1999)
+    small-sample df when `complete_data_df` is given (mice::pool does the same with dfcom). The fraction of missing
+    information lambda = (1 + 1/m) B / T is reported.
+    """
+    method = "pool_imputations"
+    if not isinstance(level, (int, float)) or not math.isfinite(level) or not 0 < level < 1:
+        return _declined(method, label, "invalid_confidence_level")
+    q = pd.to_numeric(_series(estimates, "q"), errors="coerce")
+    u = pd.to_numeric(_series(variances, "u"), errors="coerce")
+    m = len(q)
+    if m != len(u) or q.isna().any() or u.isna().any() or (u < 0).any() or not np.isfinite(q).all() or not np.isfinite(u).all():
+        return _declined(method, label, "invalid_values", n={"imputations": m})
+    if m < 2:
+        return _declined(method, label, "fewer_than_two_imputations", n={"imputations": m})
+    q_bar, w = float(q.mean()), float(u.mean())
+    b = float(q.var(ddof=1))
+    t_var = w + (1 + 1 / m) * b
+    if t_var <= 0:
+        return _declined(method, label, "invalid_values", n={"imputations": m})
+    lam = (1 + 1 / m) * b / t_var
+    r = (1 + 1 / m) * b / w if w > 0 else math.inf
+    df_old = (m - 1) / lam ** 2 if lam > 0 else math.inf
+    df = df_old
+    if complete_data_df is not None:
+        nu_com = float(complete_data_df)
+        nu_obs = (nu_com + 1) / (nu_com + 3) * nu_com * (1 - lam)
+        df = df_old * nu_obs / (df_old + nu_obs) if math.isfinite(df_old) else nu_obs
+    se = math.sqrt(t_var)
+    crit = stats.t.ppf(1 - (1 - level) / 2, df) if math.isfinite(df) else stats.norm.ppf(1 - (1 - level) / 2)
+    statistic = q_bar / se if se > 0 else None
+    p_value = None if statistic is None else float(2 * (stats.t.sf(abs(statistic), df) if math.isfinite(df) else stats.norm.sf(abs(statistic))))
+    diagnostics = []
+    if lam > 0.5:
+        diagnostics.append(_diagnostic("high_fraction_missing_information", WARNING, fmi=lam))
+    if m < 5:
+        diagnostics.append(_diagnostic("few_imputations", NOTICE, imputations=m))
+    return _entry(method, label, estimand="the parameter pooled over imputations (Rubin's rules)", n={"imputations": m},
+                  estimate=q_bar, interval=(q_bar - crit * se, q_bar + crit * se), level=level, p_value=p_value,
+                  values={"withinVariance": w, "betweenVariance": b, "totalVariance": t_var, "se": se,
+                          "df": df if math.isfinite(df) else None, "dfMethod": "barnard_rubin" if complete_data_df is not None else "rubin",
+                          "relativeIncreaseInVariance": r if math.isfinite(r) else None, "fractionMissingInformation": lam},
+                  diagnostics=diagnostics)

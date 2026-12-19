@@ -1,0 +1,12 @@
+{
+  "id": "E6-290a8dbc6",
+  "commit": "290a8dbc6",
+  "date": "2026-11-04",
+  "subject": "fix(memory overview): the preview's label is not accent text, and the links to what could not be read are underlined",
+  "class": "ui-layout",
+  "source": [
+    "E6 §C sample #32"
+  ],
+  "kind": "not-property-testable",
+  "reason": "ui-design"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "R1213-UNAVAILABLE",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "distinguish expired evidence from a retrieval miss",
+  "class": "provenance",
+  "source": [
+    "a stale strict target counted toward the ranking denominator"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_retrieval_review.py::test_expired_direct_target_is_unavailable_not_a_ranking_miss"
+}

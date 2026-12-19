@@ -1,0 +1,12 @@
+{
+  "id": "E6-ebdbaacf8",
+  "commit": "ebdbaacf8",
+  "date": "2026-10-25",
+  "subject": "fix(skills): a skill a professional workflow loads by name cannot be switched off",
+  "class": "registry",
+  "source": [
+    "E6 §C sample #68"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/workflowLoadedSkills.test.mjs::every platform skill a professional workflow loads by name is one a project cannot switch off"
+}

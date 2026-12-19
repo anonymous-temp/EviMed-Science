@@ -1,0 +1,12 @@
+{
+  "id": "E6-c59b342af",
+  "commit": "c59b342af",
+  "date": "2026-10-10",
+  "subject": "fix(capsule): a taken-down pack no longer reaches a trial, and a pack is never signed with a login name or address (M-9)",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #124"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/capsuleSenderName.test.mjs::a trial conversation is handed no pack that has been taken down since the trial began"
+}

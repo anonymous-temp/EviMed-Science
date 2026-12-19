@@ -8,7 +8,6 @@ from __future__ import annotations
 import logging
 import math
 from dataclasses import dataclass, field
-from statistics import NormalDist
 
 from mr_agent import verdict
 from mr_agent.models import MRAnalysisResult
@@ -37,7 +36,9 @@ def validate_result(result: MRAnalysisResult) -> ValidationReport:
     _check_heterogeneity(result, report)
     _check_steiger(result, report)
     _check_presso(result, report)
-    _check_power(result, report)
+    # No power check (W2-8): power exists only for a stated causal effect. The former check computed
+    # Phi(sqrt(N R^2 / k) - z), an instrument-strength number with no effect term, from the outcome N and, when no N was
+    # known, a fabricated N = 10,000. A power or minimum-detectable-effect statement is research_calculate `mr.power`.
     _check_effect_plausibility(result, report)
     _check_effect_scale(result, report)
     _check_instrument_threshold(result, report)
@@ -136,67 +137,6 @@ def _check_presso(result: MRAnalysisResult, report: ValidationReport) -> None:
         if result.presso_n_outliers:
             msg += f", {result.presso_n_outliers} outlier(s) detected"
         report.warnings.append(msg)
-
-
-_normal = NormalDist()
-
-
-def _calculate_power(
-    n_ivs: int, r2: float | None, sample_size: int | None, alpha: float = 0.05,
-) -> float | None:
-    """Approximate MR statistical power using Brion 2013 formula.
-
-    power ≈ Φ(√(N * R² / k) - z_{α/2})
-    where N=sample_size, k=n_ivs, R²=variance explained.
-    """
-    if r2 is None or sample_size is None or n_ivs < 1:
-        return None
-    if r2 <= 0 or sample_size <= 0:
-        return None
-    z_alpha = _normal.inv_cdf(1 - alpha / 2)
-    ncp = math.sqrt(sample_size * r2 / n_ivs)
-    return _normal.cdf(ncp - z_alpha)
-
-
-def _check_power(result: MRAnalysisResult, report: ValidationReport) -> None:
-    """Check statistical power with Brion 2013 approximation."""
-    if result.f_statistic_mean is None or result.n_instruments <= 0:
-        return
-    f_mean = result.f_statistic_mean
-    k = result.n_instruments
-    # Use actual sample size if available, otherwise fallback to heuristic
-    sample_n = result.sample_size_outcome or result.sample_size_exposure
-    if sample_n and sample_n > 0:
-        # R² ≈ k*F / (k*F + N - k - 1)
-        approx_r2 = k * f_mean / (k * f_mean + sample_n - k - 1)
-        power = _calculate_power(k, approx_r2, sample_n, 0.05)
-        if power is not None:
-            report.metrics["statistical_power"] = power
-            report.metrics["sample_size_used"] = float(sample_n)
-            if power < 0.8:
-                report.warnings.append(
-                    f"Low statistical power: {power:.2f} (<0.80). "
-                    f"Results may be underpowered (N={sample_n:,})."
-                )
-            return
-    # Fallback: no real sample size available
-    approx_r2 = k * f_mean / (k * f_mean + 10000)
-    power = _calculate_power(k, approx_r2, 10000, 0.05)
-    if power is not None:
-        report.metrics["statistical_power"] = power
-        if power < 0.8:
-            report.warnings.append(
-                f"Low statistical power: {power:.2f} (<0.80). "
-                f"Results may be underpowered. "
-                f"Note: actual sample size unavailable, using N=10000 estimate."
-            )
-        return
-    # Final heuristic fallback
-    if result.n_instruments < 5 and f_mean < 20:
-        report.warnings.append(
-            f"Potentially underpowered: only {result.n_instruments} IVs "
-            f"with mean F={f_mean:.1f}"
-        )
 
 
 def _check_effect_plausibility(

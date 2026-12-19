@@ -1,0 +1,13 @@
+{
+  "id": "E6-43c8e3996",
+  "commit": "43c8e3996",
+  "date": "2026-09-06",
+  "subject": "fix(runtime): track native user turns and verify canonical receipts",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #192"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/nativeTurns.test.mjs::the adapter preserves actual user request identities and per-turn endings",
+  "note": "canonical receipts: 'a receipt cannot borrow a different deliverable's path even with a matching digest' in the same file"
+}

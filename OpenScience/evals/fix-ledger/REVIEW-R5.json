@@ -1,0 +1,12 @@
+{
+  "id": "REVIEW-R5",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "an overdue run's kernel turn is stopped before its finish hooks run",
+  "class": "lifecycle",
+  "source": [
+    "review of adopt-1211, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runOverdueRecordFirst.test.mjs::R5 a run ended as overdue has its kernel turn stopped before its finishing steps end, and never the turn another running run holds (fast-check)"
+}

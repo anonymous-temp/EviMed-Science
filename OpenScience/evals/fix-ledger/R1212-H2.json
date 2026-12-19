@@ -1,0 +1,12 @@
+{
+  "id": "R1212-H2",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "clinical signals are reaction terms",
+  "class": "statistics",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_review_fixes_1210.py::test_property_a_clinical_signal_is_a_signal_on_a_reaction"
+}

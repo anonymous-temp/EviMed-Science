@@ -1,0 +1,12 @@
+{
+  "id": "E6-9226a43e2",
+  "commit": "9226a43e2",
+  "date": "2026-10-17",
+  "subject": "fix(runtime-ui): a session the control plane made opens by its own identity, not through a create that 0.2.1 answers with another session",
+  "class": "wire",
+  "source": [
+    "E6 §C sample #98"
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/runtimeUiBridge.test.mjs::a session the control plane made opens under its own identity, whether or not the registry accounts it (0.2.1 mints a new one on create)"
+}

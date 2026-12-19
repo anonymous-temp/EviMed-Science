@@ -1,0 +1,13 @@
+{
+  "id": "W2-SPEED-ADMISSION-02",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "Preserve PluginService.withAdmission transactional rollback and apply-exclusion invariants while reserving spare pool connections",
+  "class": "concurrency",
+  "source": [
+    "OpenScience/apps/server/src/pluginService.mjs"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/speed100xProperties.test.mjs::PluginService.withAdmission bounds admission clients strictly below poolMax while preserving transactional apply exclusion",
+  "note": "Reverted premature transaction-release experiment that broke onRollback orphan-runtime cleanup, exclusive apply exclusion, and geoSharedContext spare-connection isolation (61/61 PG + unit tests verified)."
+}

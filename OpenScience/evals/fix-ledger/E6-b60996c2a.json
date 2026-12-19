@@ -1,0 +1,13 @@
+{
+  "id": "E6-b60996c2a",
+  "commit": "b60996c2a",
+  "date": "2026-12-02",
+  "subject": "fix(research team): one file is one figure; the team writes in the person's language",
+  "class": "model-language",
+  "source": [
+    "E6 §C sample #2"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/researchTeam.test.mjs::the same figure file recorded under new ids is one figure, the latest",
+  "note": "the figure half; writing in the person's language is the model's"
+}

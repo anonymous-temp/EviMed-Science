@@ -1,0 +1,13 @@
+{
+  "id": "CMD1213-G04-TOTALS",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "test(general): the budget judge checks that each annual total sums its own measure once, in either month orientation",
+  "class": "test-harness",
+  "source": [
+    "1b battery control G04: the candidate workbook total row summed revenue, three costs and profit (= twice revenue) and the judge, which only looked for a SUM, passed it"
+  ],
+  "kind": "property",
+  "test": "evals/general-tasks/tests/test_judges.py::test_xlsx_budget_totals_each_measure_once_in_both_orientations",
+  "note": "Counterexample: SUM(revenue, costs, profit) beside a valid annual column. Positive control: the baseline workbook passes; clearing the wrong row passes."
+}

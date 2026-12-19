@@ -1,0 +1,13 @@
+{
+  "id": "W2-CODE-DIET-SUBTRACTION",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "chore(cleanup): remove verified zero-consumer eval/doc dumps, orphan script, and stale router comments; add doc-link guard",
+  "class": "provenance",
+  "source": [
+    "Wave 2 Lane 5 code-diet"
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/docLinks.test.mjs::active guidance, design, and progress docs have zero broken doc/eval links",
+  "note": "Deleted 1,627 verified zero-consumer files (1,416 text files, -377,352 net lines, plus 211 binary assets), cleaned stale regex-router comments in config.mjs/server.mjs/clinical-safety-rules.json, and added docLinks.test.mjs positive + negative-control checks."
+}

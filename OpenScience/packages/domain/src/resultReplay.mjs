@@ -26,7 +26,7 @@ export const RESULT_R_REPLAY_METHOD_KINDS = Object.freeze({
   'patients.longitudinal': 'generate_patients_longitudinal',
   'patients.progression': 'generate_progression',
 });
-export const RESULT_REPLAY_METHODS = Object.freeze(["meta.dl", "faers.signals", "bibliometric.network", ...Object.keys(RESULT_R_REPLAY_METHOD_KINDS)]);
+export const RESULT_REPLAY_METHODS = Object.freeze(["meta.dl", "meta.re", "faers.signals", "bibliometric.network", "mr.power", "mr.overlap_bias", "review.consistency", ...Object.keys(RESULT_R_REPLAY_METHOD_KINDS)]);
 
 /** @param {any} before @param {any} after */
 export function compareResultNumbers(before, after) {

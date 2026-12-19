@@ -1,0 +1,12 @@
+{
+  "id": "E6-622759dc6",
+  "commit": "622759dc6",
+  "date": "2026-11-15",
+  "subject": "fix(memory): bind native tool writes to their calling conversation",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #7"
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/memoryToolSource.test.mjs::MCP invocation binds concurrent native conversations without accepting model supplied identity"
+}

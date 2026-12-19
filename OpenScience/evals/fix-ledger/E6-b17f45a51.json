@@ -1,0 +1,12 @@
+{
+  "id": "E6-b17f45a51",
+  "commit": "b17f45a51",
+  "date": "2026-10-10",
+  "subject": "fix(capsule): the password gate's limits and an account's snapshot cap are the deployment's, not constants (C4e)",
+  "class": "config",
+  "source": [
+    "E6 §C sample #111"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/capsuleLeversReachConsumers.test.mjs::the capsule store's limits are handed to the gate and to the transfer service, and their fallbacks are the defaults config writes (review C4e)"
+}

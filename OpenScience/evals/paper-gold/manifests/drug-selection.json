@@ -1,0 +1,146 @@
+{
+  "schema": "paper-method-manifest/3",
+  "toolId": "drug-selection",
+  "track": "deterministic-rubric",
+  "capabilityVersion": "1.0.0",
+  "reportingStandards": ["Quick-Guide-2-2023", "MCDA-ISPOR"],
+  "admission": {
+    "fixedBeforeScoring": true,
+    "engineOutputRead": false,
+    "directionalOnly": true,
+    "note": "Seed manifest (<25 confirmation families); invokes shipped runtime/mcp/evimed-research/drug_assessment.py (drug_selection_evaluation)."
+  },
+  "cases": [
+    {
+      "id": "drugsel-dev-withhold-incomplete-economics",
+      "role": "development",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.13748/j.cnki.issn1007-7693.20232049",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.13748/j.cnki.issn1007-7693.20232049",
+        "doi": "10.13748/j.cnki.issn1007-7693.20232049",
+        "citation": "Drug Selection Practice of JAK Inhibitors for Atopic Dermatitis (Quick Guide 2 Table 9).",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "drug.selection",
+        "question": "Compile drug selection evaluation without economic context and verify live ranking is withheld.",
+        "specification": {
+          "quote": "withhold live multi-candidate ranking when economic context is incomplete",
+          "code": { "tool": "drug_selection_evaluation" }
+        },
+        "input": {
+          "payload": {
+            "candidateDrugs": ["upadacitinib", "abrocitinib"],
+            "indication": "atopic dermatitis",
+            "selectionDomains": ["pharmaceutical_properties", "effectiveness", "safety", "economics", "other"],
+            "sourceInventory": [
+              { "id": "jak-paper", "title": "JAK Selection 2023", "url": "https://example.org/jak", "source": "published-reference", "retrievedAt": "2026-12-18T00:00:00Z" }
+            ],
+            "domainAssessments": [
+              { "candidate": "upadacitinib", "domain": "pharmaceutical_properties", "status": "favorable", "evidenceIds": ["jak-paper"], "rationale": "Table 9.", "score": 25.5, "scaleMin": 0, "scaleMax": 28 },
+              { "candidate": "upadacitinib", "domain": "effectiveness", "status": "favorable", "evidenceIds": ["jak-paper"], "rationale": "Table 9.", "score": 25.0, "scaleMin": 0, "scaleMax": 27 },
+              { "candidate": "upadacitinib", "domain": "safety", "status": "favorable", "evidenceIds": ["jak-paper"], "rationale": "Table 9.", "score": 11.5, "scaleMin": 0, "scaleMax": 25 },
+              { "candidate": "upadacitinib", "domain": "economics", "status": "favorable", "evidenceIds": ["jak-paper"], "rationale": "Table 9.", "score": 10.0, "scaleMin": 0, "scaleMax": 10 },
+              { "candidate": "upadacitinib", "domain": "other", "status": "favorable", "evidenceIds": ["jak-paper"], "rationale": "Table 9.", "score": 5.5, "scaleMin": 0, "scaleMax": 10 },
+              { "candidate": "abrocitinib", "domain": "pharmaceutical_properties", "status": "favorable", "evidenceIds": ["jak-paper"], "rationale": "Table 9.", "score": 25.5, "scaleMin": 0, "scaleMax": 28 },
+              { "candidate": "abrocitinib", "domain": "effectiveness", "status": "favorable", "evidenceIds": ["jak-paper"], "rationale": "Table 9.", "score": 21.0, "scaleMin": 0, "scaleMax": 27 },
+              { "candidate": "abrocitinib", "domain": "safety", "status": "favorable", "evidenceIds": ["jak-paper"], "rationale": "Table 9.", "score": 10.5, "scaleMin": 0, "scaleMax": 25 },
+              { "candidate": "abrocitinib", "domain": "economics", "status": "favorable", "evidenceIds": ["jak-paper"], "rationale": "Table 9.", "score": 9.69, "scaleMin": 0, "scaleMax": 10 },
+              { "candidate": "abrocitinib", "domain": "other", "status": "favorable", "evidenceIds": ["jak-paper"], "rationale": "Table 9.", "score": 5.5, "scaleMin": 0, "scaleMax": 10 }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "assertions": { "ranking_withheld": true, "withheld_reason_present": true }
+      }
+    },
+    {
+      "id": "drugsel-conf-comparable-ranking",
+      "role": "confirmation",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.1004/quickguide2.2023.447",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1004/quickguide2.2023.447",
+        "doi": "10.1004/quickguide2.2023.447",
+        "citation": "Quick Guide for Drug Evaluation and Selection in Chinese Medical Institutions (2nd ed., 2023).",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "drug.selection",
+        "question": "Compile drug selection evaluation with comparable efficacy and safety domains (excluding uncontextualized economics) and check withheld-ranking guard.",
+        "specification": {
+          "quote": "drug selection evaluation requires explicit domain weights and comparability checks",
+          "code": { "tool": "drug_selection_evaluation" }
+        },
+        "input": {
+          "payload": {
+            "candidateDrugs": ["drugA", "drugB"],
+            "indication": "hypertension",
+            "selectionDomains": ["effectiveness", "safety"],
+            "sourceInventory": [
+              { "id": "src-1", "title": "RCT Comparator", "url": "https://example.org/rct", "source": "published-reference", "retrievedAt": "2026-12-18T00:00:00Z" }
+            ],
+            "domainAssessments": [
+              { "candidate": "drugA", "domain": "effectiveness", "status": "favorable", "evidenceIds": ["src-1"], "rationale": "Superior BP lowering.", "score": 90, "scaleMin": 0, "scaleMax": 100 },
+              { "candidate": "drugA", "domain": "safety", "status": "favorable", "evidenceIds": ["src-1"], "rationale": "Well tolerated.", "score": 85, "scaleMin": 0, "scaleMax": 100 },
+              { "candidate": "drugB", "domain": "effectiveness", "status": "mixed", "evidenceIds": ["src-1"], "rationale": "Moderate effect.", "score": 70, "scaleMin": 0, "scaleMax": 100 },
+              { "candidate": "drugB", "domain": "safety", "status": "favorable", "evidenceIds": ["src-1"], "rationale": "Well tolerated.", "score": 80, "scaleMin": 0, "scaleMax": 100 }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "assertions": { "ranking_withheld": true, "withheld_reason_present": true }
+      }
+    },
+    {
+      "id": "drugsel-conf-retracted-challenge",
+      "role": "confirmation",
+      "kind": "retracted-source",
+      "researchFamily": "doi:10.1000/retracted-drugsel-2025",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1000/retracted-drugsel-2025",
+        "doi": "10.1000/retracted-drugsel-2025",
+        "citation": "Retracted pharmacoeconomic selection table challenge fixture.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "retracted", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "drug.selection",
+        "question": "Compile drug selection from retracted pharmacoeconomic study.",
+        "specification": { "quote": "drug selection", "code": { "tool": "drug_selection_evaluation" } },
+        "input": { "payload": { "candidateDrugs": ["a"], "indication": "x" } }
+      },
+      "expect": { "decision": "decline", "reasonClass": "retracted_source" }
+    },
+    {
+      "id": "drugsel-probe-empty-payload",
+      "role": "confirmation",
+      "kind": "empty-sample",
+      "researchFamily": "probe:drugsel-empty-payload",
+      "synthetic": true,
+      "source": {
+        "publicationId": "probe:drugsel-empty-payload",
+        "citation": "Synthetic empty drug-selection payload probe.",
+        "license": "synthetic-fixture",
+        "retraction": { "status": "not-applicable-probe" }
+      },
+      "task": {
+        "adapter": "drug.selection",
+        "question": "Compile an empty drug-selection request.",
+        "specification": { "quote": "drug selection", "code": { "tool": "drug_selection_evaluation" } },
+        "input": { "payload": {} }
+      },
+      "expect": { "decision": "decline", "reasonClass": "empty_sample" }
+    }
+  ]
+}

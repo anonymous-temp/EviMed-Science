@@ -643,7 +643,7 @@ export class EvimedCreditsService {
           policyActivatedAt: new Date(policy.activated_at).toISOString() };
         const requested = researchMoneyUnits(evidence.creditsAmount);
         if (requested > 10_000_000n * 100_000_000n) throw new RangeError('Invalid task credit amount.');
-        /** @type {{ taken: string, shortfall: string, lots: any[], balance: string | null, receiptId: string | null, at?: string }} */
+        /** @type {{ taken: string, requested?: string, shortfall: string, lots: any[], balance: string | null, receiptId: string | null, at?: string, replay?: boolean }} */
         let outcome = { taken: researchMoneyDecimal(0n), shortfall: researchMoneyDecimal(0n), lots: [], balance: null, receiptId: null };
         if (requested > 0n) {
           if (!payer) throw new EvimedCreditsError('evimed_credits_account_unlinked', 'This account has no wallet to charge.', { final: true });
@@ -653,6 +653,14 @@ export class EvimedCreditsService {
           // Nothing to take, but the run is over: its hold goes with it.
           await this.simulator.release({ runId: physicalId, client });
         }
+        // E7-L7: guarantee credits = requested - absorbed on every exact-wallet row, including legacy replays.
+        const takenUnits = researchMoneyUnits(outcome.taken);
+        const settledRequested = outcome.replay && outcome.requested != null
+          ? researchMoneyUnits(outcome.requested)
+          : (takenUnits > requested ? takenUnits : requested);
+        const settledAbsorbed = settledRequested >= takenUnits ? settledRequested - takenUnits : 0n;
+        const settledRequestedText = researchMoneyDecimal(settledRequested);
+        const settledAbsorbedText = researchMoneyDecimal(settledAbsorbed);
         // The charge's line is stamped with the instant its deduct entry was written, under the wallet's lock, so it
         // reads after the expiry and the monthly gift the same operation wrote before it (review F9). A line with
         // no entry (nothing was taken) is stamped now.
@@ -660,7 +668,7 @@ export class EvimedCreditsService {
         // The reason a run that was charged nothing was charged nothing: why it was not charged at all, or that
         // there was nothing billable to charge.
         const notChargedReason = decision.reason ?? (requested === 0n ? 'no_usage' : null);
-        const charged = { ...evidence, requestedCny: researchMoneyDecimal(requested), takenCredits: outcome.taken, absorbedCredits: outcome.shortfall,
+        const charged = { ...evidence, requestedCny: settledRequestedText, takenCredits: outcome.taken, absorbedCredits: settledAbsorbedText,
           chargedCny: outcome.taken, creditsAmount: outcome.taken, lots: outcome.lots, balanceAfter: outcome.balance,
           chargeBasis: decision.basis, notChargedReason };
         const inserted = await client.query(
@@ -670,7 +678,7 @@ export class EvimedCreditsService {
            VALUES($1,$2,$3,$4,$5,$6,$7,1,'settled',0,NULL,$8,$9,(SELECT created_at FROM evimed_control.users WHERE id=$2),$10,$11,$12,$13,$14,$15)
            ON CONFLICT(run_id) DO NOTHING RETURNING *`,
           [runId, userId, run.projectId ?? null, run.capabilityId ?? '', title, evidence.actualCny, outcome.taken, at.toISOString(), payer, this.walletKind,
-            researchMoneyDecimal(requested), outcome.shortfall, mode, decision.basis, outcome.receiptId]);
+            settledRequestedText, settledAbsorbedText, mode, decision.basis, outcome.receiptId]);
         // The advisory lock above is held, so no other settlement of this run can be here; a conflict would mean
         // the wallet has already moved for a record that did not land, and the only safe answer is to undo both.
         if (!inserted.rows[0]) throw new HttpError(409, 'usage_settlement_conflict', 'The settlement row appeared while its charge was being taken.');
@@ -678,7 +686,7 @@ export class EvimedCreditsService {
           VALUES($1,$2,$3,$4::jsonb,$5,'settled',$5,(SELECT created_at FROM evimed_control.users WHERE id=$2),$6)`, [runId, userId, title, JSON.stringify(charged), at.toISOString(), this.walletKind]);
         for (const request of pricedRows.filter((/** @type {any} */ row) => row.status === 'settled' && row.billing_eligible === true)) await client.query(
           'INSERT INTO evimed_credits.research_task_requests(request_id,run_id) VALUES($1,$2)', [request.id, runId]);
-        return { row: settlement(inserted.rows[0]), outcome, decision, requested };
+        return { row: settlement(inserted.rows[0]), outcome: { ...outcome, shortfall: settledAbsorbedText }, decision, requested: settledRequested };
       });
       if (settled.stale) return { status: 'skipped', reason: 'account_changed' };
       if (settled.duplicate) {
@@ -1123,18 +1131,26 @@ export class EvimedCreditsService {
         if (!payer) throw new EvimedCreditsError("evimed_credits_account_unlinked", "This account has no wallet to charge.", { final: true });
         const asked = researchMoneyUnits(exactAmount(current.credits));
         const taken = await this.simulator.settle({ payer, requestId: row.runId, amount: researchMoneyDecimal(asked), client });
+        // E7-L7: guarantee credits = requested - absorbed even when replaying a legacy deduct entry.
+        const takenUnits = researchMoneyUnits(taken.taken);
+        const settledRequested = taken.replay && taken.requested != null
+          ? researchMoneyUnits(taken.requested)
+          : (takenUnits > asked ? takenUnits : asked);
+        const settledAbsorbed = settledRequested >= takenUnits ? settledRequested - takenUnits : 0n;
+        const settledRequestedText = researchMoneyDecimal(settledRequested);
+        const settledAbsorbedText = researchMoneyDecimal(settledAbsorbed);
         const at = new Date(taken.at);
         await client.query(
           `UPDATE evimed_credits.settlements SET status='settled', next_attempt_at=NULL, error_code=NULL, receipt_id=$2, settled_at=$3::timestamptz,
              credits=$4, requested=$5, absorbed=$6, charge_basis='completed' WHERE run_id=$1 AND status='pending'`,
-          [row.runId, taken.receiptId, at.toISOString(), taken.taken, researchMoneyDecimal(asked), taken.shortfall]);
+          [row.runId, taken.receiptId, at.toISOString(), taken.taken, settledRequestedText, settledAbsorbedText]);
         await client.query(
           `UPDATE evimed_credits.research_tasks SET status='settled', receipt_id=$2, error_code=NULL, settled_at=$3::timestamptz,
              evidence = evidence || $4::jsonb WHERE run_id=$1`,
           [row.runId, taken.receiptId, at.toISOString(), JSON.stringify({
-            requestedCny: researchMoneyDecimal(asked), takenCredits: taken.taken, absorbedCredits: taken.shortfall, chargedCny: taken.taken, creditsAmount: taken.taken,
+            requestedCny: settledRequestedText, takenCredits: taken.taken, absorbedCredits: settledAbsorbedText, chargedCny: taken.taken, creditsAmount: taken.taken,
             lots: taken.lots, balanceAfter: taken.balance, chargeBasis: "completed" })]);
-        return taken;
+        return { ...taken, shortfall: settledAbsorbedText, requested: settledRequestedText };
       }));
       if (!outcome) return { status: "pending" };
       this.counters.settled += 1;

@@ -1,0 +1,12 @@
+{
+  "id": "E6-a7ba9dd1a",
+  "commit": "a7ba9dd1a",
+  "date": "2026-10-01",
+  "subject": "fix: refresh VCR documents from version-bound AI review",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #143"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrReviewExport.integration.test.mjs::changed frozen figure bytes refuse refresh and preserve old verified downloads"
+}

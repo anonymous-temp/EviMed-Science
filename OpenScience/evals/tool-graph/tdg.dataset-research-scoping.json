@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "dataset-research-scoping",
-  "version": "sha256:403d57d19272923e2d0b926f072eed056fbcd0c3f0483ffdf7239813bcab7395",
+  "version": "sha256:d2e125f8d5d9760eabe5fc3af3d407ce91f26964005edb5818877b7f47e753e6",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 35,
@@ -458,7 +458,8 @@
             "enum": [
               "capabilities",
               "start",
-              "status"
+              "status",
+              "cancel"
             ]
           },
           "topic": {

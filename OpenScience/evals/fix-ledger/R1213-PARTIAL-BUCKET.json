@@ -1,0 +1,12 @@
+{
+  "id": "R1213-PARTIAL-BUCKET",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "construct both extremal tables for an unresolved reporting cutoff",
+  "class": "statistics",
+  "source": [
+    "in a synthetic case, both whole-year substitutes miss a feasible signal under the requested rule"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_report_window.py::test_two_whole_year_substitutions_can_agree_and_miss_a_feasible_signal"
+}

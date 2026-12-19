@@ -1,0 +1,13 @@
+{
+  "id": "OPS-1216-REFUSAL-CAUSE",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(ops): a refused switch names what the live release answered about work in flight",
+  "source": [
+    "Follow-up release f4242c77b1b1 2026-12-16 15:25Z and 15:27Z: the switch refused twice with 'maintenance activity is unknown' although the window's own status read showed the lease owned and drained; the cause was swallowed. The third window passed ('nothing in flight')."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/hostReleaseSwitch.test.mjs::a maintenance switch refuses unknown activity and preserves the lease when health or release fails",
+  "note": "The refusal is unchanged (unknown activity under a lease still stops the switch); it now prints the answer: HTTP status, or the state, lease, activity and blockers that were not owned and drained.",
+  "class": "error-mapping"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "W2-RSI-B1",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(paper-gold): refuse transitive DOI/PMID/PMCID/trial/overlapId study-family crossings in register() and discovery",
+  "class": "provenance",
+  "source": [
+    "Wave 2 Lane 2 (@rsi-papers) B1"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/replication/test_replication.py::test_b1_two_dois_sharing_trial_registration_are_refused_by_register",
+  "note": "Unified deterministic Union-Find study-family isolation in evals/paper-gold/source_hygiene.py, shared by evimed_candidates.py, replication.py, and method_suite.py; companion property suite in evals/paper-gold/test_source_hygiene.py"
+}

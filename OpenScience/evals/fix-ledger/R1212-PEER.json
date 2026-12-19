@@ -1,0 +1,12 @@
+{
+  "id": "R1212-PEER",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "a queued peer review remains incomplete at delivery",
+  "class": "lifecycle",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/researchOutcome.test.mjs::a peer review still queued at handover retains its file without claiming a completed review"
+}

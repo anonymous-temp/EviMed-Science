@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-REVIEW-STAT-OVERLAP",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "perf(peer-review): the statistical review starts after document analysis and joins before quote verification",
+  "source": [
+    "wave1-engines-perf.md #7: it needs only document_ir yet ran after meta fusion."
+  ],
+  "kind": "property",
+  "test": "../项目代码/论文审稿/tests/test_overlap_and_partial.py::test_the_statistical_review_starts_after_analysis_and_overlaps_the_later_stages",
+  "note": "Wall time is the slower of the two chains, issue order is unchanged (meta issues, then statistical), a raising statistical pass is a labelled gap not a lost review, and a pass still running when the review fails is cancelled and recorded as skipped.",
+  "class": "concurrency"
+}

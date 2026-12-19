@@ -1,0 +1,12 @@
+{
+  "id": "E6-e5c4be8d2",
+  "commit": "e5c4be8d2",
+  "date": "2026-10-03",
+  "subject": "fix(export): an account that holds results can export its data again",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #139"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/accountExportKinds.test.mjs::an account with captured results exports them, and nothing the customer did not write leaves with them"
+}

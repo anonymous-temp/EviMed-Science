@@ -1,0 +1,12 @@
+{
+  "id": "R1212-PART",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "stopped work keeps its files",
+  "class": "lifecycle",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/researchOutcome.test.mjs::end to end: a run stopped by a timeout keeps what it wrote, labelled partial, and the notice counts it"
+}

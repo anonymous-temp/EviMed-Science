@@ -1,945 +1,1066 @@
 {
- "$comment": "The invariant register (2026-12-11, E7 §E): the R-INV battery (INV-1..36) and E7's catalogue. Checked by register.test.mjs: a `test` names a file that exists and (with `::`) a test it declares, or (without) a test whose title starts with the id; a finite or protocol invariant held by convention names its open item. 2026-12-12: the 29 rows held by convention were re-examined; a row closed by a test keeps its former open item as `closedItem`; `evidence` says what was executed and how strongly, `scope` where the proved statement is narrower than the written one, and `counterexample` names an executed witness (a test that fails once the defect is fixed).",
- "classes": [
-  "finite",
-  "protocol",
-  "data",
-  "structural"
- ],
- "enforcements": [
-  "constraint",
-  "test",
-  "single-path",
-  "convention"
- ],
- "invariants": [
-  {
-   "id": "INV-1",
-   "statement": "no run-phase transition leaves a terminal phase",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/runLifecycle.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-2",
-   "statement": "every non-terminal run phase has a path to a terminal phase; the table names only RUN_PHASES",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/runLifecycle.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-3",
-   "statement": "runPhase is total over ledger records; a status is terminal exactly when its phase is",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/runLifecycle.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-4",
-   "statement": "a run is settled at most once under concurrent settlements",
-   "class": "protocol",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/runLifecycle.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-5",
-   "statement": "no public mutator moves a settled run's status, code or finish time",
-   "class": "protocol",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/runLifecycle.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-6",
-   "statement": "three concurrent settlements under the project mutex leave one terminal event (model)",
-   "class": "protocol",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/runLifecycle.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-7",
-   "statement": "one dispatch id makes one run and one prompt under concurrent repeats",
-   "class": "protocol",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/dispatchIdempotency.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-8",
-   "statement": "three requests with one dispatch id give one run in every interleaving (model)",
-   "class": "protocol",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/dispatchIdempotency.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-9",
-   "statement": "every running run has a timer that ends it",
-   "class": "protocol",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/dispatchIdempotency.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-10",
-   "statement": "no limit configured: no spend sum is read and nothing refused",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/usageLedger.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-11",
-   "statement": "a usage row is settled at most once; settled and released absorb",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/usageLedger.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-12",
-   "statement": "reserve/settle/release/sweep settle a reservation at most once in every interleaving (model)",
-   "class": "protocol",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/usageLedger.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-13",
-   "statement": "a settlement above its reservation is recorded as an overrun",
-   "class": "data",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/usageLedger.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-14",
-   "statement": "the restricted row predicate of the spend windows selects every row that can count (Z3)",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "scripts/ops/invariants/usage_window_predicate.py",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-15",
-   "statement": "every product job ends: attempts never exceed max_attempts",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/productJobs.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-16",
-   "statement": "at most one worker's lease-guarded write takes effect per job (model)",
-   "class": "protocol",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/productJobs.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-17",
-   "statement": "every re-arm caller bounds how old a job may be",
-   "class": "structural",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/productJobs.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-18",
-   "statement": "specialist slots never exceed their cap",
-   "class": "protocol",
-   "enforcement": "test",
-   "test": "scripts/ops/invariants/specialist_slots_property.py",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-19",
-   "statement": "every specialist exit path releases its slot",
-   "class": "protocol",
-   "enforcement": "test",
-   "test": "scripts/ops/invariants/specialist_slots_property.py",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-20",
-   "statement": "a specialist job waits at most a day and runs within its bounds",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "scripts/ops/invariants/specialist_slots_property.py",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-21",
-   "statement": "one specialist job id is admitted once",
-   "class": "protocol",
-   "enforcement": "test",
-   "test": "scripts/ops/invariants/specialist_start_race.py",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-22",
-   "statement": "the domain's MCP tool list is exactly the server's registry",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/vocabularies.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-23",
-   "statement": "every tool a capability grants exists",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/vocabularies.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-24",
-   "statement": "capability ids, contract table and validators agree",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/vocabularies.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-25",
-   "statement": "every public capability has a card and every card a public capability",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/vocabularies.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-26",
-   "statement": "every specialist engine has its managed-job tool and back",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/vocabularies.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-27",
-   "statement": "every error code the run ledger writes is registered with an outcome and audience",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/vocabularies.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-28",
-   "statement": "every run status has a web presentation, one word on card and inbox",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/vocabularies.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-29",
-   "statement": "a finding withholds only when its check is blocking or safety",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/deliveryLabels.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-30",
-   "statement": "✓ only for a claim whose quotations are in their preserved text",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/deliveryLabels.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-31",
-   "statement": "no claims, or unchecked claims, are never shown verified",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/deliveryLabels.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-32",
-   "statement": "every status neither verified nor derived is ⚠ and counted",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/deliveryLabels.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-33",
-   "statement": "the control plane's locks form no order cycle",
-   "class": "structural",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/lockOrder.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-34",
-   "statement": "no in-process mutex is re-entered",
-   "class": "structural",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/lockOrder.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-35",
-   "statement": "a path a research tool's guard accepts resolves inside the workspace (Hypothesis)",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "scripts/ops/invariants/path_guard_property.py",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "INV-36",
-   "statement": "the scoped path guard keeps every accepted path and no-follow open inside the workspace",
-   "class": "finite",
-   "enforcement": "test",
-   "test": "apps/server/test/invariants/pathGuard.test.mjs",
-   "source": "R-INV f157c6c4b"
-  },
-  {
-   "id": "E7-SM-RUN",
-   "statement": "a run's terminal is written once, through finishInternal",
-   "class": "protocol",
-   "enforcement": "test",
-   "source": "E7",
-   "note": "closed 2026-12-12; the note \"the supersede path writes a terminal without the funnel\" was fixed by 1262ee6a7 (C-03)",
-   "closedItem": "C-03",
-   "test": "apps/server/test/invariants/runLedgerConventions.test.mjs",
-   "evidence": "real AgentRunStore, 24 seeded schedules of dispatches, settlements and a shutdown: every run has 0 finished events while running and exactly 1 once terminal; with INV-4/INV-6 (concurrent settlements) and runDeadline.test.mjs C-03 (the supersede path now ends through finishWithOutcome, hooks run)",
-   "scope": "one control-plane process per ledger volume: the project storage mutex is in-process (agentRuns.mjs writeNextLedger: multiple web writers on one volume remain unsupported)"
-  },
-  {
-   "id": "E7-SM-PHASE",
-   "statement": "the run phase projection table: terminals absorb, every phase can end",
-   "class": "finite",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/invariants/runLifecycle.test.mjs::INV-1 no run-phase transition leaves a terminal phase (exhaustive over every phase × every event the table names)",
-   "note": "delivering and repairing are unreachable from the fold (E7 B)"
-  },
-  {
-   "id": "E7-SM-TABLES",
-   "statement": "plan item, evidence and claim tier tables name only their states; terminals absorb; every state can end or (claim tier) cycles",
-   "class": "finite",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/invariants/finiteInvariants.test.mjs"
-  },
-  {
-   "id": "E7-SM-USAGE",
-   "statement": "usage row status: settled and released absorb; every write CAS under the account lock",
-   "class": "finite",
-   "enforcement": "constraint",
-   "source": "E7",
-   "note": "DB CHECK + INV-11"
-  },
-  {
-   "id": "E7-SM-CREDITS-SETTLEMENT",
-   "statement": "a credits settlement leaves pending once; terminals absorb",
-   "class": "finite",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-SM-HOLD",
-   "statement": "a wallet hold is opened once per run and released once",
-   "class": "finite",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-SM-LOT",
-   "statement": "0 ≤ remaining ≤ granted; balance ≥ 0",
-   "class": "data",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-SM-JOB",
-   "statement": "a product job's terminal states absorb except the documented re-arm",
-   "class": "finite",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/invariants/productJobs.test.mjs::INV-15 every job ends: under any adversarial sequence of failures, attempts never exceed max_attempts and a terminal state is reached within a bound (exhaustive, real decideJobFailure)",
-   "note": "sourceService repurposes a running row (C-13)"
-  },
-  {
-   "id": "E7-SM-GEO-ORDER",
-   "statement": "the GEO order machine: keys = vocabulary, all reachable, refunded/lost absorb, every state can end",
-   "class": "finite",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/invariants/finiteInvariants.test.mjs::E7-SM-GEO-ORDER the order machine's keys are its vocabulary, every state is reachable from planned, refunded and lost are the only absorbing states, and every state can end (exhaustive, 13 × 13)"
-  },
-  {
-   "id": "E7-SM-VCR-MARK",
-   "statement": "a VCR running mark has an exit that needs no in-process hook",
-   "class": "finite",
-   "enforcement": "test",
-   "source": "E7",
-   "closedItem": "C-01",
-   "test": "apps/server/test/invariants/vcrMarkLiveness.test.mjs",
-   "evidence": "real VcrStore and VcrOrchestrator on PostgreSQL: the worker tick alone (no finished hook) takes every ended run off its running mark in one pass (fast-check, 12 mixes, with a control that the mark held the ended run before the pass); the active-study cursor reaches every study within ceil(n/page)+1 pages; with vcrFoldRuns.integration.test.mjs C-01",
-   "scope": "bounded by the worker loop cadence (vcrWorker orchestrator loop, every minute, leased) and ceil(active studies/200) ticks"
-  },
-  {
-   "id": "E7-SM-CAPSULE-DELIVERY",
-   "statement": "capsule delivery states move by CAS; withdrawn, declined, taken_down absorb",
-   "class": "finite",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-SM-NATIVE-COMMIT",
-   "statement": "replayed and abandoned native commits are terminal",
-   "class": "finite",
-   "enforcement": "test",
-   "source": "E7",
-   "closedItem": "C-10",
-   "test": "apps/server/test/invariants/nativeCommitStates.test.mjs",
-   "scope": "All four overlay writers and retry bookkeeping on PostgreSQL. Source erasure remains an explicit exception."
-  },
-  {
-   "id": "E7-SM-NATIVE-ADMISSION",
-   "statement": "one native admission per engine session",
-   "class": "finite",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-SM-SOURCE",
-   "statement": "knowledge-base intake status moves only forward by revision CAS",
-   "class": "finite",
-   "enforcement": "convention",
-   "source": "E7",
-   "openItem": "E7 §A1 SM-SOURCE not extracted",
-   "note": "not closed 2026-12-12 (reading only, nothing executed): status moves queued -> parsing -> complete | needs_attention | failed under mutateIngestion and documents.put(expectedRevision); a re-analysis bumps generation and returns to queued, and beginIngestion takes failed -> parsing in the same generation, so \"only forward\" holds for (generation, status) only if failed is not terminal; the machine still needs extracting from sourceService.mjs and driving on PostgreSQL"
-  },
-  {
-   "id": "E7-SM-DOC",
-   "statement": "a document revision increases by one per write (CAS)",
-   "class": "data",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-SM-RUNTIME",
-   "statement": "one interactive runtime per project",
-   "class": "protocol",
-   "enforcement": "convention",
-   "source": "E7",
-   "openItem": "E7-U7 (Docker name is the only cross-process guard)",
-   "note": "not closed 2026-12-12: no executable model was built; the cross-process guard is the Docker container name (runtimeContainerName, E7-U7 single-path); nothing here proves it"
-  },
-  {
-   "id": "E7-SM-SEAL",
-   "statement": "the effective VCR seal follows intended use, freeze and date",
-   "class": "finite",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/invariants/finiteInvariants.test.mjs"
-  },
-  {
-   "id": "E7-L1",
-   "statement": "usage costs and tokens are non-negative; overrun = max(0, actual − reserved)",
-   "class": "data",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-L2",
-   "statement": "a usage row is settled at most once",
-   "class": "protocol",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/invariants/usageLedger.test.mjs::INV-11 a usage row is settled at most once, and settled and released are absorbing (exhaustive: 5 start states × 4 operations, real methods)"
-  },
-  {
-   "id": "E7-L3",
-   "statement": "a model request is charged in credits at most once",
-   "class": "data",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-L4",
-   "statement": "a run is settled in credits at most once",
-   "class": "data",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-L5",
-   "statement": "every finished chargeable run is settled exactly once",
-   "class": "protocol",
-   "enforcement": "test",
-   "source": "E7",
-   "closedItem": "C-02",
-   "test": "apps/server/test/runFinishedJobs.integration.test.mjs::C-02 for any crash point, every finishing step runs exactly once between the fast path and the worker that takes over (fast-check)",
-   "evidence": "PostgreSQL fast-check over crash points (C-02) plus the sweep test (one finish job per terminal chargeable run without a settlement, and only those); exactly-once of the charge itself is E7-L4 (unique run_id + advisory lock)",
-   "scope": "settled once the finish job runs: a crashed fast path is picked up by the sweep every runFinishedSweepMs (default 15 min)"
-  },
-  {
-   "id": "E7-L6",
-   "statement": "the wallet is never negative; a draw never exceeds usable",
-   "class": "data",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-L7",
-   "statement": "settled ⇒ credits = requested − absorbed",
-   "class": "data",
-   "enforcement": "convention",
-   "source": "E7",
-   "openItem": "E7 §D2 settlement_arithmetic CHECK",
-   "evidence": "apps/server/test/invariants/billingConventions.test.mjs: the platform wallet settle splits every requested amount exactly (taken + shortfall = requested, taken = min(requested, usable); real PostgreSQL, fast-check, both branches), which is what the exact-settlement writers store as credits/requested/absorbed",
-   "counterexample": "apps/server/test/invariants/billingConventions.test.mjs::E7-L7 latent counterexample (open): a replayed request id returns the first charge with no shortfall, whatever is asked now, so taken + absorbed ≠ requested",
-   "note": "not a database invariant: whole-credit rows (evimedCreditsService.mjs #open and the free path) are settled with requested NULL, so a CHECK would read NULL, and consistencyConstraints.mjs leaves settlement arithmetic out for that reason; the replay case is unreachable from the two exact writers because each settles inside the transaction that writes its row (reading, not executed)"
-  },
-  {
-   "id": "E7-L8",
-   "statement": "a hold outlives the run it holds for",
-   "class": "protocol",
-   "enforcement": "test",
-   "source": "E7",
-   "closedItem": "C-18",
-   "test": "apps/server/test/invariants/billingConventions.test.mjs",
-   "scope": "Configured monitor deadline, one lifecycle sweep and a ten-minute processing margin. Does not bound a stalled worker."
-  },
-  {
-   "id": "E7-L9",
-   "statement": "Σ GEO ledger rows per order = heldReserve(order)",
-   "class": "data",
-   "enforcement": "single-path",
-   "source": "E7",
-   "note": "daily reconcile job"
-  },
-  {
-   "id": "E7-L10",
-   "statement": "GEO budget is checked under the project row lock at reserve",
-   "class": "protocol",
-   "enforcement": "single-path",
-   "source": "E7"
-  },
-  {
-   "id": "E7-L11",
-   "statement": "the blocking budget of six is measurable",
-   "class": "structural",
-   "enforcement": "convention",
-   "source": "E7",
-   "openItem": "C-25 (measured 12 + 6, not six)",
-   "evidence": "apps/server/test/invariants/structuralConventions.test.mjs: measured 12 blocking and 6 safety check names in CLINICAL_CHECK_TIERS (unnamed checks are advisory); the count is pinned so growth fails",
-   "note": "measured for clinical evidence only; whether other modules withhold, and which of these make up \"six\", is an owner definition the code does not carry"
-  },
-  {
-   "id": "E7-U1",
-   "statement": "one capsule per person",
-   "class": "data",
-   "enforcement": "single-path",
-   "source": "E7"
-  },
-  {
-   "id": "E7-U2",
-   "statement": "at most eight packs in force",
-   "class": "protocol",
-   "enforcement": "single-path",
-   "source": "E7",
-   "note": "two copies of the constant (E7-S5)"
-  },
-  {
-   "id": "E7-U3",
-   "statement": "one active run per session",
-   "class": "protocol",
-   "enforcement": "convention",
-   "source": "E7",
-   "openItem": "C-20 (native-turn reservation is not refused)",
-   "evidence": "apps/server/test/invariants/runLedgerConventions.test.mjs: concurrent dispatches on one session leave exactly one running run (real store, 20 bursts)",
-   "counterexample": "apps/server/test/invariants/runLedgerConventions.test.mjs::E7-U3 counterexample (open): a native kernel turn reserved on a session whose dispatched run is still running makes a second running run on that session",
-   "note": "#reserveOnce refuses a second run only when !nativeTurn; late usage is therefore attributed by interval (C-04/C-20)"
-  },
-  {
-   "id": "E7-U4",
-   "statement": "one run per dispatch id",
-   "class": "protocol",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/invariants/dispatchIdempotency.test.mjs::INV-7 one dispatch id makes one run and sends one prompt, under concurrent repeats (real store, 30 seeded schedules)"
-  },
-  {
-   "id": "E7-U5",
-   "statement": "one settlement, one hold per run; one deduct entry per request",
-   "class": "data",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-U6",
-   "statement": "one live GEO order per article",
-   "class": "data",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-U7",
-   "statement": "one interactive runtime per project (Docker name)",
-   "class": "structural",
-   "enforcement": "single-path",
-   "source": "E7"
-  },
-  {
-   "id": "E7-U8",
-   "statement": "one native admission per engine session; one commit per archive",
-   "class": "data",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-U9",
-   "statement": "one product job per (user, idempotency key)",
-   "class": "data",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-U10",
-   "statement": "at most maxRuns runs per project",
-   "class": "protocol",
-   "enforcement": "test",
-   "source": "E7",
-   "closedItem": "E7-U10 process-local count",
-   "test": "apps/server/test/invariants/runLedgerConventions.test.mjs",
-   "evidence": "real store: concurrent dispatches on distinct sessions retain exactly maxRuns runs (maxRuns 1..4, 12 bursts), the rest agent_run_limit_reached; a settled run still counts",
-   "scope": "the count is a ledger fold under the in-process project storage mutex: one process per ledger volume (same as E7-SM-RUN)"
-  },
-  {
-   "id": "E7-T1",
-   "statement": "every product row carries its owner with a cascading FK where declared",
-   "class": "data",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-T2",
-   "statement": "a workload token authorizes one (user, project) while current",
-   "class": "protocol",
-   "enforcement": "single-path",
-   "source": "E7"
-  },
-  {
-   "id": "E7-T3",
-   "statement": "usage, settlement and wallet writes check the owner of the row",
-   "class": "data",
-   "enforcement": "single-path",
-   "source": "E7"
-  },
-  {
-   "id": "E7-T4",
-   "statement": "a shared GEO namespace holds project types only and learns from attributed input",
-   "class": "structural",
-   "enforcement": "convention",
-   "source": "E7",
-   "note": "not closed 2026-12-12: the attributed-input half has example tests (learningTriggers.test.mjs shared_automated); \"project types only\" was not traced"
-  },
-  {
-   "id": "E7-T5",
-   "statement": "every VCR read passes small-cell suppression and the access judge",
-   "class": "data",
-   "enforcement": "single-path",
-   "source": "E7"
-  },
-  {
-   "id": "E7-O1",
-   "statement": "document revision strictly increases",
-   "class": "data",
-   "enforcement": "constraint",
-   "source": "E7"
-  },
-  {
-   "id": "E7-O2",
-   "statement": "the run ledger is append-only and its segments dense",
-   "class": "protocol",
-   "enforcement": "test",
-   "source": "E7",
-   "closedItem": "C-09",
-   "test": "apps/server/test/invariants/runLedgerConventions.test.mjs",
-   "evidence": "real store with segment rotation (maxBytes 4096): after each of 108 writes the non-gauge events before are a prefix of those after, and segments are runs.jsonl, runs.000001… without a gap; control: the same check fails across a privacy redaction",
-   "scope": "gauge events (progress, native-workflow, learning) keep only the newest per run in the tail segment (serializeNext); removeConversationSource and scrubWithdrawnRecall rewrite segments in place by design (privacy), keeping segment names and every run lifecycle (tested)"
-  },
-  {
-   "id": "E7-O3",
-   "statement": "the first terminal wins",
-   "class": "protocol",
-   "enforcement": "test",
-   "source": "E7",
-   "closedItem": "C-09 (earliest finishedAt with two clocks)",
-   "test": "apps/server/test/invariants/runLedgerConventions.test.mjs",
-   "evidence": "real store, 40 seeded ledgers with 2-4 terminals: the fold takes the earliest stamped finishedAt (file order on ties) and flags terminalConflict exactly when outcomes differ; the store itself writes one terminal (E7-SM-RUN, INV-4)",
-   "scope": "\"first\" is the earliest finishedAt stamp, not the first written: a terminal written first with a later stamp loses (counterexample test in the same file); this matters only for ledgers with two writers or two clocks"
-  },
-  {
-   "id": "E7-O4",
-   "statement": "planFrozenAt and outcomeFirstReadAt never move",
-   "class": "protocol",
-   "enforcement": "single-path",
-   "source": "E7"
-  },
-  {
-   "id": "E7-O5",
-   "statement": "outcomeFirstReadAt precedes the first exposure of an outcome",
-   "class": "structural",
-   "enforcement": "convention",
-   "source": "E7",
-   "openItem": "C-17",
-   "note": "not closed 2026-12-12: the exposure paths of an outcome were not enumerated; no test"
-  },
-  {
-   "id": "E7-O6",
-   "statement": "one GEO order event per move, in the same transaction",
-   "class": "protocol",
-   "enforcement": "single-path",
-   "source": "E7"
-  },
-  {
-   "id": "E7-O7",
-   "statement": "credits entries are stamped after the wallet lock",
-   "class": "protocol",
-   "enforcement": "single-path",
-   "source": "E7"
-  },
-  {
-   "id": "E7-S1",
-   "statement": "a pinned version is written once",
-   "class": "structural",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/pinsWrittenOnce.test.mjs::a pinned bundle version is written once: no copy outside deps-version.json and the copies a test holds equal"
-  },
-  {
-   "id": "E7-S2",
-   "statement": "the delivery rules exist once",
-   "class": "structural",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/clinicalEvidenceSingleImplementation.test.mjs::a package both sides accept"
-  },
-  {
-   "id": "E7-S3",
-   "statement": "the preflight copies are byte-identical",
-   "class": "structural",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/capabilityPreflightCopiesAgree.test.mjs::the generated prepack copy is the source, when one exists"
-  },
-  {
-   "id": "E7-S4",
-   "statement": "a vocabulary written into a DB CHECK equals the domain's on an existing database",
-   "class": "structural",
-   "enforcement": "test",
-   "source": "E7",
-   "closedItem": "C-15",
-   "test": "apps/server/test/invariants/controlVocabularyChecks.test.mjs",
-   "scope": "Real migration against a narrowed control schema, plus the other schemas in vocabularyUpgradeClass.integration.test.mjs."
-  },
-  {
-   "id": "E7-S5",
-   "statement": "ACTIVE_CAPSULE_LIMIT is written once",
-   "class": "structural",
-   "enforcement": "test",
-   "source": "E7",
-   "closedItem": "E7-S5 two copies",
-   "test": "apps/server/test/invariants/structuralConventions.test.mjs",
-   "evidence": "the module constant, its re-export and the installed database CHECK accept exactly ACTIVE_CAPSULE_LIMIT packs and refuse one more (real PostgreSQL)",
-   "scope": "written twice: capsuleActivation.mjs and the SQL literal of capsule_activation_packs_at_most_eight; this test keeps them equal"
-  },
-  {
-   "id": "E7-S6",
-   "statement": "states.mjs is the single writer of every status",
-   "class": "structural",
-   "enforcement": "convention",
-   "source": "E7",
-   "openItem": "C-16",
-   "counterexample": "apps/server/test/invariants/structuralConventions.test.mjs::E7-S6 counterexample (open C-16): status machines live outside states.mjs — the native commit states are written by SQL in the overlay and have no table in `states`",
-   "note": "states.mjs holds the run, plan item, evidence and claim tables; native commits (executed in nativeCommitStates.test.mjs), usage rows, settlements, jobs and GEO orders are written by their own modules"
-  },
-  {
-   "id": "E7-S7",
-   "statement": "ORDER_TRANSITIONS keys are GEO_ORDER_STATES",
-   "class": "structural",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/invariants/finiteInvariants.test.mjs::E7-SM-GEO-ORDER the order machine's keys are its vocabulary, every state is reachable from planned, refunded and lost are the only absorbing states, and every state can end (exhaustive, 13 × 13)"
-  },
-  {
-   "id": "E7-P1",
-   "statement": "a weaker data-semantics basis never replaces a stronger value",
-   "class": "finite",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/invariants/finiteInvariants.test.mjs",
-   "note": "the basis itself is the writer's assertion (C-07)"
-  },
-  {
-   "id": "E7-P2",
-   "statement": "an inference never auto-promotes; two conversations promote an observation",
-   "class": "protocol",
-   "enforcement": "test",
-   "source": "E7",
-   "closedItem": "E7-P2 not re-traced",
-   "test": "apps/server/test/invariants/learningConventions.test.mjs",
-   "evidence": "fast-check over conversationsThatWrote (the promotion count): one conversation, its replays and repeated commits never reach CONVERSATIONS_TO_PROMOTE = 2; with nativeMemoryObservations.integration.test.mjs (two conversations promote, one never; a replay is its own conversation) and nativeMemoryObservationInduction.test.mjs (13/13 pass 2026-12-12)",
-   "scope": "the count only; that the engine merges one choice into one file is measured (evals/memory-write-quality), and a split leaves the note unpromoted (the safe side)"
-  },
-  {
-   "id": "E7-P3",
-   "statement": "automated runs teach nothing",
-   "class": "protocol",
-   "enforcement": "convention",
-   "source": "E7",
-   "openItem": "C-08 (scope of \"automated\" across the two channels)",
-   "evidence": "apps/server/test/invariants/learningConventions.test.mjs: for every automated run off the managed routes, learningRefusal = not_researcher_work, no lesson is queued and the memory admission reads it as platform-started (fast-check, 2,000 runs)",
-   "counterexample": "apps/server/test/invariants/learningConventions.test.mjs::E7-P3 counterexample to the unqualified statement (owner ruling 2026-09-29, open scope): an automated managed run (geo:, vcr:) or a scheduled execution (autopilot:) with a correction queues a lesson, while memory treats the same run as platform-started",
-   "note": "the two learning channels disagree on managed and scheduled work: lessons learn from it (isResearcherOwnedWork), memory does not (isPlatformStartedRun)"
-  },
-  {
-   "id": "E7-P4",
-   "statement": "silence is unknown, not approval",
-   "class": "protocol",
-   "enforcement": "test",
-   "source": "E7",
-   "closedItem": "E7-P4 not re-traced",
-   "test": "apps/server/test/invariants/learningConventions.test.mjs",
-   "evidence": "exhaustive over every sequence of up to three evidence events (kind x verdict): adding silent events never changes learningRunOutcome, silence alone is unknown, clean needs a use or an accept/adopt",
-   "scope": "the outcome function every consumer gates on (learningEvidence.mjs: routine, script lesson, method counters); the settle job writing silent is example-tested in learningEvidence.test.mjs"
-  },
-  {
-   "id": "E7-P5",
-   "statement": "a person's knowledge-page edit outranks a compile",
-   "class": "protocol",
-   "enforcement": "test",
-   "source": "E7",
-   "closedItem": "C-11",
-   "test": "apps/server/test/knowledgeTargetLeases.test.mjs::C-11 property: for any interleaving of compiles and write-backs on one target, no write lands on bytes it was not checked against",
-   "evidence": "fast-check scheduler over compiles and write-backs (200 runs, with a no-lease control that finds the overwrite): no silent overwrite, every write-back lands or is refused by name; the carry of a person's blocks through a recompile is one integration example (knowledgePages.integration.test.mjs, pass 2026-12-12, 264 s)",
-   "scope": "\"outranks\" = never lost silently and re-applied after a compile; a write-back may be refused (knowledge_target_busy, knowledge_page_engine_changed) and is then re-applied on the engine's newer text"
-  },
-  {
-   "id": "E7-B1",
-   "statement": "no provider key in the runtime",
-   "class": "structural",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/runtimeModelProvider.test.mjs::the runtime bootstrap writes the gateway address and the model, and never the provider key"
-  },
-  {
-   "id": "E7-B2",
-   "statement": "the VCR data plane is never mounted in a runtime",
-   "class": "structural",
-   "enforcement": "convention",
-   "source": "E7",
-   "openItem": "E7 §D3-7",
-   "note": "not closed 2026-12-12: vcrDataPlane.test.mjs AC-03 refuses runtime-readable path segments by example; the runtime's actual mount set was not computed against the data plane root"
-  },
-  {
-   "id": "E7-B3",
-   "statement": "egress only through gateways; the path guard holds",
-   "class": "structural",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/invariants/pathGuard.test.mjs::INV-36 the scoped path guard keeps every accepted path, and every no-follow open, inside the workspace (HOLDS, 4000 seeded paths + 11 pinned)"
-  },
-  {
-   "id": "E7-B4",
-   "statement": "geo-private skills are mounted only for a GEO project",
-   "class": "structural",
-   "enforcement": "convention",
-   "source": "E7",
-   "note": "partial 2026-12-12: the skill root is enabled only by EVIMED_GEO_SKILLS=1 (dshProfilePatch.test.mjs, agentbayProvider.test.mjs), set from geoSkillsFor(project), which was not executed here; the pack files themselves are copied into every runtime image (deploy/runtime-dsh/Dockerfile*: /opt/evimed/skills/geo-private), so \"mounted\" holds for the skill root, not for the files on disk"
-  },
-  {
-   "id": "E7-X1",
-   "statement": "ledger running ⇔ kernel turn active",
-   "class": "protocol",
-   "enforcement": "convention",
-   "source": "E7",
-   "openItem": "C-03/C-04",
-   "evidence": "apps/server/test/runDeadline.test.mjs: a platform-written end stops the kernel turn (E8-13, C-05 fast-check, C-03)",
-   "counterexample": "apps/server/test/invariants/runLedgerConventions.test.mjs::E7-U3 counterexample (open): a native kernel turn reserved on a session whose dispatched run is still running makes a second running run on that session",
-   "note": "eventual only: a turn the kernel ends is seen by the monitor poll or the deadline sweep; two running ledger runs on one session (U3 witness) cannot both match one kernel turn"
-  },
-  {
-   "id": "E7-X2",
-   "statement": "every terminal run is folded into its owners",
-   "class": "protocol",
-   "enforcement": "convention",
-   "source": "E7",
-   "openItem": "C-01/C-02",
-   "evidence": "credits settlement: runFinishedJobs.integration.test.mjs (C-02, durable finish job); VCR marks: vcrMarkLiveness.test.mjs (tick without hook); GEO folds the same way (not executed here)",
-   "note": "partial 2026-12-12: owners other than settlement and VCR (GEO programme, learning evidence, inbox) were not driven"
-  },
-  {
-   "id": "E7-X3",
-   "statement": "a session's unattributed usage belongs to the run active on it then",
-   "class": "protocol",
-   "enforcement": "test",
-   "source": "E7",
-   "closedItem": "C-04",
-   "test": "apps/server/test/lateUsageWindow.test.mjs::C-04 C-20 for any interleaving of runs on one session, every usage row lands on the run active at its time or on none (fast-check)",
-   "evidence": "fast-check over lateAttributionIntervals against a pointwise specification (200 run shapes), plus the sweep test that the ledger is given each run's interval",
-   "scope": "\"active\" = the latest-started living run at the row's time, else one starting within LATE_ATTRIBUTION_LEAD_MS; overlapping runs on a session are allowed (E7-U3 counterexample)"
-  },
-  {
-   "id": "E7-X4",
-   "statement": "the overlay's pending text shows until the engine writes it",
-   "class": "data",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/invariants/nativeCommitStates.test.mjs",
-   "evidence": "real overlay on PostgreSQL, every writer sequence up to length 3 (85 sequences): the page text is shown, unchanged, exactly while the commit is pending or failed, and cleared once completed",
-   "scope": "replayed and abandoned commits also clear the text the engine never wrote (executed); the statement's \"until the engine writes it\" is wider than the code"
-  },
-  {
-   "id": "E7-X5",
-   "statement": "a VCR running mark names a running run",
-   "class": "protocol",
-   "enforcement": "test",
-   "source": "E7",
-   "closedItem": "C-01",
-   "test": "apps/server/test/invariants/vcrMarkLiveness.test.mjs",
-   "evidence": "after one worker pass every running mark names a run the ledger has running (real PostgreSQL, fast-check with a pre-pass control)",
-   "scope": "eventual: between a run ending and the next pass over its study the mark names an ended run"
-  },
-  {
-   "id": "E7-C22",
-   "statement": "the order states live for an article are the unique index's set plus exactly problem, derived from one source",
-   "class": "finite",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/invariants/finiteInvariants.test.mjs",
-   "note": "C-22 settled in code by another lane (LIVE_STATES spreads GEO_ORDER_ARTICLE_LIVE_STATES and adds problem)"
-  },
-  {
-   "id": "REG-1",
-   "statement": "every code the server throws is registered (frozen backlog only shrinks)",
-   "class": "structural",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/invariants/errorCodeRegistry.test.mjs",
-   "openItem": "716 unregistered codes, frozen 2026-12-11"
-  },
-  {
-   "id": "REG-2",
-   "statement": "every registered code is spelled outside the registry (frozen backlog only shrinks)",
-   "class": "structural",
-   "enforcement": "test",
-   "source": "E7",
-   "test": "apps/server/test/invariants/errorCodeRegistry.test.mjs",
-   "openItem": "148 dead codes, frozen 2026-12-11"
-  }
- ]
+  "$comment": "The invariant register (2026-12-11, E7 §E): the R-INV battery (INV-1..36) and E7's catalogue. Checked by register.test.mjs: a `test` names a file that exists and (with `::`) a test it declares, or (without) a test whose title starts with the id; a finite or protocol invariant held by convention names its open item. 2026-12-12: the 29 rows held by convention were re-examined; a row closed by a test keeps its former open item as `closedItem`; `evidence` says what was executed and how strongly, `scope` where the proved statement is narrower than the written one, and `counterexample` names an executed witness (a test that fails once the defect is fixed).",
+  "classes": [
+    "finite",
+    "protocol",
+    "data",
+    "structural"
+  ],
+  "enforcements": [
+    "constraint",
+    "test",
+    "single-path",
+    "convention"
+  ],
+  "invariants": [
+    {
+      "id": "INV-1",
+      "statement": "no run-phase transition leaves a terminal phase",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/runLifecycle.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-2",
+      "statement": "every non-terminal run phase has a path to a terminal phase; the table names only RUN_PHASES",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/runLifecycle.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-3",
+      "statement": "runPhase is total over ledger records; a status is terminal exactly when its phase is",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/runLifecycle.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-4",
+      "statement": "a run is settled at most once under concurrent settlements",
+      "class": "protocol",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/runLifecycle.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-5",
+      "statement": "no public mutator moves a settled run's status, code or finish time",
+      "class": "protocol",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/runLifecycle.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-6",
+      "statement": "three concurrent settlements under the project mutex leave one terminal event (model)",
+      "class": "protocol",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/runLifecycle.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-7",
+      "statement": "one dispatch id makes one run and one prompt under concurrent repeats",
+      "class": "protocol",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/dispatchIdempotency.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-8",
+      "statement": "three requests with one dispatch id give one run in every interleaving (model)",
+      "class": "protocol",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/dispatchIdempotency.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-9",
+      "statement": "every running run has a timer that ends it",
+      "class": "protocol",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/dispatchIdempotency.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-10",
+      "statement": "no limit configured: no spend sum is read and nothing refused",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/usageLedger.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-11",
+      "statement": "a usage row is settled at most once; settled and released absorb",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/usageLedger.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-12",
+      "statement": "reserve/settle/release/sweep settle a reservation at most once in every interleaving (model)",
+      "class": "protocol",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/usageLedger.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-13",
+      "statement": "a settlement above its reservation is recorded as an overrun",
+      "class": "data",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/usageLedger.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-14",
+      "statement": "the restricted row predicate of the spend windows selects every row that can count (Z3)",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "scripts/ops/invariants/usage_window_predicate.py",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-15",
+      "statement": "every product job ends: attempts never exceed max_attempts",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/productJobs.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-16",
+      "statement": "at most one worker's lease-guarded write takes effect per job (model)",
+      "class": "protocol",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/productJobs.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-17",
+      "statement": "every re-arm caller bounds how old a job may be",
+      "class": "structural",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/productJobs.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-18",
+      "statement": "specialist slots never exceed their cap",
+      "class": "protocol",
+      "enforcement": "test",
+      "test": "scripts/ops/invariants/specialist_slots_property.py",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-19",
+      "statement": "every specialist exit path releases its slot",
+      "class": "protocol",
+      "enforcement": "test",
+      "test": "scripts/ops/invariants/specialist_slots_property.py",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-20",
+      "statement": "a specialist job waits at most a day and runs within its bounds",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "scripts/ops/invariants/specialist_slots_property.py",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-21",
+      "statement": "one specialist job id is admitted once",
+      "class": "protocol",
+      "enforcement": "test",
+      "test": "scripts/ops/invariants/specialist_start_race.py",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-22",
+      "statement": "the domain's MCP tool list is exactly the server's registry",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/vocabularies.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-23",
+      "statement": "every tool a capability grants exists",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/vocabularies.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-24",
+      "statement": "capability ids, contract table and validators agree",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/vocabularies.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-25",
+      "statement": "every public capability has a card and every card a public capability",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/vocabularies.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-26",
+      "statement": "every specialist engine has its managed-job tool and back",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/vocabularies.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-27",
+      "statement": "every error code the run ledger writes is registered with an outcome and audience",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/vocabularies.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-28",
+      "statement": "every run status has a web presentation, one word on card and inbox",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/vocabularies.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-29",
+      "statement": "a finding withholds only when its check is blocking or safety",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/deliveryLabels.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-30",
+      "statement": "✓ only for a claim whose quotations are in their preserved text",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/deliveryLabels.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-31",
+      "statement": "no claims, or unchecked claims, are never shown verified",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/deliveryLabels.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-32",
+      "statement": "every status neither verified nor derived is ⚠ and counted",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/deliveryLabels.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-33",
+      "statement": "the control plane's locks form no order cycle",
+      "class": "structural",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/lockOrder.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-34",
+      "statement": "no in-process mutex is re-entered",
+      "class": "structural",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/lockOrder.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-35",
+      "statement": "a path a research tool's guard accepts resolves inside the workspace (Hypothesis)",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "scripts/ops/invariants/path_guard_property.py",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "INV-36",
+      "statement": "the scoped path guard keeps every accepted path and no-follow open inside the workspace",
+      "class": "finite",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/pathGuard.test.mjs",
+      "source": "R-INV f157c6c4b"
+    },
+    {
+      "id": "E7-SM-RUN",
+      "statement": "a run's terminal is written once, through finishInternal",
+      "class": "protocol",
+      "enforcement": "test",
+      "source": "E7",
+      "note": "closed 2026-12-12; the note \"the supersede path writes a terminal without the funnel\" was fixed by 1262ee6a7 (C-03)",
+      "closedItem": "C-03",
+      "test": "apps/server/test/invariants/runLedgerConventions.test.mjs",
+      "evidence": "real AgentRunStore, 24 seeded schedules of dispatches, settlements and a shutdown: every run has 0 finished events while running and exactly 1 once terminal; with INV-4/INV-6 (concurrent settlements) and runDeadline.test.mjs C-03 (the supersede path now ends through finishWithOutcome, hooks run)",
+      "scope": "one control-plane process per ledger volume: the project storage mutex is in-process (agentRuns.mjs writeNextLedger: multiple web writers on one volume remain unsupported)"
+    },
+    {
+      "id": "E7-SM-PHASE",
+      "statement": "the run phase projection table: terminals absorb, every phase can end",
+      "class": "finite",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/invariants/runLifecycle.test.mjs::INV-1 no run-phase transition leaves a terminal phase (exhaustive over every phase × every event the table names)",
+      "note": "delivering and repairing are unreachable from the fold (E7 B)"
+    },
+    {
+      "id": "E7-SM-TABLES",
+      "statement": "plan item, evidence and claim tier tables name only their states; terminals absorb; every state can end or (claim tier) cycles",
+      "class": "finite",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/invariants/finiteInvariants.test.mjs"
+    },
+    {
+      "id": "E7-SM-USAGE",
+      "statement": "usage row status: settled and released absorb; every write CAS under the account lock",
+      "class": "finite",
+      "enforcement": "constraint",
+      "source": "E7",
+      "note": "DB CHECK + INV-11"
+    },
+    {
+      "id": "E7-SM-CREDITS-SETTLEMENT",
+      "statement": "a credits settlement leaves pending once; terminals absorb",
+      "class": "finite",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-SM-HOLD",
+      "statement": "a wallet hold is opened once per run and released once",
+      "class": "finite",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-SM-LOT",
+      "statement": "0 ≤ remaining ≤ granted; balance ≥ 0",
+      "class": "data",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-SM-JOB",
+      "statement": "a product job's terminal states absorb except the documented re-arm",
+      "class": "finite",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/invariants/productJobs.test.mjs::INV-15 every job ends: under any adversarial sequence of failures, attempts never exceed max_attempts and a terminal state is reached within a bound (exhaustive, real decideJobFailure)",
+      "note": "sourceService repurposes a running row (C-13)"
+    },
+    {
+      "id": "E7-SM-GEO-ORDER",
+      "statement": "the GEO order machine: keys = vocabulary, all reachable, refunded/lost absorb, every state can end",
+      "class": "finite",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/invariants/finiteInvariants.test.mjs::E7-SM-GEO-ORDER the order machine's keys are its vocabulary, every state is reachable from planned, refunded and lost are the only absorbing states, and every state can end (exhaustive, 13 × 13)"
+    },
+    {
+      "id": "E7-SM-VCR-MARK",
+      "statement": "a VCR running mark has an exit that needs no in-process hook",
+      "class": "finite",
+      "enforcement": "test",
+      "source": "E7",
+      "closedItem": "C-01",
+      "test": "apps/server/test/invariants/vcrMarkLiveness.test.mjs",
+      "evidence": "real VcrStore and VcrOrchestrator on PostgreSQL: the worker tick alone (no finished hook) takes every ended run off its running mark in one pass (fast-check, 12 mixes, with a control that the mark held the ended run before the pass); the active-study cursor reaches every study within ceil(n/page)+1 pages; with vcrFoldRuns.integration.test.mjs C-01",
+      "scope": "bounded by the worker loop cadence (vcrWorker orchestrator loop, every minute, leased) and ceil(active studies/200) ticks"
+    },
+    {
+      "id": "E7-SM-CAPSULE-DELIVERY",
+      "statement": "capsule delivery states move by CAS; withdrawn, declined, taken_down absorb",
+      "class": "finite",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-SM-NATIVE-COMMIT",
+      "statement": "replayed and abandoned native commits are terminal",
+      "class": "finite",
+      "enforcement": "test",
+      "source": "E7",
+      "closedItem": "C-10",
+      "test": "apps/server/test/invariants/nativeCommitStates.test.mjs",
+      "scope": "All four overlay writers and retry bookkeeping on PostgreSQL. Source erasure remains an explicit exception."
+    },
+    {
+      "id": "E7-SM-NATIVE-ADMISSION",
+      "statement": "one native admission per engine session",
+      "class": "finite",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-SM-SOURCE",
+      "statement": "knowledge-base intake status moves only forward by revision CAS",
+      "class": "finite",
+      "enforcement": "test",
+      "source": "E7",
+      "note": "not closed 2026-12-12 (reading only, nothing executed): status moves queued -> parsing -> complete | needs_attention | failed under mutateIngestion and documents.put(expectedRevision); a re-analysis bumps generation and returns to queued, and beginIngestion takes failed -> parsing in the same generation, so \"only forward\" holds for (generation, status) only if failed is not terminal; the machine still needs extracting from sourceService.mjs and driving on PostgreSQL",
+      "closedItem": "E7 §A1 SM-SOURCE not extracted",
+      "test": "apps/server/test/invariants/conventionUpgrades.test.mjs",
+      "scope": "CAS / row-lock holds across every kind='source' SQL/put write (static scan); within a generation only failed leaves post-parsing and every return to queued bumps generation (modelChecker.mjs)",
+      "evidence": "apps/server/test/invariants/conventionUpgrades.test.mjs: static scan of every documents.put('source') and raw UPDATE evimed_product.documents + exhaustive model check of sourceService.mjs transitions"
+    },
+    {
+      "id": "E7-SM-DOC",
+      "statement": "a document revision increases by one per write (CAS)",
+      "class": "data",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-SM-RUNTIME",
+      "statement": "one interactive runtime per project",
+      "class": "protocol",
+      "enforcement": "test",
+      "source": "E7",
+      "note": "not closed 2026-12-12: no executable model was built; the cross-process guard is the Docker container name (runtimeContainerName, E7-U7 single-path); nothing here proves it",
+      "closedItem": "E7-U7 (Docker name is the only cross-process guard)",
+      "test": "apps/server/test/invariants/conventionUpgrades.test.mjs",
+      "scope": "in-process single-flight maps (starts/runtimes/runtimeStops) proven by modelChecker.mjs; runtimeContainerName deterministic Docker syntax pinned; cross-process Docker/AgentBay guard remains open",
+      "evidence": "apps/server/test/invariants/conventionUpgrades.test.mjs: exhaustive interleaving check of concurrent starts and stops plus 100-case fast-check on runtimeContainerName"
+    },
+    {
+      "id": "E7-SM-SEAL",
+      "statement": "the effective VCR seal follows intended use, freeze and date",
+      "class": "finite",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/invariants/finiteInvariants.test.mjs"
+    },
+    {
+      "id": "E7-L1",
+      "statement": "usage costs and tokens are non-negative; overrun = max(0, actual − reserved)",
+      "class": "data",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-L2",
+      "statement": "a usage row is settled at most once",
+      "class": "protocol",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/invariants/usageLedger.test.mjs::INV-11 a usage row is settled at most once, and settled and released are absorbing (exhaustive: 5 start states × 4 operations, real methods)"
+    },
+    {
+      "id": "E7-L3",
+      "statement": "a model request is charged in credits at most once",
+      "class": "data",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-L4",
+      "statement": "a run is settled in credits at most once",
+      "class": "data",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-L5",
+      "statement": "every finished chargeable run is settled exactly once",
+      "class": "protocol",
+      "enforcement": "test",
+      "source": "E7",
+      "closedItem": "C-02",
+      "test": "apps/server/test/runFinishedJobs.integration.test.mjs::C-02 for any crash point, every finishing step runs exactly once between the fast path and the worker that takes over (fast-check)",
+      "evidence": "PostgreSQL fast-check over crash points (C-02) plus the sweep test (one finish job per terminal chargeable run without a settlement, and only those); exactly-once of the charge itself is E7-L4 (unique run_id + advisory lock)",
+      "scope": "settled once the finish job runs: a crashed fast path is picked up by the sweep every runFinishedSweepMs (default 15 min)"
+    },
+    {
+      "id": "E7-L6",
+      "statement": "the wallet is never negative; a draw never exceeds usable",
+      "class": "data",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-L7",
+      "statement": "settled ⇒ credits = requested − absorbed",
+      "class": "data",
+      "enforcement": "test",
+      "source": "E7",
+      "evidence": "apps/server/test/invariants/billingConventions.test.mjs: SimulatedWallet.settle stores requested/shortfall on simulated_entries so exact and legacy replays preserve taken + shortfall = requested; evimedCreditsService enforces arithmetic; watch-only settlement_arithmetic CHECK registered in consistencyConstraints.mjs and consistency.json (real PostgreSQL, fast-check)",
+      "note": "not a database invariant: whole-credit rows (evimedCreditsService.mjs #open and the free path) are settled with requested NULL, so a CHECK would read NULL, and consistencyConstraints.mjs leaves settlement arithmetic out for that reason; the replay case is unreachable from the two exact writers because each settles inside the transaction that writes its row (reading, not executed)",
+      "closedItem": "E7 §D2 settlement_arithmetic CHECK",
+      "test": "apps/server/test/invariants/billingConventions.test.mjs"
+    },
+    {
+      "id": "E7-L8",
+      "statement": "a hold outlives the run it holds for",
+      "class": "protocol",
+      "enforcement": "test",
+      "source": "E7",
+      "closedItem": "C-18",
+      "test": "apps/server/test/invariants/billingConventions.test.mjs",
+      "scope": "Configured monitor deadline, one lifecycle sweep and a ten-minute processing margin. Does not bound a stalled worker."
+    },
+    {
+      "id": "E7-L9",
+      "statement": "Σ GEO ledger rows per order = heldReserve(order)",
+      "class": "data",
+      "enforcement": "single-path",
+      "source": "E7",
+      "note": "daily reconcile job"
+    },
+    {
+      "id": "E7-L10",
+      "statement": "GEO budget is checked under the project row lock at reserve",
+      "class": "protocol",
+      "enforcement": "single-path",
+      "source": "E7"
+    },
+    {
+      "id": "E7-L11",
+      "statement": "the blocking budget of six is measurable",
+      "class": "structural",
+      "enforcement": "convention",
+      "source": "E7",
+      "openItem": "C-25 (measured 12 + 6, not six)",
+      "evidence": "apps/server/test/invariants/structuralConventions.test.mjs: measured 12 blocking and 6 safety check names in CLINICAL_CHECK_TIERS (unnamed checks are advisory); the count is pinned so growth fails",
+      "note": "measured for clinical evidence only; whether other modules withhold, and which of these make up \"six\", is an owner definition the code does not carry"
+    },
+    {
+      "id": "E7-U1",
+      "statement": "one capsule per person",
+      "class": "data",
+      "enforcement": "single-path",
+      "source": "E7"
+    },
+    {
+      "id": "E7-U2",
+      "statement": "at most eight packs in force",
+      "class": "protocol",
+      "enforcement": "single-path",
+      "source": "E7",
+      "note": "two copies of the constant (E7-S5)"
+    },
+    {
+      "id": "E7-U3",
+      "statement": "one active run per session",
+      "class": "protocol",
+      "enforcement": "convention",
+      "source": "E7",
+      "openItem": "C-20 (native-turn reservation is not refused)",
+      "evidence": "apps/server/test/invariants/runLedgerConventions.test.mjs: concurrent dispatches on one session leave exactly one running run (real store, 20 bursts)",
+      "counterexample": "apps/server/test/invariants/runLedgerConventions.test.mjs::E7-U3 counterexample (open): a native kernel turn reserved on a session whose dispatched run is still running makes a second running run on that session",
+      "note": "#reserveOnce refuses a second run only when !nativeTurn; late usage is therefore attributed by interval (C-04/C-20)"
+    },
+    {
+      "id": "E7-U4",
+      "statement": "one run per dispatch id",
+      "class": "protocol",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/invariants/dispatchIdempotency.test.mjs::INV-7 one dispatch id makes one run and sends one prompt, under concurrent repeats (real store, 30 seeded schedules)"
+    },
+    {
+      "id": "E7-U5",
+      "statement": "one settlement, one hold per run; one deduct entry per request",
+      "class": "data",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-U6",
+      "statement": "one live GEO order per article",
+      "class": "data",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-U7",
+      "statement": "one interactive runtime per project (Docker name)",
+      "class": "structural",
+      "enforcement": "single-path",
+      "source": "E7"
+    },
+    {
+      "id": "E7-U8",
+      "statement": "one native admission per engine session; one commit per archive",
+      "class": "data",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-U9",
+      "statement": "one product job per (user, idempotency key)",
+      "class": "data",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-U10",
+      "statement": "at most maxRuns runs per project",
+      "class": "protocol",
+      "enforcement": "test",
+      "source": "E7",
+      "closedItem": "E7-U10 process-local count",
+      "test": "apps/server/test/invariants/runLedgerConventions.test.mjs",
+      "evidence": "real store: concurrent dispatches on distinct sessions retain exactly maxRuns runs (maxRuns 1..4, 12 bursts), the rest agent_run_limit_reached; a settled run still counts",
+      "scope": "the count is a ledger fold under the in-process project storage mutex: one process per ledger volume (same as E7-SM-RUN)"
+    },
+    {
+      "id": "E7-T1",
+      "statement": "every product row carries its owner with a cascading FK where declared",
+      "class": "data",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-T2",
+      "statement": "a workload token authorizes one (user, project) while current",
+      "class": "protocol",
+      "enforcement": "single-path",
+      "source": "E7"
+    },
+    {
+      "id": "E7-T3",
+      "statement": "usage, settlement and wallet writes check the owner of the row",
+      "class": "data",
+      "enforcement": "single-path",
+      "source": "E7"
+    },
+    {
+      "id": "E7-T4",
+      "statement": "a shared GEO namespace holds project types only and learns from attributed input",
+      "class": "structural",
+      "enforcement": "convention",
+      "source": "E7",
+      "note": "not closed 2026-12-12: the attributed-input half has example tests (learningTriggers.test.mjs shared_automated); \"project types only\" was not traced"
+    },
+    {
+      "id": "E7-T5",
+      "statement": "every VCR read passes small-cell suppression and the access judge",
+      "class": "data",
+      "enforcement": "single-path",
+      "source": "E7"
+    },
+    {
+      "id": "E7-O1",
+      "statement": "document revision strictly increases",
+      "class": "data",
+      "enforcement": "constraint",
+      "source": "E7"
+    },
+    {
+      "id": "E7-O2",
+      "statement": "the run ledger is append-only and its segments dense",
+      "class": "protocol",
+      "enforcement": "test",
+      "source": "E7",
+      "closedItem": "C-09",
+      "test": "apps/server/test/invariants/runLedgerConventions.test.mjs",
+      "evidence": "real store with segment rotation (maxBytes 4096): after each of 108 writes the non-gauge events before are a prefix of those after, and segments are runs.jsonl, runs.000001… without a gap; control: the same check fails across a privacy redaction",
+      "scope": "gauge events (progress, native-workflow, learning) keep only the newest per run in the tail segment (serializeNext); removeConversationSource and scrubWithdrawnRecall rewrite segments in place by design (privacy), keeping segment names and every run lifecycle (tested)"
+    },
+    {
+      "id": "E7-O3",
+      "statement": "the first terminal wins",
+      "class": "protocol",
+      "enforcement": "test",
+      "source": "E7",
+      "closedItem": "C-09 (earliest finishedAt with two clocks)",
+      "test": "apps/server/test/invariants/runLedgerConventions.test.mjs",
+      "evidence": "real store, 40 seeded ledgers with 2-4 terminals: the fold takes the earliest stamped finishedAt (file order on ties) and flags terminalConflict exactly when outcomes differ; the store itself writes one terminal (E7-SM-RUN, INV-4)",
+      "scope": "\"first\" is the earliest finishedAt stamp, not the first written: a terminal written first with a later stamp loses (counterexample test in the same file); this matters only for ledgers with two writers or two clocks"
+    },
+    {
+      "id": "E7-O4",
+      "statement": "planFrozenAt and outcomeFirstReadAt never move",
+      "class": "protocol",
+      "enforcement": "single-path",
+      "source": "E7"
+    },
+    {
+      "id": "E7-O5",
+      "statement": "outcomeFirstReadAt precedes the first exposure of an outcome",
+      "class": "structural",
+      "enforcement": "test",
+      "source": "E7",
+      "note": "not closed 2026-12-12: the exposure paths of an outcome were not enumerated; no test",
+      "closedItem": "C-17",
+      "test": "apps/server/test/invariants/vcrBoundaryInvariants.test.mjs",
+      "evidence": "apps/server/test/invariants/vcrBoundaryInvariants.test.mjs: partial subject-table outcome columns now call outcomeRead.add before return (vcrDataPlane.mjs), and concurrent recordOutcomeAccess commits keep chronologically earliest outcomeFirstReadAt under CAS (vcrSeal.mjs); fast-check across field maps, grants, and commit interleavings"
+    },
+    {
+      "id": "E7-O6",
+      "statement": "one GEO order event per move, in the same transaction",
+      "class": "protocol",
+      "enforcement": "single-path",
+      "source": "E7"
+    },
+    {
+      "id": "E7-O7",
+      "statement": "credits entries are stamped after the wallet lock",
+      "class": "protocol",
+      "enforcement": "single-path",
+      "source": "E7"
+    },
+    {
+      "id": "E7-S1",
+      "statement": "a pinned version is written once",
+      "class": "structural",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/pinsWrittenOnce.test.mjs::a pinned bundle version is written once: no copy outside deps-version.json and the copies a test holds equal"
+    },
+    {
+      "id": "E7-S2",
+      "statement": "the delivery rules exist once",
+      "class": "structural",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/clinicalEvidenceSingleImplementation.test.mjs::a package both sides accept"
+    },
+    {
+      "id": "E7-S3",
+      "statement": "the preflight copies are byte-identical",
+      "class": "structural",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/capabilityPreflightCopiesAgree.test.mjs::the generated prepack copy is the source, when one exists"
+    },
+    {
+      "id": "E7-S4",
+      "statement": "a vocabulary written into a DB CHECK equals the domain's on an existing database",
+      "class": "structural",
+      "enforcement": "test",
+      "source": "E7",
+      "closedItem": "C-15",
+      "test": "apps/server/test/invariants/controlVocabularyChecks.test.mjs",
+      "scope": "Real migration against a narrowed control schema, plus the other schemas in vocabularyUpgradeClass.integration.test.mjs."
+    },
+    {
+      "id": "E7-S5",
+      "statement": "ACTIVE_CAPSULE_LIMIT is written once",
+      "class": "structural",
+      "enforcement": "test",
+      "source": "E7",
+      "closedItem": "E7-S5 two copies",
+      "test": "apps/server/test/invariants/structuralConventions.test.mjs",
+      "evidence": "the module constant, its re-export and the installed database CHECK accept exactly ACTIVE_CAPSULE_LIMIT packs and refuse one more (real PostgreSQL)",
+      "scope": "written twice: capsuleActivation.mjs and the SQL literal of capsule_activation_packs_at_most_eight; this test keeps them equal"
+    },
+    {
+      "id": "E7-S6",
+      "statement": "states.mjs is the single writer of every status",
+      "class": "structural",
+      "enforcement": "test",
+      "source": "E7",
+      "counterexample": "apps/server/test/invariants/structuralConventions.test.mjs::E7-S6 counterexample (open C-16): status machines live outside states.mjs — the native commit states are written by SQL in the overlay and have no table in `states`",
+      "note": "states.mjs holds the run, plan item, evidence and claim tables; native commits (executed in nativeCommitStates.test.mjs), usage rows, settlements, jobs and GEO orders are written by their own modules",
+      "closedItem": "C-16",
+      "test": "apps/server/test/invariants/conventionUpgrades.test.mjs",
+      "scope": "ratcheted registry of all SQL status/state-writing modules outside states.mjs; unregistered ad-hoc SQL status writers fail CI; states.mjs owns the core domain tables (run, planItem, evidence, turnEnd, verification, claimTier)",
+      "evidence": "apps/server/test/invariants/conventionUpgrades.test.mjs: scans apps/server/src for SQL status/state updates and verifies exact match with REGISTERED_SQL_STATUS_WRITERS alongside states.mjs"
+    },
+    {
+      "id": "E7-S7",
+      "statement": "ORDER_TRANSITIONS keys are GEO_ORDER_STATES",
+      "class": "structural",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/invariants/finiteInvariants.test.mjs::E7-SM-GEO-ORDER the order machine's keys are its vocabulary, every state is reachable from planned, refunded and lost are the only absorbing states, and every state can end (exhaustive, 13 × 13)"
+    },
+    {
+      "id": "E7-P1",
+      "statement": "a weaker data-semantics basis never replaces a stronger value",
+      "class": "finite",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/invariants/finiteInvariants.test.mjs",
+      "note": "the basis itself is the writer's assertion (C-07)"
+    },
+    {
+      "id": "E7-P2",
+      "statement": "an inference never auto-promotes; two conversations promote an observation",
+      "class": "protocol",
+      "enforcement": "test",
+      "source": "E7",
+      "closedItem": "E7-P2 not re-traced",
+      "test": "apps/server/test/invariants/learningConventions.test.mjs",
+      "evidence": "fast-check over conversationsThatWrote (the promotion count): one conversation, its replays and repeated commits never reach CONVERSATIONS_TO_PROMOTE = 2; with nativeMemoryObservations.integration.test.mjs (two conversations promote, one never; a replay is its own conversation) and nativeMemoryObservationInduction.test.mjs (13/13 pass 2026-12-12)",
+      "scope": "the count only; that the engine merges one choice into one file is measured (evals/memory-write-quality), and a split leaves the note unpromoted (the safe side)"
+    },
+    {
+      "id": "E7-P3",
+      "statement": "automated runs teach nothing",
+      "class": "protocol",
+      "enforcement": "convention",
+      "source": "E7",
+      "openItem": "C-08 (scope of \"automated\" across the two channels)",
+      "evidence": "apps/server/test/invariants/learningConventions.test.mjs: for every automated run off the managed routes, learningRefusal = not_researcher_work, no lesson is queued and the memory admission reads it as platform-started (fast-check, 2,000 runs)",
+      "counterexample": "apps/server/test/invariants/learningConventions.test.mjs::E7-P3 counterexample to the unqualified statement (owner ruling 2026-09-29, open scope): an automated managed run (geo:, vcr:) or a scheduled execution (autopilot:) with a correction queues a lesson, while memory treats the same run as platform-started",
+      "note": "the two learning channels disagree on managed and scheduled work: lessons learn from it (isResearcherOwnedWork), memory does not (isPlatformStartedRun)"
+    },
+    {
+      "id": "E7-P4",
+      "statement": "silence is unknown, not approval",
+      "class": "protocol",
+      "enforcement": "test",
+      "source": "E7",
+      "closedItem": "E7-P4 not re-traced",
+      "test": "apps/server/test/invariants/learningConventions.test.mjs",
+      "evidence": "exhaustive over every sequence of up to three evidence events (kind x verdict): adding silent events never changes learningRunOutcome, silence alone is unknown, clean needs a use or an accept/adopt",
+      "scope": "the outcome function every consumer gates on (learningEvidence.mjs: routine, script lesson, method counters); the settle job writing silent is example-tested in learningEvidence.test.mjs"
+    },
+    {
+      "id": "E7-P5",
+      "statement": "a person's knowledge-page edit outranks a compile",
+      "class": "protocol",
+      "enforcement": "test",
+      "source": "E7",
+      "closedItem": "C-11",
+      "test": "apps/server/test/knowledgeTargetLeases.test.mjs::C-11 property: for any interleaving of compiles and write-backs on one target, no write lands on bytes it was not checked against",
+      "evidence": "fast-check scheduler over compiles and write-backs (200 runs, with a no-lease control that finds the overwrite): no silent overwrite, every write-back lands or is refused by name; the carry of a person's blocks through a recompile is one integration example (knowledgePages.integration.test.mjs, pass 2026-12-12, 264 s)",
+      "scope": "\"outranks\" = never lost silently and re-applied after a compile; a write-back may be refused (knowledge_target_busy, knowledge_page_engine_changed) and is then re-applied on the engine's newer text"
+    },
+    {
+      "id": "E7-B1",
+      "statement": "no provider key in the runtime",
+      "class": "structural",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/runtimeModelProvider.test.mjs::the runtime bootstrap writes the gateway address and the model, and never the provider key"
+    },
+    {
+      "id": "E7-B2",
+      "statement": "the VCR data plane is never mounted in a runtime",
+      "class": "structural",
+      "enforcement": "test",
+      "source": "E7",
+      "note": "not closed 2026-12-12: vcrDataPlane.test.mjs AC-03 refuses runtime-readable path segments by example; the runtime's actual mount set was not computed against the data plane root",
+      "closedItem": "E7 §D3-7",
+      "test": "apps/server/test/invariants/vcrBoundaryInvariants.test.mjs",
+      "evidence": "apps/server/test/invariants/vcrBoundaryInvariants.test.mjs: assertDataPlaneRoot rejects runtime/container-runtime/.runtime-sockets/capsule-methods segments and enforces computed disjointness against dataDir/runtimeMountedRoots; fast-check proves every Docker runtime mount source is disjoint from any accepted plane root"
+    },
+    {
+      "id": "E7-B3",
+      "statement": "egress only through gateways; the path guard holds",
+      "class": "structural",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/invariants/pathGuard.test.mjs::INV-36 the scoped path guard keeps every accepted path, and every no-follow open, inside the workspace (HOLDS, 4000 seeded paths + 11 pinned)"
+    },
+    {
+      "id": "E7-B4",
+      "statement": "geo-private skills are mounted only for a GEO project",
+      "class": "structural",
+      "enforcement": "test",
+      "source": "E7",
+      "note": "partial 2026-12-12: the skill root is enabled only by EVIMED_GEO_SKILLS=1 (dshProfilePatch.test.mjs, agentbayProvider.test.mjs), set from geoSkillsFor(project), which was not executed here; the pack files themselves are copied into every runtime image (deploy/runtime-dsh/Dockerfile*: /opt/evimed/skills/geo-private), so \"mounted\" holds for the skill root, not for the files on disk",
+      "test": "apps/server/test/invariants/conventionUpgrades.test.mjs",
+      "scope": "skill root (RuntimeManager.geoSkillsFor -> dshProfilePatch EVIMED_GEO_SKILLS -> agent.cordis.yml expression); pack files themselves remain copied in runtime images",
+      "evidence": "apps/server/test/invariants/conventionUpgrades.test.mjs: 100-case fast-check over audience modes and geoProjectOf outcomes (including throws failing safe to disabled)"
+    },
+    {
+      "id": "E7-X1",
+      "statement": "ledger running ⇔ kernel turn active",
+      "class": "protocol",
+      "enforcement": "convention",
+      "source": "E7",
+      "openItem": "C-03/C-04",
+      "evidence": "apps/server/test/runDeadline.test.mjs: a platform-written end stops the kernel turn (E8-13, C-05 fast-check, C-03)",
+      "counterexample": "apps/server/test/invariants/runLedgerConventions.test.mjs::E7-U3 counterexample (open): a native kernel turn reserved on a session whose dispatched run is still running makes a second running run on that session",
+      "note": "eventual only: a turn the kernel ends is seen by the monitor poll or the deadline sweep; two running ledger runs on one session (U3 witness) cannot both match one kernel turn"
+    },
+    {
+      "id": "E7-X2",
+      "statement": "every terminal run is folded into its owners",
+      "class": "protocol",
+      "enforcement": "test",
+      "source": "E7",
+      "evidence": "apps/server/test/runFinishedJobs.integration.test.mjs: sweep covers all terminal runs (chargeable and non-chargeable) in window without a finish job, skipping already-settled chargeable runs; RunFinishedJournal retries failed fold steps up to maxStepAttempts and dead-letters exhausted steps (real PostgreSQL)",
+      "note": "partial 2026-12-12: owners other than settlement and VCR (GEO programme, learning evidence, inbox) were not driven",
+      "closedItem": "C-01/C-02",
+      "test": "apps/server/test/runFinishedJobs.integration.test.mjs::E7-X2 failed fold steps retry with bounded attempts without re-running succeeded steps, and dead-letter when exhausted"
+    },
+    {
+      "id": "E7-X3",
+      "statement": "a session's unattributed usage belongs to the run active on it then",
+      "class": "protocol",
+      "enforcement": "test",
+      "source": "E7",
+      "closedItem": "C-04",
+      "test": "apps/server/test/lateUsageWindow.test.mjs::C-04 C-20 for any interleaving of runs on one session, every usage row lands on the run active at its time or on none (fast-check)",
+      "evidence": "fast-check over lateAttributionIntervals against a pointwise specification (200 run shapes), plus the sweep test that the ledger is given each run's interval",
+      "scope": "\"active\" = the latest-started living run at the row's time, else one starting within LATE_ATTRIBUTION_LEAD_MS; overlapping runs on a session are allowed (E7-U3 counterexample)"
+    },
+    {
+      "id": "E7-X4",
+      "statement": "the overlay's pending text shows until the engine writes it",
+      "class": "data",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/invariants/nativeCommitStates.test.mjs",
+      "evidence": "real overlay on PostgreSQL, every writer sequence up to length 3 (85 sequences): the page text is shown, unchanged, exactly while the commit is pending or failed, and cleared once completed",
+      "scope": "replayed and abandoned commits also clear the text the engine never wrote (executed); the statement's \"until the engine writes it\" is wider than the code"
+    },
+    {
+      "id": "E7-X5",
+      "statement": "a VCR running mark names a running run",
+      "class": "protocol",
+      "enforcement": "test",
+      "source": "E7",
+      "closedItem": "C-01",
+      "test": "apps/server/test/invariants/vcrMarkLiveness.test.mjs",
+      "evidence": "after one worker pass every running mark names a run the ledger has running (real PostgreSQL, fast-check with a pre-pass control)",
+      "scope": "eventual: between a run ending and the next pass over its study the mark names an ended run"
+    },
+    {
+      "id": "E7-C22",
+      "statement": "the order states live for an article are the unique index's set plus exactly problem, derived from one source",
+      "class": "finite",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/invariants/finiteInvariants.test.mjs",
+      "note": "C-22 settled in code by another lane (LIVE_STATES spreads GEO_ORDER_ARTICLE_LIVE_STATES and adds problem)"
+    },
+    {
+      "id": "REG-1",
+      "statement": "every code the server throws is registered (frozen backlog only shrinks)",
+      "class": "structural",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/invariants/errorCodeRegistry.test.mjs",
+      "openItem": "716 unregistered codes, frozen 2026-12-11"
+    },
+    {
+      "id": "REG-2",
+      "statement": "every registered code is spelled outside the registry (frozen backlog only shrinks)",
+      "class": "structural",
+      "enforcement": "test",
+      "source": "E7",
+      "test": "apps/server/test/invariants/errorCodeRegistry.test.mjs",
+      "openItem": "148 dead codes, frozen 2026-12-11"
+    },
+    {
+      "id": "INV-37",
+      "statement": "check states distinguish checked_clean, empty, unchecked, and unavailable, and neither checkState nor runResearchOutcome ever labels 0-claim, ungated, or 0-file runs clean",
+      "class": "data",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/checkStateAndOutcome.test.mjs",
+      "source": "Wave 2 L2/V2"
+    },
+    {
+      "id": "INV-38",
+      "statement": "numeric traceability and claim-quote verification enforce sign and p-value comparator fidelity: flipping a sign (-1.5 vs +1.5) or inequality (p<0.05 vs p>0.05) never verifies",
+      "class": "data",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/numericFidelityInvariants.test.mjs",
+      "source": "Wave 2 A1"
+    },
+    {
+      "id": "INV-39",
+      "statement": "claim-quote numeric checks enforce unit fidelity across same-dimension scales (e.g. 5 g never matches 5 mg)",
+      "class": "data",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/numericFidelityInvariants.test.mjs",
+      "source": "Wave 2 A2"
+    },
+    {
+      "id": "INV-RSI-01",
+      "statement": "dev and confirmation study families are disjoint across transitive DOI, PMID, trial, and cohort/overlap links",
+      "class": "data",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/rsiInvariants.test.mjs",
+      "source": "Wave 2 RSI"
+    },
+    {
+      "id": "INV-RSI-02",
+      "statement": "retracted, withdrawn, expression-of-concern, unchecked, or >30-day-stale sources never enter development cards or promotion counts",
+      "class": "data",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/rsiInvariants.test.mjs",
+      "source": "Wave 2 RSI"
+    },
+    {
+      "id": "INV-RSI-03",
+      "statement": "zero-case, all-skipped, or under-minimum-sample RSI/paper-gold runs never qualify or pass vacuously",
+      "class": "data",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/rsiInvariants.test.mjs",
+      "source": "Wave 2 RSI"
+    },
+    {
+      "id": "INV-RSI-04",
+      "statement": "paper-gold numeric scoring and method conformance enforce printed-precision tolerance bounds so wide intervals or string values never accept trivial answers",
+      "class": "data",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/rsiInvariants.test.mjs",
+      "source": "Wave 2 RSI"
+    },
+    {
+      "id": "INV-RSI-05",
+      "statement": "zero confirmation or hidden reference tokens leak into solver bundles or development cards",
+      "class": "structural",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/rsiInvariants.test.mjs",
+      "source": "Wave 2 RSI"
+    },
+    {
+      "id": "INV-RSI-06",
+      "statement": "offline paid RSI dispatches enforce CNY 3000 shared ceiling, CNY 200 stop floor, restricted weekday UTC windows, and fail closed on NaN or torn spend ledgers",
+      "class": "protocol",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/rsiInvariants.test.mjs",
+      "source": "Wave 2 RSI"
+    },
+    {
+      "id": "INV-RSI-07",
+      "statement": "offline RSI solver, improver, and judge roles stay model-family independent (DeepSeek solver never grades itself)",
+      "class": "structural",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/rsiInvariants.test.mjs",
+      "source": "Wave 2 RSI"
+    },
+    {
+      "id": "INV-RSI-08",
+      "statement": "no offline RSI, paper-gold, or research-knowledge lab script imports private user workspaces, KB search, medical records, or personal _lm stores",
+      "class": "structural",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/rsiInvariants.test.mjs",
+      "source": "Wave 2 RSI"
+    },
+    {
+      "id": "INV-RSI-09",
+      "statement": "signed RSI promotion bundles cover every promoted byte under Ed25519 and reject any single-byte or keyId tamper",
+      "class": "protocol",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/rsiInvariants.test.mjs",
+      "source": "Wave 2 RSI"
+    },
+    {
+      "id": "INV-RSI-10",
+      "statement": "paper-gold promotion enforces first-outcome immutability so retrying a failed publication never flips it to pass",
+      "class": "data",
+      "enforcement": "test",
+      "test": "apps/server/test/invariants/rsiInvariants.test.mjs",
+      "source": "Wave 2 RSI"
+    }
+  ]
 }

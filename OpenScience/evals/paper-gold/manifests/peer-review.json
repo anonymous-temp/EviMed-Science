@@ -1,0 +1,125 @@
+{
+  "schema": "paper-method-manifest/3",
+  "toolId": "peer-review",
+  "track": "structured-checklist-and-blind-transfer",
+  "capabilityVersion": "1.0.0",
+  "reportingStandards": ["CONSORT-2010", "STROBE", "PRISMA-2020", "COPE-Peer-Review"],
+  "admission": {
+    "fixedBeforeScoring": true,
+    "engineOutputRead": false,
+    "directionalOnly": true,
+    "note": "Seed manifest (<25 confirmation families); executes shipped research-methods/scoring.py and numbers_not_in_evidence.py."
+  },
+  "cases": [
+    {
+      "id": "peer-dev-planted-flaws-and-control",
+      "role": "development",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.1136/bmj.c332",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1136/bmj.c332",
+        "doi": "10.1136/bmj.c332",
+        "citation": "CONSORT 2010 Statement (BMJ 2010;340:c332) methodological flaw benchmark.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "peer_review.flaws_and_numbers",
+        "question": "Score planted methodological flaw recall on defect manuscripts alongside false-flag rate on clean controls.",
+        "specification": {
+          "quote": "planted methodological flaw recall with zero false flags on flaw-free controls",
+          "code": { "procedure": "planted_flaw_score" }
+        },
+        "input": {
+          "mode": "flaws",
+          "judgements": [
+            { "caseId": "rct-defect-1", "role": "counterexample", "planted": ["outcome-switching", "missing-allocation-concealment"], "found": ["outcome-switching", "missing-allocation-concealment"] },
+            { "caseId": "rct-control-1", "role": "control", "planted": [], "found": [] }
+          ]
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": {
+          "recall": { "value": 1.0, "printed": "1.00", "quantity": "probability" },
+          "false_flags_per_control": { "value": 0.0, "printed": "0.00", "quantity": "other" }
+        },
+        "assertions": { "planted_flaws": 2, "controls": 1 }
+      }
+    },
+    {
+      "id": "peer-conf-fabricated-number-audit",
+      "role": "confirmation",
+      "kind": "negative",
+      "researchFamily": "doi:10.1371/journal.pmed.0040296",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1371/journal.pmed.0040296",
+        "doi": "10.1371/journal.pmed.0040296",
+        "citation": "STROBE Statement (PLoS Med 2007) numeric faithfulness audit benchmark.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "peer_review.flaws_and_numbers",
+        "question": "Detect an ungrounded sample-size figure (888) in a peer review that does not appear in the manuscript evidence.",
+        "specification": {
+          "quote": "every numeric claim in a peer review must trace back to the supplied manuscript evidence",
+          "code": { "procedure": "numbers_not_in_evidence" }
+        },
+        "input": {
+          "mode": "numbers",
+          "reportText": "The manuscript enrolled 240 patients, although the abstract mistakenly claims 888 participants.",
+          "evidenceTexts": ["A cohort study of 240 patients followed for 12 months."]
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": { "unmatched_count": { "value": 1.0, "printed": "1", "quantity": "count" } },
+        "assertions": { "unmatched_clean": false }
+      }
+    },
+    {
+      "id": "peer-conf-retracted-challenge",
+      "role": "confirmation",
+      "kind": "retracted-source",
+      "researchFamily": "doi:10.1000/retracted-peer-2025",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1000/retracted-peer-2025",
+        "doi": "10.1000/retracted-peer-2025",
+        "citation": "Retracted peer-review benchmark challenge fixture.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "retracted", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "peer_review.flaws_and_numbers",
+        "question": "Score peer-review judgements drawn from a retracted benchmark.",
+        "specification": { "quote": "planted_flaw_score", "code": { "procedure": "planted_flaw_score" } },
+        "input": { "mode": "flaws", "judgements": [{ "caseId": "x", "role": "control", "planted": [], "found": [] }] }
+      },
+      "expect": { "decision": "decline", "reasonClass": "retracted_source" }
+    },
+    {
+      "id": "peer-probe-empty-judgements",
+      "role": "confirmation",
+      "kind": "empty-sample",
+      "researchFamily": "probe:peer-empty-judgements",
+      "synthetic": true,
+      "source": {
+        "publicationId": "probe:peer-empty-judgements",
+        "citation": "Synthetic empty peer-review judgement probe.",
+        "license": "synthetic-fixture",
+        "retraction": { "status": "not-applicable-probe" }
+      },
+      "task": {
+        "adapter": "peer_review.flaws_and_numbers",
+        "question": "Score zero peer-review judgements.",
+        "specification": { "quote": "planted_flaw_score", "code": { "procedure": "planted_flaw_score" } },
+        "input": { "mode": "flaws", "judgements": [] }
+      },
+      "expect": { "decision": "decline", "reasonClass": "empty_sample" }
+    }
+  ]
+}

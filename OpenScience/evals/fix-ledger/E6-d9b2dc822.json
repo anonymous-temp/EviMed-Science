@@ -1,0 +1,12 @@
+{
+  "id": "E6-d9b2dc822",
+  "commit": "d9b2dc822",
+  "date": "2026-10-25",
+  "subject": "fix(memory): a choice two conversations made is handed to the engine as a preference about how work is done, and the import cases hold on the lab engine",
+  "class": "model-language",
+  "source": [
+    "E6 §C sample #66"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/nativeMemoryObservations.integration.test.mjs::two different conversations make a preference of a choice; one alone never does"
+}

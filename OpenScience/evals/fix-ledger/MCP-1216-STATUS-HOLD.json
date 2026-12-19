@@ -1,0 +1,13 @@
+{
+  "id": "MCP-1216-STATUS-HOLD",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(mcp): hold a managed job's status call server-side while the job is still working",
+  "source": [
+    "Live 2026-12-15/16: a meta-analysis run issued 836 model requests (about 15M input tokens, CNY 15) polling a queued engine job with no or short waitSeconds; an ADR run polled 73 times. Each still-queued answer came back at once and cost a full model turn."
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_status_hold.py::test_a_working_answer_is_never_returned_before_the_hold_and_no_wait_outlives_its_bound",
+  "note": "Counterexample: test_counterexample_a_three_hour_queue_costs_about_ninety_turns_not_thousands (hold patched to 0 gives more than 5000 turns for a three-hour queue; with the hold at most 94). Positive controls: an ended job is answered at the read that sees it end, and hold 0 keeps the previous wait. The hold grows 30/60/90/120 s per job and stays inside the kernel's 180 s MCP tool-call timeout; notifications/cancelled releases a held call. Enumerated cases (stdlib), since hypothesis is not installed on the dev box.",
+  "class": "guard"
+}

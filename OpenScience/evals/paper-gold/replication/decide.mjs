@@ -80,7 +80,7 @@ export const LEGACY_PROMOTION_REFUSALS = Object.freeze(['promotion_report_schema
   'promotion_registration_mismatch', 'promotion_retracted_source', 'promotion_challenge_regression', 'promotion_worse_than_existing']);
 export const PROMOTION_REFUSALS = Object.freeze([...LEGACY_PROMOTION_REFUSALS, 'promotion_method_unchecked', 'promotion_method_conformance_invalid', 'promotion_registration_incomplete',
   'promotion_duplicate_research_family', 'promotion_retraction_unchecked', 'promotion_track_unknown', 'promotion_baseline_incomplete', 'promotion_probe_regression',
-  'promotion_joint_worse_than_existing']);
+  'promotion_joint_worse_than_existing', 'promotion_cost_unknown', 'promotion_retraction_label_missed']);
 export const TRACK_REFUSALS = Object.freeze(['track_worse_than_existing', 'track_joint_worse_than_existing', 'track_challenge_regression', 'track_baseline_empty', 'track_card_method_unverified']);
 const REPRODUCTION_KINDS = new Set(['reproduce', 'negative']);
 /** Retraction statuses under which a counted publication is cleared (replication.py writes these; anything else is not checked or not clear). */
@@ -112,6 +112,12 @@ const ran = (rows, id) => Boolean(rows?.[id]) && rows[id].outcome !== 'not-run';
 /** The correct share of `ids`, a case the arm did not run counting as not correct; null for no case. */
 function share(rows, ids) {
   return ids.length ? ids.filter((id) => rows?.[id]?.outcome === 'correct').length / ids.length : null;
+}
+
+/** Explicit null-safe comparison so an empty/null share never silently coerces to 0 in `<`. */
+function isShareRegression(candidateShare, baselineShare) {
+  if (candidateShare === null || baselineShare === null) return false;
+  return candidateShare < baselineShare;
 }
 
 /** A research-family identity as one study: trimmed, lower-cased (DOIs are case-insensitive), a DOI resolver prefix dropped. */
@@ -149,8 +155,8 @@ export function legacyDecision({ report, registration, verification, arm = 'veri
     const both = reproduction.filter((id) => ran(existing, id));
     // "not worse than the existing tool" read on nothing is no comparison, not a pass
     if (!both.length || (challenges.length === 0 && confirmation.some((id) => !REPRODUCTION_KINDS.has(index[id].kind)))) refusals.push('promotion_baseline_empty');
-    if (challenges.length && share(rows, challenges) < share(existing, challenges)) refusals.push('promotion_challenge_regression');
-    if (both.length && share(rows, both) < share(existing, both)) refusals.push('promotion_worse_than_existing');
+    if (challenges.length && isShareRegression(share(rows, challenges), share(existing, challenges))) refusals.push('promotion_challenge_regression');
+    if (both.length && isShareRegression(share(rows, both), share(existing, both))) refusals.push('promotion_worse_than_existing');
   }
   const validatedIds = reproduction.filter((id) => report.independent?.rows?.[id]?.status === 'agrees');
   const validated = researchPromotion(validatedIds.map((id) => ({ paper: id, publication: index[id].researchFamily, passed: rows[id]?.outcome === 'correct' })));
@@ -181,9 +187,9 @@ function registrationCheck(registration, index) {
 }
 
 /**
- * @param {{ report: any, registration: any, verification: any, arm?: string }} input
+ * @param {{ report: any, registration: any, verification: any, arm?: string, requireCostRecord?: boolean }} input
  */
-export function decidePromotion({ report, registration, verification, arm = 'verified-method' }) {
+export function decidePromotion({ report, registration, verification, arm = 'verified-method', requireCostRecord = false }) {
   const legacy = legacyDecision({ report, registration, verification, arm });
   const refusals = [...legacy.refusals];
   const index = report.caseIndex ?? {};
@@ -223,6 +229,21 @@ export function decidePromotion({ report, registration, verification, arm = 'ver
   if (retractionUnchecked.length) refusals.push('promotion_retraction_unchecked');
   const trackless = confirmation.filter((id) => typeof index[id].family !== 'string' || !index[id].family);
   if (trackless.length) refusals.push('promotion_track_unknown');
+  const retractedChallengesMissed = challenges
+    .filter((id) => index[id].kind === 'retracted-source' && rows[id]?.outcome !== 'correct')
+    .sort();
+  if (retractedChallengesMissed.length) refusals.push('promotion_retraction_label_missed');
+  const hasArmsBlock = Boolean(report.arms && typeof report.arms === 'object');
+  const armSummary = hasArmsBlock ? report.arms[arm] : undefined;
+  const armCost = armSummary?.cost;
+  const costUnknown = (requireCostRecord || hasArmsBlock) && (
+    !armCost
+    || typeof armCost.cny !== 'number'
+    || !Number.isFinite(armCost.cny)
+    || armCost.cny < 0
+    || (typeof armCost.rowsWithUnknownCost === 'number' && armCost.rowsWithUnknownCost > 0)
+  );
+  if (costUnknown) refusals.push('promotion_cost_unknown');
 
   // what the arm's executed methods were
   const methodCounts = Object.fromEntries([...METHOD_CONFORMANCE, 'absent', 'invalid'].map((value) => [value, 0]));
@@ -238,9 +259,9 @@ export function decidePromotion({ report, registration, verification, arm = 'ver
   if (compared && baselineMissing.length) refusals.push('promotion_baseline_incomplete');
   if (compared) {
     const probesBoth = probes.filter((id) => ran(baseline, id));
-    if (probesBoth.length && share(rows, probesBoth) < share(baseline, probesBoth)) refusals.push('promotion_probe_regression');
+    if (probesBoth.length && isShareRegression(share(rows, probesBoth), share(baseline, probesBoth))) refusals.push('promotion_probe_regression');
     const both = reproduction.filter((id) => ran(baseline, id));
-    if (methodChecked && both.length && jointShare(rows, both) < jointShare(baseline, both)) refusals.push('promotion_joint_worse_than_existing');
+    if (methodChecked && both.length && isShareRegression(jointShare(rows, both), jointShare(baseline, both))) refusals.push('promotion_joint_worse_than_existing');
   }
 
   // each track on its own research families
@@ -264,9 +285,9 @@ export function decidePromotion({ report, registration, verification, arm = 'ver
       const both = trackReproduction.filter((id) => ran(baseline, id));
       const challengesBoth = trackChallenges.filter((id) => ran(baseline, id));
       if (!both.length && trackReproduction.length) trackRefusals.push('track_baseline_empty');
-      if (both.length && share(rows, both) < share(baseline, both)) trackRefusals.push('track_worse_than_existing');
-      if (methodChecked && both.length && jointShare(rows, both) < jointShare(baseline, both)) trackRefusals.push('track_joint_worse_than_existing');
-      if (challengesBoth.length && share(rows, challengesBoth) < share(baseline, challengesBoth)) trackRefusals.push('track_challenge_regression');
+      if (both.length && isShareRegression(share(rows, both), share(baseline, both))) trackRefusals.push('track_worse_than_existing');
+      if (methodChecked && both.length && isShareRegression(jointShare(rows, both), jointShare(baseline, both))) trackRefusals.push('track_joint_worse_than_existing');
+      if (challengesBoth.length && isShareRegression(share(rows, challengesBoth), share(baseline, challengesBoth))) trackRefusals.push('track_challenge_regression');
     }
     tracks[track] = { reproductionCases: trackReproduction.length, challengeCases: trackChallenges.length, publications: trackJoint.attempted,
       belowPromotionMinimum: trackJoint.attempted < RESEARCH_PROMOTION_MINIMUM_PAPERS, numeric, joint: trackJoint, unverifiedCards, refusals: trackRefusals.sort(),
@@ -275,22 +296,32 @@ export function decidePromotion({ report, registration, verification, arm = 'ver
   const allRefusals = [...new Set(refusals)].sort();
   const promotableTracks = methodChecked && !allRefusals.length ? trackNames.filter((track) => tracks[track].qualifies) : [];
   const pooledWithoutTrack = (legacy.promotion.qualifies || jointPromotion.qualifies) && !trackNames.some((track) => tracks[track].joint.qualifies);
+  const comparison = comparisonEligibility({ report, arm, compared, baseline, rows, index, reproduction, trackNames, methodChecked, registrationReading,
+    duplicateResearchFamilies, baselineMissing, baselineMethodUnknown });
+  const deterministicReplicationFloorMet = promotableTracks.length > 0;
+  const eligibleSet = new Set(comparison.eligiblePopulations ?? []);
+  const productionPromotableTracks = deterministicReplicationFloorMet
+    ? promotableTracks.filter((track) => eligibleSet.has(track))
+    : [];
+  const productionPromotionEligible = deterministicReplicationFloorMet && productionPromotableTracks.length > 0;
 
   return {
-    schema: DECISION_SCHEMA, arm, qualifies: promotableTracks.length > 0, promotableTracks, refusals: allRefusals,
+    schema: DECISION_SCHEMA, arm, qualifies: deterministicReplicationFloorMet,
+    deterministicReplicationFloorMet, productionPromotionEligible, productionPromotableTracks,
+    promotableTracks, refusals: allRefusals,
     promotion: legacy.promotion, notRun: legacy.notRun, validatedReferenceView: legacy.validatedReferenceView,
     claims: { numericReproduction: legacy.promotion.qualifies, methodConformantReproduction: jointPromotion.qualifies,
-      promotableTracks, comparativeImprovement: 'not-claimed' },
+      promotableTracks, productionPromotableTracks, productionPromotionEligible, comparativeImprovement: 'not-claimed' },
     methodConformance: { version: methodChecked ? METHOD_CONFORMANCE_VERSION : (report.methodConformanceVersion ?? null), checked: methodChecked,
       executedRows: methodCounts, numericPassNotJoint: numericNotJoint, invalid, jointPromotion },
     tracks,
     pooling: { pooledWithoutTrack, note: 'the pooled reading is reported only; a track is promoted on its own research families' },
     registration: registrationReading,
-    studyIdentity: { duplicateResearchFamilies, retractionUnchecked, trackless },
+    studyIdentity: { duplicateResearchFamilies, retractionUnchecked, trackless, retractedChallengesMissed },
+    costCheck: { checked: Boolean(requireCostRecord || hasArmsBlock), unknown: costUnknown, cny: armCost?.cny ?? null, rowsWithUnknownCost: armCost?.rowsWithUnknownCost ?? null },
     baseline: compared ? { arm: BASELINE_ARM, present: Boolean(baseline), missingCases: baselineMissing, methodUnknown: baselineMethodUnknown }
       : { arm: BASELINE_ARM, present: true, isThisArm: true },
-    comparison: comparisonEligibility({ report, arm, compared, baseline, rows, index, reproduction, trackNames, methodChecked, registrationReading,
-      duplicateResearchFamilies, baselineMissing, baselineMethodUnknown }),
+    comparison,
     legacy: { schema: LEGACY_DECISION_SCHEMA, qualifies: legacy.qualifies, refusals: legacy.refusals },
     inputs: { canonicalisation: 'decide.mjs canonical sha256', report: sha(report), registration: sha(registration), verification: sha(verification ?? null) },
   };

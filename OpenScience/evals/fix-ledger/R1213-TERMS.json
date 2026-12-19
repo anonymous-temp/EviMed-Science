@@ -1,0 +1,12 @@
+{
+  "id": "R1213-TERMS",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "return empty hits for a nonempty corpus without searchable terms",
+  "class": "statistics",
+  "source": [
+    "zero mean length caused division by zero for punctuation-only records"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_retrieval.py::test_all_punctuation_records_have_no_searchable_terms"
+}

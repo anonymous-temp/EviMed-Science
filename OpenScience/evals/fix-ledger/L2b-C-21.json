@@ -1,0 +1,12 @@
+{
+  "id": "L2b-C-21",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "the capsules in force are one window read the same by every reader",
+  "class": "guard",
+  "source": [
+    "lane L2b, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/capsuleActivationProperty.test.mjs::C-21 property (pure): for any order of activations the packs in force never drop without the person turning one off"
+}

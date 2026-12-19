@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-BIB-ROR-BOUNDED",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "perf(bibliometrics): ROR lookups on a bounded pool inside a 30 s budget",
+  "source": [
+    "wave1-engines-perf.md #10: 50 serial ROR GETs, 13 s typical and 500 s if the API hangs."
+  ],
+  "kind": "property",
+  "test": "../项目代码/文献剂量分析/tests/test_pubmed_parallel.py::test_ror_budget_leaves_unanswered_names_raw_and_says_how_many",
+  "note": "8 workers with 20 ms start spacing; names not answered by the budget keep their raw form; the mapping is independent of completion order; looked_up/resolved/skipped_after_budget and fetched_at are written to search_metadata.json.",
+  "class": "concurrency"
+}

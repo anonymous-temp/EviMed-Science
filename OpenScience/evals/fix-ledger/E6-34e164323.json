@@ -1,0 +1,12 @@
+{
+  "id": "E6-34e164323",
+  "commit": "34e164323",
+  "date": "2026-10-30",
+  "subject": "fix(vcr): a person judged not eligible is listed and opens to the rule they fail; assessed studies no longer read 尚未生成",
+  "class": "empty-ok",
+  "source": [
+    "E6 §C sample #49"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrMatchingIneligible.test.mjs::everyone assessed is listed even when nobody is eligible, and the funnel is not empty"
+}

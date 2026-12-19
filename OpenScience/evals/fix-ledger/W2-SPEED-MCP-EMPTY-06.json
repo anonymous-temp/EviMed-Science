@@ -1,0 +1,14 @@
+{
+  "id": "W2-SPEED-MCP-EMPTY-06",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "Fix MCP ToolResult normalization A3/A4: classify {count:0,rows:[]} as empty rather than adapter_contract_invalid, and upgrade source-less empty success results to explicit warning with outcome.state=empty so absence of records never reads as a negative finding; also honor gateway NCBI rate-tier hint",
+  "class": "empty-ok",
+  "source": [
+    "OpenScience/runtime/mcp/evimed-research/server.py",
+    "OpenScience/runtime/mcp/evimed-research/public_sources.py"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_cancel_and_empty_contract.py::test_a3_empty_success_without_sources_cannot_pass_as_unqualified_negative_finding",
+  "note": "INV-MCP-EMPTY-NOT-NEGATIVE: empty responses without supporting sources never pass through as unqualified success findings, and empty tabular responses are recognized as empty"
+}

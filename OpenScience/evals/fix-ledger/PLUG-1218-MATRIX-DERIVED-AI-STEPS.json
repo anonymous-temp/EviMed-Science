@@ -1,0 +1,13 @@
+{
+  "id": "PLUG-1218-MATRIX-DERIVED-AI-STEPS",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(server): derive claim-matrix AI disclosure steps and claim-tool registration from capability contracts",
+  "source": [
+    "Wave 1 plug-architect audit F5/P2: evidenceCardFromResult.mjs hard-coded RESULT_AI_STEPS_BY_CAPABILITY['clinical-evidence-synthesis'] as DEFAULT_AI_STEPS for every capability, falsely attributing CES's search/screen/extract/synthesize steps to non-matrix capabilities, and run-policy.mjs registered evimed_claim_upsert/evimed_render_report unconditionally even when no offered capability declared clinical-evidence-matrix.json."
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/engineParity.test.mjs::P2 parity & derivation: RESULT_ORIGINALITY_BY_CAPABILITY keys exist in capabilities/, and resultAiSteps derives from contractUsesClaimMatrix",
+  "note": "Adds shared contractUsesClaimMatrix() in packages/domain/src/capabilityManifest.mjs (accepting both YAML produces and server AgentRegistry outputs shapes), deletes RESULT_AI_STEPS_BY_CAPABILITY/DEFAULT_AI_STEPS in apps/server/src/evidenceCardFromResult.mjs in favor of resultAiSteps() returning [] for non-matrix contracts, and gates claim-tool registration in packages/socket/plugins/run-policy.mjs on offered manifests declaring clinical-evidence-matrix.json. Covered by CES and synthetic-second-plug positive controls plus non-matrix counterexamples.",
+  "class": "provenance"
+}

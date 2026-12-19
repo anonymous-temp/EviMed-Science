@@ -1,0 +1,12 @@
+{
+  "id": "E6-52afe5b79",
+  "commit": "52afe5b79",
+  "date": "2026-11-05",
+  "subject": "fix(native-memory): consolidate memory type directories one task at a time, v0.5.3 refuses the root",
+  "class": "error-mapping",
+  "source": [
+    "E6 §C sample #23"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/nativeMemoryConsolidation.integration.test.mjs::a pass walks the memory directories that hold files, one task at a time, and a directory that fails does not stop the others"
+}

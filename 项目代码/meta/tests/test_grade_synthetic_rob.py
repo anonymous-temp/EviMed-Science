@@ -1,4 +1,5 @@
 from new_meta.agents.grade_agent import GRADEAgent
+from new_meta.core.imprecision import optimal_information_size
 from new_meta.schemas.meta_result import PooledEffect, PublicationBiasResult, StudyEffect
 from new_meta.schemas.protocol import PICO, ResearchProtocol
 from new_meta.schemas.risk_of_bias import StudyRoB
@@ -518,9 +519,11 @@ def test_grade_imprecision_uses_extracted_arm_totals_instead_of_variance_proxy(m
 
     assert imprecision.rating == "no concern"
     assert imprecision.details["total_n"] == 1000
-    assert imprecision.details["ois"] == 600
+    # W2-1: the OIS is computed from the pooled control event rate (170/500) and a 25% relative risk reduction, not
+    # a fixed 600 for every ratio.
+    assert imprecision.details["ois"] == optimal_information_size(170 / 500)
     assert "1000 participants" in imprecision.rationale
-    assert "optimal information size threshold was 600" in imprecision.rationale
+    assert f"optimal information size of {optimal_information_size(170 / 500)}" in imprecision.rationale
     assert "Total N=" not in imprecision.rationale
     assert "OIS" not in imprecision.rationale
 
@@ -602,7 +605,7 @@ def test_grade_publication_bias_is_not_downgraded_for_less_than_10_studies() -> 
 
     domain = agent._assess_publication_bias(pub_bias, pooled)
 
-    assert domain.rating == "no concern"
+    assert domain.rating == "not assessed"  # W2-1: unknown is recorded as unknown; it still costs no level
     assert "fewer than 10 studies" in domain.rationale.lower()
     assert "no downgrade was applied" in domain.rationale
 
@@ -625,7 +628,7 @@ def test_grade_publication_bias_is_not_assessable_and_costs_no_level_when_only_t
 
     domain = agent._assess_publication_bias(None, pooled)
 
-    assert domain.rating == "no concern"
+    assert domain.rating == "not assessed"  # W2-1: unknown is recorded as unknown; it still costs no level
     assert "fewer than 10 studies" in domain.rationale.lower()
     assert "no downgrade was applied" in domain.rationale
     assert "absence of publication bias is not claimed" in domain.rationale

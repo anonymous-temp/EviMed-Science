@@ -1,0 +1,13 @@
+{
+  "id": "CMD1213-SOURCE-IDENTITY",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(research): a source identifier comes from the document, never from its position in one answer, and a collision keeps both",
+  "class": "provenance",
+  "source": [
+    "Release battery 2026-12-13, comprehensive-drug-evaluation (independent review, critical; the live release makes the same class of error): evidence-snapshot.json mapped EVIMED-GUIDE:1 to a CKD guideline while the retrieval log mapped EVIMED-GUIDE:1 to a polypharmacy consensus from another tool; guideline_search fell back to the record position when the index gave no id"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_source_identity.py::test_generated_index_answers_keep_document_ids_across_calls_and_shuffles",
+  "note": "Pinned counterexample: two different guidelines at index 1 from two calls. Positive control: an index guideId keeps EVIMED-GUIDE:<guideId>. Snapshot collisions: packages/socket/test/sourceIdentity.test.mjs (all 24 observation orders)."
+}

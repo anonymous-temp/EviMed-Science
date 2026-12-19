@@ -47,44 +47,118 @@ function codeOf(value) {
 }
 
 /**
- * The journal of one run's finishing steps: which were attempted. `persist` writes the list under the job's lease and answers false
- * when the lease is gone - another process holds the job now - after which every further step is skipped (`lost`).
+ * The journal of one run's finishing steps: which succeeded and which failed (with bounded retries and dead-letter state, E7-X2).
+ * `persist` writes the state under the job's lease and answers false when the lease is gone - another process holds the job now -
+ * after which every further step is skipped (`lost`).
  */
 export class RunFinishedJournal {
-  /** @param {readonly string[]} done @param {((steps: string[]) => Promise<boolean>) | null} persist */
-  constructor(done = [], persist = null) {
+  /**
+   * @param {readonly string[]} done
+   * @param {((steps: string[], state?: { steps: string[], failed: Record<string, { attempts: number, code: string, deadLettered: boolean }> }) => Promise<boolean>) | null} persist
+   * @param {{ failed?: Record<string, { attempts?: number, code?: string, deadLettered?: boolean }>, maxStepAttempts?: number }} [options]
+   */
+  constructor(done = [], persist = null, options = {}) {
     this.done = new Set(done.filter((name) => typeof name === "string"));
     this.persist = persist;
     this.lost = false;
+    this.maxStepAttempts = Number.isSafeInteger(options?.maxStepAttempts) && /** @type {number} */ (options.maxStepAttempts) >= 1
+      ? /** @type {number} */ (options.maxStepAttempts) : 3;
+    /** @type {Record<string, { attempts: number, code: string, deadLettered: boolean }>} */
+    this.failed = {};
+    if (options?.failed && typeof options.failed === "object") {
+      for (const [name, entry] of Object.entries(options.failed)) {
+        if (!entry || typeof entry !== "object") continue;
+        const attempts = Number.isSafeInteger(entry.attempts) && /** @type {number} */ (entry.attempts) > 0 ? /** @type {number} */ (entry.attempts) : 1;
+        this.failed[name] = {
+          attempts,
+          code: typeof entry.code === "string" && entry.code ? entry.code : "run_finished_failed",
+          deadLettered: entry.deadLettered === true || attempts >= this.maxStepAttempts,
+        };
+      }
+    }
     /** Steps run by this journal, in order (for tests and the job's result). @type {string[]} */
     this.ran = [];
   }
 
-  /** Whether a step should run now: not attempted before, and this journal still owns the job. @param {string} name */
+  /** Whether a step should run now: not succeeded before, not dead-lettered, and this journal still owns the job. @param {string} name */
   due(name) {
-    return !this.lost && !this.done.has(name);
+    return !this.lost && !this.done.has(name) && this.failed[name]?.deadLettered !== true;
   }
 
-  /** Records a step as attempted. @param {string} name */
-  async mark(name) {
-    this.done.add(name);
-    this.ran.push(name);
+  /** Failed steps that still have retry attempts remaining. @returns {string[]} */
+  retryableFailures() {
+    return Object.entries(this.failed)
+      .filter(([name, entry]) => !this.done.has(name) && !entry.deadLettered)
+      .map(([name]) => name);
+  }
+
+  /** Failed steps that exhausted their bounded retry budget and entered dead-letter state. @returns {string[]} */
+  deadLetteredSteps() {
+    return Object.entries(this.failed)
+      .filter(([name, entry]) => !this.done.has(name) && entry.deadLettered)
+      .map(([name]) => name);
+  }
+
+  async #save() {
     if (!this.persist || this.lost) return;
     let kept = false;
-    try { kept = await this.persist([...this.done]); } catch { kept = false; }
+    const steps = [...this.done];
+    try { kept = await this.persist(steps, { steps, failed: structuredClone(this.failed) }); } catch { kept = false; }
     if (!kept) this.lost = true;
   }
 
+  /** Records a step as succeeded. @param {string} name */
+  async mark(name) {
+    this.done.add(name);
+    delete this.failed[name];
+    this.ran.push(name);
+    await this.#save();
+  }
+
+  /** Records a failed step attempt; promotes it to dead-letter once `maxStepAttempts` is reached. @param {string} name @param {unknown} error */
+  async recordFailure(name, error) {
+    const prev = this.failed[name]?.attempts ?? 0;
+    const attempts = prev + 1;
+    const deadLettered = attempts >= this.maxStepAttempts;
+    this.failed[name] = { attempts, code: codeOf(error), deadLettered };
+    this.ran.push(name);
+    await this.#save();
+    return this.failed[name];
+  }
+
   /**
-   * Runs one step once: skipped when the journal says it was attempted, journaled after it is (whatever its outcome).
+   * Runs one step once: skipped when the journal says it succeeded or was dead-lettered.
+   * On success it is marked done; on throw its failure attempt is recorded (not marked done) so bounded retry can re-run it.
    * @template T @param {string} name @param {() => Promise<T> | T} work @returns {Promise<T | undefined>}
    */
   async once(name, work) {
     if (!this.due(name)) return undefined;
     try {
-      return await work();
-    } finally {
+      const value = await work();
       await this.mark(name);
+      return value;
+    } catch (error) {
+      await this.recordFailure(name, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Like `once`, but isolates a throwing step so later steps still execute in this pass while scheduling bounded retry
+   * (and eventual dead-lettering) for the failed step.
+   * @template T @param {string} name @param {() => Promise<T> | T} work @param {((error: unknown) => Promise<void> | void) | null} [onError]
+   * @returns {Promise<T | undefined>}
+   */
+  async onceIsolated(name, work, onError = null) {
+    if (!this.due(name)) return undefined;
+    try {
+      const value = await work();
+      await this.mark(name);
+      return value;
+    } catch (error) {
+      await this.recordFailure(name, error);
+      if (onError) await onError(error);
+      return undefined;
     }
   }
 }
@@ -102,11 +176,13 @@ export class RunFinishedJobs {
    *   chargeable?: (project: any, run: any) => boolean,
    *   unsettledRunIds?: ((userId: string, runIds: string[]) => Promise<Set<string> | null>) | null,
    *   leaseMs?: number, takeoverDelayMs?: number, sweepWindowMs?: number, pollMs?: number, perTick?: number,
+   *   maxStepAttempts?: number, retryDelayMs?: number, maxSweepEnqueue?: number,
    *   now?: () => Date, report?: (code: string) => void,
    * }} dependencies
    */
   constructor({ jobs, complete, resolveProject, readRuns, chargeable = () => true, unsettledRunIds = null,
     leaseMs = 10 * 60_000, takeoverDelayMs = 10 * 60_000, sweepWindowMs = 2 * 86_400_000, pollMs = 15_000, perTick = 10,
+    maxStepAttempts = 3, retryDelayMs = 60_000, maxSweepEnqueue = 100,
     now = () => new Date(), report = () => {} }) {
     this.jobs = jobs;
     this.complete = complete;
@@ -119,6 +195,9 @@ export class RunFinishedJobs {
     this.sweepWindowMs = sweepWindowMs;
     this.pollMs = pollMs;
     this.perTick = perTick;
+    this.maxStepAttempts = Math.max(1, Math.trunc(maxStepAttempts));
+    this.retryDelayMs = Math.max(0, Math.trunc(retryDelayMs));
+    this.maxSweepEnqueue = Math.max(1, Math.trunc(maxSweepEnqueue));
     this.now = now;
     this.report = report;
     this.workerId = `run-finished-${randomUUID()}`;
@@ -126,7 +205,7 @@ export class RunFinishedJobs {
     this.timer = null;
     /** @type {Promise<number> | null} */
     this.running = null;
-    this.counters = { fastPath: 0, fastPathSkipped: 0, unjournaled: 0, claimFailed: 0, takenOver: 0, sweepEnqueued: 0, sweeps: 0, failures: 0 };
+    this.counters = { fastPath: 0, fastPathSkipped: 0, unjournaled: 0, claimFailed: 0, takenOver: 0, sweepEnqueued: 0, sweeps: 0, failures: 0, deadLettered: 0 };
   }
 
   /**
@@ -145,7 +224,7 @@ export class RunFinishedJobs {
     let enqueued = false;
     try {
       await this.jobs.enqueue(project.userId, RUN_FINISHED_JOB_KIND, { projectId: project.id, runId: run.id }, {
-        idempotencyKey: runFinishedKey(run.id), projectId: project.id, maxAttempts: 3,
+        idempotencyKey: runFinishedKey(run.id), projectId: project.id, maxAttempts: this.maxStepAttempts,
         runAfter: new Date(this.now().getTime() + this.takeoverDelayMs),
       });
       enqueued = true;
@@ -189,12 +268,16 @@ export class RunFinishedJobs {
     return row ? { id: row.id, userId: row.user_id, payload: row.payload, result: row.result, leaseToken: row.lease_token } : null;
   }
 
-  /** Runs one claimed job's steps under its lease and closes it. @param {any} job @param {any} project @param {any} run */
+  /** Runs one claimed job's steps under its lease and closes it (retrying failed steps up to `maxStepAttempts` and dead-lettering exhausted ones). @param {any} job @param {any} project @param {any} run */
   async #execute(job, project, run) {
-    const journal = new RunFinishedJournal(Array.isArray(job.result?.steps) ? job.result.steps : [], (steps) => this.jobs.withLease(job.userId, job.id, job.leaseToken,
-      (/** @type {any} */ client) => client.query(`UPDATE evimed_product.jobs SET result=$4::jsonb,updated_at=clock_timestamp()
-        WHERE user_id=$1 AND id=$2 AND lease_token=$3`, [job.userId, job.id, job.leaseToken, JSON.stringify({ steps })]))
-      .then((/** @type {any} */ outcome) => Boolean(outcome?.rowCount)));
+    const journal = new RunFinishedJournal(
+      Array.isArray(job.result?.steps) ? job.result.steps : [],
+      (steps, state) => this.jobs.withLease(job.userId, job.id, job.leaseToken,
+        (/** @type {any} */ client) => client.query(`UPDATE evimed_product.jobs SET result=$4::jsonb,updated_at=clock_timestamp()
+          WHERE user_id=$1 AND id=$2 AND lease_token=$3`, [job.userId, job.id, job.leaseToken, JSON.stringify(state ?? { steps })]))
+        .then((/** @type {any} */ outcome) => Boolean(outcome?.rowCount)),
+      { failed: job.result?.failed, maxStepAttempts: this.maxStepAttempts },
+    );
     const renewal = setInterval(() => {
       void this.jobs.renew(job.userId, job.id, job.leaseToken, this.leaseMs).then((/** @type {boolean} */ held) => { if (!held) journal.lost = true; },
         () => { journal.lost = true; });
@@ -202,13 +285,33 @@ export class RunFinishedJobs {
     renewal.unref?.();
     try {
       await this.complete(project, run, journal);
-      if (!journal.lost) await this.jobs.finish(job.userId, job.id, job.leaseToken, { steps: [...journal.done], runId: run.id, status: run.status });
+      if (!journal.lost) {
+        const retryable = journal.retryableFailures();
+        const deadLetters = journal.deadLetteredSteps();
+        if (retryable.length > 0) {
+          this.counters.failures += 1;
+          await this.jobs.fail(job.userId, job.id, job.leaseToken,
+            { code: "run_finished_step_failed", message: `Retrying failed finishing steps: ${retryable.join(", ")}.`, failedSteps: retryable },
+            { retry: true, delayMs: this.retryDelayMs });
+          return;
+        }
+        if (deadLetters.length > 0) this.counters.deadLettered += deadLetters.length;
+        await this.jobs.finish(job.userId, job.id, job.leaseToken, {
+          steps: [...journal.done],
+          ...(deadLetters.length > 0 ? { deadLetters, failed: journal.failed } : {}),
+          runId: run.id,
+          status: run.status,
+        });
+      }
     } catch (error) {
       this.counters.failures += 1;
+      const deadLetters = journal.deadLetteredSteps();
+      if (deadLetters.length > 0) this.counters.deadLettered += deadLetters.length;
       this.report(codeOf(error));
       if (!journal.lost) {
-        await this.jobs.fail(job.userId, job.id, job.leaseToken, { code: codeOf(error), message: "The run's finishing steps did not complete." },
-          { retry: true, delayMs: 60_000 }).catch(() => {});
+        await this.jobs.fail(job.userId, job.id, job.leaseToken,
+          { code: codeOf(error), message: "The run's finishing steps did not complete.", ...(deadLetters.length > 0 ? { deadLetters } : {}) },
+          { retry: true, delayMs: this.retryDelayMs }).catch(() => {});
       }
       throw error;
     } finally {
@@ -262,40 +365,51 @@ export class RunFinishedJobs {
   }
 
   /**
-   * Enqueues the finish job of every terminal chargeable run, inside the window, that has no settlement row and no finish job (C-02).
-   * A run that finished less than the takeover delay ago is left to its fast path. Only where a settlement row is evidence: with no
-   * `unsettledRunIds` (the credits service is not settling) nothing is enqueued.
+   * Enqueues the finish job of every terminal run (chargeable AND non-chargeable, E7-X2), inside the window, that has no
+   * finish job yet — skipping already-settled chargeable runs when `unsettledRunIds` confirms they were settled prior to
+   * durable finish jobs. Bounded per sweep by `maxSweepEnqueue`.
    * @param {readonly any[]} projects
    * @returns {Promise<{ candidates: number, enqueued: number }>}
    */
   async sweep(projects) {
     this.counters.sweeps += 1;
-    if (!this.jobs || !this.unsettledRunIds) return { candidates: 0, enqueued: 0 };
+    if (!this.jobs) return { candidates: 0, enqueued: 0 };
     const nowMs = this.now().getTime();
     let candidates = 0;
     let enqueued = 0;
     for (const project of projects) {
+      if (enqueued >= this.maxSweepEnqueue) break;
       /** @type {any[]} */
       let runs;
       try { runs = await this.readRuns(project); } catch { continue; }
       const due = runs.filter((run) => {
-        if (!TERMINAL.has(String(run?.status)) || !this.chargeable(project, run)) return false;
+        if (!TERMINAL.has(String(run?.status))) return false;
         const finished = Date.parse(String(run.finishedAt ?? ""));
         return Number.isFinite(finished) && finished <= nowMs - this.takeoverDelayMs && finished >= nowMs - this.sweepWindowMs;
       });
       if (!due.length) continue;
-      const unsettled = await this.unsettledRunIds(project.userId, due.map((run) => run.id)).catch(() => null);
-      if (!unsettled?.size) continue;
-      const keys = due.filter((run) => unsettled.has(run.id)).map((run) => runFinishedKey(run.id));
+      /** @type {Set<string> | null} */
+      let unsettled = null;
+      const chargeableDue = due.filter((run) => this.chargeable(project, run));
+      if (this.unsettledRunIds && chargeableDue.length) {
+        unsettled = await this.unsettledRunIds(project.userId, chargeableDue.map((run) => run.id)).catch(() => null);
+      }
+      const eligible = due.filter((run) => {
+        if (this.chargeable(project, run) && unsettled !== null && !unsettled.has(run.id)) return false;
+        return true;
+      });
+      if (!eligible.length) continue;
+      const keys = eligible.map((run) => runFinishedKey(run.id));
       candidates += keys.length;
       const known = await this.#knownKeys(project.userId, keys).catch(() => null);
       if (!known) continue;
-      for (const run of due) {
+      for (const run of eligible) {
+        if (enqueued >= this.maxSweepEnqueue) break;
         const key = runFinishedKey(run.id);
-        if (!unsettled.has(run.id) || known.has(key)) continue;
+        if (known.has(key)) continue;
         try {
           await this.jobs.enqueue(project.userId, RUN_FINISHED_JOB_KIND, { projectId: project.id, runId: run.id }, {
-            idempotencyKey: key, projectId: project.id, maxAttempts: 3,
+            idempotencyKey: key, projectId: project.id, maxAttempts: this.maxStepAttempts,
           });
           enqueued += 1;
         } catch (error) { this.report(codeOf(error)); }
@@ -345,7 +459,8 @@ export function runLifecycleMetricFamilies(runs, finished) {
     families.push({ name: "open_science_run_finished_jobs_total", help: "The durable finish of runs: fast paths run, skipped (held elsewhere or done), run unjournaled (job ledger unreachable), left to the worker (enqueued, claim failed), taken over after a dead process, enqueued by the sweep, failed.", type: "counter",
       series: [["fast_path", finished.counters.fastPath], ["fast_path_skipped", finished.counters.fastPathSkipped], ["unjournaled", finished.counters.unjournaled],
         ["claim_failed", finished.counters.claimFailed],
-        ["taken_over", finished.counters.takenOver], ["sweep_enqueued", finished.counters.sweepEnqueued], ["failed", finished.counters.failures]]
+        ["taken_over", finished.counters.takenOver], ["sweep_enqueued", finished.counters.sweepEnqueued],
+        ["failed", finished.counters.failures], ["dead_lettered", finished.counters.deadLettered]]
         .map(([event, value]) => ({ labels: { event: String(event) }, value: Number(value) || 0 })) });
   }
   return families;

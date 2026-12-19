@@ -10,6 +10,11 @@ from pathlib import Path
 
 import pandas as pd
 
+from bibliometric.cleaning.normalizer import (
+    DEFAULT_AUTHOR_NORMALIZATION,
+    cleaning_methods_summary,
+    describe_author_normalization,
+)
 from bibliometric.report.results_sections import (
     _next_table,
     _results_bib_laws,
@@ -33,11 +38,21 @@ def generate_report(
     networks: dict,
     output_dir: str,
     lang: str = "en",
+    methods: dict | None = None,
 ) -> str:
     """Generate publication-grade Markdown analysis report.
     lang: 'en' (default) | 'zh' (Chinese output)
     """
-    ctx = _build_context(query, date_from, date_to, articles, stats, networks, output_dir)
+    ctx = _build_context(
+        query,
+        date_from,
+        date_to,
+        articles,
+        stats,
+        networks,
+        output_dir,
+        methods=methods,
+    )
     ctx["lang"] = lang
 
     sections = [
@@ -68,7 +83,7 @@ def generate_report(
     return str(path)
 
 
-def _build_context(query, date_from, date_to, articles, stats, networks, output_dir):
+def _build_context(query, date_from, date_to, articles, stats, networks, output_dir, methods: dict | None = None):
     """Build a context dict for all report sections."""
     years = sorted(set(a.get("year", "") for a in articles if a.get("year")))
     journals = set()
@@ -91,6 +106,7 @@ def _build_context(query, date_from, date_to, articles, stats, networks, output_
     max_records_cfg = 0
     search_sort = ""
     search_strategy = {}
+    methods_meta = {}
     try:
         import json
         meta_path = Path(output_dir) / "data" / "search_metadata.json"
@@ -102,8 +118,13 @@ def _build_context(query, date_from, date_to, articles, stats, networks, output_
             max_records_cfg = meta.get("max_records", 0)
             search_sort = meta.get("esearch_sort", "")
             search_strategy = meta.get("search_strategy", {})
+            methods_meta = meta.get("methods", {}) or {}
     except Exception:
         pass
+    if methods:
+        methods_meta = {**methods_meta, **methods}
+    if not methods_meta.get("cleaning"):
+        methods_meta = {**methods_meta, "cleaning": cleaning_methods_summary()}
 
     search_year_range = f"{date_from or 'inception'}–{date_to or 'present'}"
     observed_year_range = f"{years[0]}–{years[-1]}" if years else search_year_range
@@ -121,6 +142,7 @@ def _build_context(query, date_from, date_to, articles, stats, networks, output_
         "max_records": max_records_cfg,
         "search_sort": search_sort,
         "search_strategy": search_strategy,
+        "methods": methods_meta,
         "years": years,
         "year_range": observed_year_range,
         "search_year_range": search_year_range,
@@ -342,6 +364,16 @@ def _introduction(ctx):
     return heading + fallback
 
 
+def _author_normalization_text(ctx: dict, lang: str) -> str:
+    cleaning = (ctx.get("methods") or {}).get("cleaning") or {}
+    author_norm = cleaning.get("author_normalization") or {}
+    key = "description_zh" if lang == "zh" else "description_en"
+    if isinstance(author_norm.get(key), str) and author_norm[key].strip():
+        return author_norm[key].strip()
+    mode = author_norm.get("mode") or DEFAULT_AUTHOR_NORMALIZATION
+    return describe_author_normalization(mode, lang)
+
+
 def _methods(ctx):
     n = ctx["n"]
     strategy = ctx.get("search_strategy", {})
@@ -413,8 +445,9 @@ def _methods(ctx):
         lines.append("- 述评、评论、信件、勘误等非研究性文献\n")
 
         lines.append("### 2.3 数据处理\n")
+        author_norm_zh = _author_normalization_text(ctx, "zh")
         lines.append(
-            "从PubMed XML格式解析文献记录，作者姓名规范化为「姓 名字首字母」格式，"
+            f"从PubMed XML格式解析文献记录，{author_norm_zh}，"
             "通过模式匹配提取机构信息，合并MeSH主题词与作者自定义关键词，"
             "并剔除「Humans」、「Male」、「Female」等无信息量的人口学限定词，"
             "通过PMID和标准化标题进行去重处理。"
@@ -442,7 +475,12 @@ def _methods(ctx):
         lines.append("- **聚类质量：** 模块度Q（Newman, 2006）和平均轮廓系数评估聚类效果（轮廓系数基于节点共现向量的 1−余弦相似度距离，Rousseeuw, 1987）")
         lines.append("- **爆发词检测：** Kleinberg自动机爆发检测算法（Kleinberg, 2003），逐年（含零记录年份）识别频率突增的关键词；爆发强度为爆发区间内相对基线状态节省的代价之和")
         lines.append("- **前沿识别：** 综合评分（近期占比比35%（关键词近期占比÷全部文献近期占比）、爆发强度25%、新颖性25%、网络中心性15%），各指标最小-最大归一化；新颖性定义为关键词首次出现时间在研究期内的相对位置（最近出现得分最高）")
-        lines.append("- **文献计量定律：** 采用对数线性回归（log-log OLS）验证三项定律：①洛特卡定律——以作者发文量分布拟合幂律，指数≈2.0且R²>0.8视为符合；②布拉德福定律——将期刊按发文量降序排列并划分为三个等文献量区，计算区间期刊数比值（布拉德福乘数）；③齐普夫定律——以关键词频率-排名对数回归，指数≈1.0且R²>0.8视为符合（Lotka, 1926; Bradford, 1934; Zipf, 1949）\n")
+        lines.append(
+            "- **文献计量定律：** ①洛特卡定律——离散幂律最大似然估计指数，附自助法 95% 区间、Kolmogorov–Smirnov 距离和参数自助法 p 值（Clauset 等，2009）；作者数少于 50 时不检验；未能拒绝不表述为“符合”；"
+            "②布拉德福定律——将期刊按发文量降序排列并划分为三个等文献量区，计算区间期刊数比值（布拉德福乘数）（描述性）；"
+            "③齐普夫定律——关键词频率-排名对数回归斜率（描述性；R² 不是拟合优度检验）（Lotka, 1926; Bradford, 1934; Zipf, 1949）\n"
+            "- **发文趋势：** 仅依据以 PubMed 同年总收录量为对数偏移量的拟类泊松回归陈述方向；报告年均变化百分比及其 95% CI，区间不含 0 时才称上升或下降\n"
+        )
     else:
         lines = [
             "## 2. Methods\n",
@@ -497,9 +535,10 @@ def _methods(ctx):
         lines.append("- Non-research articles (editorials, commentaries, letters, errata)\n")
 
         lines.append("### 2.3 Data Processing\n")
+        author_norm_en = _author_normalization_text(ctx, "en")
         lines.append(
-            "Records were parsed from PubMed XML format. Author names were normalized "
-            "to \"LastName Initials\" format. Institutional affiliations were extracted "
+            f"Records were parsed from PubMed XML format. {author_norm_en}. "
+            "Institutional affiliations were extracted "
             "using pattern matching. Keywords were merged from both MeSH descriptors "
             "and author-supplied keywords, with non-informative terms (demographic "
             "qualifiers such as \"Humans\", \"Male\", \"Female\") removed. "
@@ -558,11 +597,14 @@ def _methods(ctx):
             "concept entered the literature"
         )
         lines.append(
-            "- **Bibliometric laws:** Three laws were tested via log-log OLS regression: "
-            "① Lotka's Law — power-law fit of author productivity distribution (conforms if exponent ≈ 2.0 and R² > 0.8); "
-            "② Bradford's Law — journals ranked by output and divided into three equal-article zones, with the Bradford multiplier (Zone 2 / Zone 1 journal count) quantifying scatter; "
-            "③ Zipf's Law — frequency-rank log regression of keywords (conforms if exponent ≈ 1.0 and R² > 0.8) "
+            "- **Bibliometric laws:** "
+            "① Lotka's Law — discrete power-law maximum-likelihood exponent with a bootstrap interval, Kolmogorov–Smirnov distance and parametric-bootstrap p-value (Clauset et al., 2009); "
+            "not tested below 50 authors; a failure to reject is not reported as conformity; "
+            "② Bradford's Law — journals ranked by output and divided into three equal-article zones, with the Bradford multiplier (Zone 2 / Zone 1 journal count) quantifying scatter (descriptive); "
+            "③ Zipf's Law — frequency-rank log-log slope of keywords (descriptive; R² is not a goodness-of-fit test) "
             "(Lotka, 1926; Bradford, 1934; Zipf, 1949)\n"
+            "- **Publication trend:** a direction is stated only from a quasi-Poisson regression of annual counts with a log offset of PubMed's own annual record count; "
+            "the annual percent change is reported with its 95% CI and read as rising or falling only when the interval excludes 0\n"
         )
 
     return "\n".join(lines)
@@ -801,8 +843,21 @@ def _conclusion(ctx):
 
 
 def _limitations(ctx):
-    """Limitations are now inside Discussion. Return empty."""
-    return ""
+    """Limitations are inside Discussion; this only labels narrative text the model did not write."""
+    generation = (ctx.get("stats") or {}).get("narrative_generation") or {}
+    sections = generation.get("template_sections") or []
+    if not sections:
+        return ""
+    names = ", ".join(sections)
+    if ctx.get("lang") == "zh":
+        return (
+            "> 说明:本报告中下列叙述段落由确定性模板依据上文数据生成,并非模型撰写的解读"
+            f"(模型调用未完成):{names}。"
+        )
+    return (
+        "> Note: the following narrative sections were generated by deterministic templates "
+        f"from the data above, not written by the model (the model call did not complete): {names}."
+    )
 
 
 _METHODOLOGY_REFS = [

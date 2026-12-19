@@ -1,0 +1,12 @@
+{
+  "id": "E6-d30ffc071",
+  "commit": "d30ffc071",
+  "date": "2026-09-28",
+  "subject": "fix(gate): a manifest's citationsResolvable runs in the run's gate too",
+  "class": "registry",
+  "source": [
+    "E6 §C sample #160"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/citedSources.test.mjs::the run-side gate now raises the check the control plane used to raise alone"
+}

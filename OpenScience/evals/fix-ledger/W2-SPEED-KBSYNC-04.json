@@ -1,0 +1,13 @@
+{
+  "id": "W2-SPEED-KBSYNC-04",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "Add BigInt stat-manifest diff skip to syncKnowledgeBase so unchanged follow-up dispatches skip storage mutation lock and disk rm/rewrite",
+  "class": "cache",
+  "source": [
+    "OpenScience/apps/server/src/researchContext.mjs"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/speed100xProperties.test.mjs::syncKnowledgeBase skips rewriting unchanged files but resyncs immediately on source edit or destination tamper",
+  "note": "INV-KBSYNC-IDEMPOTENT-SKIP: unchanged knowledge-base sync skips rewriting destination files while any source edit, deletion, symlink, or destination tamper triggers full atomic resync"
+}

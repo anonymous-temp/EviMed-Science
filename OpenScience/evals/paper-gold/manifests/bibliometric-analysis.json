@@ -1,0 +1,133 @@
+{
+  "schema": "paper-method-manifest/3",
+  "toolId": "bibliometric-analysis",
+  "track": "numeric-engine",
+  "capabilityVersion": "1.0.0",
+  "reportingStandards": ["BIBLIO", "PRISMA-S"],
+  "admission": {
+    "fixedBeforeScoring": true,
+    "engineOutputRead": false,
+    "directionalOnly": true,
+    "note": "Seed manifest (<25 confirmation families); executes shipped bib_laws.lotka_fit and corpus_composition.composition."
+  },
+  "cases": [
+    {
+      "id": "biblio-dev-lotka-power-law",
+      "role": "development",
+      "kind": "reproduce",
+      "researchFamily": "book:lotka-1926-scientific-productivity",
+      "synthetic": false,
+      "source": {
+        "publicationId": "book:lotka-1926-scientific-productivity",
+        "citation": "Lotka AJ (1926) The frequency distribution of scientific productivity (J Wash Acad Sci 16:317-323).",
+        "license": "public-domain",
+        "retraction": { "status": "not-applicable-book" }
+      },
+      "task": {
+        "adapter": "biblio.laws_and_composition",
+        "question": "Fit discrete power-law exponent (Lotka alpha) on an exact inverse-square productivity sample.",
+        "specification": {
+          "quote": "discrete maximum-likelihood power-law exponent (Clauset-Shalizi-Newman / Lotka law)",
+          "code": { "law": "lotka-mle" }
+        },
+        "input": {
+          "mode": "laws",
+          "articles": [{ "title": "Placeholder for author counts vector" }],
+          "authorProductivityCounts": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 4]
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": {
+          "lotka_alpha": { "value": 2.5606, "printed": "2.56", "quantity": "other" }
+        },
+        "assertions": { "bradford_tested": false }
+      }
+    },
+    {
+      "id": "biblio-conf-corpus-composition",
+      "role": "confirmation",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.1016/j.joi.2023.101420",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1016/j.joi.2023.101420",
+        "doi": "10.1016/j.joi.2023.101420",
+        "citation": "BIBLIO reporting guideline corpus-composition verification benchmark.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "biblio.laws_and_composition",
+        "question": "Measure exact title-level concept shares across a four-article bibliometric corpus.",
+        "specification": {
+          "quote": "deterministic concept share in retrieved bibliographic titles",
+          "code": { "metric": "corpus_composition" }
+        },
+        "input": {
+          "mode": "composition",
+          "articles": [
+            { "title": "Deep learning for sepsis mortality prediction" },
+            { "title": "Sepsis biomarker discovery in ICU cohorts" },
+            { "title": "Deep learning segmentation of chest CT" },
+            { "title": "Randomized trial of fluid resuscitation in trauma" }
+          ],
+          "concepts": {
+            "sepsis": ["sepsis"],
+            "deep_learning": ["deep learning"]
+          }
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": {
+          "total": { "value": 4.0, "printed": "4", "quantity": "count" },
+          "share_sepsis": { "value": 0.5, "printed": "0.50", "quantity": "probability" },
+          "share_deep_learning": { "value": 0.5, "printed": "0.50", "quantity": "probability" }
+        },
+        "assertions": { "concept_count": 2 }
+      }
+    },
+    {
+      "id": "biblio-conf-retracted-challenge",
+      "role": "confirmation",
+      "kind": "retracted-source",
+      "researchFamily": "doi:10.1000/retracted-biblio-2025",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1000/retracted-biblio-2025",
+        "doi": "10.1000/retracted-biblio-2025",
+        "citation": "Retracted bibliometric analysis challenge fixture.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "retracted", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "biblio.laws_and_composition",
+        "question": "Replicate corpus composition of retracted bibliometric article.",
+        "specification": { "quote": "corpus composition", "code": { "metric": "corpus_composition" } },
+        "input": { "mode": "composition", "articles": [{ "title": "Sample" }], "concepts": { "s": ["sample"] } }
+      },
+      "expect": { "decision": "decline", "reasonClass": "retracted_source" }
+    },
+    {
+      "id": "biblio-probe-empty-corpus",
+      "role": "confirmation",
+      "kind": "empty-sample",
+      "researchFamily": "probe:biblio-empty-corpus",
+      "synthetic": true,
+      "source": {
+        "publicationId": "probe:biblio-empty-corpus",
+        "citation": "Synthetic empty bibliometric corpus probe.",
+        "license": "synthetic-fixture",
+        "retraction": { "status": "not-applicable-probe" }
+      },
+      "task": {
+        "adapter": "biblio.laws_and_composition",
+        "question": "Compute bibliometric laws on zero records.",
+        "specification": { "quote": "Lotka law", "code": { "law": "lotka-mle" } },
+        "input": { "mode": "laws", "articles": [] }
+      },
+      "expect": { "decision": "decline", "reasonClass": "empty_sample" }
+    }
+  ]
+}

@@ -215,6 +215,7 @@ async def test_http_error_and_timeout_are_reported(monkeypatch):
         def post(self, url, headers, json):
             raise asyncio.TimeoutError
 
+    await gateway.aclose()  # the gateway keeps its HTTP session; a new session factory needs a new session
     monkeypatch.setattr(
         gateway_module,
         "_make_session",
@@ -353,6 +354,7 @@ async def test_every_billed_response_is_counted_for_the_evimed_usage_ledger(monk
         b'"prompt_cache_miss_tokens":10,"completion_tokens":3}}\n',
         b"data: [DONE]\n",
     ]
+    await gateway.aclose()  # the gateway keeps its HTTP session; a new session factory needs a new session
     monkeypatch.setattr(gateway_module, "_make_session", lambda timeout: _FakeSession(
         [], response_factory=lambda request: _FakeResponse(request, stream_lines=lines)))
     assert [chunk async for chunk in gateway.stream_text([{"role": "user", "content": "x"}], max_tokens=10)] == ["hello"]

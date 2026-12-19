@@ -60,10 +60,14 @@ other module's output as it is.
 ## What the report states, and from where
 
 - The query, the database, the retrieval date, the record count and the cleaning
-  rules are the engine's, copied from its result. So are the deduplication key,
-  the counting unit (records, authorships, distinct name strings), the network
-  thresholds, any sampling rule and the clustering seed: a rerun on the same
-  records needs them, and the report gives them in its methods.
+  rules are the engine's, copied from its result (`methods` in `result.json` and
+  `data/search_metadata.json`, plus `report.md`). State the engine's applied
+  author-name normalization rule from its human-readable description (for example,
+  whether full given names are kept or reduced to initials and whether
+  disambiguation is applied), along with the deduplication key, the counting
+  unit (records, authorships, distinct name strings), the network thresholds,
+  any sampling rule and the clustering seed; never write or assume a
+  normalization rule from memory.
 - Each concept's search field is read from the query as sent: a term tagged
   `[ti]` was required in the title, `[tiab]` in title or abstract. Describe the
   corpus by those tags, never by what the topic implies.
@@ -84,6 +88,25 @@ other module's output as it is.
 - A trend or share is read from the table it comes from. A direction word
   (rising, falling, steadily, monotonic) is a claim about that table's rows: write
   it only when the rows show it, and otherwise give the figures.
+- The publication trend's direction comes from `data/growth_model.json`
+  (`growth_model` in the report), not from comparing counts: the annual percent
+  change relative to PubMed's own annual output, with its 95% CI. Write
+  "rising" or "falling" only when `trend` says so (the whole interval is on one
+  side of 0); `no_clear_trend` is "no clear trend", and `not_tested` is "not
+  tested". When `normalization` is `none` PubMed's totals were unreachable: the
+  change is a raw count change that indexing growth alone can produce, and the
+  sentence says so. Never turn raw counts into a growth rate of your own.
+- Lotka's Law is a goodness-of-fit result in `stats.bib_laws.lotka` (`gof`):
+  the discrete power-law exponent with its bootstrap interval, the KS distance
+  and the bootstrap p. `rejected` and `not_rejected` are the only verdicts, and
+  `not_rejected` is never "conforms" or "proves the law". `not_tested`
+  (fewer than 50 authors) carries no exponent: say it was not tested. The
+  exponent depends on the author-normalisation mode the result names. Bradford
+  and Zipf are descriptive; neither earns a conformity verdict.
+- A result's narrative sections can be deterministic templates when the model
+  call failed (`data/narrative_generation.json`, the `narrative` module in the
+  result, and a note at the end of `report.md`). Say which sections those are;
+  never present a template section as model-written interpretation.
 - A trend word that covers several series ("all rose together") holds for
   every one of them; check each series' first and last complete-year values.
 - A measure the engine did not compute (a burst, a frontier ranking, a

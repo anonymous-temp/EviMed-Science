@@ -1,0 +1,13 @@
+{
+  "id": "CMD1213-KNOWLEDGE-PUBLICATION-NOTICES",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(knowledge): the snapshot follows PubMed corrections and retractions of the articles it was built from",
+  "class": "provenance",
+  "source": [
+    "Lab rule: check corrections and retractions; the 2026-12-13 knowledge snapshot (211,568 objects from 13,083 articles) had no check. PubMed EFetch on 2026-12-14 (66 requests, all 13,083 PMIDs) found erratum PMID 43179737 for PMID 42424703 (PMC13380497), which contributes to 22 objects; no retraction or expression of concern"
+  ],
+  "kind": "property",
+  "test": "evals/research-knowledge/test_corrections.py::test_all_contributing_reports_determine_bundle_status",
+  "note": "Pinned counterexample: a retracted article that contributes an exact variant to a condensed object whose displayed quote comes from another article; the object is excluded. Positive controls: a corrected article keeps its objects with sourceStatus; a disjoint object stays; a zero-notice build keeps the snapshot bytes."
+}

@@ -7,7 +7,7 @@
     "速效救心丸",
     "Suxiao Jiuxin Wan"
   ],
-  "routingEntitiesNote": "High-risk medicines whose plain mention (with an evidence/analysis intent) routes an open-domain question to clinical-evidence-synthesis, so these safety rules are actually applied. specialistRouting.mjs reads this list; add a medicine here to bring its questions under the clinical gate.",
+  "routingEntitiesNote": "Closed vocabulary of high-risk medicines used by packages/domain/src/safetyRules.mjs (clinicalContentTriggerPattern) and passed to specialistClassifier via safetyMedicineNamed (specialistRouting.mjs) as a classifier signal; no standalone regex router exists.",
   "highRiskEntities": [
     "硝酸甘油",
     "Nitroglycerin",

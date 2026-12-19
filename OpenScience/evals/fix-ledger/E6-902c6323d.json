@@ -1,0 +1,12 @@
+{
+  "id": "E6-902c6323d",
+  "commit": "902c6323d",
+  "date": "2026-10-18",
+  "subject": "fix(memory): an account that is gone is on no engine, so a turn commit that fires after its deletion commits nothing and logs nothing",
+  "class": "tenancy",
+  "source": [
+    "E6 §E #3"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/nativeTurnCommit.integration.test.mjs::an account deleted while its turn's commit waited commits nothing, writes nothing and reports nothing"
+}

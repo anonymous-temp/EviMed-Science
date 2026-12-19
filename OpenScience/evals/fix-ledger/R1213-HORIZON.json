@@ -1,0 +1,12 @@
+{
+  "id": "R1213-HORIZON",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "check the time of both effect and baseline before describing a derived risk difference",
+  "class": "statistics",
+  "source": [
+    "matching only the baseline hid a six-month effect applied at 24 months"
+  ],
+  "kind": "property",
+  "test": "evals/clinical-methods/test_claim_context.py::test_the_matching_input_cannot_hide_the_other_horizon"
+}

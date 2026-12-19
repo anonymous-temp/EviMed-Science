@@ -1,0 +1,13 @@
+{
+  "id": "E6-25a0ca649",
+  "commit": "25a0ca649",
+  "date": "2026-10-18",
+  "subject": "fix(memory): a follow-up is what the person says is open, never the assistant's open questions; K12 checks for them",
+  "class": "model-language",
+  "source": [
+    "E6 §C sample #96"
+  ],
+  "kind": "eval",
+  "eval": "evals/memory-policy/cases.json#K12-researcher-project-shape",
+  "note": "the case's `never` list holds the assistant's open questions (TTR, INR, ITT …) out of the person's follow-ups"
+}

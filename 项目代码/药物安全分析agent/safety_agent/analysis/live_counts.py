@@ -35,13 +35,31 @@ mid-run) is reported as inconsistent and dropped, never clamped.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from safety_agent.signals import ContingencyTable2x2, build_table_from_counts
 
 Count = Callable[[str | None], Awaitable[int]]
+
+
+async def gather_all(*awaitables: Awaitable[Any]) -> list[Any]:
+    """``asyncio.gather`` that cancels its siblings when one fails.
+
+    Plain ``gather`` leaves the other requests running after the first error,
+    still spending openFDA quota for an answer nobody will read. The first
+    exception is raised once every sibling has stopped.
+    """
+    tasks = [asyncio.ensure_future(item) for item in awaitables]
+    try:
+        return list(await asyncio.gather(*tasks))
+    except BaseException:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
 
 
 @dataclass(frozen=True)
@@ -80,17 +98,22 @@ class LiveUniverse:
         window at all (not a MedDRA PT as spelled): a row there would be
         zero-cell-corrected into ROR = d/b, which reads as an enormous signal.
         """
-        joint = await count(f"({self.drug_search}) AND ({reaction_clause})")
-        event_background = await count(self.event_search(reaction_clause))
+        # The two (three, when the windows differ) counts are independent reads: one
+        # round trip instead of two or three. A reaction with no report at all makes
+        # the third count wasted, which is the rare case.
+        requests = [
+            count(f"({self.drug_search}) AND ({reaction_clause})"),
+            count(self.event_search(reaction_clause)),
+        ]
+        if self.windows_differ:
+            requests.append(count(f"({self.background_drug_search}) AND ({reaction_clause})"))
+        joint, event_background, *drug_event = await gather_all(*requests)
         if event_background == 0:
             return None, 0
         if not self.windows_differ:
             event_total = event_background
         else:
-            drug_event_background = await count(
-                f"({self.background_drug_search}) AND ({reaction_clause})"
-            )
-            event_total = event_background - drug_event_background + joint
+            event_total = event_background - drug_event[0] + joint
         return build_table_from_counts(joint, self.drug_total, event_total, self.n), event_background
 
     async def within(self, count: Count, clause: str) -> "LiveUniverse":
@@ -199,11 +222,21 @@ async def build_live_universe(
     drug_total: int,
     background_search: str | None,
     background_drug_search: str | None,
+    grand_total: int | None = None,
 ) -> LiveUniverse:
-    """Count the run-wide cells once: N, and the drug's own background reports."""
-    grand_total = await count(background_search)
+    """Count the run-wide cells once: N, and the drug's own background reports.
+
+    The two counts are independent and read together; a caller that already
+    holds the background total passes it as ``grand_total``.
+    """
     if background_drug_search is None:
+        if grand_total is None:
+            grand_total = await count(background_search)
         background_drug_total = drug_total
+    elif grand_total is None:
+        grand_total, background_drug_total = await gather_all(
+            count(background_search), count(background_drug_search)
+        )
     else:
         background_drug_total = await count(background_drug_search)
     return LiveUniverse(

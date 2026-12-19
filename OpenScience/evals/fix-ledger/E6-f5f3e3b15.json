@@ -1,0 +1,12 @@
+{
+  "id": "E6-f5f3e3b15",
+  "commit": "f5f3e3b15",
+  "date": "2026-10-25",
+  "subject": "fix(frontier-persistence): the topics DDL comment carries no backticks, so the template literal it sits in parses",
+  "class": "migration",
+  "source": [
+    "E6 §C sample #75"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-f5f3e3b15 every persistence module parses: a backtick inside DDL held in a template literal cannot end it"
+}

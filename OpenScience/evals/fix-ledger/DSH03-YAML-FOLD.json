@@ -1,0 +1,13 @@
+{
+  "id": "DSH03-YAML-FOLD",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(ops): read wrapped inline scalars in native profile dumps",
+  "class": "parsing",
+  "source": [
+    "The 0.3 CLI wraps long tagged expressions in the rendered profile. The row scanner rejected their continuations."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/kernelDefaults.test.mjs::wrapped scalar values match one-line dumps without absorbing adjacent keys",
+  "note": "Both sequence and mapping values retain the same text. Unexpected nested keys still fail the scan."
+}

@@ -1,0 +1,12 @@
+{
+  "id": "E6-142423e26",
+  "commit": "142423e26",
+  "date": "2026-09-06",
+  "subject": "fix: preserve advisory parity and bounded topic contract integrity",
+  "class": "registry",
+  "source": [
+    "E6 §C sample #193"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/researchTopicPortfolio.test.mjs::deep optional context cannot escape the topic advisory validator"
+}

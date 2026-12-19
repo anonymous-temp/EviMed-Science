@@ -1,0 +1,12 @@
+{
+  "id": "W2-E7-B2-data-plane-disjointness",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(vcr): reject runtime-mounted segments and compute dataDir/mount-root disjointness in assertDataPlaneRoot",
+  "class": "guard",
+  "source": [
+    "Wave 2 Lane 4 invariants-prover"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/invariants/vcrBoundaryInvariants.test.mjs::E7-B2 VCR data plane root is strictly disjoint from every runtime mount source across generated projects and configs (fast-check)"
+}

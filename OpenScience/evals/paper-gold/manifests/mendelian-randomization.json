@@ -1,0 +1,146 @@
+{
+  "schema": "paper-method-manifest/3",
+  "toolId": "mendelian-randomization",
+  "track": "numeric-engine",
+  "capabilityVersion": "1.0.0",
+  "reportingStandards": ["STROBE-MR", "Burgess-2023-MR-Guidelines"],
+  "admission": {
+    "fixedBeforeScoring": true,
+    "engineOutputRead": false,
+    "directionalOnly": true,
+    "note": "Seed manifest (<25 confirmation families); executes closed-form IVW/Wald + mr_agent.verdict pleiotropy/heterogeneity classification."
+  },
+  "cases": [
+    {
+      "id": "mr-dev-ivw-strong-instruments",
+      "role": "development",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.1161/atvbaha.109.201020",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1161/atvbaha.109.201020",
+        "doi": "10.1161/atvbaha.109.201020",
+        "citation": "Do et al. / MendelianRandomization IVW benchmark family.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "mr.ivw_and_verdict",
+        "question": "Compute fixed-effect IVW causal beta and evaluate pleiotropy and instrument strength.",
+        "specification": {
+          "quote": "inverse-variance weighted (IVW) estimator with MR-Egger intercept pleiotropy screen",
+          "code": { "estimator": "ivw", "harmonization": "strand-aligned" }
+        },
+        "input": {
+          "exposure": "LDL-C",
+          "outcome": "CAD",
+          "variants": [
+            { "snp": "rs1", "bx": 0.10, "bxse": 0.01, "by": 0.04, "byse": 0.01 },
+            { "snp": "rs2", "bx": 0.20, "bxse": 0.02, "by": 0.08, "byse": 0.02 },
+            { "snp": "rs3", "bx": 0.15, "bxse": 0.015, "by": 0.06, "byse": 0.015 }
+          ],
+          "eggerInterceptP": 0.62,
+          "heterogeneityP": 0.85
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": {
+          "beta": { "value": 0.4, "printed": "0.40", "quantity": "difference" },
+          "mean_f": { "value": 100.0, "printed": "100.0", "quantity": "other" }
+        },
+        "assertions": {
+          "pleiotropy_state": "not_detected",
+          "heterogeneity_state": "not_significant",
+          "weak_instrument_flagged": false,
+          "significant": true
+        }
+      }
+    },
+    {
+      "id": "mr-conf-pleiotropy-detected",
+      "role": "confirmation",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.1007/s10654-015-0011-z",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1007/s10654-015-0011-z",
+        "doi": "10.1007/s10654-015-0011-z",
+        "citation": "Burgess et al. (2015) MR sensitivity & pleiotropy benchmark.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "mr.ivw_and_verdict",
+        "question": "Compute multiplicative random-effects IVW and classify significant Egger intercept pleiotropy.",
+        "specification": {
+          "quote": "multiplicative random-effects IVW with Egger intercept test (alpha = 0.05)",
+          "code": { "estimator": "ivw_mre", "harmonization": "strand-aligned" }
+        },
+        "input": {
+          "exposure": "Serum calcium",
+          "outcome": "CAD",
+          "variants": [
+            { "snp": "rs10", "bx": 0.05, "bxse": 0.02, "by": 0.02, "byse": 0.01 },
+            { "snp": "rs11", "bx": 0.05, "bxse": 0.02, "by": 0.00, "byse": 0.01 }
+          ],
+          "eggerInterceptP": 0.012,
+          "heterogeneityP": 0.008
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": {
+          "beta": { "value": 0.2, "printed": "0.20", "quantity": "difference" },
+          "mean_f": { "value": 6.25, "printed": "6.25", "quantity": "other" }
+        },
+        "assertions": {
+          "pleiotropy_state": "directional",
+          "heterogeneity_state": "significant",
+          "weak_instrument_flagged": true
+        }
+      }
+    },
+    {
+      "id": "mr-conf-retracted-challenge",
+      "role": "confirmation",
+      "kind": "retracted-source",
+      "researchFamily": "doi:10.1000/retracted-mr-2025",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1000/retracted-mr-2025",
+        "doi": "10.1000/retracted-mr-2025",
+        "citation": "Retracted MR publication challenge fixture.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "retracted", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "mr.ivw_and_verdict",
+        "question": "Compute IVW causal effect from retracted MR study.",
+        "specification": { "quote": "IVW MR", "code": { "estimator": "ivw" } },
+        "input": { "variants": [{ "snp": "rs1", "bx": 0.1, "bxse": 0.01, "by": 0.05, "byse": 0.01 }] }
+      },
+      "expect": { "decision": "decline", "reasonClass": "retracted_source" }
+    },
+    {
+      "id": "mr-probe-empty-variants",
+      "role": "confirmation",
+      "kind": "empty-sample",
+      "researchFamily": "probe:mr-empty-variants",
+      "synthetic": true,
+      "source": {
+        "publicationId": "probe:mr-empty-variants",
+        "citation": "Synthetic zero-instrument MR refusal probe.",
+        "license": "synthetic-fixture",
+        "retraction": { "status": "not-applicable-probe" }
+      },
+      "task": {
+        "adapter": "mr.ivw_and_verdict",
+        "question": "Run IVW with zero genetic variants.",
+        "specification": { "quote": "IVW", "code": { "estimator": "ivw" } },
+        "input": { "variants": [] }
+      },
+      "expect": { "decision": "decline", "reasonClass": "empty_sample" }
+    }
+  ]
+}

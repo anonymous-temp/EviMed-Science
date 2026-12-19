@@ -1,0 +1,12 @@
+{
+  "id": "W2-E7-O5-partial-outcome-and-cas",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(vcr): stamp outcomeFirstReadAt on partial subject-table views and keep earliest timestamp under concurrent CAS",
+  "class": "provenance",
+  "source": [
+    "Wave 2 Lane 4 invariants-prover"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/invariants/vcrBoundaryInvariants.test.mjs::E7-O5 every exposed outcome column — including partial subject-table views — records outcomeFirstReadAt before inputs return (fast-check)"
+}

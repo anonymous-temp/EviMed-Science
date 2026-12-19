@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-REVIEW-SESSION-REUSE",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "perf(peer-review): one aiohttp session per request timeout for a job",
+  "source": [
+    "wave1-engines-perf.md #7: llm_gateway opened a new ClientSession (a TLS handshake) for every call."
+  ],
+  "kind": "property",
+  "test": "../项目代码/论文审稿/tests/test_overlap_and_partial.py::test_calls_share_a_session_per_timeout_and_aclose_ends_it",
+  "note": "40 concurrent calls over two timeouts open two sessions; a new event loop never reuses a session of a finished one; aclose is idempotent and review_manuscript closes the gateway.",
+  "class": "concurrency"
+}

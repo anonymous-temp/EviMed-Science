@@ -1,0 +1,12 @@
+{
+  "id": "E6-0924306a5",
+  "commit": "0924306a5",
+  "date": "2026-12-02",
+  "subject": "fix(主动科研): the module's conversation bar on every view (with no 课题 it starts one); copy, tooltip and state-word rules; walk baseline renewed",
+  "class": "ui-layout",
+  "source": [
+    "E6 §C sample #3"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/app/routes/ActiveResearchPage.test.tsx::with no 课题: the header's two ways to begin, the console with no signal and its recipe, and nothing else over them"
+}

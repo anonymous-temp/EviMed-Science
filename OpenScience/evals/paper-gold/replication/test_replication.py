@@ -41,6 +41,20 @@ class CorpusAndRoles(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'isolation_research_family_crossing'):
             r.register(CASES + [twin], 'salt')
 
+    def test_b1_two_dois_sharing_trial_registration_are_refused_by_register(self):
+        base = copy.deepcopy(a_reproduction())
+        other = copy.deepcopy(a_reproduction())
+        base['id'] = 'trial-a'
+        base['researchFamily'] = 'doi:10.9999/trial-a'
+        base['source'] = {**base['source'], 'doi': '10.9999/trial-a', 'publicationId': 'doi:10.9999/trial-a', 'trials': ['NCT00098765']}
+        base['task'] = {**base['task'], 'input': {'counts': {'a': 10, 'b': 20, 'c': 30, 'd': 40}}}
+        other['id'] = 'trial-b'
+        other['researchFamily'] = 'doi:10.9999/trial-b'
+        other['source'] = {**other['source'], 'doi': '10.9999/trial-b', 'publicationId': 'doi:10.9999/trial-b', 'trials': ['NCT00098765']}
+        other['task'] = {**other['task'], 'input': {'counts': {'a': 11, 'b': 21, 'c': 31, 'd': 41}}}
+        with self.assertRaisesRegex(ValueError, 'isolation_research_family_crossing'):
+            r.register(CASES + [base, other], 'salt')
+
     def test_roles_do_not_depend_on_case_order(self):
         self.assertEqual(r.register(list(reversed(CASES)), REGISTRATION['salt'])['roles'], REGISTRATION['roles'])
 
@@ -90,6 +104,34 @@ class Isolation(unittest.TestCase):
 
     def test_the_committed_cards_have_no_problem(self):
         self.assertEqual(r.check_cards(r.load_cards(), CASES, REGISTRATION), [])
+
+    def test_b2_card_learnt_from_retracted_or_unverified_development_source_is_refused(self):
+        cards = r.load_cards()
+        dev_case = copy.deepcopy(a_reproduction())
+        dev_family = dev_case['researchFamily']
+        # Mutate a copy of cases so the development family card depends on is now retracted
+        card = next(c for c in cards if dev_family in c['learnedFrom'])
+        mutated = copy.deepcopy(CASES)
+        for c in mutated:
+            if c['researchFamily'] == dev_family:
+                c['source']['retraction'] = {'status': 'retracted', 'checkedAt': '2026-12-18'}
+        problems = r.check_cards([card], mutated, REGISTRATION)
+        self.assertTrue(any('card_learnt_from_retracted_source' in p for p in problems), problems)
+
+        # Unchecked/expression-of-concern source is also refused
+        mutated_unchecked = copy.deepcopy(CASES)
+        for c in mutated_unchecked:
+            if c['researchFamily'] == dev_family:
+                c['source']['retraction'] = {'status': 'unknown'}
+        problems_unchecked = r.check_cards([card], mutated_unchecked, REGISTRATION)
+        self.assertTrue(any('card_learnt_from_unverified_source' in p for p in problems_unchecked), problems_unchecked)
+
+    def test_verified_method_declines_retracted_source_with_retracted_source_reason(self):
+        retracted = BY_ID['pv-retracted-letairis']
+        record = r.answer(retracted, 'verified-method', r.load_cards())
+        self.assertEqual(record['decision'], 'decline')
+        self.assertEqual(record['declineReason'], 'retracted_source')
+        self.assertEqual(r.score_answer(retracted, record)['outcome'], 'correct')
 
 
 class Scoring(unittest.TestCase):

@@ -1,0 +1,12 @@
+{
+  "id": "L3-UX-section-boundary",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a failing section is contained and said",
+  "class": "empty-ok",
+  "source": [
+    "lane L3, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/ui/SectionBoundary.test.tsx::shows one failure in the failing part's place and leaves its siblings rendered; 重试 draws it again"
+}

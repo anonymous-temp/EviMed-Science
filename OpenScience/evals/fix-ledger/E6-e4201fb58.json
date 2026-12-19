@@ -1,0 +1,12 @@
+{
+  "id": "E6-e4201fb58",
+  "commit": "e4201fb58",
+  "date": "2026-09-27",
+  "subject": "fix(drug-safety): scope controls reach openFDA in a form it can search",
+  "class": "wire",
+  "source": [
+    "E6 §C sample #162"
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_live_scope.py::test_adr_001_scope_reaches_openfda_as_searchable_codes_and_names"
+}

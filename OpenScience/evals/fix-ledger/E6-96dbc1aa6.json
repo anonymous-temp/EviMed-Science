@@ -1,0 +1,12 @@
+{
+  "id": "E6-96dbc1aa6",
+  "commit": "96dbc1aa6",
+  "date": "2026-10-24",
+  "subject": "fix(geo): keep contextual plans within the four-rung type scale",
+  "class": "ui-layout",
+  "source": [
+    "E6 §C sample #84"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/geo/tabs/GeoTypeScale.test.tsx::每个页签至多四种字号 × 字重 (ratchet)"
+}

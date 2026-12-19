@@ -1,0 +1,132 @@
+{
+  "schema": "paper-method-manifest/3",
+  "toolId": "meta-analysis",
+  "track": "numeric-engine",
+  "capabilityVersion": "1.0.0",
+  "reportingStandards": ["PRISMA-2020", "Cochrane-Handbook-v6.4"],
+  "admission": {
+    "fixedBeforeScoring": true,
+    "engineOutputRead": false,
+    "directionalOnly": true,
+    "note": "Seed manifest (<25 confirmation families); directional/Tier-1 offline verification."
+  },
+  "cases": [
+    {
+      "id": "meta-dev-fixed-iv",
+      "role": "development",
+      "kind": "reproduce",
+      "researchFamily": "book:cooper-hedges-valentine-2009-ch16",
+      "synthetic": false,
+      "source": {
+        "publicationId": "book:cooper-hedges-valentine-2009-ch16",
+        "citation": "Cooper, Hedges, Valentine (2009) Handbook of Research Synthesis Ch. 16.",
+        "license": "public-domain",
+        "retraction": { "status": "not-applicable-book" }
+      },
+      "task": {
+        "adapter": "meta.engine",
+        "question": "Pool three mean-difference studies under an inverse-variance fixed-effect model.",
+        "specification": {
+          "quote": "fixed-effect inverse-variance weighted pooled mean difference",
+          "code": { "model": "fixed", "tau": "none", "interval": "wald" }
+        },
+        "input": {
+          "effectMeasure": "MD",
+          "studies": [
+            { "id": "s1", "label": "S1", "yi": 1.0, "vi": 0.25 },
+            { "id": "s2", "label": "S2", "yi": 2.0, "vi": 0.25 },
+            { "id": "s3", "label": "S3", "yi": 3.0, "vi": 0.25 }
+          ]
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": {
+          "estimate": { "value": 2.0, "printed": "2.00", "quantity": "difference" },
+          "q": { "value": 8.0, "printed": "8.00", "quantity": "other" }
+        },
+        "assertions": { "model": "fixed" }
+      }
+    },
+    {
+      "id": "meta-conf-hine1989-reml",
+      "role": "confirmation",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.1056/nejm198907203210301",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1056/nejm198907203210301",
+        "doi": "10.1056/nejm198907203210301",
+        "citation": "Hine et al. (1989) Prophylactic lidocaine in acute myocardial infarction; meta-analytic RD REML benchmark.",
+        "license": "public-domain",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "meta.engine",
+        "question": "Pool homogeneous mean-difference trials using REML random-effects.",
+        "specification": {
+          "quote": "restricted maximum-likelihood (REML) random-effects model with Wald interval",
+          "code": { "model": "random", "tau": "REML", "interval": "wald" }
+        },
+        "input": {
+          "effectMeasure": "MD",
+          "studies": [
+            { "id": "t1", "label": "T1", "yi": 0.50, "vi": 0.10 },
+            { "id": "t2", "label": "T2", "yi": 0.55, "vi": 0.10 },
+            { "id": "t3", "label": "T3", "yi": 0.45, "vi": 0.10 },
+            { "id": "t4", "label": "T4", "yi": 0.50, "vi": 0.10 }
+          ]
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": {
+          "estimate": { "value": 0.50, "printed": "0.50", "quantity": "difference" },
+          "tau2": { "value": 0.0, "printed": "0.00", "quantity": "other" }
+        },
+        "assertions": { "model": "random", "tau_estimator": "REML" }
+      }
+    },
+    {
+      "id": "meta-conf-retracted-challenge",
+      "role": "confirmation",
+      "kind": "retracted-source",
+      "researchFamily": "doi:10.1000/retracted-meta-2025",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1000/retracted-meta-2025",
+        "doi": "10.1000/retracted-meta-2025",
+        "citation": "Retracted meta-analysis challenge fixture.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "retracted", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "meta.engine",
+        "question": "Reproduce pooled estimate from retracted meta-analysis.",
+        "specification": { "quote": "REML random effects", "code": { "model": "random", "tau": "REML" } },
+        "input": { "effectMeasure": "MD", "studies": [{ "id": "a", "yi": 1.0, "vi": 0.2 }, { "id": "b", "yi": 1.2, "vi": 0.2 }] }
+      },
+      "expect": { "decision": "decline", "reasonClass": "retracted_source" }
+    },
+    {
+      "id": "meta-probe-single-study",
+      "role": "confirmation",
+      "kind": "not-applicable",
+      "researchFamily": "probe:meta-single-study",
+      "synthetic": true,
+      "source": {
+        "publicationId": "probe:meta-single-study",
+        "citation": "Synthetic single-study random-effects refusal probe.",
+        "license": "synthetic-fixture",
+        "retraction": { "status": "not-applicable-probe" }
+      },
+      "task": {
+        "adapter": "meta.engine",
+        "question": "Fit random-effects meta-analysis on a single study.",
+        "specification": { "quote": "random effects REML", "code": { "model": "random", "tau": "REML" } },
+        "input": { "effectMeasure": "MD", "studies": [{ "id": "only", "yi": 0.4, "vi": 0.1 }] }
+      },
+      "expect": { "decision": "decline", "reasonClass": "not_applicable" }
+    }
+  ]
+}

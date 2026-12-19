@@ -1,0 +1,13 @@
+{
+  "id": "E6-0cb6bc518",
+  "commit": "0cb6bc518",
+  "date": "2026-10-10",
+  "subject": "fix(vcr-engine): the accepted keys of a forecast and a frozen Simon design take effect (E6)",
+  "class": "wire",
+  "source": [
+    "E6 §C sample #116"
+  ],
+  "kind": "property",
+  "note": "held by R numeric cases ../项目代码/vcr-engine/tests/numeric/N27_accrual_pool.R N27g and N31_single_arm.R N31h",
+  "test": "../项目代码/vcr-engine/tests/numeric/N27_accrual_pool.R::N27g"
+}

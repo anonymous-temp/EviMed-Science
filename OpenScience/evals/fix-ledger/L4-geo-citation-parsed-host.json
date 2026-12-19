@@ -1,0 +1,12 @@
+{
+  "id": "L4-geo-citation-parsed-host",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "geoMetrics: a stored citation domain is parsed as a host, never compared as a string",
+  "class": "guard",
+  "source": [
+    "lane L4, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixedBugProperties.test.mjs::E6-13 fbc6bca84 a citation is ours only by its parsed host: a stored domain string never decides by suffix"
+}

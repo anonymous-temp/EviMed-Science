@@ -1,0 +1,12 @@
+{
+  "id": "E6-b26525395",
+  "commit": "b26525395",
+  "date": "2026-10-04",
+  "subject": "fix(mcp): the managed-local MetaAgent has the wall clock the other specialists had",
+  "class": "time",
+  "source": [
+    "E6 §C sample #136"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_meta_agent.py::test_a_hung_engine_is_stopped_by_the_wall_clock_and_its_files_are_kept"
+}

@@ -24,6 +24,7 @@ import { useWide } from "@/lib/useMediaQuery";
 import { EvidenceMatrixTable } from "./EvidenceMatrixTable";
 import { SourceCardList, sourceCardEntries } from "./SourceCards";
 import { useClaimMatrix } from "./useClaimMatrix";
+import { reportCheckNotice } from "@/lib/checkStateUi";
 
 const OUTLINE_PAGE_MIN = 880;
 const SOURCES_PAGE_MIN = 1096;
@@ -76,7 +77,7 @@ export function ReportReader({
   // Pictures a report names by relative path are read from its own folder in this workspace. A historical version or a scoped
   // reader has bytes of its own and never reaches for the live workspace.
   const assetBase = useMemo(() => (immutableVersion || onDownload ? undefined : { path, root }), [immutableVersion, onDownload, path, root]);
-  const { document: matrix, verification, verified, verificationState, retry: retryChecks } = useClaimMatrix(path, root, !immutableVersion, immutableVersion);
+  const { document: matrix, verification, verified, verificationState, matrixState, retry: retryChecks } = useClaimMatrix(path, root, !immutableVersion, immutableVersion);
   const [view, setView] = useState<"report" | "matrix">("report");
   const wide = useWide();
   const pageRef = useRef<HTMLDivElement>(null);
@@ -99,6 +100,9 @@ export function ReportReader({
   const safetyInMatrix = matrix ? [...safety].filter((id) => matrix.claims.has(id)) : [];
   // The facts block belongs to a delivered report; a README has none of them.
   const isReport = claimMatrixPathFor(path) != null || matrix != null;
+  // When the checks are not there to lean on, one sentence says which way (not run, nothing to check, could not be read), once, above the
+  // text. An immutable version keeps its own sentence below.
+  const checkNotice = isReport && !immutableVersion ? reportCheckNotice(matrixState, verificationState) : null;
   const [quoteFound, setQuoteFound] = useState<boolean | null>(null);
   // The print copy exists only while printing — the button, Ctrl/⌘+P and the
   // browser menu all pass through `beforeprint` — so the page never carries
@@ -199,6 +203,12 @@ export function ReportReader({
       )}
       {isReport && <ReportFacts facts={facts} onJump={scrollTo} />}
       {immutableVersion && !matrix && <p role="note" className="mb-6 text-ui text-verify-pending">此版本尚无可读取的逐句证据核对记录。</p>}
+      {checkNotice && (
+        <p role="note" data-report-check-state={checkNotice.state} className="mb-6 flex flex-wrap items-center gap-x-3 text-ui text-verify-pending">
+          <span>{checkNotice.text}</span>
+          {checkNotice.retry && <Button variant="text" size="sm" className="text-link" onClick={retryChecks}>重试</Button>}
+        </p>
+      )}
       {isReport && summary && (
         <p role="note" className="mb-6 text-ui text-verify-pending">{summary.text}</p>
       )}

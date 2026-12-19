@@ -1,0 +1,12 @@
+{
+  "id": "L1-E2-no-deadlock-3",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "keyed mutexes bound their waiters",
+  "class": "concurrency",
+  "source": [
+    "lane L1, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/keyedMutex.test.mjs::E2-no-deadlock-3 for any schedule of holders, every waiter runs or is refused within the bound and one key never has two holders (fast-check)"
+}

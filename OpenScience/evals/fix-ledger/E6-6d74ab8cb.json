@@ -1,0 +1,12 @@
+{
+  "id": "E6-6d74ab8cb",
+  "commit": "6d74ab8cb",
+  "date": "2026-10-17",
+  "subject": "fix(metering): DeepSeek's tools are priced at the yuan table and billed only for a 200 with a result",
+  "class": "budget",
+  "source": [
+    "E6 §C sample #99"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/pricing.test.mjs::DeepSeek Search and Fetch are priced by the successful call, in yuan, and only from 2026-10-17"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "E6-d5f44f0d5",
+  "commit": "d5f44f0d5",
+  "date": "2026-10-26",
+  "subject": "fix: independently score only the declared held-out predictions",
+  "class": "statistics",
+  "source": [
+    "E6 §C sample #59"
+  ],
+  "kind": "property",
+  "test": "evals/statistical-analysis/live/test_judge.py::test_prediction_reference_uses_source_malignant_label_and_actual_returned_probability",
+  "note": "its split_column case scores only the declared test rows"
+}

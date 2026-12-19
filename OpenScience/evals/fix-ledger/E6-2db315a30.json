@@ -1,0 +1,12 @@
+{
+  "id": "E6-2db315a30",
+  "commit": "2db315a30",
+  "date": "2026-10-10",
+  "subject": "fix(memory): a memory the researcher removed long ago still blocks an inference from writing it back (M-13)",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #118"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/feedbackEvents.integration.test.mjs::every removal of a memory is found by its key however long ago it was, and only this account's (review M-13)"
+}

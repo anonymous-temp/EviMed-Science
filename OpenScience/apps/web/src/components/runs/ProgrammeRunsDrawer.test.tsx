@@ -148,6 +148,44 @@ describe("后台步骤记录 — the record of what a module's programme did in 
     expect(await screen.findByText("AI 还没有在后台做过什么。")).toBeInTheDocument();
   });
 
+  it("offers a retry when a run's record cannot be read, and reads the record again — a failure is not a dead end", async () => {
+    api.history.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce({ sessionId: "ses_stopped", capturedAt: null, partial: false, messages: [{ seq: 1, role: "assistant", text: "整理完成" }] });
+    draw();
+    await userEvent.click(await screen.findByRole("button", { name: "整理产品证据" }));
+    const alert = await screen.findByRole("note");
+    expect(alert).toHaveTextContent("这次运行的记录暂时读不到。");
+    await userEvent.click(within(alert).getByRole("button", { name: /重试/ }));
+    expect(await screen.findByText("整理完成")).toBeInTheDocument();
+    expect(api.history).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("says unreadable files and a run with no files apart: the first has a retry, the second is a plain line", async () => {
+    api.history.mockResolvedValue({ sessionId: "ses_weekly", capturedAt: null, partial: false, messages: [{ seq: 1, role: "assistant", text: "好了" }] });
+    api.runs.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce([{ id: "run_w", sessionId: "ses_weekly", artifacts: [] }]);
+    draw();
+    await userEvent.click(await screen.findByRole("button", { name: "生成周报" }));
+    const alert = await screen.findByRole("note");
+    expect(alert).toHaveTextContent("结果文件暂时读不到。");
+    expect(document.querySelector("[data-programme-run-nofiles]")).toBeNull();
+    await userEvent.click(within(alert).getByRole("button", { name: /重试/ }));
+    expect(await screen.findByText("这次运行没有产出文件。")).toBeInTheDocument();
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("shows a running run's observed counts and the phase, never a percentage, and keeps a zero", async () => {
+    api.history.mockResolvedValue({ sessionId: "ses_content", capturedAt: null, partial: false, messages: [] });
+    api.runs.mockResolvedValue([{ id: "run_c", sessionId: "ses_content", artifacts: [], progress: {
+      deliverables: [], phaseCounts: { search: 6 }, currentPhase: "search", sources: { included: 0 }, claims: {}, updatedAt: "2026-12-18T06:32:00Z" } }]);
+    draw();
+    await userEvent.click(await screen.findByRole("button", { name: "写第 2 批稿件" }));
+    const line = await waitFor(() => { const found = document.querySelector("[data-programme-run-progress]"); expect(found).not.toBeNull(); return found as HTMLElement; });
+    expect(line.textContent).toMatch(/^正在检索 · 检索 6 次 · 纳入 0 篇 · 更新于 \d{2}:\d{2}$/);
+    expect(line.textContent).not.toMatch(/%/);
+    // A running run is not "without files" yet.
+    expect(document.querySelector("[data-programme-run-nofiles]")).toBeNull();
+  });
+
   it("says a list that cannot be read, with the way to read it again", async () => {
     const load = vi.fn().mockRejectedValueOnce(new WebApiError("no", { status: 503, code: "geo_unavailable" })).mockResolvedValue(RUNS);
     draw({ load });

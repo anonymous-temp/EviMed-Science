@@ -1,0 +1,12 @@
+{
+  "id": "R1212-CE1",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "no silent reweighting",
+  "class": "provenance",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_R1212_CE1_a_missing_domain_never_yields_a_reweighted_composite"
+}

@@ -278,57 +278,98 @@ def search_with_count(
     )
 
 
-def fetch_details(pmids: list[str], batch_size: int = 50) -> list[dict]:
-    """Fetch detailed metadata for a list of PMIDs.
+#: EFetch batch size (NCBI accepts several hundred ids per POST); fewer, larger requests cost less wall time.
+PUBMED_FETCH_BATCH_SIZE = max(1, int(os.getenv("PUBMED_FETCH_BATCH_SIZE", "200")))
+#: EFetch requests in flight at once; all of them share one rate limit below.
+PUBMED_FETCH_WORKERS = max(1, int(os.getenv("PUBMED_FETCH_WORKERS", "3")))
+#: One fetch_details call's total budget: no request starts after it, and none runs past it.
+PUBMED_FETCH_DEADLINE_SECONDS = max(1.0, float(os.getenv("PUBMED_FETCH_DEADLINE_SECONDS", "240")))
+
+
+class _RateLimit:
+    """Request starts spaced at least 1/rate apart across threads (NCBI: 3/s without a key, 10/s with one)."""
+
+    def __init__(self, per_second: float):
+        import threading
+        self._interval = 1.0 / per_second
+        self._next = 0.0
+        self._lock = threading.Lock()
+
+    def wait(self, deadline: float) -> bool:
+        with self._lock:
+            now = time.monotonic()
+            start = max(now, self._next)
+            if start >= deadline:
+                return False
+            self._next = start + self._interval
+        if start > now:
+            time.sleep(start - now)
+        return True
+
+
+def fetch_details(pmids: list[str], batch_size: int | None = None, *, workers: int | None = None,
+                  deadline_seconds: float | None = None) -> list[dict]:
+    """Fetch detailed metadata for a list of PMIDs, in the order of the batches asked for.
+
+    Batches of ``PUBMED_FETCH_BATCH_SIZE`` (200) ids are POSTed by up to ``PUBMED_FETCH_WORKERS`` (3) threads that
+    share NCBI's rate limit (3 requests/s, 10 with an API key); there is no fixed sleep after each batch. One total
+    deadline (``PUBMED_FETCH_DEADLINE_SECONDS``, 240 s) bounds the call: a request never starts or runs past it, and a
+    batch that did not finish is logged and left out, never retried beyond it. 2000 PMIDs used to take about 104 s
+    (40 serial batches of 50, each followed by a 1.1 s sleep without a key).
 
     Returns list of dicts with: pmid, title, abstract, authors, year, journal, doi
     """
     if not pmids:
         return []
+    from concurrent.futures import ThreadPoolExecutor
 
-    all_papers = []
-    for i in range(0, len(pmids), batch_size):
-        batch = pmids[i:i + batch_size]
-        params = {
-            "db": "pubmed",
-            "id": ",".join(batch),
-            "retmode": "xml",
-            "rettype": "abstract",
-        }
+    size = max(1, int(batch_size or PUBMED_FETCH_BATCH_SIZE))
+    batches = [pmids[i:i + size] for i in range(0, len(pmids), size)]
+    deadline = time.monotonic() + float(deadline_seconds or PUBMED_FETCH_DEADLINE_SECONDS)
+    limiter = _RateLimit(10.0 if PUBMED_API_KEY else 3.0)
+
+    def fetch(item: tuple[int, list[str]]) -> list[dict]:
+        index, batch = item
+        params = {"db": "pubmed", "id": ",".join(batch), "retmode": "xml", "rettype": "abstract"}
         params.update(_contact_params())
-
-        # Retry on transient network errors
         resp = None
-        fetch_ok = False
         for attempt in range(3):
+            if not limiter.wait(deadline):
+                logger.error(f"PubMed fetch batch {index + 1} not started before the deadline, skipping {len(batch)} PMIDs")
+                return []
             try:
-                resp = requests.get(f"{BASE_URL}/efetch.fcgi", params=params, timeout=PUBMED_FETCH_TIMEOUT)
+                resp = requests.post(f"{BASE_URL}/efetch.fcgi", data=params,
+                                     timeout=max(0.5, min(PUBMED_FETCH_TIMEOUT, deadline - time.monotonic())))
                 resp.raise_for_status()
-                fetch_ok = True
                 break
             except (requests.exceptions.ChunkedEncodingError,
                     requests.exceptions.ConnectionError,
                     requests.exceptions.Timeout) as e:
-                logger.warning(f"PubMed fetch batch {i//batch_size + 1} attempt {attempt + 1} failed: {e}")
+                resp = None
+                logger.warning(f"PubMed fetch batch {index + 1} attempt {attempt + 1} failed: {e}")
                 if attempt < 2:
-                    time.sleep(2 ** attempt)
-
-        if not fetch_ok:
-            logger.error(f"PubMed fetch batch {i//batch_size + 1} failed after 3 attempts, skipping {len(batch)} PMIDs")
-            continue
-
+                    time.sleep(max(0.0, min(2 ** attempt, deadline - time.monotonic())))
+        if resp is None:
+            logger.error(f"PubMed fetch batch {index + 1} failed after 3 attempts, skipping {len(batch)} PMIDs")
+            return []
+        papers = []
         try:
             root = ET.fromstring(resp.text)
             for article in root.findall(".//PubmedArticle"):
                 paper = _parse_article(article)
                 if paper:
-                    all_papers.append(paper)
+                    papers.append(paper)
         except ET.ParseError as e:
-            logger.warning(f"XML parse error for batch {i//batch_size + 1}: {e}")
+            logger.warning(f"XML parse error for batch {index + 1}: {e}")
+        return papers
 
-        # Rate limiting: 3 req/s without key, 10 req/s with key
-        time.sleep(0.35 if PUBMED_API_KEY else 1.1)
-
+    count = min(max(1, int(workers or PUBMED_FETCH_WORKERS)), len(batches))
+    if count <= 1:
+        results = [fetch(item) for item in enumerate(batches)]
+    else:
+        with ThreadPoolExecutor(max_workers=count, thread_name_prefix="pubmed-efetch") as pool:
+            results = list(pool.map(fetch, enumerate(batches)))
+    all_papers = [paper for batch in results for paper in batch]
     logger.info(f"Fetched details for {len(all_papers)} papers")
     return all_papers
 

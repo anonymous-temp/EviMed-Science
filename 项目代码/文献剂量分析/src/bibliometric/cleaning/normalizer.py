@@ -134,13 +134,134 @@ COUNTRY_PATTERNS = [
 ]
 
 
-def normalize_articles(articles: list[dict]) -> list[dict]:
+AUTHOR_NORMALIZATION_MODES = ("last_fore_or_initials", "last_initials")
+DEFAULT_AUTHOR_NORMALIZATION = "last_fore_or_initials"
+
+
+def _validate_author_normalization(mode: str) -> str:
+    if mode not in AUTHOR_NORMALIZATION_MODES:
+        raise ValueError(
+            f"Unsupported author_normalization mode: {mode!r} "
+            f"(expected one of {', '.join(AUTHOR_NORMALIZATION_MODES)})"
+        )
+    return mode
+
+
+def describe_author_normalization(
+    mode: str = DEFAULT_AUTHOR_NORMALIZATION,
+    lang: str = "en",
+) -> str:
+    """Return the exact human-readable author-normalization rule for the applied mode."""
+    _validate_author_normalization(mode)
+    if mode == "last_fore_or_initials":
+        if lang == "zh":
+            return (
+                "作者姓名优先保留PubMed中的完整名（「姓 完整名」格式），"
+                "缺失完整名时回退为「姓 名字首字母」或仅保留「姓」；"
+                "未做ORCID或跨变体消歧，不同拼写或缩写变体分别计数"
+            )
+        return (
+            "Author names retained full given names (\"LastName ForeName\" format) "
+            "when available in PubMed, falling back to \"LastName Initials\" or "
+            "\"LastName\" when absent; no ORCID or cross-variant disambiguation "
+            "was applied, so name variants remain separate"
+        )
+    if lang == "zh":
+        return (
+            "作者姓名规范化为「姓 名字首字母」格式"
+            "（缺失首字母时由完整名首字母派生，仍缺失则仅保留「姓」）；"
+            "未做ORCID消歧"
+        )
+    return (
+        "Author names were normalized to \"LastName Initials\" format "
+        "(derived from given-name initials when the initials field was absent, "
+        "falling back to \"LastName\"); no ORCID disambiguation was applied"
+    )
+
+
+def _format_author(author: dict, mode: str) -> tuple[str, str]:
+    """Format one author entry and return (formatted_name, format_bucket)."""
+    last = str(author.get("last_name", "") or "").strip()
+    if not last:
+        return "", ""
+    fore = str(author.get("fore_name", "") or "").strip()
+    initials = str(author.get("initials", "") or "").strip()
+    if mode == "last_fore_or_initials":
+        if fore:
+            return f"{last} {fore}", "fore_name"
+        if initials:
+            return f"{last} {initials}", "initials"
+        return last, "last_only"
+    if initials:
+        return f"{last} {initials}", "initials"
+    if fore:
+        derived = "".join(part[0].upper() for part in fore.split() if part)
+        if derived:
+            return f"{last} {derived}", "derived_initials"
+    return last, "last_only"
+
+
+def cleaning_methods_summary(
+    author_normalization: str = DEFAULT_AUTHOR_NORMALIZATION,
+    *,
+    articles: list[dict] | None = None,
+    ror_resolved: int = 0,
+) -> dict:
+    """Emit the exact cleaning and normalization rules that affect reported counts."""
+    _validate_author_normalization(author_normalization)
+    author_block: dict = {
+        "mode": author_normalization,
+        "disambiguation": "none",
+        "description_en": describe_author_normalization(author_normalization, "en"),
+        "description_zh": describe_author_normalization(author_normalization, "zh"),
+    }
+    if articles is not None:
+        buckets: Counter = Counter()
+        for art in articles:
+            for a in art.get("authors", []):
+                if not isinstance(a, dict):
+                    continue
+                _, bucket = _format_author(a, author_normalization)
+                if bucket:
+                    buckets[bucket] += 1
+        author_block["observed_formats"] = dict(sorted(buckets.items()))
+    return {
+        "author_normalization": author_block,
+        "deduplication": {
+            "rule": "pmid_then_normalized_title_year",
+            "description_en": "Exact PMID deduplication followed by lowercase alphanumeric normalized title plus publication year.",
+            "description_zh": "先按PMID精确去重，再按小写字母数字标准化标题与年份组合去重。",
+        },
+        "keyword_normalization": {
+            "rule": "merge_author_and_mesh_case_insensitive_minus_stopwords",
+            "stopword_count": len(MESH_STOPWORDS),
+        },
+        "country_extraction": {
+            "source": "author_affiliations_pattern_matching",
+            "counting_unit": "distinct_countries_per_record",
+        },
+        "institution_extraction": {
+            "source": "author_affiliations_alias_and_pattern_matching",
+            "ror_resolved_count": int(ror_resolved),
+        },
+    }
+
+
+def normalize_articles(
+    articles: list[dict],
+    *,
+    author_normalization: str = DEFAULT_AUTHOR_NORMALIZATION,
+) -> list[dict]:
     """Normalize all articles: authors, affiliations, keywords."""
+    _validate_author_normalization(author_normalization)
     keyword_mapping = _build_keyword_mapping(articles)
     normalized = []
     for art in articles:
         norm = {**art}
-        norm["authors_normalized"] = _normalize_authors(art.get("authors", []))
+        norm["authors_normalized"] = _normalize_authors(
+            art.get("authors", []),
+            mode=author_normalization,
+        )
         norm["institutions"] = _extract_institutions(art.get("affiliations", []))
         norm["countries"] = _extract_countries(art.get("affiliations", []))
         norm["keywords_merged"] = _merge_keywords(
@@ -149,29 +270,28 @@ def normalize_articles(articles: list[dict]) -> list[dict]:
             keyword_mapping,
         )
         normalized.append(norm)
-    logger.info("Normalized %d articles", len(normalized))
+    logger.info("Normalized %d articles (author_normalization=%s)", len(normalized), author_normalization)
     return normalized
 
 
-def _normalize_authors(authors: list[dict]) -> list[str]:
-    """Normalize author names. Prefer 'LastName ForeName' when fore_name is
+def _normalize_authors(
+    authors: list[dict],
+    mode: str = DEFAULT_AUTHOR_NORMALIZATION,
+) -> list[str]:
+    """Normalize author names according to the explicit `mode`.
+
+    Default `last_fore_or_initials` keeps 'LastName ForeName' when fore_name is
     available (most post-2015 PubMed records) to reduce false merges among
-    common surnames (e.g. Wang H → Wang Hua vs Wang Hong)."""
+    common surnames (e.g. Wang H -> Wang Hua vs Wang Hong), falling back to
+    'LastName Initials' or 'LastName'. Mode `last_initials` normalizes every
+    author to 'LastName Initials'.
+    """
+    _validate_author_normalization(mode)
     normalized = []
     for a in authors:
-        last = a.get("last_name", "").strip()
-        if not last:
-            continue
-        fore = a.get("fore_name", "").strip()
-        if fore:
-            # Use full fore_name for better disambiguation
-            normalized.append(f"{last} {fore}")
-        else:
-            initials = a.get("initials", "").strip()
-            if initials:
-                normalized.append(f"{last} {initials}")
-            else:
-                normalized.append(last)
+        name, _ = _format_author(a, mode)
+        if name:
+            normalized.append(name)
     return normalized
 
 

@@ -202,7 +202,9 @@ test("only the conditional stall notice occupies the composer dock; files remain
   for (const name of ['sidebar.right.pane.tab', 'conversation.view']) {
     assert.deepEqual(f.ctx.slots.registrations.filter((/** @type {any} */ entry) => entry.name === name), [], `${name} is not ours`);
   }
-  const dock = f.ctx.slots.registrations.filter((/** @type {any} */ entry) => entry.name === 'conversation.input.dock');
+  const docks = f.ctx.slots.registrations.filter((/** @type {any} */ entry) => entry.name === 'conversation.input.dock');
+  assert.equal(docks.length, 2, 'the stall notice and the run odometer, both conditional');
+  const dock = docks.filter((/** @type {any} */ entry) => entry.options?.id === 'evimed-stall');
   assert.equal(dock.length, 1);
   assert.equal(renderStatic(dock[0].component, {}), '', 'no status strip without an observed stall');
   f.kit.hub.deliver('run-state', { ...DELIVERED, state: 'running', stalled: true, availableActions: [{ kind: 'stop', scope: 'run', targetId: 'run-1' }] });
@@ -367,7 +369,7 @@ test('UX-15: stopping says it is stopping, says how it ended, and a silence is a
   f.target.clearTimeout = (/** @type {number} */ id) => { if (timers[id - 1]) timers[id - 1].cleared = true; };
   const sent = /** @type {any[]} */ ([]);
   f.kit.hub.attach((/** @type {string} */ type, /** @type {any} */ fields) => sent.push([type, fields]));
-  const dock = f.ctx.slots.registrations.filter((/** @type {any} */ entry) => entry.name === 'conversation.input.dock')[0];
+  const dock = f.ctx.slots.registrations.filter((/** @type {any} */ entry) => entry.name === 'conversation.input.dock' && entry.options?.id === 'evimed-stall')[0];
   f.kit.hub.deliver('run-state', { ...DELIVERED, state: 'running', stalled: true, availableActions: [{ kind: 'stop', scope: 'run', targetId: 'run-1' }] });
   const window = new JSDOM('<!doctype html><body><div id="root"></div></body>').window;
   const previous = { window: /** @type {any} */ (globalThis).window, document: /** @type {any} */ (globalThis).document };
@@ -408,17 +410,66 @@ test('the research file title separates partial delivery from the first file tim
 test('the closing answer carries the platform verdict even when every file was presented natively', () => {
   const f = column();
   const findings = ['引用无法解析 · 第 1 行', '引用无法解析 · 第 2 行', '引用无法解析 · 第 3 行'];
-  for (const [verification, label] of [['unverified', '核验未通过'], ['unchecked', '核验未完成'], ['clean', '已核验'], ['not_reached', '未进入核验'], [null, '']]) {
+  // `clean` is the absence of an objection: it reads 「引文已核对 N/N」 only over checked claims (the 15/15 the progress records), else 「未核对」.
+  const checked = { total: 15, verified: 15, unverified: 0 };
+  let cases = 0;
+  for (const [verification, label] of [['unverified', '引文核对未通过'], ['unchecked', '引文核对未完成'], ['clean', '引文已核对 15/15'], ['not_reached', '未核对'], [null, '']]) {
     for (const presented of [true, false]) {
+      cases += 1;
       const mustFix = verification === 'unverified' ? findings : [];
-      f.kit.hub.deliver('run-state', { ...DELIVERED, verification, mustFix,
+      f.kit.hub.deliver('run-state', { ...DELIVERED, verification, mustFix, claimSummary: checked,
         artifacts: ['report.md'], unverifiedArtifacts: [], presentedFiles: presented ? ['report.md'] : [] });
       const html = renderStatic(f.answerRow().component, answerProps().props);
       assert.equal(html.includes('data-evimed-file="report.md"'), !presented);
       assert.equal(html.includes('data-evimed-verification'), Boolean(label));
-      if (label) assert.ok(html.includes('>' + label + '<'));
+      if (label) assert.ok(html.includes('>' + label + '<'), `${verification} reads ${label}`);
+      assert.ok(!html.includes('已核验') && !html.includes('核验'), 'the retired word is never drawn');
       for (const item of findings) assert.equal(html.includes(item), mustFix.includes(item));
       assert.ok(!renderStatic(f.answerRow().component, answerProps({ turns: [1, 2, 3] }).props).includes('data-evimed-verification'));
     }
   }
+  assert.equal(cases, 10, 'every mark was walked, presented and not');
 });
+
+test('a clean mark over no claims is 未核对, never a pass; claims partly checked are said as the fraction', () => {
+  const f = column();
+  const verdict = (/** @type {any} */ extra) => {
+    f.kit.hub.deliver('run-state', { ...DELIVERED, verification: 'clean', artifacts: ['report.md'], unverifiedArtifacts: [], presentedFiles: [], mustFix: [], ...extra });
+    return renderStatic(f.answerRow().component, answerProps().props);
+  };
+  // Revealing counterexamples: nothing was checked, so nothing may read as checked.
+  for (const html of [
+    verdict({ claimSummary: null, progress: { ...DELIVERED.progress, claims: { total: 0, verified: 0 } } }),
+    verdict({ claimSummary: { total: 0, verified: 0, unverified: 0 }, progress: null }),
+    verdict({ claimSummary: undefined, progress: undefined }),
+  ]) {
+    assert.match(html, />未核对</);
+    assert.ok(!html.includes('引文已核对'));
+  }
+  // The positive controls: the ledger's summary, and the progress count of a run that ended in this page.
+  assert.match(verdict({ claimSummary: { total: 12, verified: 12, unverified: 0 } }), />引文已核对 12\/12</);
+  assert.match(verdict({ claimSummary: null }), />引文已核对 15\/15</, 'the live count stands in until the record is read again');
+  assert.match(verdict({ claimSummary: { total: 12, verified: 9, unverified: 3 } }), />引文已核对 9\/12</, 'partly checked is not a clean pass');
+});
+
+test('the odometer of a running run is observed counts and the phase, never a percentage; a zero stays once its phase was seen', async () => {
+  const f = column();
+  const odometer = f.ctx.slots.registrations.find((/** @type {any} */ entry) => entry.name === 'conversation.input.dock' && entry.options?.id === 'evimed-odometer');
+  assert.ok(odometer, 'a second, conditional occupant of the dock');
+  assert.ok(odometer.options.order < 10, 'above the stall notice');
+  assert.equal(renderStatic(odometer.component, {}), '', 'nothing before a run is bound');
+  const running = (/** @type {any} */ progress) => ({ ...DELIVERED, state: 'running', verification: null, progress: { startedAt: iso(TURN_START), updatedAt: '2026-09-22T10:14:00', ...progress } });
+  f.kit.hub.deliver('run-state', running({ phaseCounts: { search: 6 }, sources: { included: 0 }, currentPhase: 'search' }));
+  const html = renderStatic(odometer.component, {});
+  assert.match(html, /data-evimed-odometer/);
+  assert.match(html, /正在检索 · 检索 6 次 · 纳入 0 篇 · 更新于 10:14/);
+  assert.ok(!/%|剩余|预计|倒计时/.test(html.replace(/<[^>]*>/g, '')), 'an agent run has an odometer, never a fuel gauge');
+  // Nothing observed yet: no line, not a line of zeros.
+  f.kit.hub.deliver('run-state', running({ phaseCounts: {}, sources: {}, claims: {}, currentPhase: null }));
+  assert.equal(renderStatic(odometer.component, {}), '');
+  // A finished run hands its files over instead; the odometer is for the run that is going.
+  f.kit.hub.deliver('run-state', { ...DELIVERED, state: 'succeeded' });
+  assert.equal(renderStatic(odometer.component, {}), '');
+  assert.deepEqual(f.target.warnings, []);
+});
+

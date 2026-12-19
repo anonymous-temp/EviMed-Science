@@ -1,0 +1,12 @@
+{
+  "id": "R1212-OL1",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "incomplete label reads cannot establish a mismatch",
+  "class": "provenance",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_R1212_OL1_a_mismatch_on_a_label_not_read_in_full_is_unconfirmed"
+}

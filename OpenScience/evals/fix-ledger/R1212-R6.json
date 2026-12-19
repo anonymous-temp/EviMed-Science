@@ -1,0 +1,12 @@
+{
+  "id": "R1212-R6",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "parallel retrieval shares one deadline",
+  "class": "time",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_public_sources_retrieval_properties.py::test_R5_a_stalled_search_times_out_at_the_shared_deadline_and_the_rest_stand"
+}

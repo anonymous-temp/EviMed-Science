@@ -1,0 +1,13 @@
+{
+  "id": "E6-7a3868f16",
+  "commit": "7a3868f16",
+  "date": "2026-10-04",
+  "subject": "fix(vcr): a study page without the knowledge package is byte-identical to before; the new routes join the composed-app role matrix",
+  "class": "registry",
+  "source": [
+    "E6 §C sample #135"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrComposedApp.integration.test.mjs::CS-45 every route, driven through the real server as the owner and as each member role: 403 exactly where the role lacks the ability, no 500 anywhere",
+  "note": "the routes' half; the byte-identical page without the knowledge package has no test"
+}

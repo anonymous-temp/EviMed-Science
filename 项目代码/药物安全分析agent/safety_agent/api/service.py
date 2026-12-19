@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import quote
 
-from safety_agent.analysis.live_counts import build_live_universe
+from safety_agent.analysis.live_counts import build_live_universe, gather_all
 from safety_agent.analysis.models import AnalysisResult
 from safety_agent.analysis.pipeline import AnalysisPipeline, explain_empty_scope
 from safety_agent.analysis.runner import write_artifacts
@@ -470,10 +470,19 @@ class ServiceContext:
         )
         requested_field = drug_field
         drug_search = live_scope.search(drug_field)
-        try:
-            drug_total = await self.openfda.count_total(drug_search)
-        except NoResults:
-            drug_total = 0
+        async def exposed_total() -> int:
+            try:
+                return await self.openfda.count_total(drug_search)
+            except NoResults:
+                return 0
+
+        background_clause = (
+            date_range_clause(bg_from, bg_to) if bg_from is not None or bg_to is not None else None
+        )
+        # The exposed count and the background total are independent reads.
+        drug_total, grand_total = await gather_all(
+            exposed_total(), _count_or_zero(self.openfda, background_clause)
+        )
         # The same exposure set as the full pipeline (the union of the
         # drug-name fields by default): no field-by-field fallback.
         if drug_total == 0:
@@ -493,14 +502,13 @@ class ServiceContext:
             count,
             drug_search=drug_search,
             drug_total=drug_total,
-            background_search=(
-                date_range_clause(bg_from, bg_to) if bg_from is not None or bg_to is not None else None
-            ),
+            background_search=background_clause,
             background_drug_search=(
                 live_scope.with_window(bg_from, bg_to).search(drug_field)
                 if (bg_from, bg_to) != (study_from, study_to)
                 else None
             ),
+            grand_total=grand_total,
         )
         unmatched: list[str] = []
 

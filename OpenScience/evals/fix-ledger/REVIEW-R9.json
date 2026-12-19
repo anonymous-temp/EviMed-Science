@@ -1,0 +1,12 @@
+{
+  "id": "REVIEW-R9",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a read for a new subject never shows the previous subject's answer, and an empty answer is not kept as previous",
+  "class": "empty-ok",
+  "source": [
+    "review of adopt-1211, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/lib/useRead.test.tsx::useRead (review R9)"
+}

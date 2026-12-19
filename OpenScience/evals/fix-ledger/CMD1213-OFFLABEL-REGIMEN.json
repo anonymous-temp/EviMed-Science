@@ -1,0 +1,13 @@
+{
+  "id": "CMD1213-OFFLABEL-REGIMEN",
+  "commit": null,
+  "date": "2026-12-14",
+  "subject": "fix(off-label): dose, frequency and daily-amount comparisons with a label are computed, not judged",
+  "class": "statistics",
+  "source": [
+    "Release battery 2026-12-13, off-label-analysis (independent review, critical; the live release makes the same class of error): an order of 500 mg three times daily (1,500 mg/day) was reported as a frequency match with a label whose adult start is 500 mg twice daily or 850 mg once daily (maximum 2,550 mg/day, three-times-daily only above 2,000 mg/day); a daily amount inside the range was read as the schedule"
+  ],
+  "kind": "property",
+  "test": "evals/drug-evidence-quality/test_offlabel_regimen.py::test_F4_equal_daily_amount_different_frequency_never_matches_frequency",
+  "note": "Pinned counterexample: test_F4_pinned_counterexample_500mg_tid_never_matches_frequency. Positive control: test_F4_positive_control_500mg_bid_matches_every_dimension. Unit, interval and duration round-trips and missing-value -> unclear in the same file."
+}

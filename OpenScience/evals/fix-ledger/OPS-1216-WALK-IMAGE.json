@@ -1,0 +1,13 @@
+{
+  "id": "OPS-1216-WALK-IMAGE",
+  "commit": null,
+  "date": "2026-12-16",
+  "subject": "fix(ops): the release walk image can be named by the operator",
+  "source": [
+    "Release 748a 2026-12-16: the post-switch UI walk could not register an account inside the DSH 0.3 runtime image (Node 24.24); it was run by hand from the 673c runtime image. Follow-up release f4242c77b1b1 walked with EVIMED_SWITCH_WALK_IMAGE and registered its account."
+  ],
+  "kind": "property",
+  "test": "apps/server/test/hostReleaseSwitch.test.mjs::the operator can name the image the walk runs in; without it the walk uses the release's runtime image (2026-12-16)",
+  "note": "Default unchanged: the walk runs in the release's own runtime image (OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE from the live web). Removal: when the walk registers inside the 0.3 runtime image (repair-list-1216 #19), drop the override from the release kit.",
+  "class": "config"
+}

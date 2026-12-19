@@ -1,0 +1,14 @@
+{
+  "id": "E6-3eb109930",
+  "commit": "3eb109930",
+  "date": "2026-11-01",
+  "subject": "fix(socket): a dispatch landing mid-turn no longer leaves the GEO module grant standing for the next turn",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #45",
+    "E6 §E #20"
+  ],
+  "kind": "property",
+  "note": "the per-turn entry reducer lives inside run-policy apply()'s closure; extract reduceEntry to state the property (E6 P06)",
+  "test": "packages/socket/test/consistency.test.mjs::a dispatch that lands mid-turn does not leave the module grant standing for the next turn, nor the sentence told"
+}

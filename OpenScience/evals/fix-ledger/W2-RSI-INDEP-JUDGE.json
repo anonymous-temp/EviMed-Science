@@ -1,0 +1,13 @@
+{
+  "id": "W2-RSI-INDEP-JUDGE",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(title-to-paper): enforce independent Anthropic Claude adjudication and refuse DeepSeek/Qwen same-family graders",
+  "class": "guard",
+  "source": [
+    "Wave 2 Lane 2 (@rsi-papers)"
+  ],
+  "kind": "property",
+  "test": "evals/title-to-paper/test_grade_detailed_fidelity.py::test_independent_judge_refuses_deepseek_and_qwen_solver_families",
+  "note": "Replaces hardcoded deepseek-v4-pro grader with pinned independent Anthropic Claude judge and fail-closed validate_judge_identity() pre-call gate"
+}

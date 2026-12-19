@@ -12,6 +12,7 @@ import json
 import os
 import re
 import secrets
+import signal
 import stat
 import subprocess
 import sys
@@ -721,6 +722,16 @@ def status_job(tool_name, arguments):
                 "stopReason": "Stop until the failed specialist job is reviewed.",
             },
         }
+    if job_status == "canceled":
+        return {
+            "status": "warning",
+            "summary": "%s job %s was canceled." % (spec["label"], job_id),
+            "data": {"jobId": job_id, "jobStatus": "canceled", **job_heartbeat.liveness(state)},
+            "sources": [_source(spec, job_id)],
+            "warnings": ["The specialist job was canceled before completion."],
+            "next_actions": ["Start a new specialist job if this analysis is still needed."],
+            **({"artifacts": state["artifacts"]} if state.get("artifacts") else {}),
+        }
     if job_status != "succeeded":
         raise SpecialistJobError("specialist_job_state_invalid", "Specialist job state has an unsupported status.")
     scope = _scope_audit(state.get("scope"))
@@ -747,6 +758,73 @@ def status_job(tool_name, arguments):
     }
 
 
+def cancel_job(tool_name, arguments):
+    spec = SPECS[tool_name]
+    job_id = str(arguments.get("jobId") or "").strip()
+    if not job_id:
+        raise SpecialistJobError("invalid_input", "action=cancel requires jobId.")
+    _workspace_dir, state_path, _log_path = _paths(spec, job_id)
+    if not state_path.exists():
+        raise SpecialistJobError("specialist_job_not_found", "Specialist job %s was not found." % job_id)
+    state = _read_json(state_path)
+    if state.get("tool") != tool_name or state.get("jobId") != job_id:
+        raise SpecialistJobError("specialist_job_state_invalid", "Specialist job state does not match jobId.")
+    job_status = state.get("status")
+    if job_status in {"succeeded", "failed", "canceled"}:
+        return {
+            "status": "success",
+            "summary": "%s job %s is already %s." % (spec["label"], job_id, job_status),
+            "data": {"jobId": job_id, "jobStatus": job_status, "alreadyTerminal": True},
+            "sources": [_source(spec, job_id)],
+        }
+    previous_status = job_status
+    now = _now()
+    state.update({
+        "status": "canceled",
+        "updatedAt": now,
+        "finishedAt": now,
+        "canceledAt": now,
+        "errorCode": "specialist_job_canceled",
+        "error": "The specialist job was canceled.",
+    })
+    _atomic_json(state_path, state)
+    worker = _BACKGROUND_WORKERS.pop(job_id, None)
+    signaled = False
+    if worker is not None and worker.poll() is None:
+        try:
+            os.killpg(worker.pid, signal.SIGTERM)
+            signaled = True
+        except OSError:
+            try:
+                worker.terminate()
+                signaled = True
+            except OSError:
+                pass
+    else:
+        worker_pid = state.get("workerPid")
+        if type(worker_pid) is int and worker_pid > 1 and _worker_is_alive(job_id, state):
+            try:
+                os.killpg(worker_pid, signal.SIGTERM)
+                signaled = True
+            except OSError:
+                try:
+                    os.kill(worker_pid, signal.SIGTERM)
+                    signaled = True
+                except OSError:
+                    pass
+    return {
+        "status": "success",
+        "summary": "%s job %s canceled (was %s)." % (spec["label"], job_id, previous_status),
+        "data": {
+            "jobId": job_id,
+            "jobStatus": "canceled",
+            "previousStatus": previous_status,
+            "workerSignaled": signaled,
+        },
+        "sources": [_source(spec, job_id)],
+    }
+
+
 def call(tool_name, arguments, execution_context=None):
     try:
         action = arguments.get("action")
@@ -756,6 +834,8 @@ def call(tool_name, arguments, execution_context=None):
             return start_job(tool_name, arguments, execution_context)
         if action == "status":
             return status_job(tool_name, arguments)
+        if action == "cancel":
+            return cancel_job(tool_name, arguments)
         raise SpecialistJobError("specialist_action_invalid", "Unsupported specialist action.")
     except SpecialistJobError as error:
         return {

@@ -1,6 +1,6 @@
 {
-  "dsh": "0.3.0-rc.2",
-  "cordis": "4.2.0",
+  "dsh": "0.3.0-rc.4",
+  "cordis": "4.2.1",
   "pnpm": "11.7.0",
   "plugins": {
     "dsh-cite": "0.3.5"
@@ -188,7 +188,7 @@
       },
       "read": "unauthenticated hint",
       "fallback": "the project's single active run, as before",
-      "verifiedAgainst": "0.3.0-rc.2, read in the installed closure at @deepseek-ai/dsh-llm-deepseek@0.3.0-rc.2/lib/index.js (the shared Messages transport the `llm-deepseek` row's `dsh-llm-deepseek-api-key` plugin registers onto; the header is still stamped from options.sessionId; rc.4 added a model listing to that plugin, which follows only the official endpoint with the built-in catalogue, and this deployment's route is neither)"
+      "verifiedAgainst": "0.3.0-rc.4, read from unpacked @deepseek-ai/dsh-llm-deepseek@0.3.0-rc.4/lib/index.js (byte-identical to 0.3.0-rc.2; the shared Messages transport the `llm-deepseek` row's `dsh-llm-deepseek-api-key` plugin registers onto still stamps x-deepseek-harness-session-id from options.sessionId; the model listing added in 0.2.1-rc.4 still follows only the official endpoint with the built-in catalogue, and this deployment's route is neither)"
     },
     "personalSkills": {
       "package": "@deepseek-ai/dsh-skill-filesystem",
@@ -612,6 +612,8 @@
       "toolResults/watch",
       "userQuestions/answer",
       "userQuestions/attachWait",
+      "userQuestions/holdTimeout",
+      "userQuestions/watchTimeout",
       "web/listProviders",
       "workspace/archiveAllSessions",
       "workspace/archiveSession",

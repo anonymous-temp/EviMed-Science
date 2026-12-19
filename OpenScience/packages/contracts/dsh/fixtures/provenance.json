@@ -1,9 +1,9 @@
 {
   "dependency": "dsh",
-  "version": "0.3.0-rc.2",
-  "observedAt": "2026-12-15T15:27:00Z",
-  "observedOn": "the production host, 2026-12-15: the complete runtime image open-science-runtime:dsh-0.3.0-rc.2-uv-0.11.26-748ac619366a (candidate 748ac619366a) run with --network none, read-only, as uid 10001, booted as the shipped `web` profile (not the hosted `evimed-runtime` composition) with one `--patch` overlay that sets the `ui-chat` row's config to `transcriptView: standard` and `linkOpening: new-tab`, the two values apps/server/src/dshProfilePatch.mjs writes, and the `session-log-deepseek` row disabled, as the hosted composition has it; the cookie preseeded from apps/server/src/dshBrowserAuth.mjs",
-  "fixtureEvidence": "Every other file in this directory is the verbatim response body the kernel returned, byte for byte, captured with curl after exchanging the printed launch token for the browser cookie. Nothing was re-indented, trimmed or invented. Re-recorded at 0.3.0-rc.2 (2026-12-15), at 0.2.2-rc.1 (2026-11-04), and earlier at rc.5 (the rc.2 recording of 2026-10-28 differed from it in two ways only: the schema numbers of the refs, and the model catalogue's two changes listed below).",
+  "version": "0.3.0-rc.4",
+  "observedAt": "2026-12-18T19:37:00Z",
+  "observedOn": "the production host, 2026-12-18: the complete runtime image open-science-runtime:dsh-0.3.0-rc.4-uv-0.11.26-5a4fc2edcb8f (candidate 5a4fc2edcb8f) run with --network none, read-only, as uid 10001, booted as the shipped `web` profile (not the hosted `evimed-runtime` composition) with one `--patch` overlay that sets the `ui-chat` row's config to `transcriptView: standard` and `linkOpening: new-tab`, the two values apps/server/src/dshProfilePatch.mjs writes, and the `session-log-deepseek` row disabled, as the hosted composition has it; the cookie preseeded from apps/server/src/dshBrowserAuth.mjs",
+  "fixtureEvidence": "Every other file in this directory is the verbatim response body the kernel returned, byte for byte, captured with curl after exchanging the printed launch token for the browser cookie. Nothing was re-indented, trimmed or invented. Re-recorded at 0.3.0-rc.4 (2026-12-18), at 0.3.0-rc.2 (2026-12-15), at 0.2.2-rc.1 (2026-11-04), and earlier at rc.5 (the rc.2 recording of 2026-10-28 differed from it in two ways only: the schema numbers of the refs, and the model catalogue's two changes listed below).",
   "fixtures": {
     "settings-describe.json": {
       "request": "POST /api/settings/describe, body {\"type\":\"client-request\",\"rpcId\":\"r1\",\"method\":\"settings/describe\",\"payload\":{\"args\":{}}}",

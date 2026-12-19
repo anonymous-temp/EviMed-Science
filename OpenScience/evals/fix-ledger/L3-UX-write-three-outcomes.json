@@ -1,0 +1,12 @@
+{
+  "id": "L3-UX-write-three-outcomes",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a write is succeeded, refused or unknown, never a guess",
+  "class": "error-mapping",
+  "source": [
+    "lane L3, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/lib/writeOutcome.test.ts::classifies every failure as refused or unknown, and a timeout is never a refusal"
+}

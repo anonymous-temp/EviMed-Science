@@ -1,0 +1,12 @@
+{
+  "id": "E6-2fbc37c62",
+  "commit": "2fbc37c62",
+  "date": "2026-10-24",
+  "subject": "fix(runtime): fence discarded async projections and drain terminal scopes",
+  "class": "concurrency",
+  "source": [
+    "E6 §C sample #82"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runtimeUiProjectionLifecycle.test.mjs::cancellation during async ready projection cannot recreate the closed event generation"
+}

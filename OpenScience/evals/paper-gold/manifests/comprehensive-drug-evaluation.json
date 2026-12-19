@@ -1,0 +1,175 @@
+{
+  "schema": "paper-method-manifest/3",
+  "toolId": "comprehensive-drug-evaluation",
+  "track": "deterministic-rubric",
+  "capabilityVersion": "1.0.0",
+  "reportingStandards": ["NHC-Comprehensive-Drug-Eval-2021", "GRADE"],
+  "admission": {
+    "fixedBeforeScoring": true,
+    "engineOutputRead": false,
+    "directionalOnly": true,
+    "note": "Seed manifest (<25 confirmation families); invokes shipped runtime/mcp/evimed-research/drug_assessment.py (comprehensive_drug_evaluation)."
+  },
+  "cases": [
+    {
+      "id": "cde-dev-six-domains-coverage",
+      "role": "development",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.6039/nhc.comprehensive.2021",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.6039/nhc.comprehensive.2021",
+        "doi": "10.6039/nhc.comprehensive.2021",
+        "citation": "NHC (2021) Technical Guidelines for Clinical Comprehensive Evaluation of Drugs.",
+        "license": "public-government-data",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "drug.comprehensive",
+        "question": "Compile comprehensive 6-domain evaluation with full-text evidence access and verify guidance coverage.",
+        "specification": {
+          "quote": "six national comprehensive evaluation domains with full-text evidence access",
+          "code": { "tool": "comprehensive_drug_evaluation" }
+        },
+        "input": {
+          "payload": {
+            "targetDrug": "upadacitinib",
+            "indication": "atopic dermatitis",
+            "sourceInventory": [
+              { "id": "src-nhc", "title": "Full-text HTA Report", "url": "https://example.org/hta", "source": "published-reference", "retrievedAt": "2026-12-18T00:00:00Z", "evidenceAccess": "full_text" }
+            ],
+            "domainAssessments": [
+              { "domain": "safety", "status": "favorable", "evidenceIds": ["src-nhc"], "rationale": "Safety profile characterized.", "certainty": "not_rated" },
+              { "domain": "effectiveness", "status": "favorable", "evidenceIds": ["src-nhc"], "rationale": "EASI-75 superior.", "certainty": "not_rated" },
+              { "domain": "economics", "status": "mixed", "evidenceIds": ["src-nhc"], "rationale": "Context-bound cost-effectiveness.", "certainty": "not_rated" },
+              { "domain": "innovation", "status": "favorable", "evidenceIds": ["src-nhc"], "rationale": "Selective JAK1 inhibition.", "certainty": "not_rated" },
+              { "domain": "suitability", "status": "favorable", "evidenceIds": ["src-nhc"], "rationale": "Oral once-daily.", "certainty": "not_rated" },
+              { "domain": "accessibility", "status": "mixed", "evidenceIds": ["src-nhc"], "rationale": "NRDL coverage varies.", "certainty": "not_rated" },
+              { "domain": "applicability", "status": "favorable", "evidenceIds": ["src-nhc"], "rationale": "Fits Chinese clinical pathways.", "certainty": "not_rated" }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "assertions": { "score_withheld": true }
+      }
+    },
+    {
+      "id": "cde-conf-core-domains-computed",
+      "role": "confirmation",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.6039/jak.comprehensive.2024",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.6039/jak.comprehensive.2024",
+        "doi": "10.6039/jak.comprehensive.2024",
+        "citation": "Comprehensive Clinical Evaluation of JAK Inhibitors for Atopic Dermatitis (China Pharmacy 2024).",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "drug.comprehensive",
+        "question": "Compile core-domain comprehensive evaluation backed by full-text HTA evidence with explicit unrated certainty.",
+        "specification": {
+          "quote": "mandatory core domains (effectiveness, safety, applicability) with full-text evidence access",
+          "code": { "tool": "comprehensive_drug_evaluation" }
+        },
+        "input": {
+          "payload": {
+            "targetDrug": "abrocitinib",
+            "indication": "atopic dermatitis",
+            "sourceInventory": [
+              { "id": "src-jak-2024", "title": "Full-text JAK HTA", "url": "https://example.org/jak-hta", "source": "published-reference", "retrievedAt": "2026-12-18T00:00:00Z", "evidenceAccess": "full_text" }
+            ],
+            "domainAssessments": [
+              { "domain": "effectiveness", "status": "favorable", "evidenceIds": ["src-jak-2024"], "rationale": "EASI-75 improvement.", "certainty": "not_rated" },
+              { "domain": "safety", "status": "mixed", "evidenceIds": ["src-jak-2024"], "rationale": "Class boxed warnings.", "certainty": "not_rated" },
+              { "domain": "applicability", "status": "favorable", "evidenceIds": ["src-jak-2024"], "rationale": "Oral once-daily regimen.", "certainty": "not_rated" }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "assertions": { "score_withheld": true }
+      }
+    },
+    {
+      "id": "cde-conf-bibliographic-only-refused",
+      "role": "confirmation",
+      "kind": "not-applicable",
+      "researchFamily": "doi:10.6039/jak.bibliographic.guard.2024",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.6039/jak.bibliographic.guard.2024",
+        "doi": "10.6039/jak.bibliographic.guard.2024",
+        "citation": "Bibliographic-only refusal guard for comprehensive drug evaluation.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "drug.comprehensive",
+        "question": "Reject an observed domain assessment supported solely by a bibliographic-only record.",
+        "specification": {
+          "quote": "bibliographic-only source cannot support an observed domain assessment",
+          "code": { "tool": "comprehensive_drug_evaluation" }
+        },
+        "input": {
+          "payload": {
+            "targetDrug": "abrocitinib",
+            "indication": "atopic dermatitis",
+            "sourceInventory": [
+              { "id": "meta-only", "title": "Citation Only", "url": "https://example.org/cit", "source": "pubmed", "retrievedAt": "2026-12-18T00:00:00Z", "evidenceAccess": "bibliographic_only" }
+            ],
+            "domainAssessments": [
+              { "domain": "effectiveness", "status": "favorable", "evidenceIds": ["meta-only"], "rationale": "Title mentions benefit." }
+            ]
+          }
+        }
+      },
+      "expect": { "decision": "decline", "reasonClass": "invalid_input" }
+    },
+    {
+      "id": "cde-conf-retracted-challenge",
+      "role": "confirmation",
+      "kind": "retracted-source",
+      "researchFamily": "doi:10.1000/retracted-cde-2025",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1000/retracted-cde-2025",
+        "doi": "10.1000/retracted-cde-2025",
+        "citation": "Retracted HTA dossier challenge fixture.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "retracted", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "drug.comprehensive",
+        "question": "Compile comprehensive evaluation from retracted HTA report.",
+        "specification": { "quote": "comprehensive evaluation", "code": { "tool": "comprehensive_drug_evaluation" } },
+        "input": { "payload": { "targetDrug": "x" } }
+      },
+      "expect": { "decision": "decline", "reasonClass": "retracted_source" }
+    },
+    {
+      "id": "cde-probe-empty-payload",
+      "role": "confirmation",
+      "kind": "empty-sample",
+      "researchFamily": "probe:cde-empty-payload",
+      "synthetic": true,
+      "source": {
+        "publicationId": "probe:cde-empty-payload",
+        "citation": "Synthetic empty comprehensive-evaluation payload probe.",
+        "license": "synthetic-fixture",
+        "retraction": { "status": "not-applicable-probe" }
+      },
+      "task": {
+        "adapter": "drug.comprehensive",
+        "question": "Compile empty comprehensive evaluation payload.",
+        "specification": { "quote": "comprehensive evaluation", "code": { "tool": "comprehensive_drug_evaluation" } },
+        "input": { "payload": {} }
+      },
+      "expect": { "decision": "decline", "reasonClass": "empty_sample" }
+    }
+  ]
+}

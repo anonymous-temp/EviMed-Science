@@ -1,0 +1,12 @@
+{
+  "id": "E6-18e9c696b",
+  "commit": "18e9c696b",
+  "date": "2026-10-17",
+  "subject": "fix(geo-web): the actions row carries no native title, the source filter says 核对, and the search-box floor names the pages that have one",
+  "class": "ui-copy",
+  "source": [
+    "E6 §C sample #101"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/geo/tabs/SourcesTab.test.tsx::offers 可投放 and 三条件已核对 from the server's own flags, beside the old ones"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "R3-1218-DRUG-LABEL-SECTIONS",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(research): surface contraindications, resolve cross-references and extract renal bounds on label reads",
+  "source": [
+    "repair-list-1216 #13 and #14 (drug-selection): partial drug_label_search reads requesting only indications/specification/dosage dropped contraindications and cross-referenced sections (leaving inline 【禁忌】 pointers unresolved) and missed renal stop boundaries stored in precautions; full reads also risked starving contraindications behind long adverse-reactions sections under MAX_LABEL_TEXT_CHARS."
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_label_index.py::test_cross_references_resolve_cleanly",
+  "note": "drug_label_index.format_label_read now allocates reply text budget safety-first (contraindications, indications, dosage, precautions before adverse-reactions), auto-includes contraindications on partial clinical reads and any section cross-referenced as 【heading】/[heading], warns on missing cross-referenced sections, and exposes structured contraindications and renalDosing fields (verbatim locate_quote-exact passages, unit-anchored ranges/bounds, lowestClearanceBound, dialysisMentioned, and boundaryNote when numeric renal thresholds lack a lower clearance bound). Covered by synthetic counterexamples, positive controls, and a 100-example Hypothesis property test.",
+  "class": "parsing"
+}

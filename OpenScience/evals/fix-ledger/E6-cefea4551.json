@@ -1,0 +1,12 @@
+{
+  "id": "E6-cefea4551",
+  "commit": "cefea4551",
+  "date": "2026-10-10",
+  "subject": "fix(geo): the drug-value skill states the six dimension words as the closed set (D-13, skill half)",
+  "class": "model-language",
+  "source": [
+    "E6 §C sample #117"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoValue.test.mjs::the drug-value skill states the six dimension words as the closed set a finding's dimension is written in (D-13)"
+}

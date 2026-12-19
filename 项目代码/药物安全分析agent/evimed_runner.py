@@ -29,11 +29,62 @@ import traceback
 from datetime import date
 from pathlib import Path
 
-from safety_agent.analysis.runner import run_to_files
+from safety_agent import job_runtime
+from safety_agent.analysis.runner import _stage_printer, run_to_files
 from safety_agent.core.logging import configure_logging, get_logger
 from safety_agent.llm import usage as provider_usage
 
 logger = get_logger(__name__)
+
+#: A request is read by one worker and fans out into openFDA counts: each reaction costs two
+#: or three counts and a normalisation call. These bounds are resource limits of the engine
+#: (they sat on the retired HTTP layer, 2026-12-10 review M11) and are enforced here, before
+#: anything is spent.
+MAX_REACTIONS = 20
+MAX_TERM_CHARS = 200
+
+#: (what the reader sees, percent when the stage starts, percent when it finishes).
+_STAGES = {
+    "normalize": ("规范化药品与不良反应名称", 5, 15),
+    "overview": ("统计 FAERS 报告概览", 20, 35),
+    "signals": ("计算不成比例信号", 40, 70),
+    "evidence": ("说明书与指南核对", 42, 80),
+    "interpret": ("撰写解读", 82, 95),
+}
+
+
+def _publish_stage(stage: str, status: str, detail: dict) -> None:
+    """Print the stage line and tell the managed adapter where the job is (best effort)."""
+    _stage_printer(stage, status, detail)
+    label, started, finished = _STAGES.get(stage, (stage, 50, 50))
+    counts = {k: v for k, v in detail.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+    job_runtime.write_job_progress(
+        label if status != "degraded" else f"{label}(降级)",
+        counts or None,
+        percent=started if status == "started" else finished,
+    )
+
+
+def _bounded_text(value: object, name: str) -> str:
+    text = " ".join(str(value or "").split())
+    if len(text) > MAX_TERM_CHARS:
+        raise ValueError(f"{name} must be at most {MAX_TERM_CHARS} characters")
+    return text
+
+
+def _bounded_reactions(request: dict) -> list[str]:
+    """The requested reactions: an array of at most 20 strings of at most 200 characters.
+
+    Blanks are dropped and exact repeats collapse silently (the pipeline merges
+    synonyms later); more than 20 entries is refused, not truncated, so the
+    report never answers a shorter question than the one asked.
+    """
+    raw = request.get("reactions") or []
+    if not isinstance(raw, list):
+        raise ValueError("reactions must be an array of strings")
+    if len(raw) > MAX_REACTIONS:
+        raise ValueError(f"reactions must be an array with at most {MAX_REACTIONS} strings")
+    return list(dict.fromkeys(item for item in (_bounded_text(item, "reactions") for item in raw) if item))
 
 
 def _bounded_string_list(request: dict, name: str, *, maximum: int = 20) -> tuple[str, ...] | None:
@@ -94,13 +145,10 @@ def run(request_path: Path, output_dir: Path) -> int:
             json.dumps(request, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
-        drug = str(request.get("drug") or "").strip()
+        drug = _bounded_text(request.get("drug"), "drug")
         if not drug:
             raise ValueError("drug is required")
-        raw_reactions = request.get("reactions") or []
-        if not isinstance(raw_reactions, list):
-            raise ValueError("reactions must be an array of strings")
-        reactions = [str(item).strip() for item in raw_reactions if str(item).strip()]
+        reactions = _bounded_reactions(request)
         language = str(request.get("outputLanguage") or "zh")
         if language not in ("zh", "en"):
             raise ValueError("outputLanguage must be 'zh' or 'en'")
@@ -133,6 +181,7 @@ def run(request_path: Path, output_dir: Path) -> int:
                 background_date_from=scope_dates["backgroundDateFrom"],
                 background_date_to=scope_dates["backgroundDateTo"],
                 indication=indication,
+                on_stage=_publish_stage,
             )
         )
         names = [
@@ -198,6 +247,12 @@ def run(request_path: Path, output_dir: Path) -> int:
                 "request": request_work_file.name,
                 "artifacts": names,
                 "modules": provenance.get("modules", {}),
+                # PTs screened, signals under each criterion and under all of them, and the
+                # deduplication tier the counts carry: a screening hit is not a robust signal.
+                "signalConcordance": provenance.get("signal_concordance", {}),
+                # This job computes no onset analysis (that is the class-analysis engine, on a
+                # schema-v3 frozen snapshot, which carries its own time_to_onset_available).
+                "timeToOnsetAvailable": False,
                 "degraded": any(
                     entry.get("status") in {"degraded", "failed"}
                     for entry in (provenance.get("modules") or {}).values()

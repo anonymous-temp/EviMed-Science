@@ -1,0 +1,12 @@
+{
+  "id": "R1213-CAPSULE-ORDER",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "cover the eighth active pack before adding the own capsule",
+  "class": "guard",
+  "source": [
+    "the first explicit generator example could reach seven packs only, leaving the eighth to chance"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/capsuleOwnNotPack.test.mjs::R8 property (pure): for any list the person reaches, activating the own capsule as a pack leaves the list exactly as it was"
+}

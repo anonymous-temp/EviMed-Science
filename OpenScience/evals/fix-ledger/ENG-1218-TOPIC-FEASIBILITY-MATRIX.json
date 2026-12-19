@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-TOPIC-FEASIBILITY-MATRIX",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "feat(topic): feasibility_matrix.py decides keep, drop or conditional from the data inventory",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-13 and repair-list-1216 rows 3-5 (evals/capability-audit/fixtures/topic-feasibility-guidance.json)."
+  ],
+  "kind": "property",
+  "test": "evals/research-topic-quality/test_feasibility_matrix.py::test_property_removing_a_field_never_changes_a_question_whose_requirements_exclude_it",
+  "note": "Properties: removing a field never changes a question whose requirements exclude it; a question missing a base requirement is never kept; confirming a field never worsens a decision (Hypothesis found a components bug fixed before landing, kept as an @example); the three 1216 briefs and their controls are fixtures; an empty requirement list is unassessed, never kept.",
+  "class": "guard"
+}

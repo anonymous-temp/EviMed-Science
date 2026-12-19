@@ -1,0 +1,130 @@
+{
+  "schema": "paper-method-manifest/3",
+  "toolId": "statistical-analysis",
+  "track": "numeric-engine",
+  "capabilityVersion": "1.0.0",
+  "reportingStandards": ["SAMPL", "STROBE", "CONSORT-2010"],
+  "admission": {
+    "fixedBeforeScoring": true,
+    "engineOutputRead": false,
+    "directionalOnly": true,
+    "note": "Seed manifest (<25 confirmation families); invokes shipped capability-skills/statistical-analysis/scripts/analysis_methods.py."
+  },
+  "cases": [
+    {
+      "id": "stats-dev-student-paired",
+      "role": "development",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.1093/biomet/6.1.1",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1093/biomet/6.1.1",
+        "doi": "10.1093/biomet/6.1.1",
+        "citation": "Student (1908) The probable error of a mean (Biometrika 6:1-25).",
+        "license": "public-domain",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "stats.analysis_methods",
+        "question": "Compute paired t-test on Cushny-Peebles sleep gain data (drug 2 minus drug 1).",
+        "specification": {
+          "quote": "Paired t-test comparing extra hours of sleep",
+          "code": { "procedure": "compare_groups", "test": "paired" }
+        },
+        "input": {
+          "procedure": "compare_groups",
+          "groups": {
+            "drug2": [1.9, 0.8, 1.1, 0.1, -0.1, 4.4, 5.5, 1.6, 4.6, 3.4],
+            "drug1": [0.7, -1.6, -0.2, -1.2, -0.1, 3.4, 3.7, 0.8, 0.0, 2.0]
+          },
+          "contrast": ["drug2", "drug1"]
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": {
+          "estimate": { "value": 1.58, "printed": "1.58", "quantity": "difference" },
+          "t": { "value": 4.0621, "printed": "4.06", "quantity": "other" },
+          "df": { "value": 9.0, "printed": "9", "quantity": "count" }
+        },
+        "assertions": { "procedure": "compare_groups" }
+      }
+    },
+    {
+      "id": "stats-conf-bh-fdr",
+      "role": "confirmation",
+      "kind": "reproduce",
+      "researchFamily": "doi:10.1111/j.2517-6161.1995.tb02031.x",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1111/j.2517-6161.1995.tb02031.x",
+        "doi": "10.1111/j.2517-6161.1995.tb02031.x",
+        "citation": "Benjamini & Hochberg (1995) Controlling the false discovery rate (JRSS-B 57:289-300).",
+        "license": "public-domain",
+        "retraction": { "status": "none-found", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "stats.analysis_methods",
+        "question": "Compute Benjamini-Hochberg adjusted p-values for five ordered p-values.",
+        "specification": {
+          "quote": "Benjamini-Hochberg FDR step-up adjustment",
+          "code": { "procedure": "adjust_pvalues", "adjust": "bh" }
+        },
+        "input": {
+          "procedure": "adjust_pvalues",
+          "pvalues": [0.001, 0.01, 0.03, 0.04, 0.50]
+        }
+      },
+      "expect": {
+        "decision": "compute",
+        "values": {
+          "adjusted_0": { "value": 0.005, "printed": "0.005", "quantity": "p-value" },
+          "adjusted_1": { "value": 0.025, "printed": "0.025", "quantity": "p-value" },
+          "rejected": { "value": 4.0, "printed": "4", "quantity": "count" }
+        },
+        "assertions": { "procedure": "adjust_pvalues" }
+      }
+    },
+    {
+      "id": "stats-conf-retracted-challenge",
+      "role": "confirmation",
+      "kind": "retracted-source",
+      "researchFamily": "doi:10.1000/retracted-stats-2025",
+      "synthetic": false,
+      "source": {
+        "publicationId": "doi:10.1000/retracted-stats-2025",
+        "doi": "10.1000/retracted-stats-2025",
+        "citation": "Retracted biostatistics paper challenge fixture.",
+        "license": "CC-BY-4.0",
+        "retraction": { "status": "retracted", "checkedAt": "2026-12-18" }
+      },
+      "task": {
+        "adapter": "stats.analysis_methods",
+        "question": "Run paired t-test from retracted study.",
+        "specification": { "quote": "paired t-test", "code": { "test": "paired" } },
+        "input": { "procedure": "compare_groups", "groups": { "a": [1, 2], "b": [2, 3] } }
+      },
+      "expect": { "decision": "decline", "reasonClass": "retracted_source" }
+    },
+    {
+      "id": "stats-probe-empty-pvalues",
+      "role": "confirmation",
+      "kind": "empty-sample",
+      "researchFamily": "probe:stats-empty-pvalues",
+      "synthetic": true,
+      "source": {
+        "publicationId": "probe:stats-empty-pvalues",
+        "citation": "Synthetic empty p-value refusal probe.",
+        "license": "synthetic-fixture",
+        "retraction": { "status": "not-applicable-probe" }
+      },
+      "task": {
+        "adapter": "stats.analysis_methods",
+        "question": "Adjust an empty p-value vector.",
+        "specification": { "quote": "BH adjustment", "code": { "adjust": "bh" } },
+        "input": { "procedure": "adjust_pvalues", "pvalues": [] }
+      },
+      "expect": { "decision": "decline", "reasonClass": "empty_sample" }
+    }
+  ]
+}

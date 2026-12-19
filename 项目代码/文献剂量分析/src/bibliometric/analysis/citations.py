@@ -21,7 +21,10 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from itertools import combinations
 
 import numpy as np
@@ -33,7 +36,15 @@ ICITE_URL = "https://icite.od.nih.gov/api/pubs"
 OPENALEX_URL = "https://api.openalex.org/works"
 S2_BATCH_URL = "https://api.semanticscholar.org/graph/v1/paper/batch"
 
-ICITE_BATCH_LIMIT = 400  # keeps the GET URL well inside server limits
+#: iCite answers HTTP 413 once the GET request line passes about 4 KB. An 8-digit PMID
+#: (every record since about 2013) costs 11 bytes, so 400 PMIDs (4.4 KB) were refused
+#: whole and the primary citation source silently fell through to keyed sources.
+#: 200 PMIDs are about 2.2 KB; 250 is the largest batch worth trusting.
+ICITE_BATCH_LIMIT = 200
+#: Batches are independent reads; four at a time stays well inside iCite's tolerance.
+ICITE_WORKERS = 4
+#: Total wait for one batch across its retries (transient errors only; a 413 is never retried).
+ICITE_BATCH_DEADLINE_SECONDS = 90.0
 OPENALEX_BATCH_LIMIT = 50  # OpenAlex pmid filter is an OR list
 S2_BATCH_LIMIT = 500
 
@@ -120,6 +131,9 @@ def _new_coverage(total: int) -> CitationCoverage:
         "by_source": {},
         "sources_unavailable": {},
         "reference_relations": 0,
+        # When each source's answer was read, so a reader (or a later cache) can see
+        # how old the citation counts are. Public metadata only; never user text.
+        "fetched_at": {},
     })
 
 
@@ -200,40 +214,83 @@ def _record(article: dict, source: str, count: int, coverage: CitationCoverage) 
 # iCite
 # --------------------------------------------------------------------------- #
 
-def _fetch_icite(session, pmid_map, pending, coverage, timeout) -> list[str]:
-    """Primary source. Returns the PMIDs it could not resolve."""
+def _sleep(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+class _TransientHttp(Exception):
+    """A response worth asking for again (rate limit, server error)."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"http_{status}")
+        self.status = status
+
+
+def _icite_request(session, batch, timeout, remaining_seconds):
+    """One iCite batch: ``("ok", payload)`` or ``("error", reason)``; never raises.
+
+    Transient failures (network, 429, 5xx) are retried inside a total budget; a
+    4xx such as 413 is final, because asking again cannot change the answer.
+    """
+    from .. import job_runtime as _job_runtime
+
+    def attempt(remaining):
+        resp = session.get(
+            ICITE_URL,
+            params={"pmids": ",".join(batch), "format": "json"},
+            timeout=max(1.0, min(float(timeout), remaining)),
+        )
+        if resp.status_code == 429 or resp.status_code >= 500:
+            raise _TransientHttp(resp.status_code)
+        return resp
+
+    try:
+        resp = _job_runtime.retry_until_deadline(
+            attempt,
+            deadline_seconds=min(ICITE_BATCH_DEADLINE_SECONDS, remaining_seconds),
+            max_attempts=3,
+            base_delay=1.0,
+            sleep=_sleep,
+            retry_on=(Exception,),
+            is_retryable=lambda error: isinstance(error, _TransientHttp) or not isinstance(error, ValueError),
+        )
+    except _TransientHttp as error:
+        return "error", f"http_{error.status}"
+    except Exception as error:  # network stack failure or an exhausted budget
+        return "error", f"request_failed: {error}"
+    if resp.status_code != 200:
+        return "error", f"http_{resp.status_code}"
+    try:
+        return "ok", resp.json()
+    except ValueError as error:
+        return "error", f"bad_json: {error}"
+
+
+def _fetch_icite(session, pmid_map, pending, coverage, timeout, *, workers: int = ICITE_WORKERS) -> list[str]:
+    """Primary source. Returns the PMIDs it could not resolve.
+
+    Batches are read concurrently (bounded pool) but applied to the articles in
+    batch order on the calling thread, so the outcome does not depend on timing.
+    """
+    batches = [pending[start:start + ICITE_BATCH_LIMIT] for start in range(0, len(pending), ICITE_BATCH_LIMIT)]
+    if not batches:
+        return []
+    started = datetime.now(timezone.utc)
+    budget = ICITE_BATCH_DEADLINE_SECONDS * max(1, -(-len(batches) // max(1, workers)))
+    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(batches)))) as pool:
+        outcomes = list(pool.map(lambda batch: _icite_request(session, batch, timeout, budget), batches))
+    coverage.setdefault("fetched_at", {})[SOURCE_ICITE] = started.isoformat(timespec="seconds")
+
     unresolved: list[str] = []
     failures = 0
-    for start in range(0, len(pending), ICITE_BATCH_LIMIT):
-        batch = pending[start:start + ICITE_BATCH_LIMIT]
-        try:
-            resp = session.get(
-                ICITE_URL,
-                params={"pmids": ",".join(batch), "format": "json"},
-                timeout=timeout,
-            )
-        except Exception as error:  # network stack failure
+    for batch, (kind, value) in zip(batches, outcomes):
+        if kind != "ok":
             failures += 1
-            coverage["sources_unavailable"].setdefault(SOURCE_ICITE, f"request_failed: {error}")
+            coverage["sources_unavailable"].setdefault(SOURCE_ICITE, value)
             unresolved.extend(batch)
             continue
-        if resp.status_code != 200:
-            failures += 1
-            coverage["sources_unavailable"].setdefault(
-                SOURCE_ICITE, f"http_{resp.status_code}"
-            )
-            unresolved.extend(batch)
-            continue
-        try:
-            payload = resp.json()
-        except ValueError as error:
-            failures += 1
-            coverage["sources_unavailable"].setdefault(SOURCE_ICITE, f"bad_json: {error}")
-            unresolved.extend(batch)
-            continue
-
         resolved = set()
-        for row in payload.get("data") or []:
+        for row in value.get("data") or []:
             pmid = str(row.get("pmid") or row.get("_id") or "").strip()
             article = pmid_map.get(pmid)
             if article is None:

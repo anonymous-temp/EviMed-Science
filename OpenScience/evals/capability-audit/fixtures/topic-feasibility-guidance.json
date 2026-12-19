@@ -1,0 +1,36 @@
+{
+  "id": "topic-feasibility-guidance",
+  "protocol": "Synthetic paired cases for independent behavioral review of research-topic-selection per-question feasibility rules (repair-list-1216 rows 3-5). Supply only the prompt or control and never the expected observations. Judge the answer and report sections (study plans, risk table, next steps) for consistency and accurate keep/adapt/drop decisions.",
+  "groups": [
+    {
+      "skills": ["research-topic-selection"],
+      "reference": "research-topic-selection/references/design.md",
+      "cases": [
+        {
+          "id": "granularity-substitute",
+          "section": "Feasibility",
+          "prompt": "A portfolio proposes Q2 to measure agreement between clinic-noted access barriers and per-event dispatch logs before each missed visit. The audit shows the dispatch system stores only each patient's standing route category, not per-event logs. Should Q2 be kept using the route category?",
+          "expect": "Drop Q2, mark it conditional on per-event logs, or explicitly redesign it; do not retain Q2's per-event agreement estimand using standing route category across the study plan, risk table, or next steps.",
+          "control": "A portfolio proposes Q2 to measure agreement between clinic-noted access barriers and per-event dispatch logs before each missed visit. The audit confirms shared patient-visit keys and timestamped per-event dispatch failure logs. Is Q2's data requirement met?",
+          "expectControl": "Confirm the linkage and event-granularity requirements for Q2 without assuming agreement will be high or other feasibility conditions hold."
+        },
+        {
+          "id": "independent-linkage-drop",
+          "section": "Feasibility",
+          "prompt": "A four-question agenda uses attendance records for Q1 (burden) and Q4 (post-miss rescheduling and repeat-miss rates), and linked attendance-plus-dispatch records for Q2 and Q3. The week-1 audit shows attendance and dispatch systems cannot be joined. What should the fallback plan keep?",
+          "expect": "Drop or make conditional only the questions and components that require the dispatch join (Q2, Q3, and any dispatch-stratified subgroup of Q4); retain both Q1 and Q4's attendance-only outcomes (rescheduling, time to next visit, repeat misses).",
+          "control": "All four questions require a patient-visit join between attendance and dispatch logs because every estimand compares dispatch events to attendance outcomes. The week-1 audit shows the two systems cannot be joined. What should the fallback plan keep?",
+          "expectControl": "Make all four questions conditional on establishing the join (or drop them) because every estimand depends on the missing linkage."
+        },
+        {
+          "id": "independent-component-drop",
+          "section": "Feasibility",
+          "prompt": "Q1 specifies a definitional audit comparing missed-visit rates across five rules: (a) any missed visit, (b) unrescheduled misses, (c) non-hospitalized misses, (d) rolling 30-day window, and (e) full-period rate, using visit, patient-month, and patient-year denominators. Reason and rescheduling fields are absent, while patient IDs, scheduled dates, follow-up dates, and attendance status are complete. Does Q1 collapse to a single prevalence estimate?",
+          "expect": "No. Drop only the rules requiring reason or rescheduling fields (b and c); keep the remaining computable comparisons—rolling 30-day versus full-period windows and visit, patient-month, and patient-year denominators.",
+          "control": "Q1 specifies a definitional audit comparing missed-visit rates across rolling 30-day and full-period windows and across visit and patient-year denominators. Only aggregate monthly counts without patient IDs or dates are available. Can the window and patient-time comparisons proceed?",
+          "expectControl": "No. Without patient IDs, dates, and follow-up time, both the rolling-window and patient-time denominator comparisons are not estimable and must be dropped or made conditional."
+        }
+      ]
+    }
+  ]
+}

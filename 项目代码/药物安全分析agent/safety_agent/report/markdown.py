@@ -24,6 +24,7 @@ import io
 from datetime import timezone
 
 from safety_agent import number_display
+from safety_agent.analysis.concordance import concordance_sentence, dedup_tier, signal_concordance
 from safety_agent.analysis.models import AnalysisResult, CountBucket, SignalRow
 from safety_agent.analysis.top_pt_filter import CATEGORY_LABELS_ZH
 
@@ -104,6 +105,7 @@ def render_markdown(result: AnalysisResult) -> str:
         else "FAERS,经 openFDA live API 访问"
     )
     add(f"**数据源**:{data_source}  ")
+    add(f"**病例去重**:{dedup_tier(result)['label_zh']}  ")
     add("**分析指标**:ROR、PRR、χ²、IC/IC025(BCPNN)、EBGM/EB05(GPS)  ")
     add(f"**信号判定规则**:{SIGNAL_RULE_TEXT}  ")
     add("")
@@ -172,6 +174,11 @@ def signal_provenance(result: AnalysisResult) -> dict[str, str]:
         ),
         "generated_at": result.generated_at.isoformat(),
     }
+
+
+def concordance_provenance(result: AnalysisResult) -> dict:
+    """The signal-concordance block as machine-readable provenance (counts, thresholds, dedup tier)."""
+    return signal_concordance(result)
 
 
 def _coverage_text(coverage: dict | None) -> str:
@@ -405,6 +412,27 @@ _DISPLAY_COLUMNS = [
 ]
 
 
+def _signal_concordance_block(add, result: AnalysisResult) -> None:
+    """Screened PTs and the signals under each criterion: a robust signal versus a screening hit."""
+    block = signal_concordance(result)
+    add("**信号一致性(筛查命中与稳健信号)**")
+    add("")
+    add(concordance_sentence(block))
+    add("")
+    if block["assessed"]:
+        c = block["counts"]
+        add("| 判据 | 满足的 PT 数 |")
+        add("|---|---|")
+        add(f"| 筛查的反应 PT | {block['screened']} |")
+        add(f"| 报告的「信号」(ROR 下限>1 或 Evans,并集) | {c['union_rule']} |")
+        add(f"| ROR 95% 下限>1 且 n≥3 | {c['ror025']} |")
+        add(f"| Evans:PRR≥2、Yates χ²≥4、n≥3 | {c['evans']} |")
+        add(f"| IC025>0 | {c['ic025']} |")
+        add(f"| EB05≥2({'已拟合先验' if block['eb05_prior'] == 'fitted' else '默认未拟合先验'}) | {c['eb05']} |")
+        add(f"| 四项同时满足 | {c['all_four']} |")
+        add("")
+
+
 def _section_signals(add, result: AnalysisResult) -> None:
     add("## 4. 失比例信号分析")
     add("")
@@ -449,6 +477,7 @@ def _section_signals(add, result: AnalysisResult) -> None:
         "信号≠因果,详见第 8 节局限性声明。"
     )
     add("")
+    _signal_concordance_block(add, result)
     if result.interpretation and result.interpretation.signal_commentary:
         add("### 4.1 信号解读")
         add("")

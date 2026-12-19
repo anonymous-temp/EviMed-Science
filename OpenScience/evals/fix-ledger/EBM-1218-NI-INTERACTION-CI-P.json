@@ -1,0 +1,13 @@
+{
+  "id": "EBM-1218-NI-INTERACTION-CI-P",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "feat(evidence-numbers): compute non-inferiority verdicts, subgroup interaction and CI<->P instead of typing them",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-3; repair-list-1216 #9 (an interval across the NI margin that included no difference was reported as non-transferable)"
+  ],
+  "kind": "property",
+  "test": "evals/drug-evidence-quality/test_evidence_comparisons.py::test_1216_row_9_an_interval_across_the_margin_that_includes_no_difference_is_inconclusive",
+  "note": "derived_calc.py ni-verdict (Piaggio 2012 cases A-F; an end on the margin has not excluded it), interaction (Altman & Bland 2003), ci-p (Altman & Bland 2011); mirroring, monotonicity and round-trip properties; SKILL.md and comparisons.md point at them.",
+  "class": "statistics"
+}

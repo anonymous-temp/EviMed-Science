@@ -1,0 +1,12 @@
+{
+  "id": "E6-bedc36ca9",
+  "commit": "bedc36ca9",
+  "date": "2026-11-07",
+  "subject": "fix(vcr): a model-based page holds the population it computed on against the model's fitted range",
+  "class": "statistics",
+  "source": [
+    "E6 §C sample #17"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrModelUsePage.test.mjs::a cohort outside the range the model was fitted on is computed by extrapolation and says so on the page (review stats P1-5)"
+}

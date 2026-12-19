@@ -1,0 +1,12 @@
+{
+  "id": "R1212-OUTCOME",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "every prespecified outcome is accounted for",
+  "class": "empty-ok",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "../项目代码/meta/tests/test_audit_1210_multi_outcome.py::test_every_prespecified_outcome_has_a_fate_when_one_was_never_reported"
+}

@@ -173,6 +173,58 @@ export function hasReport(live) {
 }
 
 /**
+ * What the platform says about a finished run's citation check, as one tag (Wave 2, 2026-12-18). The gate leaves a succeeded run's mark
+ * `clean` when it found nothing to object to — which is also what a run with no claims, or a capability the gate does not apply to,
+ * looks like — so `clean` is said as 「引文已核对 N/N」 only over a denominator above zero where every claim was checked; otherwise it is
+ * a neutral 「未核对」, never a green mark. `state` is the shared four-state word (`checked_clean`, `empty`, `unchecked`, `unavailable`;
+ * `issues` is the check having run and objected). An empty label draws nothing. The web's copy is `runVerdict` in
+ * `apps/web/src/lib/checkStateUi.ts`; `checkStateUi.test.ts` holds the two equal. Self-contained: the frame serializes it.
+ * @param {unknown} verification the run's mark @param {any} claimSummary the ledger's `{ total, verified, unverified }`
+ * @returns {{ state: string, label: string }}
+ */
+export function runVerdictLabel(verification, claimSummary) {
+  if (verification === 'unverified') return { state: 'issues', label: '引文核对未通过' };
+  if (verification === 'unchecked') return { state: 'unavailable', label: '引文核对未完成' };
+  if (verification === 'not_reached') return { state: 'unchecked', label: '未核对' };
+  if (verification !== 'clean') return { state: 'unchecked', label: '' };
+  const whole = (/** @type {unknown} */ value) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0);
+  const total = whole(claimSummary?.total);
+  if (total <= 0) return { state: 'unchecked', label: '未核对' };
+  const verified = Math.min(whole(claimSummary?.verified), total);
+  const open = claimSummary?.unverified === undefined ? total - verified : whole(claimSummary.unverified);
+  return open > 0 || verified < total
+    ? { state: 'unchecked', label: `引文已核对 ${verified}/${total}` }
+    : { state: 'checked_clean', label: `引文已核对 ${total}/${total}` };
+}
+
+/**
+ * The odometer of a running run: the phase it is in and the counts observed so far, from the record's `progress` (`run/progress`).
+ * Counts only — never a percentage or a countdown, because an agent run has no known length. A zero is shown once the phase that
+ * produces it was observed (「检索 6 次 · 纳入 0 篇」) and is left out while it was not. The web's copy is `progressCountsLine` and
+ * `currentPhaseLabel` in `apps/web/src/lib/runProgress.ts`; `runProgress.test.ts` holds the two equal. Self-contained.
+ * @param {any} progress @param {Record<string, string> | null | undefined} labels the phase words (`vocabulary.phaseLabels`)
+ * @returns {{ phase: string | null, counts: string }}
+ */
+export function runOdometer(progress, labels) {
+  const count = (/** @type {unknown} */ value) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0);
+  const phases = progress && typeof progress.phaseCounts === 'object' && progress.phaseCounts ? progress.phaseCounts : {};
+  const sources = progress && typeof progress.sources === 'object' && progress.sources ? progress.sources : {};
+  const claims = progress && typeof progress.claims === 'object' && progress.claims ? progress.claims : {};
+  const search = count(phases.search);
+  const included = count(sources.included);
+  const fullText = count(sources.fullText);
+  const total = count(claims.total);
+  const parts = [];
+  if (search > 0) parts.push(`检索 ${search} 次`);
+  if (included > 0 || search > 0) parts.push(`纳入 ${included} 篇`);
+  if (fullText > 0 || count(phases.fulltext) > 0) parts.push(`全文 ${fullText} 篇`);
+  if (total > 0) parts.push(`结论 ${Math.min(count(claims.verified), total)}/${total} 已核对`);
+  else if (count(phases.claims) > 0) parts.push('结论 0 条');
+  const word = progress && typeof progress.currentPhase === 'string' && labels ? labels[progress.currentPhase] : undefined;
+  return { phase: typeof word === 'string' && word ? `正在${word}` : null, counts: parts.join(' · ') };
+}
+
+/**
  * Whether a turn belongs to the run: it began before the run finished and
  * ended after the run began, give or take a clock's worth of slack between the
  * kernel's event times and the ledger's. A time either side does not know
@@ -341,6 +393,23 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
   }
   kit.guarded('stall notice', () => kit.occupy({ slot: 'conversation.input.dock', id: 'evimed-stall', order: 10 }, StallNotice));
 
+  /**
+   * The run's odometer above the composer while it runs (Wave 1 G1): the phase it is in, what it has counted so far and when that was
+   * last said, as one muted line. Observed counts only — no percentage, no countdown — and nothing until the run has counted something.
+   */
+  function RunOdometer() {
+    const live = useLive();
+    if (!live || live.state !== 'running') return null;
+    const { phase, counts } = runOdometer(live.progress, kit.vocabulary && kit.vocabulary.phaseLabels);
+    if (!phase && !counts) return null;
+    const at = new Date(String(live.progress?.updatedAt ?? ''));
+    const time = Number.isFinite(at.getTime()) ? `更新于 ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '';
+    return h('div', { role: 'status', 'aria-live': 'off', 'data-evimed-odometer': true,
+      style: { ...meta, width: 'calc(100% - 32px)', maxWidth: 'var(--dsh-chat-user-width,var(--dsh-chat-content-width,920px))', margin: '0 auto 8px', overflowWrap: 'anywhere' } },
+      [phase, counts, time].filter(Boolean).join(' · '));
+  }
+  kit.guarded('run odometer', () => kit.occupy({ slot: 'conversation.input.dock', id: 'evimed-odometer', order: 5 }, RunOdometer));
+
   /** The newest turn of the conversation on screen, from the chat's own timeline. */
   function latestTurn(/** @type {any} */ snapshot) {
     const order = snapshot?.timeline?.turnOrder;
@@ -448,8 +517,9 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
     // Native present cards can account for every file. The verdict still belongs beside this answer.
     if (!model && (!live.presentedFiles?.length || live.state !== 'succeeded')) return null;
     const mark = live.verification;
-    const label = mark === 'unverified' ? '核验未通过' : mark === 'unchecked' ? '核验未完成'
-      : mark === 'clean' ? '已核验' : mark === 'not_reached' ? '未进入核验' : '';
+    // Said over what was checked, never over the absence of an objection (Wave 2): see `runVerdictLabel`.
+    // The ledger's summary is final but only on the record; a run that ended in this page still carries its live count in `progress`.
+    const { label } = runVerdictLabel(mark, live.claimSummary?.total > 0 ? live.claimSummary : live.progress?.claims);
     const fixes = Array.isArray(live.mustFix) ? live.mustFix : [];
     const verdict = label || fixes.length
       ? h('div', { 'data-evimed-verification': '', style: { ...text, marginTop: '8px', overflowWrap: 'anywhere' } },
@@ -503,5 +573,5 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
 export const BODY = Object.freeze({
   name: 'panels',
   inject,
-  parts: Object.freeze([frameStyles, liveRunFor, artifactPresentation, compareArtifacts, fileTypeOf, documentNameOf, fileCardsModel, hasReport, turnCarriesRun, formatBytes, fileAddress, openDeliveredFile, apply]),
+  parts: Object.freeze([frameStyles, liveRunFor, runVerdictLabel, runOdometer, artifactPresentation, compareArtifacts, fileTypeOf, documentNameOf, fileCardsModel, hasReport, turnCarriesRun, formatBytes, fileAddress, openDeliveredFile, apply]),
 });

@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "mendelian-randomization",
-  "version": "sha256:07dd3b221e17995510de513193b300e83a1b35c7e639493b95691e08d2220b28",
+  "version": "sha256:e53c0e4703e94a9753f212d77296117d8e3e94217debd012212da8542fe75ded",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 26,
@@ -954,7 +954,8 @@
             "enum": [
               "capabilities",
               "start",
-              "status"
+              "status",
+              "cancel"
             ]
           },
           "exposure": {

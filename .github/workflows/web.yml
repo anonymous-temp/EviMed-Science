@@ -145,27 +145,44 @@ jobs:
       # `test_*.py` lands there without a script, and the `ci:web` step list
       # test fails if a script lands without a step here.
       - name: Test the capability audit suites
+        shell: bash
         env:
           PY312: ${{ steps.py312.outputs.python-path }}
         run: |
-          pnpm test:acceptance-ledger
-          pnpm test:eval-briefs
-          pnpm test:specialist-driver
-          pnpm test:release-audit
-          pnpm test:connector-audit
-          pnpm test:hosted-skill-evidence
+          set -euo pipefail
+          # Fail closed if Python 3.10 unittest discover runs 0 tests or skips every test (C1/C3).
+          run_nonzero_suite() {
+            local log; log="$(mktemp)"
+            if ! "$@" > >(tee "$log") 2>&1; then rm -f "$log"; return 1; fi
+            python3 - "$log" "$*" <<'PY'
+          import re, sys
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          if re.search(r"^Ran 0 tests\b", text, re.M):
+              sys.exit(f"vacuous pass: zero tests executed by {sys.argv[2]}")
+          for m in re.finditer(r"^Ran (\d+) tests? in [^\n]+\n\nOK \(skipped=(\d+)\)", text, re.M):
+              if int(m.group(1)) == int(m.group(2)):
+                  sys.exit(f"vacuous pass: all {m.group(1)} tests skipped by {sys.argv[2]}")
+          PY
+            rm -f "$log"
+          }
+          run_nonzero_suite pnpm test:acceptance-ledger
+          run_nonzero_suite pnpm test:eval-briefs
+          run_nonzero_suite pnpm test:specialist-driver
+          run_nonzero_suite pnpm test:release-audit
+          run_nonzero_suite pnpm test:connector-audit
+          run_nonzero_suite pnpm test:hosted-skill-evidence
           pnpm test:judge-sites
-          pnpm test:general-tasks
+          run_nonzero_suite pnpm test:general-tasks
           pnpm test:drug-evidence-eval
           pnpm test:statistical-analysis
-          pnpm test:memory-policy
-          pnpm test:memory-evals
+          run_nonzero_suite pnpm test:memory-policy
+          run_nonzero_suite pnpm test:memory-evals
           pnpm test:knowledge-product
-          pnpm test:rsi
+          run_nonzero_suite pnpm test:rsi
           # The offline half of the RSI work: the Harness2 adaptation (fetches the pinned upstream with its setup.sh), the lab's suites and the
           # public-benchmark tools, none of which any step ran before. Standard library and node only.
-          PATH="$(dirname "$PY312"):$PATH" pnpm test:rsi-offline
-          pnpm test:phi-masking
+          PATH="$(dirname "$PY312"):$PATH" run_nonzero_suite pnpm test:rsi-offline
+          run_nonzero_suite pnpm test:phi-masking
 
       # The host scripts under `scripts/ops/` (the Postgres backup, the recovery
       # volume, the image archive inventory, the extension acceptance archive) carry
@@ -174,7 +191,13 @@ jobs:
       # `deploy.test.mjs` fails if a `test_*.py` lands there that `test:ops`
       # does not collect.
       - name: Test the ops scripts
-        run: pnpm test:ops
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$(mktemp)"
+          if ! pnpm test:ops > >(tee "$log") 2>&1; then rm -f "$log"; exit 1; fi
+          if grep -Eq '^Ran 0 tests\b' "$log"; then rm -f "$log"; echo "vacuous pass: zero Python tests executed by pnpm test:ops" >&2; exit 1; fi
+          rm -f "$log"
 
       # The design language has one table and six generated artifacts, read by
       # this repository AND by the Vue shell in another one. A generated file
@@ -263,8 +286,13 @@ jobs:
           echo "EVIMED_CDISC_PILOT_ADTTE=$target" >> "$GITHUB_ENV"
 
       - name: Test Hosted Web API
+        shell: bash
         run: |
-          CI=true pnpm test:mcp
+          set -euo pipefail
+          mcp_log="$(mktemp)"
+          if ! CI=true pnpm test:mcp > >(tee "$mcp_log") 2>&1; then rm -f "$mcp_log"; exit 1; fi
+          if grep -Eq '^Ran 0 tests\b' "$mcp_log"; then rm -f "$mcp_log"; echo "vacuous pass: zero tests executed by pnpm test:mcp" >&2; exit 1; fi
+          rm -f "$mcp_log"
           CI=true pnpm --filter @ai4s/server test
 
       - name: Test actual managed browser frame isolation, and the release walk's composition checks on real pages
@@ -333,6 +361,30 @@ jobs:
             node --test apps/server/test/projectAccountGeneration.test.mjs
           OPEN_SCIENCE_TEST_POSTGRES_URL=postgresql://postgres@127.0.0.1:5432/evimed_test_billing_composition \
             node --test apps/server/test/researchBillingComposition.test.mjs
+
+      # PG-backed invariant proofs (`apps/server/test/invariants/*.test.mjs`) skip in the unit step
+      # where OPEN_SCIENCE_TEST_POSTGRES_URL is unset and are not matched by top-level `*.integration.test.mjs`
+      # in `test-product-state.mjs`. Run them here against a fresh database and fail on any skip (V1 / L1).
+      - name: Test PostgreSQL-backed invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE evimed_test_invariants"
+          inv_log="$(mktemp)"
+          OPEN_SCIENCE_TEST_POSTGRES_URL=postgresql://postgres@127.0.0.1:5432/evimed_test_invariants \
+            node scripts/test/runNodeTests.mjs --test-concurrency=1 --test-reporter=tap apps/server/test/invariants/*.test.mjs \
+            > >(tee "$inv_log") 2>&1
+          node -e '
+            const fs = require("node:fs");
+            const tap = fs.readFileSync(process.argv[1], "utf8");
+            const tests = Number(/^# tests (\d+)/m.exec(tap)?.[1] ?? 0);
+            const skipped = Number(/^# skipped (\d+)/m.exec(tap)?.[1] ?? -1);
+            if (!(tests >= 50) || skipped !== 0) {
+              console.error(`invariants PG gate failed: tests=${tests}, skipped=${skipped} (expected >=50 tests, 0 skipped)`);
+              process.exit(1);
+            }
+          ' "$inv_log"
+          rm -f "$inv_log"
 
       - name: Test actual contained and native extension boundaries
         timeout-minutes: 10
@@ -1527,7 +1579,7 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/codex/release-') && contains(github.event.head_commit.message, '[full-release]')
         run: |
           set -euo pipefail
-          python3 -m unittest discover -s scripts/ops/test -p 'test_image_archive_inventory.py'
+          python3 -m pytest -q -p no:cacheprovider scripts/ops/test/test_image_archive_inventory.py
           mkdir -p "$RUNNER_TEMP/evimed-release"
           docker compose --env-file deploy/web/.env.ci \
             -f deploy/web/docker-compose.yml \

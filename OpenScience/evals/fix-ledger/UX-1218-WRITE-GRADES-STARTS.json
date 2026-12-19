@@ -1,0 +1,13 @@
+{
+  "id": "UX-1218-WRITE-GRADES-STARTS",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(ui): grade dispatch.start, engineJob.start and researchCalculate.start as keyed writes",
+  "source": [
+    "Wave 2 lane 7 locked deliverable 5."
+  ],
+  "kind": "property",
+  "test": "apps/web/src/lib/writeOutcome.test.ts::grades every billed start as keyed: never optimistic, applied only after the server confirmed, one id across an unknown retry",
+  "note": "Table rows only: the web app has no call site for these starts today, so nothing is wired. memory.forget stays optimistic because forgetting is an archive PATCH with expectedVersion and an undo (documented beside the row and asserted).",
+  "class": "idempotency"
+}

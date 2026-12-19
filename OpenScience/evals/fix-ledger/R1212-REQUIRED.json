@@ -1,0 +1,12 @@
+{
+  "id": "R1212-REQUIRED",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "a missing required execution receipt never certifies a complete job",
+  "class": "empty-ok",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/researchOutcome.test.mjs::an absent or unreadable required execution record cannot certify a report"
+}

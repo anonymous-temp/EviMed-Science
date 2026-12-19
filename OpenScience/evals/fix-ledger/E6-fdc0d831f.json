@@ -1,0 +1,12 @@
+{
+  "id": "E6-fdc0d831f",
+  "commit": "fdc0d831f",
+  "date": "2026-09-18",
+  "subject": "fix(domain): classify the error codes locate_quote and the PMID mode emit",
+  "class": "registry",
+  "source": [
+    "E6 §C sample #182"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixLedgerBackfill.test.mjs::E6-fdc0d831f every code locate_quote and the PMID mode return is registered, with an outcome class and an audience"
+}

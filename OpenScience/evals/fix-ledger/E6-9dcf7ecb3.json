@@ -1,0 +1,12 @@
+{
+  "id": "E6-9dcf7ecb3",
+  "commit": "9dcf7ecb3",
+  "date": "2026-10-25",
+  "subject": "fix(memory): the page's card keeps its six slots, doubles carry the new overlay calls, docs and lint for the round",
+  "class": "ui-layout",
+  "source": [
+    "E6 §C sample #67"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/nativeMemoryResident.integration.test.mjs::a section of the card under a heading of the model's own, or 已定事项, is a row of its own in what the conversation is handed, and not on the page's card"
+}

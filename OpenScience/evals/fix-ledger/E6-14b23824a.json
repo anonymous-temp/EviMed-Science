@@ -1,0 +1,12 @@
+{
+  "id": "E6-14b23824a",
+  "commit": "14b23824a",
+  "date": "2026-09-29",
+  "subject": "fix(vcr): real data in — intake routes and the data tab, engine inputs resolved by the control plane, the seal applied",
+  "class": "lifecycle",
+  "source": [
+    "E6 §C sample #152"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrDataPlane.integration.test.mjs::AC-22 what the model is shown of a sealed snapshot is the column name and nothing else"
+}

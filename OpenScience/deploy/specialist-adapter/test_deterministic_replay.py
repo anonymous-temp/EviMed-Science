@@ -62,10 +62,12 @@ def test_meta_dl_reference_and_same_recipe_numerical_replay(engines):
     assert first["result"]["executedMethod"]["tau_estimator"] == "DL"
 
 
-def test_faers_known_t1_t2_panels_keep_zero_correction_and_omit_unbound_fitted_prior(engines):
-    # Existing safety tests/test_signals_known_answers.py T1 and T2.
-    frozen, blob = recipe("faers.signals", {"tables": [
-        {"id": "T1", "a": 10, "b": 90, "c": 20, "d": 1880}, {"id": "T2", "a": 0, "b": 50, "c": 10, "d": 940}]})
+def test_faers_known_t1_t2_panels_name_their_zero_correction_and_omit_unbound_fitted_prior(engines):
+    # Existing safety tests/test_signals_known_answers.py T1 and T2. The Haldane-Anscombe 0.5 used to be added to T2
+    # without being asked for (W2-8); it is now applied only when the recipe names it, and T2 is otherwise not estimable
+    # while T1 is still computed.
+    tables = {"tables": [{"id": "T1", "a": 10, "b": 90, "c": 20, "d": 1880}, {"id": "T2", "a": 0, "b": 50, "c": 10, "d": 940}]}
+    frozen, blob = recipe("faers.signals", tables, {"correction": "haldane-zero-cell"})
     first = replay.execute(frozen, blob)
     rows = first["result"]["values"]
     assert rows[0]["ror"]["value"] == pytest.approx(10.4444444444, rel=1e-10)
@@ -74,7 +76,34 @@ def test_faers_known_t1_t2_panels_keep_zero_correction_and_omit_unbound_fitted_p
     assert rows[1]["haldaneAnscombeApplied"] is True
     assert rows[1]["ror"]["value"] == pytest.approx(.88684582744, rel=1e-10)
     assert first["result"]["omitted"][0]["statistic"] == "EBGM"
+    assert first["result"]["correction"] == "haldane-zero-cell"
     assert replay.execute(frozen, blob)["receipt"]["outputDigest"] == first["receipt"]["outputDigest"]
+    # The legacy spelling gives the same numbers.
+    legacy = replay.execute(*recipe("faers.signals", tables, {"correctZeroCells": True}))
+    assert legacy["result"]["values"] == rows
+    # Counterexample: no correction named, so T2 is reported not estimable and never filled with 0.5s.
+    plain = replay.execute(*recipe("faers.signals", tables))
+    assert [row["id"] for row in plain["result"]["values"]] == ["T1"]
+    assert plain["result"]["correction"] == "none"
+    assert {"statistic": "ROR, PRR, chi-square and IC of table T2", "reason": "zero_cell_without_correction"} in plain["result"]["omitted"]
+    assert "zero_cell_not_estimable" in {item["code"] for item in plain["result"]["diagnostics"]}
+    # Positive control: the estimable table is unchanged by the choice of correction for another table.
+    assert plain["result"]["values"][0]["ror"] == rows[0]["ror"]
+    with pytest.raises(replay.ReplayError, match="replay_input_invalid"):
+        replay.execute(*recipe("faers.signals", tables, {"correctZeroCells": True, "correction": "none"}))
+
+
+def test_faers_panels_carry_the_shrunk_ic_and_benjamini_hochberg_q(engines):
+    out = replay.execute(*recipe("faers.signals", {"tables": [
+        {"id": "T1", "a": 10, "b": 90, "c": 20, "d": 1880}, {"id": "T3", "a": 5, "b": 95, "c": 50, "d": 1850}]}))
+    t1, t3 = out["result"]["values"]
+    assert t1["shrunkIc"]["value"] == pytest.approx(math.log2(10.5 / 2.0), rel=1e-12)
+    assert t1["shrunkIc"]["ic025"] < t1["shrunkIc"]["value"]
+    p = sorted([t1["chi2P"], t3["chi2P"]])
+    assert min(t1["chi2BhQ"], t3["chi2BhQ"]) == pytest.approx(min(1, 2 * p[0], p[1]), rel=1e-12)
+    assert max(t1["chi2BhQ"], t3["chi2BhQ"]) == pytest.approx(p[1], rel=1e-12)
+    units = {item["key"]: item["unit"] for item in out["machineValues"]}
+    assert units["values[0].shrunkIc.value"] == "log2_reporting_ratio" and units["values[0].chi2BhQ"] == "probability"
 
 
 def test_bibliometric_existing_selected_graph_fixture_keeps_scope_and_deterministic_values(engines):
@@ -105,7 +134,9 @@ def test_the_real_engines_compute_every_input_the_calculation_tool_describes(eng
                 assert replay.execute(frozen, blob)["machineValues"], (method, value, accepted)
         refused = [(value, parameters["admitted"][0]) for value in cases["refused"]]
         refused += [(cases["admitted"][0], changed) for changed in parameters["refused"]]
-        assert len(refused) >= 9, method
+        # Each required key dropped, one unread key added and each parameter step; nine for the inputs that large.
+        required = calculation_inputs._expand(calculation_inputs.research_calculate.METHOD_INPUTS[method]["input"], optional=False)[0]
+        assert len(refused) >= min(9, len(required) + 2), method
         for value, supplied in refused:
             with pytest.raises(replay.ReplayError, match="replay_input_invalid"):
                 replay.compute(method, value, supplied)

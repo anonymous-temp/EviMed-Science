@@ -38,6 +38,7 @@ test('every harness scorer that reads an answer returns a number in [0, 1] whate
     'arb-deep': { id: '1', category: 'x', gold: vectors.arbDeep[0].gold },
     'arb-wide': { id: '1', category: 'x', gold: vectors.arbWide[0].gold },
     'mbc-normalized': { id: '1', task: 'Open_on_Approval', gold: { task_name: 'Open_on_Approval', answer: '15.99' } },
+    'paper-manifest-v3': { id: 'adr-1', toolId: 'adr-analysis', kind: 'reproduce', gold: { decision: 'compute' } },
   };
   for (const [id, row] of Object.entries(rows)) {
     const scorer = HARNESS_SCORERS[id];
@@ -50,13 +51,13 @@ test('every harness scorer that reads an answer returns a number in [0, 1] whate
   }
 });
 
-test('the harness table is closed: the skill table\'s four, by reference, and two more; nothing else names a scorer', () => {
-  assert.deepEqual(Object.keys(HARNESS_SCORERS), ['medcalc', 'bixbench-deterministic', 'arb-deep', 'arb-wide', 'mbc-normalized', 'judged-verdicts']);
+test('the harness table is closed: the skill table\'s five, by reference, and three more; nothing else names a scorer', () => {
+  assert.deepEqual(Object.keys(HARNESS_SCORERS), ['medcalc', 'bixbench-deterministic', 'bixbench-deterministic-v2', 'arb-deep', 'arb-wide', 'mbc-normalized', 'judged-verdicts', 'paper-manifest-v3']);
   assert.ok(Object.isFrozen(HARNESS_SCORERS));
   assert.throws(() => { HARNESS_SCORERS.extra = HARNESS_SCORERS.medcalc; }, TypeError);
   for (const id of Object.keys(SKILL_SCORERS)) assert.equal(HARNESS_SCORERS[id], SKILL_SCORERS[id], `${id} is the skill table's own entry`);
-  // The personal-skill surface keeps its four.
-  assert.deepEqual(Object.keys(SKILL_SCORERS), ['medcalc', 'bixbench-deterministic', 'arb-deep', 'arb-wide']);
+  // The personal-skill surface keeps its five.
+  assert.deepEqual(Object.keys(SKILL_SCORERS), ['medcalc', 'bixbench-deterministic', 'bixbench-deterministic-v2', 'arb-deep', 'arb-wide']);
   assert.equal(skillScorer({ scorer: 'mbc-normalized' }), null);
   assert.equal(skillScorer({ scorer: 'judged-verdicts' }), null);
   assert.equal(harnessScorer({ scorer: 'mbc-normalized' }).id, 'mbc-normalized');

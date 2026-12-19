@@ -1,0 +1,12 @@
+{
+  "id": "R1213-TEXT",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "report the gap between a bibliographic match and retained source text",
+  "class": "provenance",
+  "source": [
+    "Learning pilot, archived topic report"
+  ],
+  "kind": "property",
+  "test": "evals/research-methods/test_research_methods.py::test_topic_source_coverage_is_total_and_order_independent"
+}

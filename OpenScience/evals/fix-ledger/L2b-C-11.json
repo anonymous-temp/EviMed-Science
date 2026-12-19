@@ -1,0 +1,12 @@
+{
+  "id": "L2b-C-11",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a compile and a write-back on one target share a lease",
+  "class": "concurrency",
+  "source": [
+    "lane L2b, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/knowledgeTargetLeases.test.mjs::C-11 property: for any interleaving of compiles and write-backs on one target, no write lands on bytes it was not checked against"
+}

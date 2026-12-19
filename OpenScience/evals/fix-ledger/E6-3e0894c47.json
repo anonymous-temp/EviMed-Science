@@ -1,0 +1,12 @@
+{
+  "id": "E6-3e0894c47",
+  "commit": "3e0894c47",
+  "date": "2026-10-26",
+  "subject": "fix(vcr): address PR review and record remaining validation gaps",
+  "class": "test-harness",
+  "source": [
+    "E6 §C sample #64"
+  ],
+  "kind": "property",
+  "test": "../项目代码/vcr-engine/tests/numeric/N53_integer_allocation.R::N53a"
+}

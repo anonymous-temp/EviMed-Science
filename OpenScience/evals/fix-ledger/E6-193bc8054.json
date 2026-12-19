@@ -1,0 +1,12 @@
+{
+  "id": "E6-193bc8054",
+  "commit": "193bc8054",
+  "date": "2026-09-29",
+  "subject": "fix(acceptance): the platform measuring itself is internal work, and a brief can bring its input files",
+  "class": "registry",
+  "source": [
+    "E6 §C sample #153"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/internalProjects.test.mjs::the platform's background projects are named, and nothing else is"
+}

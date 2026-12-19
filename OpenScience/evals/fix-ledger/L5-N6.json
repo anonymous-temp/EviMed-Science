@@ -1,0 +1,12 @@
+{
+  "id": "L5-N6",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "a run takes the kernel's provider title, never over the researcher's",
+  "class": "provenance",
+  "source": [
+    "lane L5, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runLabels.test.mjs::N6: a run takes the kernel's provider title for its conversation, and nothing else the pump sees names it"
+}

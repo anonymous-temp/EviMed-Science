@@ -1,0 +1,12 @@
+{
+  "id": "R1212-REPLAY",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "recompute the reported machine values for every receipt",
+  "class": "provenance",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/replication/test_replication.py::test_a_replay_receipt_with_a_forged_machine_value_fails_although_its_output_digest_replays"
+}

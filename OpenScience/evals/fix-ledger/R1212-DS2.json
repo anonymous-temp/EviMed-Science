@@ -1,0 +1,12 @@
+{
+  "id": "R1212-DS2",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "a grouping label cannot overrule different outcomes",
+  "class": "provenance",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_drug_assessment_properties.py::test_R1212_DS2_different_basis_fields_are_never_ordered_even_in_one_declared_group"
+}

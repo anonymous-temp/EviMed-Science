@@ -1,0 +1,12 @@
+{
+  "id": "E6-c57b2a943",
+  "commit": "c57b2a943",
+  "date": "2026-11-04",
+  "subject": "fix(geo): a one-person project's programme step runs, and a run refused inside its dispatch no longer holds the project for good",
+  "class": "concurrency",
+  "source": [
+    "E6 §E #1"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoOrchestrator.integration.test.mjs::a run refused inside its own dispatch ends the step and frees the project: the fold does not wait for the turn its dispatch holds"
+}

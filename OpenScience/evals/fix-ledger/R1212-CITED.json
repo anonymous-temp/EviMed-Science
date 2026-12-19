@@ -1,0 +1,12 @@
+{
+  "id": "R1212-CITED",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "count citations against readable source files",
+  "class": "provenance",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "evals/research-methods/test_research_methods.py::test_reference_preservation_counts_cited_works_with_a_readable_record"
+}

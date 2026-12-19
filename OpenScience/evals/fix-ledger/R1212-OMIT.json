@@ -1,0 +1,12 @@
+{
+  "id": "R1212-OMIT",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "omitted cases must not improve family agreement",
+  "class": "empty-ok",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/replication/test_online_choices.py::test_one_omitted_case_lowers_family_agreement_even_when_the_others_pass"
+}

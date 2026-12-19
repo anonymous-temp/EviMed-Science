@@ -470,5 +470,246 @@ class ServerTests(BuiltIndex):
             self.assertEqual(self.server.call_tool("health", {})["data"]["drugLabelIndex"], {"configured": False})
 
 
+class LabelSafetySectionsTests(unittest.TestCase):
+    """Counterexamples and positive controls for safety companions, structured contraindications and cross-references."""
+
+    XREF_APPROVAL = "国药准字H20990001"
+    BULK_APPROVAL = "国药准字H20990002"
+    PRECAUTION_RENAL_APPROVAL = "国药准字H20990003"
+    MISSING_CI_APPROVAL = "国药准字H20990004"
+    OPEN_RENAL_APPROVAL = "国药准字H20990005"
+    CONTROL_APPROVAL = "国药准字H20990006"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.temporary = tempfile.TemporaryDirectory()
+        cls.directory = pathlib.Path(cls.temporary.name)
+        exports = cls.directory / "exports"
+        exports.mkdir()
+        bulk_adverse = ("常见轻度胃肠道不适与皮疹。" * 800)[:9000]
+        rows = [
+            {
+                "产品名称": "甲磺酸例药胶囊",
+                "批准文号": cls.XREF_APPROVAL,
+                "生产厂家": "示例药业一厂",
+                "功能主治/适应症": "用于示例适应证的成年患者。",
+                "包装规格": "110mg*30粒",
+                "用法用量": (
+                    "成人推荐剂量150mg每日两次。"
+                    "轻、中度肾功能不全患者无需调整剂量，对于中度肾功能不全者（肌酐清除率为30～50ml/min），应当每年至少进行一次肾功能评估。"
+                    "尚无数据支持在重度肾功能受损患者（CrCL＜30mL/min）中用药；不推荐在这些人群中给予本品治疗（参见【禁忌】）。"
+                ),
+                "禁忌": "1. 活动性病理性出血；2. 重度肾功能损害（CrCL＜30mL/min）禁用；3. 机械人工心脏瓣膜。",
+                "注意事项": "出血风险较高者应密切监测。",
+            },
+            {
+                "产品名称": "乙啶例药片",
+                "批准文号": cls.BULK_APPROVAL,
+                "生产厂家": "示例药业二厂",
+                "功能主治/适应症": "用于示例心血管适应证。",
+                "包装规格": "20mg*7片",
+                "用法用量": (
+                    "成人推荐剂量20mg每日一次。\n"
+                    "中度（肌酐清除率30-49mL/min）或重度肾功能损害（肌酐清除率15-29mL/min）患者，推荐下列剂量：\n"
+                    "推荐剂量为15mg每日一次。不建议肌酐清除率＜15mL/min的患者使用本品。"
+                ),
+                "不良反应": bulk_adverse,
+                "禁忌": "1. 对本品过敏者；2. 有临床明显活动性出血的患者；3. Child-Pugh B及C级肝硬化患者。",
+                "注意事项": "肾功能监测见用法用量。",
+            },
+            {
+                "产品名称": "丙沙例药片",
+                "批准文号": cls.PRECAUTION_RENAL_APPROVAL,
+                "生产厂家": "示例药业三厂",
+                "功能主治/适应症": "用于骨科术后静脉血栓预防。",
+                "包装规格": "2.5mg*14片",
+                "用法用量": "口服，一次2.5mg，一日两次，或遵医嘱。",
+                "禁忌": "对本品过敏者及凝血功能异常者禁用。",
+                "注意事项": "重度肾损害（肌酐清除率15 - 29 mL/min）者慎用。不推荐肌酐清除率<15 mL/min者及血液透析患者使用。",
+            },
+            {
+                "产品名称": "丁磺例药片",
+                "批准文号": cls.MISSING_CI_APPROVAL,
+                "生产厂家": "示例药业四厂",
+                "功能主治/适应症": "用于示例适应证。",
+                "用法用量": "每日一次，禁用人群详见【禁忌】。",
+                "注意事项": "定期随访。",
+            },
+            {
+                "产品名称": "戊吡例药片",
+                "批准文号": cls.OPEN_RENAL_APPROVAL,
+                "生产厂家": "示例药业五厂",
+                "功能主治/适应症": "用于示例代谢适应证。",
+                "用法用量": "血清肌酐≥1.5 mg/dL且合并高龄者减量至每日2.5mg。",
+                "禁忌": "对本品活性成分过敏者禁用。",
+            },
+            {
+                "产品名称": "己酸例药软膏",
+                "批准文号": cls.CONTROL_APPROVAL,
+                "生产厂家": "示例药业六厂",
+                "功能主治/适应症": "用于局部皮肤轻度炎症。",
+                "包装规格": "10g/支",
+                "用法用量": "外用，涂于患处，每日两次。",
+                "禁忌": "局部皮肤破溃或感染处禁用。",
+                "注意事项": "避免接触眼部黏膜。",
+            },
+        ]
+        detail_headers = [*label_fixtures.DETAIL_COLUMNS, "价格"]
+        label_fixtures.write_workbook(exports / "detail.xlsx", detail_headers, rows, shared=True, modified="2025-12-17T15:44:47Z")
+        label_fixtures.write_workbook(exports / "labels(1).xlsx", [*label_fixtures.LABEL_COLUMNS, "编号"], [])
+        cls.path = cls.directory / "synthetic-labels.sqlite"
+        builder.build(exports, cls.path, datasets=label_fixtures.DATASETS)
+        cls.server = load_server()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temporary.cleanup()
+
+    def setUp(self):
+        self.workspace_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.workspace_directory.cleanup)
+        self.workspace = pathlib.Path(self.workspace_directory.name).resolve()
+        environment = mock.patch.dict(os.environ, {
+            labels.DATABASE_ENV: str(self.path),
+            "OPEN_SCIENCE_WORKSPACE_DIR": str(self.workspace),
+            "EVIMED_DRUG_LABEL_SEARCH_URL": "",
+            "EVIMED_PUBLIC_CONNECTORS_ENABLED": "true",
+        })
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def read(self, **arguments):
+        return self.server.call_tool("drug_label_search", arguments)
+
+    def test_partial_read_resolves_contraindications_cross_reference(self):
+        # Counterexample for R3 #13: partial read of indications/specification/dosage where dosage cites （参见【禁忌】）.
+        result = self.read(
+            labelId="label:" + self.XREF_APPROVAL,
+            sections=["indications", "specification", "dosage"],
+        )
+        label = result["data"]["label"]
+        by_section = {entry["section"]: entry for entry in label["sections"]}
+
+        self.assertEqual(label["contraindications"]["status"], "present")
+        self.assertEqual(label["contraindications"]["sectionId"], f"label:{self.XREF_APPROVAL}#contraindications")
+        self.assertIn("机械人工心脏瓣膜", label["contraindications"]["text"])
+        self.assertIn("text", by_section["contraindications"])
+        self.assertEqual(by_section["contraindications"]["includedBecause"], "cross_referenced")
+        self.assertEqual(by_section["contraindications"]["crossReferencedBy"], ["dosage"])
+        self.assertEqual(
+            [(item["fromSection"], item["targetSection"]) for item in label["resolvedCrossReferences"]],
+            [("dosage", "contraindications")],
+        )
+
+    def test_dosage_read_carries_precautions_where_the_renal_stop_boundary_lives(self):
+        # Counterexample for R3 #14 + #13: dosage has zero renal limits while precautions carries CrCl 15-29 and <15 + dialysis.
+        result = self.read(
+            labelId="label:" + self.PRECAUTION_RENAL_APPROVAL,
+            sections=["indications", "specification", "dosage"],
+        )
+        label = result["data"]["label"]
+        by_section = {entry["section"]: entry for entry in label["sections"]}
+
+        self.assertEqual(label["contraindications"]["status"], "present")
+        self.assertIn("凝血功能异常者禁用", label["contraindications"]["text"])
+        self.assertEqual(by_section["contraindications"]["includedBecause"], "safety_companion")
+        self.assertIn("text", by_section["contraindications"])
+
+        # The stop boundary (CrCl <15, dialysis) is in 注意事项 only; a dosage read now carries that section whole.
+        self.assertEqual(by_section["precautions"]["includedBecause"], "safety_companion")
+        precautions = by_section["precautions"]["text"]
+        self.assertIn("不推荐肌酐清除率<15 mL/min者及血液透析患者使用", precautions)
+        located = self.server.call_tool("locate_quote", {"sourceId": by_section["precautions"]["sectionId"], "quote": precautions})
+        self.assertTrue(located["data"]["found"])
+
+        # An indications-only read carries 【禁忌】 but not 【注意事项】.
+        narrow = self.read(labelId="label:" + self.PRECAUTION_RENAL_APPROVAL, sections=["indications"])
+        narrow_sections = {entry["section"]: entry for entry in narrow["data"]["label"]["sections"]}
+        self.assertIn("text", narrow_sections["contraindications"])
+        self.assertNotIn("text", narrow_sections["precautions"])
+
+    def test_safety_sections_are_not_starved_by_bulk_adverse_reactions_and_colon_doses_stay_attached(self):
+        with mock.patch.object(self.server, "MAX_LABEL_TEXT_CHARS", 1200):
+            result = self.read(labelId="label:" + self.BULK_APPROVAL)
+        label = result["data"]["label"]
+        by_section = {entry["section"]: entry for entry in label["sections"]}
+        for critical in ("contraindications", "indications", "dosage", "precautions"):
+            self.assertIn("text", by_section[critical], f"{critical} must fit before bulk adverse-reactions")
+        self.assertIn("omitted", by_section["adverse-reactions"])
+
+    def test_missing_contraindications_are_flagged_explicitly(self):
+        missing_ci = self.read(labelId="label:" + self.MISSING_CI_APPROVAL, sections=["dosage"])
+        label = missing_ci["data"]["label"]
+        self.assertEqual(label["contraindications"]["status"], "absent_from_index")
+        self.assertEqual(label["unresolvedCrossReferences"][0]["targetSection"], "contraindications")
+        self.assertTrue(any("absent from the indexed snapshot" in item for item in missing_ci["warnings"]))
+
+    def test_positive_control_label_without_cross_references_gets_none(self):
+        result = self.read(labelId="label:" + self.CONTROL_APPROVAL, sections=["indications", "dosage"])
+        label = result["data"]["label"]
+        self.assertEqual(label["contraindications"]["status"], "present")
+        self.assertIn("局部皮肤破溃", label["contraindications"]["text"])
+        self.assertNotIn("resolvedCrossReferences", label)
+        self.assertNotIn("unresolvedCrossReferences", label)
+
+        ci_only = self.read(labelId="label:" + self.CONTROL_APPROVAL, sections=["contraindications"])
+        by_section = {entry["section"]: entry for entry in ci_only["data"]["label"]["sections"]}
+        self.assertNotIn("text", by_section["dosage"], "reading contraindications alone still omits unrequested dosage")
+
+    def test_giant_contraindications_stay_in_sections_without_inline_duplication(self):
+        # Giant contraindications text stays in sections without being duplicated in the top-level field.
+        giant = "禁用条款。" * (labels.MAX_CONTRAINDICATIONS_INLINE_CHARS // 4)
+        synthetic = {
+            "approvalNumber": "国药准字H20990097",
+            "sections": [
+                {"section": "dosage", "title": "用法用量", "sectionId": "label:国药准字H20990097#dosage", "chars": 6, "text": "每日一次。"},
+                {"section": "contraindications", "title": "禁忌", "sectionId": "label:国药准字H20990097#contraindications", "chars": len(giant), "text": giant},
+            ],
+        }
+        paths = {"dosage.md": "p/dosage.md", "contraindications.md": "p/contraindications.md", labels.LABEL_METADATA_NAME: "p/label.json"}
+        shown, _warnings = labels.format_label_read(synthetic, paths, ["dosage"], 30_000)
+        by_section = {entry["section"]: entry for entry in shown["sections"]}
+        self.assertEqual(by_section["contraindications"]["text"], giant)
+        self.assertEqual(shown["contraindications"]["status"], "present")
+        self.assertTrue(shown["contraindications"]["inSection"])
+        self.assertNotIn("text", shown["contraindications"])
+
+    def test_cross_reference_inside_a_companion_section_resolves(self):
+        # Cross-reference inside a safety-companion contraindications section also resolves on a partial dosage read.
+        chained = {
+            "approvalNumber": "国药准字H20990094",
+            "sections": [
+                {"section": "dosage", "title": "用法用量", "sectionId": "label:国药准字H20990094#dosage", "chars": 6, "text": "每日一次。"},
+                {"section": "contraindications", "title": "禁忌", "sectionId": "label:国药准字H20990094#contraindications", "chars": 15, "text": "过敏者禁用，详见【老年用药】。"},
+                {"section": "geriatric", "title": "老年用药", "sectionId": "label:国药准字H20990094#geriatric", "chars": 7, "text": "老年患者减量。"},
+            ],
+        }
+        paths = {
+            "dosage.md": "p/dosage.md",
+            "contraindications.md": "p/contraindications.md",
+            "geriatric.md": "p/geriatric.md",
+            labels.LABEL_METADATA_NAME: "p/label.json",
+        }
+        shown, _warnings = labels.format_label_read(chained, paths, ["dosage"], 30_000)
+        by_section = {entry["section"]: entry for entry in shown["sections"]}
+        self.assertIn("text", by_section["contraindications"])
+        self.assertIn("text", by_section["geriatric"], "a section no companion rule names arrives only through the cross-reference")
+        self.assertEqual(by_section["geriatric"]["includedBecause"], "cross_referenced")
+        self.assertEqual(by_section["geriatric"]["crossReferencedBy"], ["contraindications"])
+
+    @settings(max_examples=100, deadline=None)
+    @given(
+        lo=st.integers(min_value=15, max_value=45),
+        span=st.integers(min_value=5, max_value=30),
+        stop=st.integers(min_value=5, max_value=30),
+        target=st.sampled_from(("禁忌", "注意事项", "老年用药", "药物相互作用")),
+    )
+    def test_cross_references_resolve_cleanly(self, lo, span, stop, target):
+        hi = lo + span
+        dosage_text = f"成人常用量每次10mg。肌酐清除率{lo}-{hi} mL/min减半；CrCl<{stop} mL/min停用（参见【{target}】）。"
+        refs = labels.section_cross_references("dosage", dosage_text)
+        self.assertEqual(refs, [labels.section_slug(target)])
+
+
 if __name__ == "__main__":
     unittest.main()

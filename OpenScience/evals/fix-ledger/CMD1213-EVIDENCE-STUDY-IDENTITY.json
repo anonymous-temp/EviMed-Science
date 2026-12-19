@@ -1,0 +1,12 @@
+{
+  "id": "CMD1213-EVIDENCE-STUDY-IDENTITY",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(evidence): a study's registration identifier is checked for shape and for one value per source",
+  "class": "provenance",
+  "source": [
+    "Release battery 2026-12-13, clinical-evidence-synthesis: CLM-010 used NCT94110 while other claims citing PMC7615591 used NCT03594110, splitting the EMPA-KIDNEY trial into two study IDs"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/clinicalStudyIdentity.test.mjs::seeded registry digit mutations are found and well-formed study IDs are accepted"
+}

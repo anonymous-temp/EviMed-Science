@@ -1,0 +1,12 @@
+{
+  "id": "L2a-E2-liveness-5",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "pump restarts back off and unary runtime calls have deadlines",
+  "class": "time",
+  "source": [
+    "lane L2a, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/reliabilityBounds.test.mjs::E2-liveness-5 property: for any sequence of pump deaths the supervisor restarts within one backoff and never faster than its base"
+}

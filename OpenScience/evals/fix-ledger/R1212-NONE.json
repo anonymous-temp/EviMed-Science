@@ -1,0 +1,12 @@
+{
+  "id": "R1212-NONE",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "no telemetry cannot identify a bottleneck",
+  "class": "empty-ok",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/researchOutcome.test.mjs::timing: a run with no call telemetry is unobserved, never 'other', and votes for nothing"
+}

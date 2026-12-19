@@ -1,0 +1,12 @@
+{
+  "id": "R1212-CLAIM",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "three reports of one trial must not count as three trials",
+  "class": "provenance",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "evals/clinical-methods/test_claim_context.py::test_protocol_main_subgroup_and_correction_of_one_trial_are_one_study"
+}

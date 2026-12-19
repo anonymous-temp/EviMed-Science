@@ -1,0 +1,13 @@
+{
+  "id": "E6-908f14308",
+  "commit": "908f14308",
+  "date": "2026-09-13",
+  "subject": "fix(memory): the cutover step nobody was told to run, and four smaller findings",
+  "class": "migration",
+  "source": [
+    "E6 §C sample #185"
+  ],
+  "kind": "not-property-testable",
+  "note": "code deleted: scripts/ops/migrate-research-memory.mjs went with the legacy memory engine (2026-10-25)",
+  "reason": "retired"
+}

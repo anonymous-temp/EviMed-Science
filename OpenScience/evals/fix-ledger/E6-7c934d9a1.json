@@ -1,0 +1,13 @@
+{
+  "id": "E6-7c934d9a1",
+  "commit": "7c934d9a1",
+  "date": "2026-11-17",
+  "subject": "fix: bind extraction timestamps to original history messages",
+  "class": "time",
+  "source": [
+    "E6 §C sample #6"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/nativeMemoryForgetNeighbours.test.mjs::content identifiers fence paraphrases without a judge, but provenance identifiers do not",
+  "note": "the timestamped cases pass the message's created_at"
+}

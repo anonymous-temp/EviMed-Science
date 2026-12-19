@@ -1,0 +1,12 @@
+{
+  "id": "E6-0a7d1c13c",
+  "commit": "0a7d1c13c",
+  "date": "2026-11-07",
+  "subject": "fix(vcr): premise sentences say what decides the result, in plain words",
+  "class": "model-language",
+  "source": [
+    "E6 §C sample #18"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrPremises.test.mjs::a premise with no number is one sentence in the same block: never dropped, never a number, and the five-decisive limit still holds"
+}

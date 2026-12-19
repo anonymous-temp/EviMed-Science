@@ -1,0 +1,12 @@
+{
+  "id": "L4-server-tests-invariants-collected",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "runServerTests collects test/invariants",
+  "class": "test-harness",
+  "source": [
+    "lane L4, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/runServerTests.test.mjs::E6-B2 the invariant proofs under test/invariants are collected, and nothing under fixtures is"
+}

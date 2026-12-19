@@ -1,0 +1,12 @@
+{
+  "id": "R1213-RECRUITMENT",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "separate planned yield from retrospective conditional enrollment",
+  "class": "statistics",
+  "source": [
+    "a higher conditional rate could obscure a missed screening target"
+  ],
+  "kind": "property",
+  "test": "evals/paper-gold/transfer/test_recruitment.py::test_conditional_post_hoc_success_cannot_rescue_the_planned_endpoint"
+}

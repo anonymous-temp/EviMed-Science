@@ -1,0 +1,12 @@
+{
+  "id": "E6-6619b2c5c",
+  "commit": "6619b2c5c",
+  "date": "2026-10-29",
+  "subject": "fix(zones): a draft is built on what the reader may read of a base zone; the public topic page counts what it lists",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #50"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/evidenceZoneWrites.integration.test.mjs::drafting from a zone hands the model only what the reader may read of it: the full definition to its owner and an operator, the title, keywords and scope to anyone else"
+}

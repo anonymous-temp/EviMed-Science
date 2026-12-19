@@ -1,0 +1,12 @@
+{
+  "id": "E6-8cec092cc",
+  "commit": "8cec092cc",
+  "date": "2026-11-30",
+  "subject": "fix(主动科研): register the research team where the platform's guards look for it",
+  "class": "registry",
+  "source": [
+    "E6 §C sample #4"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/platformDispatchTags.test.mjs::every dispatch site carries a registered platform tag on every path, or is named as the researcher's words"
+}

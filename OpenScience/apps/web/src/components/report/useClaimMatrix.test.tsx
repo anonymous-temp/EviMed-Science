@@ -43,6 +43,30 @@ describe("useClaimMatrix: what an empty set of checks means", () => {
     await waitFor(() => expect(none.result.current.verificationState).toBe("unavailable"));
   });
 
+  it("says how the matrix itself read: absent for no file or a 404, empty for no claims, failed for anything else that went wrong", async () => {
+    mocks.readClaimVerification.mockResolvedValue(checks);
+    mocks.readArtifact.mockResolvedValue(null);
+    const absent = renderHook(() => useClaimMatrix(MATRIX, "workspace"));
+    await waitFor(() => expect(absent.result.current.matrixState).toBe("absent"));
+    absent.unmount();
+    mocks.readArtifact.mockRejectedValue(Object.assign(new Error("not found"), { status: 404 }));
+    const notFound = renderHook(() => useClaimMatrix(MATRIX, "workspace"));
+    await waitFor(() => expect(notFound.result.current.matrixState).toBe("absent"));
+    notFound.unmount();
+    mocks.readArtifact.mockResolvedValue(file(JSON.stringify({ claims: [] })));
+    const empty = renderHook(() => useClaimMatrix(MATRIX, "workspace"));
+    await waitFor(() => expect(empty.result.current.matrixState).toBe("empty"));
+    empty.unmount();
+    mocks.readArtifact.mockRejectedValue(new Error("offline"));
+    const failed = renderHook(() => useClaimMatrix(MATRIX, "workspace"));
+    await waitFor(() => expect(failed.result.current.matrixState).toBe("failed"));
+    failed.unmount();
+    mocks.readArtifact.mockResolvedValue(file(matrix));
+    const read = renderHook(() => useClaimMatrix(MATRIX, "workspace"));
+    expect(read.result.current.matrixState).toBe("loading");
+    await waitFor(() => expect(read.result.current.matrixState).toBe("read"));
+  });
+
   it("reads again on retry: loading, then the checks once the server answers", async () => {
     mocks.readClaimVerification.mockRejectedValueOnce(new Error("offline"));
     const { result } = renderHook(() => useClaimMatrix(MATRIX, "workspace"));

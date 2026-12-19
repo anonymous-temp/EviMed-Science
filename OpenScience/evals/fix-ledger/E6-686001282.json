@@ -1,0 +1,12 @@
+{
+  "id": "E6-686001282",
+  "commit": "686001282",
+  "date": "2026-11-01",
+  "subject": "fix(vcr): the literature population's shape says where a pasted baseline table goes (V1)",
+  "class": "parsing",
+  "source": [
+    "E6 §C sample #40"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_vcr_platform.py::test_the_literature_population_says_where_a_pasted_table_goes"
+}

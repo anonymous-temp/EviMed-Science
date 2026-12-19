@@ -1,0 +1,13 @@
+{
+  "id": "DSH03-1215-ROUTE-DEGRADES",
+  "commit": null,
+  "date": "2026-12-15",
+  "subject": "fix(socket): an unavailable native route lookup leaves the turn unrouted instead of failing it",
+  "source": [
+    "Live golden-frame recording on the 0.3.0-rc.2 staging stack, 2026-12-15 13:3xZ: the release-gate disposable project's capsule route lookup answered 401 and the port's tool preparation failed every turn before the model was asked (usage reservations 0). The 0.2.2 policy degraded and went on unrouted; production's release receipt mints in the same kind of project."
+  ],
+  "kind": "property",
+  "test": "packages/socket/test/consistency.test.mjs::authenticated module primary grants ordinary GEO writes only for the initiating root turn",
+  "note": "Counterexample: the route lookup throws (401, unavailable) -> the step is still sent, unrouted, and grants neither the specialist tool nor module writes. Cancellation still ends the turn before any request.",
+  "class": "guard"
+}

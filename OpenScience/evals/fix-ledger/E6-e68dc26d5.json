@@ -1,0 +1,13 @@
+{
+  "id": "E6-e68dc26d5",
+  "commit": "e68dc26d5",
+  "date": "2026-09-15",
+  "subject": "fix(evals): a paired run writes the same records once per cell",
+  "class": "idempotency",
+  "source": [
+    "E6 §C sample #184",
+    "E6 §E #9"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/deploymentEnvReachesTheContainer.test.mjs::E6-9 every OPEN_SCIENCE_* variable read anywhere under apps/server/src reaches a container, or says why"
+}

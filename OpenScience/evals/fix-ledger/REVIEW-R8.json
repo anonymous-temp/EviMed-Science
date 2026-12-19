@@ -1,0 +1,12 @@
+{
+  "id": "REVIEW-R8",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "activating the own capsule through the pack path changes nothing",
+  "class": "guard",
+  "source": [
+    "review of adopt-1211, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/capsuleOwnNotPack.test.mjs::R8 property (pure): for any list the person reaches, activating the own capsule as a pack leaves the list exactly as it was"
+}

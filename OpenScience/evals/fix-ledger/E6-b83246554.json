@@ -1,0 +1,12 @@
+{
+  "id": "E6-b83246554",
+  "commit": "b83246554",
+  "date": "2026-10-10",
+  "subject": "fix(vcr): clinical enrichment is on for every study, and the study list only restricts it (B1-enrich, E-08)",
+  "class": "config",
+  "source": [
+    "E6 §C sample #112"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrComposition.test.mjs::clinical enrichment is every study's unless the deployment lists study ids, and the deployment's config says so"
+}

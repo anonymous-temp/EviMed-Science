@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-ICITE-413",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(bibliometrics): iCite batches of at most 200 PMIDs on a bounded pool so the primary citation source is not refused",
+  "source": [
+    "wave1-engines-perf.md #1: a 400-PMID GET of 8-digit PMIDs is 4.4 KB and iCite answers HTTP 413, so the whole primary citation source fell through to keyed sources (measured 2026-12-18)."
+  ],
+  "kind": "property",
+  "test": "../项目代码/文献剂量分析/tests/test_icite_batches.py::test_counterexample_the_old_400_batch_is_refused_by_the_url_limit",
+  "note": "ICITE_BATCH_LIMIT 400 -> 200, ICITE_WORKERS=4, results applied in batch order on the calling thread, transient errors retried once inside a 90 s budget and 413 never retried, fetched_at recorded per source. The fake session reproduces the 413 (counterexample) and the positive control resolves 1000 PMIDs under the limit; the property covers 1..1300 PMIDs asked exactly once.",
+  "class": "wire"
+}

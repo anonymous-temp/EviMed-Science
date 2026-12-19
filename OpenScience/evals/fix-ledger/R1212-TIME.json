@@ -1,0 +1,12 @@
+{
+  "id": "R1212-TIME",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "cost intervals cannot inflate wall time",
+  "class": "time",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/researchOutcome.test.mjs::timing: a call is attributed only inside its run, and the terms add up to the wall time (property)"
+}

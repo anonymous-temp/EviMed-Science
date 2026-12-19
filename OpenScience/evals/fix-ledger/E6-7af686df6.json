@@ -1,0 +1,13 @@
+{
+  "id": "E6-7af686df6",
+  "commit": "7af686df6",
+  "date": "2026-10-26",
+  "subject": "fix(rsi): bind frozen candidate chronology and registered procedure",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #60"
+  ],
+  "kind": "property",
+  "test": "evals/rsi-campaigns/tests/finalizer.test.mjs::a record that does not match its own digest, source, policy or measurement never signs",
+  "note": "cases 'a freeze before the campaign existed' and 'a registered procedure other than the manifest's'; on 2026-12-12 every test of finalizer.test.mjs fails in its shared fixture (status awaiting-evaluation, not completed), independently of this row"
+}

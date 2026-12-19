@@ -1,0 +1,12 @@
+{
+  "id": "E6-059197f68",
+  "commit": "059197f68",
+  "date": "2026-10-10",
+  "subject": "fix(frontier): the exposure log is pruned after ninety days (D-09)",
+  "class": "budget",
+  "source": [
+    "E6 §C sample #125"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/frontierWorker.integration.test.mjs::the retention pass removes what produced nothing after 30 days and the logs after 90, and nothing else"
+}

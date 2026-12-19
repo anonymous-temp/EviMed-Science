@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-BIB-NARRATIVE-DEADLINE",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(bibliometrics): one model call is bounded (no SDK retry stack) and the narrative runs as three independent groups",
+  "source": [
+    "wave1-engines-perf.md #8: SDK default max_retries=2 x outer attempts x 300 s gave 15+ minutes of silence and then silently shipped template text."
+  ],
+  "kind": "property",
+  "test": "../项目代码/文献剂量分析/tests/test_narrative_groups.py::test_counterexample_a_failed_group_keeps_the_others_and_names_the_template_sections",
+  "note": "max_retries=0 on both OpenAI clients, a 480 s call deadline over every attempt and truncation expansion, one retry only for a dropped connection, rate limit or 5xx (never a timeout). The 13 sections are three concurrent calls; a failed group is filled with deterministic text and named in data/narrative_generation.json, the result's narrative module (degraded) and a note at the end of report.md.",
+  "class": "budget"
+}

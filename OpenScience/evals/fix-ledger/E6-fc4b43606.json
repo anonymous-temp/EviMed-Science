@@ -1,0 +1,12 @@
+{
+  "id": "E6-fc4b43606",
+  "commit": "fc4b43606",
+  "date": "2026-09-05",
+  "subject": "fix: permit only bound workspace registration and preserve legacy session identity",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #194"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/runtimeUiPolicy.test.mjs::native workspace registration is limited to the bound project's exact runtime directory"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "L4-node-tests-zero-is-failure",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "runNodeTests: a glob that matches nothing fails",
+  "class": "test-harness",
+  "source": [
+    "lane L4, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/runServerTests.test.mjs::E2-D5 runNodeTests: a glob that matches nothing, or no pattern at all, fails before node starts"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "R1212-MOUNT",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "accept only the exact shared evidence mount",
+  "class": "config",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_evidence_mount.py::test_only_the_deployment_mount_and_exact_identity_accept_group_read"
+}

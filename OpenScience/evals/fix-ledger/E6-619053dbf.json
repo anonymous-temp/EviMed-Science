@@ -1,0 +1,12 @@
+{
+  "id": "E6-619053dbf",
+  "commit": "619053dbf",
+  "date": "2026-10-10",
+  "subject": "fix(results): a claim's finding is its mark, with no English sentence under it (R23)",
+  "class": "ui-copy",
+  "source": [
+    "E6 §C sample #114"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/components/inspector/ResultVersionInspector.test.tsx::draws a claim's finding as its mark and the fixed words of the quotation check, with its sources"
+}

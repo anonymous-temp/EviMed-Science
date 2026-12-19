@@ -1,0 +1,12 @@
+{
+  "id": "R1212-FIX",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "shipped behavior files require regression evidence",
+  "class": "test-harness",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixLedger.test.mjs::A behavior-only fix in a shipped skill, contract or policy needs evidence"
+}

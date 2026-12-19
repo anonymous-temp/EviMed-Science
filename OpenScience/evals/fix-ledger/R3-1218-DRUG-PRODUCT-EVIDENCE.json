@@ -1,0 +1,14 @@
+{
+  "id": "R3-1218-DRUG-PRODUCT-EVIDENCE",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(drug-selection): require contraindications and renal stop boundaries in product evidence guidance",
+  "source": [
+    "repair-list-1216 #13 and #14 (drug-selection): R3 candidate omitted all label contraindications (【禁忌】), truncated a quote before '（参见【禁忌】）', and reported a trial renal dose-reduction threshold (SCr >=1.5 mg/dL) without its lower stop boundary or trial exclusion cutoff."
+  ],
+  "kind": "eval",
+  "eval": "evals/capability-audit/fixtures/method-guidance.json#research-method-guidance",
+  "test": "packages/socket/test/skillBodies.test.mjs::each paired research case has a reachable method section after skill capping",
+  "note": "Minimal guidance update in capability-skills/drug-selection/references/product-evidence.md (Coverage and Adjustment ranges) instructing runs to read 【禁忌】 before scoring, follow inline cross-references rather than truncating quotes at pointers, and state the lower stop boundary or trial exclusion cutoff alongside any renal dose-reduction threshold (or mark it unverified). Complements deterministic label-read fixes in R3-1218-DRUG-LABEL-SECTIONS.",
+  "class": "model-language"
+}

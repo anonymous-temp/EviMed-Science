@@ -1,0 +1,12 @@
+{
+  "id": "E6-608e05219",
+  "commit": "608e05219",
+  "date": "2026-09-28",
+  "subject": "fix(runtime): a model call whose tool arguments do not parse is retried",
+  "class": "error-mapping",
+  "source": [
+    "E6 §E #7"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixedBugProperties.test.mjs::E6-7 608e05219 the model retry policy keeps every code the kernel's own default retries, plus the ones we add (read from the installed package)"
+}

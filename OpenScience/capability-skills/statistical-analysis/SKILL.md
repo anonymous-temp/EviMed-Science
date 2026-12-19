@@ -73,7 +73,9 @@ complete cases).
 **Compute first, then write.** When the question is one the shipped helpers
 already compute — two groups (`compare_groups`), a contingency table
 (`contingency_test`), linear or logistic regression, Kaplan–Meier, log-rank,
-Cox regression, a multiplicity adjustment (`adjust_pvalues`), all in
+Cox regression, a multiplicity adjustment (`adjust_pvalues`), paired binary
+data (`mcnemar`), diagnostic accuracy, ROC AUC, agreement, competing risks
+(`cumulative_incidence`) or pooling over imputations (`pool_imputations`), all in
 `analysis_methods.py` — the first piece of work after reading the data is one
 short script that calls the helper, run once through `run_analysis.py` (it
 keeps the receipt), and the result handed over with `present`. An aggregate
@@ -96,10 +98,15 @@ group is first in the contrast, any pairing or clustering, and the missing-data
 handling; the estimate's sign and interval follow that contrast. A repeated-
 measures, zero-variance, all-missing or too-small input is reported as not
 computed with the helper's reason, each distinct, never as a null result.
-Every number, table, figure and sentence comes from the same executed results
-file; a check the report lists as executed is in the script that ran, and a
-statement of agreement ("the intervals agree to two decimals") is computed, not
-eyeballed.
+Every number, table, figure and sentence — in the chat reply as well as the
+report — comes from the same executed results file; read every group count,
+denominator and percentage from computed output (`values.groupShares`,
+`values.outcomeShares`, `values.rowShares`, `values.cellShares` or
+`values.eventShares` in `analysis_methods.py`, or explicit `{n, denominator,
+percent}` fields written by your script) rather than deriving or estimating
+shares in prose. A check the report lists as executed is in the script that
+ran, and a statement of agreement ("the intervals agree to two decimals") is
+computed, not eyeballed.
 
 Check execution, effect direction, denominators, exclusions, missingness and
 material warnings. Preserve working results if another calculation fails. Obtain

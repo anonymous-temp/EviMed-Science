@@ -1,0 +1,13 @@
+{
+  "id": "META-1218-META-RE-AND-DL-DECLINE",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "feat(research-calculate): meta.re pools with a named model (REML/DL x Wald/HKSJ, fixed); meta.dl declines another estimator",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-4: meta.dl was DerSimonian-Laird with a Wald interval only, the small-k case where it under-covers"
+  ],
+  "kind": "property",
+  "test": "deploy/specialist-adapter/test_research_formulas.py::test_meta_dl_declines_another_estimator_and_keeps_its_dl_answer",
+  "note": "meta.re runs the engine's own fixed/DL/REML/HKSJ functions (equal to calling them directly); k=2 withholds the prediction interval, k=3 has one; HKSJ never narrower than Wald; new refusal replay_estimator_not_dl in both method-records copies, REFUSAL_REASONS and resultErrors. Server tests methodRecords.test.mjs:93 and engineToolContract.test.mjs:226 still list three adapter methods and need the coordinator's one-line update.",
+  "class": "statistics"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "E6-70124f414",
+  "commit": "70124f414",
+  "date": "2026-09-24",
+  "subject": "fix(frame): a helper script is not a file card while the run left readable files",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #172"
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/runtimeUiPanels.test.mjs::a helper script is not a card while there are readable files"
+}

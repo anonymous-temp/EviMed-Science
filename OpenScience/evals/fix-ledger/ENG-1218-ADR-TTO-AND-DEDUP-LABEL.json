@@ -1,0 +1,13 @@
+{
+  "id": "ENG-1218-ADR-TTO-AND-DEDUP-LABEL",
+  "commit": null,
+  "date": "2026-12-18",
+  "subject": "fix(drug-safety): the skill reads the onset flag and the report labels the deduplication tier",
+  "source": [
+    "wave1-claude-medical-12tools.md W2-12: SKILL.md said time-to-onset is not computed while the class engine computes it; live rows carried no tier label."
+  ],
+  "kind": "property",
+  "test": "../项目代码/药物安全分析agent/tests/test_concordance_and_overlap.py::test_the_skill_reads_the_onset_flag_instead_of_a_blanket_denial",
+  "note": "result.json carries timeToOnsetAvailable (false for this job); SKILL.md tells the agent to read it (and time_to_onset_available of a class-analysis result); the report header and concordance block state the dedup tier (frozen: latest case version; live: none).",
+  "class": "provenance"
+}

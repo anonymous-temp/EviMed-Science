@@ -153,12 +153,45 @@ export function bixbenchVerdict(question, answer) {
 /**
  * A capsule run's score: the share of its deterministic questions answered correctly. A question a judge would have to
  * settle counts as not correct here, so this is a floor of the judged score and moves only with what code can see.
+ * Fails closed if a row has zero deterministic questions (never returns NaN from 0/0).
  * @param {string | null} answerText @param {{ gold: { questions: any[] } }} row
  */
 export function bixbenchScore(answerText, row) {
   const { answers } = bixbenchAnswers(answerText);
-  const questions = row.gold.questions.filter(bixbenchDeterministic);
+  const questions = (row?.gold?.questions ?? []).filter(bixbenchDeterministic);
+  if (!questions.length) throw new Error('bixbench_no_deterministic_questions');
   return questions.filter((question) => bixbenchVerdict(question, answers.get(question.n)) === 'correct').length / questions.length;
+}
+
+const bixTokens = (text) => String(text ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
+/**
+ * Stricter BixBench v2 verdict: eliminates the short-substring bypass where "1" matched "166".
+ * For str_verifier, accepts exact cleaned match OR a whole-token match of length >= 3 inside the ideal.
+ * @param {{ eval_mode: string, ideal: string, range?: number[] | null }} question @param {string | undefined} answer
+ * @returns {'correct' | 'incorrect' | 'needs_judge'}
+ */
+export function bixbenchVerdictV2(question, answer) {
+  if (answer === undefined || !answer.trim()) return 'incorrect';
+  if (question.eval_mode === 'str_verifier') {
+    const got = alnum(answer), want = alnum(question.ideal);
+    if (!got) return 'incorrect';
+    if (got === want) return 'correct';
+    if (got.length >= 3 && bixTokens(question.ideal).includes(got)) return 'correct';
+    return 'needs_judge';
+  }
+  return bixbenchVerdict(question, answer);
+}
+
+/**
+ * BixBench v2 deterministic score: same fail-closed 0-question guard, using bixbenchVerdictV2.
+ * @param {string | null} answerText @param {{ gold: { questions: any[] } }} row
+ */
+export function bixbenchScoreV2(answerText, row) {
+  const { answers } = bixbenchAnswers(answerText);
+  const questions = (row?.gold?.questions ?? []).filter(bixbenchDeterministic);
+  if (!questions.length) throw new Error('bixbench_no_deterministic_questions');
+  return questions.filter((question) => bixbenchVerdictV2(question, answers.get(question.n)) === 'correct').length / questions.length;
 }
 
 const bixbenchRow = (row) => isText(row?.topic) && Array.isArray(row?.gold?.questions) && row.gold.questions.some(bixbenchDeterministic)
@@ -328,6 +361,8 @@ export const SKILL_SCORERS = Object.freeze({
     slice: Object.freeze({ registration: 'failureCalculators', row: 'calculatorId', key: Number, valid: Number.isInteger }), validRow: medcalcRow, score: medcalcCorrect }),
   'bixbench-deterministic': Object.freeze({ id: 'bixbench-deterministic', benchmark: 'bixbench', family: 'bixbench', baselineRevision: 'bixbench-deterministic-open-domain-answer-no-personal-skill',
     slice: Object.freeze({ ...stratum, row: 'topic' }), validRow: bixbenchRow, score: bixbenchScore }),
+  'bixbench-deterministic-v2': Object.freeze({ id: 'bixbench-deterministic-v2', benchmark: 'bixbench', family: 'bixbench', baselineRevision: 'bixbench-deterministic-v2-open-domain-answer-no-personal-skill',
+    slice: Object.freeze({ ...stratum, row: 'topic' }), validRow: bixbenchRow, score: bixbenchScoreV2 }),
   'arb-deep': Object.freeze({ id: 'arb-deep', benchmark: 'autoresearchbench-deep', family: 'arb-deep', baselineRevision: 'arb-deep-open-domain-answer-no-personal-skill',
     slice: Object.freeze({ ...stratum, row: 'category' }), validRow: arbRow('deep'), score: arbDeepScore }),
   'arb-wide': Object.freeze({ id: 'arb-wide', benchmark: 'autoresearchbench-wide', family: 'arb-wide', baselineRevision: 'arb-wide-open-domain-answer-no-personal-skill',

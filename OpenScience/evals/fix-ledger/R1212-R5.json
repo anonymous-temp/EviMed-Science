@@ -1,0 +1,12 @@
+{
+  "id": "R1212-R5",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "independent retrieval failures preserve other results",
+  "class": "concurrency",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "runtime/mcp/evimed-research/test/test_public_sources_retrieval_properties.py::test_R5_each_search_keeps_its_own_outcome_and_unavailable_is_never_no_records"
+}

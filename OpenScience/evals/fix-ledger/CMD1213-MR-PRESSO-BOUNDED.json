@@ -1,0 +1,12 @@
+{
+  "id": "CMD1213-MR-PRESSO-BOUNDED",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "fix(mr): the analysis finishes: MR-PRESSO in a fraction of a second, every optional stage bounded, partial results kept",
+  "class": "lifecycle",
+  "source": [
+    "A real BMI to coronary disease run (78 instruments) sat about 40 minutes in MRPRESSO::mr_presso at 1,560 draws against the 900 s script limit: R was killed and nothing already computed was delivered"
+  ],
+  "kind": "property",
+  "test": "../项目代码/孟德尔随机化/tests/test_vector_presso.py::test_presso_generated_reference_and_package"
+}

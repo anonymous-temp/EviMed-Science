@@ -4,7 +4,7 @@
  "methods": {
   "meta.dl": {
    "id": "meta.dl",
-   "version": "2.0.0",
+   "version": "2.1.0",
    "engine": "meta",
    "title": "DerSimonian-Laird random-effects meta-analysis of study effects (inverse variance)",
    "estimand": "The mean of the distribution of true study effects on the analysis scale, with a 95% Wald interval and, from three studies, a 95% prediction interval; Cochran Q, I-squared, H-squared and tau-squared come with it.",
@@ -38,6 +38,11 @@
      "id": "no_moderators",
      "text": "No covariate explains the heterogeneity; confounded or clinically different studies are pooled as if exchangeable.",
      "checkedBy": "diagnostic:heterogeneity_considerable"
+    },
+    {
+     "id": "estimator_is_dl",
+     "text": "Only DerSimonian-Laird with a Wald interval runs here; a request for REML, Hartung-Knapp-Sidik-Jonkman or a fixed effect is declined rather than answered with DL.",
+     "checkedBy": "refusal:replay_estimator_not_dl"
     }
    ],
    "inputs": [
@@ -82,6 +87,12 @@
      "type": "string",
      "unit": "none",
      "range": "1 to 200 characters"
+    },
+    {
+     "name": "model",
+     "type": "string",
+     "unit": "none",
+     "range": "optional; dl_wald only (another model is refused: use meta.re)"
     }
    ],
    "refusals": [
@@ -100,6 +111,10 @@
     {
      "code": "replay_nonfinite_value",
      "when": "an effect or variance is not a finite number"
+    },
+    {
+     "code": "replay_estimator_not_dl",
+     "when": "the input names a model other than DerSimonian-Laird with a Wald interval: meta.dl does not run it under its own label"
     }
    ],
    "diagnostics": [
@@ -202,12 +217,204 @@
     }
    ]
   },
+  "meta.re": {
+   "id": "meta.re",
+   "version": "1.0.0",
+   "engine": "meta",
+   "title": "Inverse-variance pooling of study effects under a named model: REML or DerSimonian-Laird random effects with a Wald or Hartung-Knapp-Sidik-Jonkman interval, or a fixed effect",
+   "estimand": "For a random-effects model the mean of the distribution of true study effects, for the fixed-effect model the common effect, on the analysis scale; with a 95% interval (normal, or t on k - 1 df under HKSJ with the rescaling floored at 1) and, from three studies under a random-effects model, a 95% prediction interval; Cochran Q, I-squared, H-squared and tau-squared come with it.",
+   "assumptions": [
+    {
+     "id": "independent_studies",
+     "text": "Each row is one independent study. A study, report or arm entered twice is counted twice.",
+     "checkedBy": "refusal:replay_duplicate_study_ids, diagnostic:duplicate_effects"
+    },
+    {
+     "id": "analysis_scale",
+     "text": "yi is on the scale where its sampling distribution is close to normal: the natural log for OR, RR, HR and IRR; the raw difference for MD and RD; Hedges' g for SMD.",
+     "checkedBy": "diagnostic:ratio_effect_on_raw_scale_suspected"
+    },
+    {
+     "id": "known_variances",
+     "text": "vi is taken as the known within-study variance, which is only approximately true for small studies or rare events; zero cells must be corrected before vi is computed.",
+     "checkedBy": "none"
+    },
+    {
+     "id": "named_model",
+     "text": "The model is the one the input names. REML tau-squared is less biased than DL; the HKSJ interval is t-based with the variance rescaling floored at 1, so it is never narrower than the Wald interval, and it is the recommended interval for few studies (IntHout, Ioannidis & Borm 2014). A fixed effect assumes one true effect for every study.",
+     "checkedBy": "diagnostic:few_studies, diagnostic:tau_squared_at_boundary"
+    },
+    {
+     "id": "no_small_study_assessment",
+     "text": "Publication bias and small-study effects are not assessed by this method; they need at least ten studies and are unreliable under strong heterogeneity.",
+     "checkedBy": "diagnostic:small_study_tests_not_run"
+    },
+    {
+     "id": "no_moderators",
+     "text": "No covariate explains the heterogeneity; confounded or clinically different studies are pooled as if exchangeable.",
+     "checkedBy": "diagnostic:heterogeneity_considerable"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "studies",
+     "type": "array",
+     "unit": "studies",
+     "range": "2 to 1024 rows"
+    },
+    {
+     "name": "studies[].id",
+     "type": "string",
+     "unit": "none",
+     "range": "unique, 1 to 200 characters"
+    },
+    {
+     "name": "studies[].label",
+     "type": "string",
+     "unit": "none",
+     "range": "1 to 200 characters"
+    },
+    {
+     "name": "studies[].yi",
+     "type": "number",
+     "unit": "analysis scale of effectMeasure",
+     "range": "finite"
+    },
+    {
+     "name": "studies[].vi",
+     "type": "number",
+     "unit": "square of the analysis scale of effectMeasure",
+     "range": "finite, above 0"
+    },
+    {
+     "name": "effectMeasure",
+     "type": "string",
+     "unit": "none",
+     "range": "MD, SMD, RD, OR, RR, HR or IRR"
+    },
+    {
+     "name": "outcome",
+     "type": "string",
+     "unit": "none",
+     "range": "1 to 200 characters"
+    },
+    {
+     "name": "model",
+     "type": "string",
+     "unit": "none",
+     "range": "reml_hksj, reml_wald, dl_hksj, dl_wald or fixed"
+    }
+   ],
+   "refusals": [
+    {
+     "code": "replay_single_study",
+     "when": "fewer than two studies: there is nothing to pool and no between-study variance"
+    },
+    {
+     "code": "replay_duplicate_study_ids",
+     "when": "two rows carry the same id: the same study would be counted twice"
+    },
+    {
+     "code": "replay_nonpositive_variance",
+     "when": "a variance is zero or negative: it would take infinite weight or no meaning"
+    },
+    {
+     "code": "replay_nonfinite_value",
+     "when": "an effect or variance is not a finite number"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "few_studies",
+     "severity": "notice",
+     "when": "fewer than five studies: tau-squared and the prediction interval are unstable"
+    },
+    {
+     "code": "tau_squared_at_boundary",
+     "severity": "notice",
+     "when": "tau-squared is 0: no between-study variance was detected, which with few studies is not evidence of homogeneity"
+    },
+    {
+     "code": "heterogeneity_considerable",
+     "severity": "warning",
+     "when": "I-squared is 75% or more: a single pooled effect may not describe the studies"
+    },
+    {
+     "code": "dominant_study",
+     "severity": "notice",
+     "when": "one study carries half of the random-effects weight or more"
+    },
+    {
+     "code": "duplicate_effects",
+     "severity": "warning",
+     "when": "two rows have identical effect and variance under different ids: possibly one study entered twice"
+    },
+    {
+     "code": "ratio_effect_on_raw_scale_suspected",
+     "severity": "warning",
+     "when": "a ratio measure has an effect whose absolute value exceeds 10, which as a log is a ratio of more than 22,000"
+    },
+    {
+     "code": "prediction_interval_unavailable",
+     "severity": "notice",
+     "when": "no prediction interval is reported (fewer than three studies)"
+    },
+    {
+     "code": "small_study_tests_not_run",
+     "severity": "notice",
+     "when": "always: Egger, Begg and trim-and-fill are not part of this method"
+    }
+   ],
+   "seeded": false,
+   "dependencies": [
+    "numpy",
+    "scipy",
+    "pydantic"
+   ],
+   "references": [
+    {
+     "id": "raudenbush2009",
+     "kind": "published",
+     "source": "Raudenbush (2009), Handbook of Research Synthesis and Meta-Analysis 2nd ed., Tables 16.2-16.3: 19 trials; fixed effect, REML, DL, Hartung-Knapp, meta-regression, fail-safe N",
+     "tolerance": "half a unit of the fourth printed decimal plus the propagated rounding of the printed inputs",
+     "test": "项目代码/meta/tests/test_published_reference_cases.py"
+    },
+    {
+     "id": "normand1999",
+     "kind": "published",
+     "source": "Normand (1999) Statistics in Medicine 18, Tables VII-IX: 9 trials; fixed effect, DL tau-squared 218.72, REML 685.20",
+     "tolerance": "as above",
+     "test": "项目代码/meta/tests/test_published_reference_cases.py"
+    },
+    {
+     "id": "clasp2007",
+     "kind": "published",
+     "source": "DerSimonian & Laird (2007) Contemporary Clinical Trials, Tables 3-4: CLASP trials, DL and REML",
+     "tolerance": "half a unit of the fourth decimal",
+     "test": "项目代码/meta/tests/test_published_reference_cases.py"
+    },
+    {
+     "id": "bcg_metan",
+     "kind": "other-implementation",
+     "source": "Stata metan on the Colditz (1994) BCG trials as reproduced in the metafor test suite: fixed effect and DL for RR, OR and RD; REML and trim-and-fill from the metafor documentation",
+     "tolerance": "half a unit of the fourth decimal",
+     "test": "项目代码/meta/tests/test_published_reference_cases.py"
+    },
+    {
+     "id": "meta_re_through_the_adapter",
+     "kind": "other-implementation",
+     "source": "the engine's own REML, HKSJ and fixed-effect functions (checked against metafor rma and test knha in the meta engine's published-case tests) called through this method for every model, with the k = 2 prediction interval withheld and HKSJ never narrower than Wald",
+     "tolerance": "1e-12 against the engine called directly",
+     "test": "OpenScience/deploy/specialist-adapter/test_research_formulas.py"
+    }
+   ]
+  },
   "faers.signals": {
    "id": "faers.signals",
-   "version": "1.1.0",
+   "version": "2.0.0",
    "engine": "safety",
    "title": "Disproportionality of a drug-event pair in spontaneous reports: ROR, PRR, chi-square, information component",
-   "estimand": "How much more often an event is reported with a drug than with all other drugs in the same database. It is a screening statistic for reports, not a rate, risk or causal effect.",
+   "estimand": "How much more often an event is reported with a drug than with all other drugs in the same database. It is a screening statistic for reports, not a rate, risk or causal effect. The shrunk information component log2((a + 0.5) / (E + 0.5)) with its analytic IC025 (Noren et al. 2013) is reported beside the crude one.",
    "assumptions": [
     {
      "id": "reports_not_incidence",
@@ -226,8 +433,8 @@
     },
     {
      "id": "zero_cell_correction",
-     "text": "A table with a zero cell is corrected by adding 0.5 to all four cells (Haldane-Anscombe) for ROR, PRR, chi-square and IC, unless correctZeroCells is false, in which case that table is refused.",
-     "checkedBy": "refusal:replay_not_estimable, diagnostic:zero_cell_corrected"
+     "text": "No continuity correction is applied unless parameters.correction names one: none (the default) reports a zero-cell table as not estimable and computes the others; haldane-zero-cell adds 0.5 to every cell of a table with a zero; haldane-all-cells adds 0.5 to every cell of every table. correctZeroCells is the older spelling (true: haldane-zero-cell, false: none).",
+     "checkedBy": "refusal:replay_not_estimable, diagnostic:zero_cell_corrected, diagnostic:zero_cell_not_estimable"
     },
     {
      "id": "large_sample_intervals",
@@ -236,7 +443,7 @@
     },
     {
      "id": "no_multiplicity_adjustment",
-     "text": "Every table is tested on its own. Screening many pairs without an adjustment produces many false signals.",
+     "text": "Every table is tested on its own; with several tables each panel also carries the Benjamini-Hochberg q value of its chi-square P over the tables screened together, which the signal rule does not read.",
      "checkedBy": "diagnostic:multiplicity_unadjusted"
     },
     {
@@ -292,13 +499,19 @@
      "name": "parameters.correctZeroCells",
      "type": "boolean",
      "unit": "none",
-     "range": "optional, default true"
+     "range": "optional, older spelling of correction: true haldane-zero-cell, false none"
+    },
+    {
+     "name": "parameters.correction",
+     "type": "string",
+     "unit": "none",
+     "range": "optional: none (default), haldane-zero-cell or haldane-all-cells"
     }
    ],
    "refusals": [
     {
      "code": "replay_not_estimable",
-     "when": "a table has a zero cell and correctZeroCells is false"
+     "when": "every table has a zero cell and no continuity correction was named"
     },
     {
      "code": "replay_duplicate_table_ids",
@@ -318,6 +531,11 @@
      "code": "zero_cell_corrected",
      "severity": "notice",
      "when": "a table had a zero cell and 0.5 was added to every cell of it"
+    },
+    {
+     "code": "zero_cell_not_estimable",
+     "severity": "warning",
+     "when": "a table has a zero cell and no correction was named: its ratios are reported as not estimable"
     },
     {
      "code": "small_case_count",
@@ -484,6 +702,283 @@
      "source": "closed forms on a weighted path graph (degree, weighted degree, closeness and betweenness derived by hand)",
      "tolerance": "1e-4 (the engine rounds to four decimals)",
      "test": "OpenScience/deploy/specialist-adapter/test_method_records.py"
+    }
+   ]
+  },
+  "mr.power": {
+   "id": "mr.power",
+   "version": "1.0.0",
+   "engine": "adapter",
+   "title": "Power, or the minimum detectable causal effect, of a Mendelian randomization analysis with one allele score",
+   "estimand": "The probability that a two-sided test at alpha detects a stated causal effect of the exposure (per SD) on the outcome, or the smallest causal effect detectable at a target power; never a power without an effect.",
+   "assumptions": [
+    {
+     "id": "effect_required",
+     "text": "Power is the power to detect a stated causal effect; without an effect the method states the minimum detectable effect at a target power, and with neither it refuses the input.",
+     "checkedBy": "none"
+    },
+    {
+     "id": "single_score",
+     "text": "The instruments act as one allele score whose variance explained is R-squared (or derived from mean F, the instrument count and the exposure sample); the two-stage estimator's standard error is 1 / sqrt(N R-squared), times 1 / sqrt(phi (1 - phi)) on the log-odds scale for a binary outcome with case fraction phi (Brion 2013; Burgess 2014).",
+     "checkedBy": "diagnostic:single_score_approximation"
+    },
+    {
+     "id": "valid_instruments",
+     "text": "The instruments are valid (relevance, independence, exclusion restriction) and strong; weak instruments bias the estimate and make the nominal power optimistic.",
+     "checkedBy": "diagnostic:weak_instruments"
+    },
+    {
+     "id": "exposure_standardised",
+     "text": "The causal effect is per SD of the exposure, in outcome SD units for a continuous outcome or log odds for a binary one.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "scenario.outcome",
+     "type": "string",
+     "unit": "none",
+     "range": "continuous or binary"
+    },
+    {
+     "name": "scenario.sampleSize",
+     "type": "integer",
+     "unit": "participants",
+     "range": "above 0: the outcome sample"
+    },
+    {
+     "name": "scenario.r2",
+     "type": "number",
+     "unit": "proportion",
+     "range": "between 0 and 1 exclusive; or meanF, instruments and exposureSampleSize"
+    },
+    {
+     "name": "scenario.meanF",
+     "type": "number",
+     "unit": "F statistic",
+     "range": "above 0, with instruments and exposureSampleSize"
+    },
+    {
+     "name": "scenario.caseFraction",
+     "type": "number",
+     "unit": "proportion",
+     "range": "binary outcome only, between 0 and 1 exclusive"
+    },
+    {
+     "name": "scenario.causalEffect",
+     "type": "number",
+     "unit": "per SD of exposure",
+     "range": "finite; or oddsRatio (binary), or targetPower"
+    },
+    {
+     "name": "scenario.targetPower",
+     "type": "number",
+     "unit": "probability",
+     "range": "between alpha and 1: gives the minimum detectable effect"
+    },
+    {
+     "name": "scenario.alpha",
+     "type": "number",
+     "unit": "probability",
+     "range": "optional, default 0.05, two-sided"
+    }
+   ],
+   "refusals": [
+    {
+     "code": "replay_nonfinite_value",
+     "when": "an input is not a finite number"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "single_score_approximation",
+     "severity": "notice",
+     "when": "always: the calculation treats the instruments as one allele score with known variance explained"
+    },
+    {
+     "code": "weak_instruments",
+     "severity": "warning",
+     "when": "the mean F is below 10"
+    }
+   ],
+   "seeded": false,
+   "dependencies": [
+    "scipy"
+   ],
+   "references": [
+    {
+     "id": "power_closed_form",
+     "kind": "analytic",
+     "source": "Brion, Shakhbazov & Visscher (2013) Int J Epidemiol 42:1497 and Burgess (2014) Int J Epidemiol 43:922: the two-sided normal power of the ratio estimator; power equals alpha at a null effect, rises with the effect and the sample, and the minimum detectable effect inverts it",
+     "tolerance": "1e-9 against an independent recomputation",
+     "test": "OpenScience/deploy/specialist-adapter/test_research_formulas.py"
+    }
+   ]
+  },
+  "mr.overlap_bias": {
+   "id": "mr.overlap_bias",
+   "version": "1.0.0",
+   "engine": "adapter",
+   "title": "Approximate bias of a two-sample Mendelian randomization estimate from overlapping samples",
+   "estimand": "The approximate bias of the inverse-variance weighted estimate towards the observational association when a fraction of the participants is in both the exposure and the outcome sample.",
+   "assumptions": [
+    {
+     "id": "burgess_approximation",
+     "text": "Bias is approximately overlap x (observational - causal) / mean F (Burgess, Davies & Thompson 2016); it is an approximation for the weak-instrument direction of bias, not a correction.",
+     "checkedBy": "none"
+    },
+    {
+     "id": "observational_estimate_supplied",
+     "text": "The observational (confounded) association is supplied on the same scale as the causal estimate; the causal estimate defaults to the null.",
+     "checkedBy": "none"
+    },
+    {
+     "id": "instrument_strength",
+     "text": "Mean F describes the instruments used; with weak instruments the bias is larger and less predictable.",
+     "checkedBy": "diagnostic:weak_instruments"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "overlapFraction",
+     "type": "number",
+     "unit": "proportion",
+     "range": "0 to 1"
+    },
+    {
+     "name": "meanF",
+     "type": "number",
+     "unit": "F statistic",
+     "range": "above 0"
+    },
+    {
+     "name": "observationalEstimate",
+     "type": "number",
+     "unit": "scale of the estimates",
+     "range": "finite"
+    },
+    {
+     "name": "causalEstimate",
+     "type": "number",
+     "unit": "scale of the estimates",
+     "range": "optional, default 0"
+    }
+   ],
+   "refusals": [
+    {
+     "code": "replay_nonfinite_value",
+     "when": "an input is not a finite number"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "weak_instruments",
+     "severity": "warning",
+     "when": "the mean F is below 10"
+    }
+   ],
+   "seeded": false,
+   "dependencies": [
+    "scipy"
+   ],
+   "references": [
+    {
+     "id": "overlap_closed_form",
+     "kind": "analytic",
+     "source": "Burgess, Davies & Thompson (2016) Genet Epidemiol 40:597: relative bias overlap / F towards the observational estimate; no bias without overlap, linear in the overlap fraction",
+     "tolerance": "1e-12",
+     "test": "OpenScience/deploy/specialist-adapter/test_research_formulas.py"
+    }
+   ]
+  },
+  "review.consistency": {
+   "id": "review.consistency",
+   "version": "1.0.0",
+   "engine": "adapter",
+   "title": "Reporting consistency of printed statistics: test statistics and P values, intervals and P values, GRIM means and percentages",
+   "estimand": "For each item a reader extracted from a manuscript, whether the printed numbers can be true together given their printed precision: consistent, inconsistent, or not checkable.",
+   "assumptions": [
+    {
+     "id": "rounded_reporting",
+     "text": "Every printed value is taken to be rounded to its last printed decimal (or the stated number of decimals), and the recomputed range covers half a unit either way; a trailing zero lost in JSON only widens the range.",
+     "checkedBy": "none"
+    },
+    {
+     "id": "two_sided_tests",
+     "text": "t, z and r tests are two-sided, chi-square and F upper-tailed (statcheck, Nuijten et al. 2016); a one-sided P is inconsistent with the two-sided recomputation by a factor of two.",
+     "checkedBy": "none"
+    },
+    {
+     "id": "missing_df_not_checkable",
+     "text": "A test whose degrees of freedom are not printed is not checkable, never consistent; zero extracted items is reported as zero checked.",
+     "checkedBy": "diagnostic:items_not_checkable, diagnostic:nothing_checked"
+    },
+    {
+     "id": "wald_interval",
+     "text": "An interval is a symmetric 95% Wald interval on the analysis scale (log for ratios) when it is compared with a P value (Altman & Bland 2011).",
+     "checkedBy": "none"
+    },
+    {
+     "id": "grim_integer_data",
+     "text": "GRIM applies to means of integer responses (items per participant stated); it can only detect an impossible mean when n x items is below 10 to the power of the printed decimals (Brown & Heathers 2017).",
+     "checkedBy": "diagnostic:items_not_checkable"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "items",
+     "type": "array",
+     "unit": "extracted items",
+     "range": "0 to 2000 rows"
+    },
+    {
+     "name": "items[].id",
+     "type": "string",
+     "unit": "none",
+     "range": "unique, 1 to 200 characters"
+    },
+    {
+     "name": "items[].kind",
+     "type": "string",
+     "unit": "none",
+     "range": "test, ci_p, grim or percent"
+    },
+    {
+     "name": "items[].reportedP",
+     "type": "number",
+     "unit": "probability",
+     "range": "0 to 1 (test and ci_p), with comparison =, < or >"
+    }
+   ],
+   "refusals": [
+    {
+     "code": "replay_nonfinite_value",
+     "when": "a printed number is not a finite number"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "nothing_checked",
+     "severity": "warning",
+     "when": "no item was extracted: nothing was checked, which is not a clean result"
+    },
+    {
+     "code": "items_not_checkable",
+     "severity": "notice",
+     "when": "some items could not be checked (missing degrees of freedom, GRIM sample too large, an interval not around its estimate)"
+    }
+   ],
+   "seeded": false,
+   "dependencies": [
+    "scipy"
+   ],
+   "references": [
+    {
+     "id": "consistency_worked_examples",
+     "kind": "analytic",
+     "source": "statcheck rules (Nuijten et al. 2016) for t, F, chi-square, z and r; GRIM (Brown & Heathers 2017) on means of integer data; Altman & Bland (2011) BMJ 343:d2304 for an interval and its P; each checked against scipy and hand derivations with consistent, inconsistent, decision-error and not-checkable cases",
+     "tolerance": "exact verdicts; P to 1e-12",
+     "test": "OpenScience/deploy/specialist-adapter/test_research_formulas.py"
     }
    ]
   },

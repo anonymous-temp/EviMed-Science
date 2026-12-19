@@ -1,0 +1,12 @@
+{
+  "id": "R1212-UNDO",
+  "commit": null,
+  "date": "2026-12-12",
+  "subject": "an unconfirmed selection removal rolls back",
+  "class": "ui-copy",
+  "source": [
+    "Research workflow review, 2026-12-12"
+  ],
+  "kind": "property",
+  "test": "packages/harness-port/test/runtimeUiToolFacts.test.mjs::2026-12-12 optimistic removal: × takes the chip away at once and, if the shell does not answer, puts it back and says so"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "R1213-RESEARCH-RELEASE",
+  "commit": null,
+  "date": "2026-12-13",
+  "subject": "require complete paired research deliveries and a measured primary gain before switching",
+  "class": "guard",
+  "source": [
+    "two queued analyses in a hosted twelve-tool battery returned deliverable files and a success label"
+  ],
+  "kind": "property",
+  "test": "scripts/ops/test/researchRelease.test.mjs::a single bad observation stops the release, even with a higher primary score"
+}

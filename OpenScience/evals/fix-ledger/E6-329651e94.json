@@ -1,0 +1,12 @@
+{
+  "id": "E6-329651e94",
+  "commit": "329651e94",
+  "date": "2026-07-23",
+  "subject": "fix: enforce bounded chest evidence conclusions",
+  "class": "model-language",
+  "source": [
+    "E6 §C sample #196"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/clinicalEvidenceQuality.test.mjs::rejects an unrequested medicine and exclusive safety language"
+}

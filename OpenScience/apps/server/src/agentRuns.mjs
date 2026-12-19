@@ -11,7 +11,7 @@ import { constants as fsConstants } from "node:fs";
 import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { ANALYSIS_NOT_RUN_CODE, FILE_DELIVERABLE_KIND, availableRunActions, availableRunStepActions, compareArtifacts, fileFormatIssues, methodSourceIdentifierShapesIn, runIsStalled } from "@evimed/domain";
+import { ANALYSIS_NOT_RUN_CODE, FILE_DELIVERABLE_KIND, availableRunActions, availableRunStepActions, compareArtifacts, contractUsesClaimMatrix, fileFormatIssues, methodSourceIdentifierShapesIn, runIsStalled } from "@evimed/domain";
 import { clinicalStudyIdentityChecks } from "@evimed/domain/clinical-evidence";
 import {
   HttpError,
@@ -621,6 +621,23 @@ async function ledgerPrefixSignature(project, files, maxBytes) {
     } finally { await opened.handle.close(); }
   }
   return prefixSignature(files, rows);
+}
+
+/** Group ledger events by run id in one linear pass (O(E)).
+ * @param {readonly Record<string, any>[]} events */
+function groupEventsByRun(events) {
+  /** @type {Map<string, Record<string, any>[]>} */
+  const grouped = new Map();
+  for (const event of events) {
+    if (typeof event?.id !== "string") continue;
+    let list = grouped.get(event.id);
+    if (!list) {
+      list = [];
+      grouped.set(event.id, list);
+    }
+    list.push(event);
+  }
+  return grouped;
 }
 
 function ledgerInputKey(id, requestId) {
@@ -5852,33 +5869,64 @@ export class AgentRunStore {
     });
   }
 
+  /** Project a single folded run into the public list/getRun shape.
+   * @param {any} folded @param {readonly Record<string, any>[]} ownEvents
+   * @param {any} prefix @param {ReadonlySet<string>} deletedSources
+   * @returns {any} */
+  projectRun(folded, ownEvents, prefix, deletedSources) {
+    const run = structuredClone(folded);
+    const history = runPhaseHistory(ownEvents, run.id, prefix?.phases.get(run.id));
+    if (run.deleted === true || deletedSources.has(run.sessionId)) {
+      delete run.terminalOutcomes;
+      delete run.memoryRecall;
+      return {
+        ...run,
+        deleted: true,
+        question: null,
+        title: "Conversation removed",
+        steers: [],
+        goal: null,
+        nativeWorkflow: null,
+        deliverables: [],
+        progress: undefined,
+        qualityNotices: [],
+        transcript: undefined,
+      };
+    }
+    return {
+      ...run,
+      phase: history.phase,
+      stepActions: availableRunStepActions(run.deliverables ?? []),
+      availableActions: availableRunActions(run, Boolean(this.loadedAgentRegistry?.get?.(run.effectiveAgentId ?? run.agentId))),
+      stalled: runIsStalled(run),
+      phaseIllegalTransitions: history.illegalTransitions,
+      ...(history.notices.length ? { phaseNotices: history.notices } : {}),
+    };
+  }
+
+  /** Fast single-run lookup that projects only the requested run without cloning or scanning the rest of the ledger.
+   * @param {any} project @param {string} rawRunId @returns {Promise<Record<string, any> | null>} */
+  async getRun(project, rawRunId) {
+    if (typeof rawRunId !== "string" || !rawRunId) return null;
+    const { events, prefix } = await this.readLedger(project);
+    const folded = foldEvents(events, prefix?.runs).get(rawRunId);
+    if (!folded) return null;
+    const deletedSources = new Set(this.sourceDeletion ? await this.sourceDeletion.ledger.deletedIds(project) : []);
+    const ownEvents = events.filter((event) => event?.id === rawRunId);
+    return this.projectRun(folded, ownEvents, prefix, deletedSources);
+  }
+
   async list(project) {
     const { events, prefix } = await this.readLedger(project);
     const runs = [...foldEvents(events, prefix?.runs).values()];
     const deletedSources = new Set(this.sourceDeletion ? await this.sourceDeletion.ledger.deletedIds(project) : []);
+    const grouped = groupEventsByRun(events);
     // `phase` is a projection, never a stored field (§7.1.1): computed fresh on
     // every read from the same four ledger values every other reader already
-    // sees, plus a diagnostic walk of this run's own events that counts an
-    // illegal phase sequence rather than ever refusing to return the run.
+    // sees, plus a single-pass O(R+E) diagnostic walk of each run's own events
+    // that counts an illegal phase sequence rather than ever refusing to return the run.
     return runs
-      .map((folded) => {
-        const run = structuredClone(folded);
-        const history = runPhaseHistory(events, run.id, prefix?.phases.get(run.id));
-        if (run.deleted === true || deletedSources.has(run.sessionId)) {
-          delete run.terminalOutcomes;
-          delete run.memoryRecall;
-          return { ...run, deleted: true, question: null, title: 'Conversation removed',
-            steers: [], goal: null, nativeWorkflow: null, deliverables: [], progress: undefined, qualityNotices: [], transcript: undefined };
-        }
-        return {
-          ...run,
-          phase: history.phase,
-          stepActions: availableRunStepActions(run.deliverables ?? []), availableActions: availableRunActions(run, Boolean(this.loadedAgentRegistry?.get?.(run.effectiveAgentId ?? run.agentId))),
-          stalled: runIsStalled(run),
-          phaseIllegalTransitions: history.illegalTransitions,
-          ...(history.notices.length ? { phaseNotices: history.notices } : {}),
-        };
-      })
+      .map((folded) => this.projectRun(folded, grouped.get(folded.id) ?? [], prefix, deletedSources))
       .sort((left, right) => right.startedAt.localeCompare(left.startedAt));
   }
 
@@ -6008,18 +6056,19 @@ export class AgentRunStore {
   }
 
   async recover(project) {
-    let runs = await this.list(project);
+    const runs = await this.list(project);
+    let mutated = false;
     for (const run of runs.filter((item) => item.status === "running")) {
       const runProject = await this.resolveRunProject(project, run);
       if (!runProject) continue;
       if (run.dispatchStatus === "dispatching" && !this.dispatchOwners.has(run.id)) {
         await this.markDispatch(runProject, run.id, "unknown");
+        mutated = true;
       }
       this.scheduleMonitor(runProject, run.id);
     }
     this.projects.set(`${project.userId}:${project.id}`, project);
-    runs = await this.list(project);
-    return runs;
+    return mutated ? this.list(project) : runs;
   }
 
   /** @param {Record<string, any>} project @param {Record<string, any>} input */
@@ -7810,7 +7859,7 @@ export class AgentRunStore {
   async findByDispatchId(project, dispatchId) {
     let runs;
     try { runs = await this.list(project); } catch (error) { return { state: "unknown", error }; }
-    const run = runs.find((item) => item.dispatchId === dispatchId);
+    const run = runs.find((item) => item.dispatchId === dispatchId) ?? null;
     return run ? { state: "found", run } : { state: "absent" };
   }
 
@@ -7827,8 +7876,8 @@ export class AgentRunStore {
     const wanted=typeof runId==='string'&&runId?runId:null;
     const session=typeof sessionId==='string'&&sessionId?sessionId:null;
     if(!wanted&&!session)return null;
-    const known=await this.list(project),target=wanted?known.find(run=>run.id===wanted):null;
-    const scope=session ?? target?.sessionId;if(!scope)return null;
+    const target = wanted ? await this.getRun(project, wanted) : null;
+    const scope = session ?? target?.sessionId;if(!scope)return null;
     const record = async()=>{
       const runs=await this.list(project),selected=runs.filter(run=>wanted?run.id===wanted:run.sessionId===scope);
       // Exact existing IDs make stop intent monotonic without suppressing a
@@ -8295,7 +8344,7 @@ export class AgentRunStore {
                 ? { startSize: sizes[0], currentSize: beforeRepair, lost: sizes[0] - beforeRepair }
                 : null;
               const issues = gateRepair ? [...completion.qualityIssues, ...revisionIssues] : revisionIssues;
-              const repair = await sendRepair(repairSender, gateRepair && run.effectiveAgentId === "clinical-evidence-synthesis"
+              const repair = await sendRepair(repairSender, gateRepair && contractUsesClaimMatrix(repairAgent)
                 ? clinicalEvidenceRepairPrompt(issues, previous, revision.revisionRequired, revisionIssues.length > 0)
                 : specialistRepairPrompt(repairAgent, issues, revision.revisionRequired, !gateRepair), this.repairRetryDelaysMs);
               if (repair.accepted) return run;
@@ -8364,7 +8413,8 @@ export class AgentRunStore {
         const unaccepted = projection.state === "read" && Array.isArray(projection.projection?.plan?.items)
           ? projection.projection.plan.items.filter((item) => item?.status !== "accepted" && Number(item?.attempts ?? 0) > 0)
           : [];
-        const canResubmit = !repairNotRun && run.effectiveAgentId === "clinical-evidence-synthesis"
+        const resubmitAgent = (await this.agentRegistry)?.get?.(run.effectiveAgentId, { products: deliveryProducts(run) });
+        const canResubmit = !repairNotRun && contractUsesClaimMatrix(resubmitAgent)
           && completion.artifacts.length > 0
           && !currentDelivery
           && unaccepted.length > 0 && contentRoundAvailable;

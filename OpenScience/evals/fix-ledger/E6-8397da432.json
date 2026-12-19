@@ -1,0 +1,12 @@
+{
+  "id": "E6-8397da432",
+  "commit": "8397da432",
+  "date": "2026-11-02",
+  "subject": "fix(results): a project's deletion does not keep a partial output while it holds the project row (lock audit of the 2026-11-01 stall)",
+  "class": "concurrency",
+  "source": [
+    "E6 §C sample #39"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/resultReplayLifecycle.integration.test.mjs::a project's deletion holds its row and never waits for the project's storage mutation, which a capture of the same project holds while it writes rows that name the project"
+}

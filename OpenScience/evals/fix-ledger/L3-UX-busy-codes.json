@@ -1,0 +1,12 @@
+{
+  "id": "L3-UX-busy-codes",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "the frame's wait set is the start-recovery table",
+  "class": "registry",
+  "source": [
+    "lane L3, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/app/routes/runtimeUiPreparing.test.ts::waits for exactly the codes the registry says are a hold, and every admission-busy code is one"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "E6-0ce499a39",
+  "commit": "0ce499a39",
+  "date": "2026-10-12",
+  "subject": "fix(server): a research project's own sources do not exceed the scan bound",
+  "class": "budget",
+  "source": [
+    "E6 §E #23"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/fixedBugProperties.test.mjs::E6-23 0ce499a39 a project scan bound has one source: no module keeps a literal of its own beside the configured one"
+}

@@ -61,6 +61,7 @@ test('every scorer returns a number in [0, 1] whatever it is given, and none loa
   const rows = {
     medcalc: { id: '1', calculatorId: 2, gold: { answer: '10.0', lower: '9.5', upper: '10.5' } },
     'bixbench-deterministic': { id: '1', topic: 'x', gold: { questions: vectors.bixbench[0].gold.questions } },
+    'bixbench-deterministic-v2': { id: '1', topic: 'x', gold: { questions: vectors.bixbench[0].gold.questions } },
     'arb-deep': { id: '1', category: 'x', gold: vectors.arbDeep[0].gold },
     'arb-wide': { id: '1', category: 'x', gold: vectors.arbWide[0].gold },
   };
@@ -77,8 +78,8 @@ test('every scorer returns a number in [0, 1] whatever it is given, and none loa
 
 // ------------------------------------------------------------------------------------------------------- the closed registry
 
-test('the registry is closed: four ids, frozen, an unknown or hostile id names no scorer', () => {
-  assert.deepEqual(Object.keys(SKILL_SCORERS), ['medcalc', 'bixbench-deterministic', 'arb-deep', 'arb-wide']);
+test('the registry is closed: five ids, frozen, an unknown or hostile id names no scorer', () => {
+  assert.deepEqual(Object.keys(SKILL_SCORERS), ['medcalc', 'bixbench-deterministic', 'bixbench-deterministic-v2', 'arb-deep', 'arb-wide']);
   assert.ok(Object.isFrozen(SKILL_SCORERS));
   assert.throws(() => { SKILL_SCORERS.extra = SKILL_SCORERS.medcalc; }, TypeError);
   assert.equal(skillScorer({}).id, 'medcalc');
@@ -96,7 +97,7 @@ test('the registry is closed: four ids, frozen, an unknown or hostile id names n
 test('the consumer identity binds the scorer id, both files, and nothing the registration could supply', async () => {
   const identities = {};
   for (const id of Object.keys(SKILL_SCORERS)) identities[id] = await skillCampaignConsumerIdentity({ scorer: id });
-  assert.equal(new Set(Object.values(identities).map((identity) => identity.implementationSha256)).size, 4);
+  assert.equal(new Set(Object.values(identities).map((identity) => identity.implementationSha256)).size, 5);
   for (const [id, identity] of Object.entries(identities)) {
     assert.equal(identity.scorer, id);
     assert.deepEqual(identity.components.map((component) => component.path), ['evals/rsi-campaigns/skill_campaign.mjs', 'evals/rsi-campaigns/skill_scorers.mjs']);

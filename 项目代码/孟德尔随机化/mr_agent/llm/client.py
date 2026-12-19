@@ -94,6 +94,9 @@ class LLMClient:
         self.pro_timeout_seconds = float(
             os.getenv("DEEPSEEK_PRO_TIMEOUT_SECONDS", "300")
         )
+        # One call's total budget across its retries and its two token budgets (engines-perf #12): five attempts,
+        # each with the SDK's two hidden retries and a 300 s timeout, could hold one call for 75 minutes.
+        self.call_deadline_seconds = max(1.0, float(os.getenv("EVIMED_MR_LLM_CALL_DEADLINE_SECONDS", "600")))
         self.api_key = api_key or os.getenv("DEEPSEEK_API_KEY", "")
         self.base_url = base_url or os.getenv(
             "DEEPSEEK_BASE_URL", "https://api.deepseek.com"
@@ -151,6 +154,8 @@ class LLMClient:
                 api_key=self.api_key,
                 base_url=self.base_url,
                 timeout=self.pro_timeout_seconds,
+                # The SDK's own retries hid two more attempts inside each of ours; one loop, one deadline.
+                max_retries=0,
                 http_client=httpx.Client(
                     trust_env=False,
                     timeout=self.pro_timeout_seconds,
@@ -171,6 +176,7 @@ class LLMClient:
         model = self.model_for_tier(model_tier)
         observations = []
         retry_attempt = 0
+        deadline = time.monotonic() + self.call_deadline_seconds
 
         def call():
             nonlocal retry_attempt
@@ -185,9 +191,10 @@ class LLMClient:
                 model_tier,
                 observations=observations,
                 retry_attempt=retry_attempt,
+                deadline=deadline,
             )
         try:
-            return self._with_retry(call)
+            return self._with_retry(call, deadline=deadline)
         except Exception as error:
             error.mr_diagnostics = {
                 "sdk_call_attempts": len(observations),
@@ -205,9 +212,9 @@ class LLMClient:
         model: str,
         json_mode: bool,
         model_tier: str,
-        *, observations: list | None = None, retry_attempt: int = 1,
+        *, observations: list | None = None, retry_attempt: int = 1, deadline: float | None = None,
     ) -> str:
-        """Call the DeepSeek OpenAI-compatible Chat Completions API."""
+        """Call the DeepSeek OpenAI-compatible Chat Completions API (each request's timeout ends by ``deadline``)."""
         start_time = time.perf_counter()
         client = self._get_openai_client()
         request_max_tokens = self.effective_max_tokens(model_tier, max_tokens)
@@ -241,6 +248,12 @@ class LLMClient:
         observations = [] if observations is None else observations
         for budget in budgets:
             kwargs["max_tokens"] = budget
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("the call's total deadline has passed")
+                if remaining < self.pro_timeout_seconds:
+                    kwargs["timeout"] = remaining
             response = choice = None
             try:
                 response = client.chat.completions.create(**kwargs)
@@ -373,23 +386,27 @@ class LLMClient:
             return {"items": result}
         return {}
 
-    def _with_retry(self, fn, retries: int = MAX_RETRIES) -> Any:
-        """Retry a call with exponential backoff."""
+    def _with_retry(self, fn, retries: int = MAX_RETRIES, deadline: float | None = None) -> Any:
+        """Retry a call with exponential backoff, never starting an attempt or a wait past ``deadline``."""
         last_error: Exception | None = None
         for attempt in range(max(retries, 1)):
+            if attempt and deadline is not None and time.monotonic() >= deadline:
+                break
             try:
                 return fn()
             except Exception as error:
                 last_error = error
-                self._log_retry(attempt, retries, error)
+                self._log_retry(attempt, retries, error, deadline)
         raise last_error  # type: ignore[misc]
 
-    def _log_retry(self, attempt: int, retries: int, error: Exception) -> None:
+    def _log_retry(self, attempt: int, retries: int, error: Exception, deadline: float | None = None) -> None:
         delay = RETRY_DELAY * (2**attempt)
         status = _safe_attribute(error, "status_code")
         status = status if type(status) is int and 100 <= status <= 599 else None
         logger.warning("DeepSeek call failed (attempt %s): type=%s status=%s", attempt + 1, _error_type(error), status)
         if attempt < retries - 1:
+            if deadline is not None:
+                delay = min(delay, max(0.0, deadline - time.monotonic()))
             time.sleep(delay)
 
 

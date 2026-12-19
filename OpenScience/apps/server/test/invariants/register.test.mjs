@@ -72,7 +72,8 @@ test("REGISTER-4 every counterexample witness the register names is a test that 
     if (lead && !existsSync(path.join(OPEN_SCIENCE, lead[1]))) broken.push(`${row.id}: evidence names a missing file ${lead[1]}`);
   }
   assert.deepEqual(broken, []);
-  assert.ok(witnesses >= 5, `${witnesses} counterexample witnesses resolved`);
+  // E7-L7 was closed in Wave 2; 4 open counterexample witnesses remain (E7-U3, E7-S6 literal, E7-P3, E7-X1).
+  assert.ok(witnesses >= 4, `${witnesses} counterexample witnesses resolved`);
 });
 
 test("REGISTER-3 every INV id a test title or an invariant script declares is in the register", () => {
@@ -82,11 +83,30 @@ test("REGISTER-3 every INV id a test title or an invariant script declares is in
   const here = path.join(OPEN_SCIENCE, "apps/server/test/invariants");
   const scripts = path.join(OPEN_SCIENCE, "scripts/ops/invariants");
   for (const name of readdirSync(here).filter((file) => file.endsWith(".test.mjs"))) {
-    for (const title of titles(readFileSync(path.join(here, name), "utf8"))) for (const id of leadingIds(title)) if (/^(?:INV-\d+|E7-[A-Z0-9-]+|REG-\d+)$/.test(id)) declared.add(id);
+    for (const title of titles(readFileSync(path.join(here, name), "utf8"))) for (const id of leadingIds(title)) if (/^(?:INV-\d+|INV-RSI-\d+|E7-[A-Z0-9-]+|REG-\d+)$/.test(id)) declared.add(id);
   }
   for (const name of readdirSync(scripts).filter((file) => file.endsWith(".py"))) {
     for (const match of readFileSync(path.join(scripts, name), "utf8").matchAll(/\bINV-(\d+)\b/g)) declared.add(`INV-${match[1]}`);
   }
   assert.ok(declared.size >= 36, `found ${declared.size} declared ids; the walk did not walk`);
   assert.deepEqual([...declared].filter((id) => !ids.has(id)).sort(), [], "declared in a test but missing from register.json");
+});
+
+test("REGISTER-5 every PG-gated invariant test file is executed by CI with PostgreSQL and zero skips, and core package suites use runNodeTests.mjs", () => {
+  const workflow = readFileSync(path.join(OPEN_SCIENCE, "../.github/workflows/web.yml"), "utf8");
+  const here = path.join(OPEN_SCIENCE, "apps/server/test/invariants");
+  const pgGated = readdirSync(here)
+    .filter((name) => name.endsWith(".test.mjs"))
+    .filter((name) => /OPEN_SCIENCE_TEST_POSTGRES_URL|databaseOptions/.test(readFileSync(path.join(here, name), "utf8")));
+  assert.ok(pgGated.length >= 4, `expected >= 4 PG-gated invariant test files, found ${pgGated.length}`);
+  assert.match(workflow, /OPEN_SCIENCE_TEST_POSTGRES_URL=[^\n]+\n\s*node scripts\/test\/runNodeTests\.mjs[^\n]*apps\/server\/test\/invariants\/\*\.test\.mjs/,
+    "CI web.yml must execute apps/server/test/invariants/*.test.mjs with OPEN_SCIENCE_TEST_POSTGRES_URL");
+  assert.match(workflow, /skipped !== 0/,
+    "CI web.yml PG invariants step must fail closed on any skipped test");
+
+  for (const pkgName of ["domain", "socket", "harness-port", "contracts"]) {
+    const pkg = JSON.parse(readFileSync(path.join(OPEN_SCIENCE, "packages", pkgName, "package.json"), "utf8"));
+    assert.match(String(pkg.scripts?.test ?? ""), /runNodeTests\.mjs/,
+      `packages/${pkgName}/package.json test script must route through runNodeTests.mjs so 0-test runs fail`);
+  }
 });

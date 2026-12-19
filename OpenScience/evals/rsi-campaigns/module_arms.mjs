@@ -38,6 +38,7 @@ import { createModuleEvolutionPolicies } from '../../apps/server/src/moduleEvolu
 import { callModelForControlPlane } from '../../apps/server/src/modelGateway.mjs';
 import { FRONTIER_LANES, FRONTIER_SOURCE_TYPE_LABELS_ZH } from '../../packages/domain/src/frontierVocabulary.mjs';
 import { REFERENCE_PRICE_LIST, isPeak, priceUsage } from '../../packages/domain/src/metering.mjs';
+import { assertRsiPaidDispatchAllowed, RSI_BALANCE_STOP_FLOOR_CNY, RSI_SHARED_BENCHMARK_CEILING_CNY } from '../../packages/domain/src/rsiBudgetGuard.mjs';
 import { readFrontierExport } from './frontier_assemble.mjs';
 import { judgeCallsRequired, roundRegistrationDigest } from './harness_assemble.mjs';
 import { HARNESS_ARMS_SCHEMA, HARNESS_BASELINE_ARM, HARNESS_CONTROL_ARM, HARNESS_JUDGE_NOISE_SCALE, HARNESS_SOLVER, harnessImprovementIssue } from './harness_campaign.mjs';
@@ -228,12 +229,30 @@ async function readJournal(path, note) {
 /**
  * The arms over named rows: returns `{source, gold, missing}` (`missing`: runs that met the infrastructure, each by closed code; the source then lacks them).
  * @param {{ surface:string, role:string, scorerId:string, rows:any[], repeats:number, candidates?:any[], incumbent:{revisionId:string, componentSha256:string}, image:{id:string,digest:string}, apiKey:string,
- *   callModel?:any, now?:()=>Date, concurrency?:number, journalPath?:string, note?:(text:string)=>void }} input
+ *   callModel?:any, now?:()=>Date, concurrency?:number, journalPath?:string, note?:(text:string)=>void, budget?:{ spentCny?:number, balanceCny?:number, estimateCny?:number, ceilingCny?:number, balanceFloorCny?:number, override?:any } }} input
  */
-export async function runModuleArms({ surface, role, scorerId, rows, repeats, candidates = [], incumbent, image, apiKey, callModel = callModelForControlPlane, now = () => new Date(), concurrency = 4, journalPath, note = (text) => process.stderr.write(`${text}\n`) }) {
+export async function runModuleArms({ surface, role, scorerId, rows, repeats, candidates = [], incumbent, image, apiKey, callModel = callModelForControlPlane, now = () => new Date(), concurrency = 4, journalPath, note = (text) => process.stderr.write(`${text}\n`), budget }) {
   const row = MODULE_SURFACES[surface], scorer = MODULE_SCORERS[scorerId];
   if (!row || !scorer || !scorer.surfaces.includes(surface) || !['development', 'confirmation'].includes(role) || !Number.isInteger(repeats) || repeats < 1 || repeats > 10 || !rows.length) throw new ArmsStop('module_arms_usage_invalid');
   if (!apiKey) throw new ArmsStop('module_arms_key_missing');
+  const enforceBudget = budget !== undefined || callModel === callModelForControlPlane;
+  const checkBudget = (sessionSpentCny) => {
+    if (!enforceBudget) return;
+    try {
+      assertRsiPaidDispatchAllowed({
+        at: now(),
+        spentCny: (budget?.spentCny ?? 0) + sessionSpentCny,
+        requestCny: budget?.requestCny ?? budget?.estimateCny ?? 0,
+        balanceCny: budget?.balanceCny !== undefined ? budget.balanceCny - sessionSpentCny : undefined,
+        ceilingCny: budget?.ceilingCny ?? RSI_SHARED_BENCHMARK_CEILING_CNY,
+        balanceFloorCny: budget?.balanceFloorCny ?? RSI_BALANCE_STOP_FLOOR_CNY,
+        allowPeakOverride: budget?.allowPeakOverride ?? budget?.override ?? null,
+      });
+    } catch (error) {
+      throw new ArmsStop(error?.code ?? 'campaign_budget_unknown');
+    }
+  };
+  checkBudget(0);
   const candidateArms = candidates.map((candidate) => moduleCandidateArm(surface, candidate, image, incumbent.componentSha256));
   // Production's editor serves its code default when instructions lack a key of its answer: such a text would measure the baseline under a candidate's name.
   if (surface === 'frontier-edit' && candidateArms.some((arm) => !frontierEditPolicyCurrent(arm.harness.policy.text))) throw new ArmsStop('module_candidate_not_current');
@@ -256,9 +275,12 @@ export async function runModuleArms({ surface, role, scorerId, rows, repeats, ca
   const armOrder = (entry, repeat, armId) => sha256(`${entry.id}|${repeat}|${armId}`);
   const tasks = rows.flatMap((entry) => Array.from({ length: repeats }, (_, repeat) => Object.keys(arms).sort((a, b) => (armOrder(entry, repeat, a) < armOrder(entry, repeat, b) ? -1 : 1)).map((armId) => ({ entry, armId, repeat }))).flat());
   const missing = [];
+  let sessionSpentCny = 0;
   await pool(tasks.filter(({ entry, armId, repeat }) => !finished.has(keyOf(entry.id, armId, repeat))), concurrency, async ({ entry, armId, repeat }) => {
+    checkBudget(sessionSpentCny);
     const done = await runOne({ surface, row: entry, armId, repeat, revision: revisionOf(armId), config, callModel, now });
     if (done.infrastructure) { missing.push({ arm: armId, row: entry.id, repeat, reason: done.infrastructure }); return; }
+    sessionSpentCny += done.run.cost;
     finished.set(keyOf(entry.id, armId, repeat), done.run);
     Object.assign(inputs, done.inputs);
     if (journalPath) await appendFile(journalPath, `${JSON.stringify({ run: done.run, inputs: done.inputs })}\n`);
@@ -432,6 +454,7 @@ async function readParts(dir) {
 const OPTIONS = { surface: { type: 'string' }, scorer: { type: 'string' }, round: { type: 'string' }, salt: { type: 'string' }, development: { type: 'string' }, confirmation: { type: 'string' }, 'repeats-development': { type: 'string' }, 'repeats-confirmation': { type: 'string' },
   'failure-slice': { type: 'string' }, margin: { type: 'string' }, 'campaigns-per-quarter': { type: 'string' }, 'candidates-max': { type: 'string' }, judge: { type: 'string' }, 'judge-noise': { type: 'string' }, 'items-from-export': { type: 'string' }, sample: { type: 'string' }, 'exclude-from': { type: 'string', multiple: true },
   registration: { type: 'string' }, role: { type: 'string' }, 'key-file': { type: 'string' }, candidates: { type: 'string' }, concurrency: { type: 'string' }, 'allow-incomplete': { type: 'boolean' }, out: { type: 'string' },
+  'spent-cny': { type: 'string' }, 'balance-cny': { type: 'string' }, 'estimate-cny': { type: 'string' }, 'allow-peak-reason': { type: 'string' }, 'allow-peak-expires': { type: 'string' },
   source: { type: 'string' }, passes: { type: 'string' }, keys: { type: 'string' }, parts: { type: 'string' } };
 
 async function main() {
@@ -486,7 +509,13 @@ async function main() {
   if (role === 'development' && candidates.length > round.candidatesMax) throw new ArmsStop('campaign_candidates_exceed_registration');
   const incumbent = moduleIncumbent(surface);
   const apiKey = (await readFile(values['key-file'], 'utf8')).trim();
-  const result = await runModuleArms({ surface, role, scorerId: round.scorer, rows, repeats: round.repeats[role], candidates, incumbent, image: { id: `module-${surface}`, digest: closure.dependencyDigest }, apiKey, concurrency: number('concurrency', 4), journalPath: `${values.out}.journal.jsonl` });
+  const budget = {
+    spentCny: number('spent-cny', 0),
+    balanceCny: values['balance-cny'] !== undefined ? Number(values['balance-cny']) : undefined,
+    requestCny: number('estimate-cny', 0),
+    ...(values['allow-peak-reason'] ? { allowPeakOverride: { reason: values['allow-peak-reason'], authorizedAt: new Date().toISOString(), expiresAt: values['allow-peak-expires'] } } : {}),
+  };
+  const result = await runModuleArms({ surface, role, scorerId: round.scorer, rows, repeats: round.repeats[role], candidates, incumbent, image: { id: `module-${surface}`, digest: closure.dependencyDigest }, apiKey, concurrency: number('concurrency', 4), journalPath: `${values.out}.journal.jsonl`, budget });
   const code = await writeArmsOutcome({ out: values.out, source: result.source, gold: result.gold, missing: result.missing, allowIncomplete: values['allow-incomplete'] === true });
   const cost = result.source.runs.reduce((sum, run) => sum + run.cost, 0);
   console.log(JSON.stringify({ status: code ? 'incomplete' : 'written', runs: result.source.runs.length, missing: result.missing.length, reasons: [...new Set(result.missing.map((entry) => entry.reason))], costCny: Math.round(cost * 1e6) / 1e6, baselineRevision: incumbent.revisionId }));
@@ -495,7 +524,7 @@ async function main() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().then((code) => { process.exitCode = code; }).catch((error) => {
-    const reason = /^(campaign|module|harness)_[a-z0-9_]+$/.test(error?.message ?? '') ? error.message : 'module_arms_failed';
+    const reason = /^(campaign|module|harness|rsi)_[a-z0-9_]+$/.test(error?.message ?? '') ? error.message : 'module_arms_failed';
     console.error(JSON.stringify({ status: 'refused', reason }));
     process.exitCode = reason === 'module_arms_cost_unpriced' ? EXIT_UNPRICED : 2;
   });

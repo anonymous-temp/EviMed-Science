@@ -23,9 +23,16 @@ class Config:
     # Citation sources
     openalex_api_key: str = ""        # OpenAlex has required a key since 2026-02
     rate_limit: float = 3.0
-    batch_size: int = 500       # 每批获取记录数（从200提升到500，减少API调用次数）
+    batch_size: int = 200       # EFetch records per POST: 200 costs about 10 ms/record, 500 about 12, and loses less when a batch fails
     max_retries: int = 3
     retry_delay: float = 1.0
+    # Total wait of one PubMed phase. A stalled NCBI used to cost 3 x 30 s per
+    # request with no budget; past the budget the finished work is kept and the
+    # loss is recorded (failed batches, or an incomplete year census).
+    pubmed_search_budget_seconds: float = 240.0
+    pubmed_fetch_budget_seconds: float = 900.0
+    # Concurrent PubMed requests, capped by the shared rate limit below.
+    pubmed_max_workers: int = 6
 
     # DeepSeek V4 API
     deepseek_api_key: str = ""
@@ -39,8 +46,8 @@ class Config:
 
     # Retrieval: the resource bound of one job (MAX_RECORDS). The whole PubMed
     # result set is analysed when it fits; above the bound the set is cut by a
-    # stated year-stratified rule and every output says so. 5000 records is 10
-    # EFetch batches of 500 (about 7 minutes with 3 workers), which keeps the
+    # stated year-stratified rule and every output says so. 5000 records is 25
+    # EFetch batches of 200 (about 10-25 seconds with 3-6 workers on a fast link), which keeps the
     # job inside the specialist run's time budget; the adapter's own range for
     # a request is 20-5000.
     max_records: int = 5000

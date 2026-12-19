@@ -1,0 +1,12 @@
+{
+  "id": "L1-C-04",
+  "commit": null,
+  "date": "2026-12-11",
+  "subject": "usage is attributed to the run active on the session at its time, or to none",
+  "class": "provenance",
+  "source": [
+    "lane L1, 2026-12-11"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/lateUsageWindow.test.mjs::C-04 C-20 for any interleaving of runs on one session, every usage row lands on the run active at its time or on none (fast-check)"
+}

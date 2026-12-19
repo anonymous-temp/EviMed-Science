@@ -1,0 +1,12 @@
+{
+  "id": "E6-e36fbf388",
+  "commit": "e36fbf388",
+  "date": "2026-11-04",
+  "subject": "fix(vcr): live check 2026-11-04 an event-time adaptive design says how many people, or why not and which keys give them",
+  "class": "statistics",
+  "source": [
+    "E6 §C sample #30"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/vcrConfirmatory.test.mjs::an event-time design that counted its people says so in the headline, the table, the premises and the baselines (live check 2026-11-04: the conversation turned events into people itself)"
+}

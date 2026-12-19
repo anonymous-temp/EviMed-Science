@@ -1,0 +1,12 @@
+{
+  "id": "E6-ba3ba71ed",
+  "commit": "ba3ba71ed",
+  "date": "2026-10-25",
+  "subject": "fix(web): a knowledge-base save names a project only when the caller holds one",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #70"
+  ],
+  "kind": "property",
+  "test": "apps/web/src/lib/sourceClient.test.ts::saves a conversation's file by its path, and names no destination"
+}

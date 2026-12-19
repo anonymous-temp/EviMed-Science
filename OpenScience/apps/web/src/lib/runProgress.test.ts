@@ -48,6 +48,18 @@ describe("a run's progress", () => {
     expect(childrenLine(empty)).toBeNull();
   });
 
+  it("keeps an observed zero: 纳入 0 篇 after a search, 全文 0 篇 after a full-text attempt, 结论 0 条 after a claim check", () => {
+    const searched = parseRunProgress({ ...progress, phaseCounts: { search: 6 }, sources: { included: 0 }, claims: {}, currentPhase: "search" });
+    expect(progressCountsLine(searched)).toBe("检索 6 次 · 纳入 0 篇");
+    const tried = parseRunProgress({ ...progress, phaseCounts: { search: 6, fulltext: 2 }, sources: { included: 4, fullText: 0 }, claims: {} });
+    expect(progressCountsLine(tried)).toBe("检索 6 次 · 纳入 4 篇 · 全文 0 篇");
+    const checked = parseRunProgress({ ...progress, phaseCounts: { search: 6, claims: 3 }, sources: { included: 4 }, claims: { total: 0, verified: 0 } });
+    expect(progressCountsLine(checked)).toBe("检索 6 次 · 纳入 4 篇 · 结论 0 条");
+    // The counterexample: nothing observed stays nothing — a zero is never invented for a phase that did not happen.
+    expect(progressCountsLine(parseRunProgress({ ...progress, phaseCounts: {}, sources: {}, claims: {} }))).toBe("");
+    expect(progressCountsLine(null)).toBe("");
+  });
+
   it("follows the stream: the aggregate first, per-item frames until one arrives", () => {
     const record = run({ deliverables: [{ id: "d1", title: "报告", status: "planned", attempts: 0 }] });
     // Before any `run/progress`, a `deliverable/update` already moves the item.
@@ -73,7 +85,8 @@ describe("a run's progress", () => {
   it("says how many claims were checked", () => {
     expect(claimSummaryLine({ total: 72, verified: 68, unverified: 4 })).toBe("72 条结论，68 条引文已核对，4 条未核对");
     expect(claimSummaryLine({ total: 5, verified: 5, unverified: 0 })).toBe("5 条结论，引文全部已核对");
-    expect(claimSummaryLine({ total: 0, verified: 0, unverified: 0 })).toBeNull();
+    // Zero claims is said as zero claims — never as a pass, and never silently dropped.
+    expect(claimSummaryLine({ total: 0, verified: 0, unverified: 0 })).toBe("没有逐句结论可核对");
     expect(claimSummaryLine(null)).toBeNull();
   });
 });

@@ -82,8 +82,14 @@ execution, check these distinctions in the final reply as well as the report.
 
 `scripts/analysis_methods.py` (add its directory to `sys.path`) has
 `compare_groups`, `covariate_balance`, `contingency_test`, `linear_regression`,
-`logistic_regression`, `kaplan_meier`, `log_rank`, `cox_regression` and
-`adjust_pvalues`. Each returns an entry shaped for `analysis-results.json` with
+`logistic_regression`, `kaplan_meier`, `log_rank`, `cox_regression`,
+`adjust_pvalues`, `mcnemar` (paired binary: exact below 25 discordant pairs),
+`diagnostic_accuracy` (sensitivity, specificity, predictive values, likelihood
+ratios with Wilson or Clopper-Pearson intervals), `roc_auc` (DeLong interval),
+`agreement` (`measure="kappa" | "weighted_kappa" | "icc" | "bland_altman"`),
+`cumulative_incidence` (Aalen-Johansen with competing events, never 1 - KM) and
+`pool_imputations` (Rubin's rules, Barnard-Rubin df with `complete_data_df`).
+Each returns an entry shaped for `analysis-results.json` with
 its diagnostics, method record and library versions; a computation the data
 cannot support comes back `unsupported` with a reason and no number, and every
 other analysis stays. Its diagnostics are labels, not verdicts.
@@ -123,9 +129,11 @@ as `{"id":"auc","source":["metrics","auc"],"reported":0.923,"absoluteTolerance":
 for the numbers inserted into the report; it certifies no prose. Keep numerical
 results, probabilities and model state at full precision and round only display
 strings. Label every denominator by its population (full data, training,
-held-out, complete cases) and recompute each percentage from that population's
-numerator and denominator, in the reply as well as the report, reusing the
-executed display strings.
+held-out, complete cases), emit each share (`n`, `denominator`, `proportion`,
+`percent` — using `analysis_methods.py`'s `values.groupShares` / `outcomeShares`
+/ `rowShares` / `cellShares` / `eventShares` or computing them in the script)
+in the executed results file, and copy percentages in both the reply and the
+report from those executed values instead of deriving shares in prose.
 
 An unavailable package, invalid model input, failed extra calculation or
 formatting error affects that operation. Preserve existing results and code,

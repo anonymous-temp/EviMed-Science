@@ -1,0 +1,12 @@
+{
+  "id": "E6-140d00d62",
+  "commit": "140d00d62",
+  "date": "2026-10-24",
+  "subject": "fix(geo): bind article reviews and ownership to exact result versions",
+  "class": "provenance",
+  "source": [
+    "E6 §C sample #86"
+  ],
+  "kind": "property",
+  "test": "apps/server/test/geoArticleResults.integration.test.mjs::publication uses a later review of the pinned same bytes without copying review from another version"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "E6-a6615a0d4",
+  "commit": "a6615a0d4",
+  "date": "2026-10-11",
+  "subject": "fix: align Compose with LoopX runtime Node pin [full-release]",
+  "class": "config",
+  "source": [
+    "E6 §C sample #110"
+  ],
+  "kind": "property",
+  "test": "packages/contracts/loopx/contract.test.mjs::the complete official distribution is pinned and installed before the immutable profile is sealed",
+  "note": "asserts Compose's NODE_VERSION default and .env.example equal deps-version's runtime Node"
+}

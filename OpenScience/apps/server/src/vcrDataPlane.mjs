@@ -167,7 +167,22 @@ export const VCR_DATA_PLANE_CODES = Object.freeze({
  */
 const RUNTIME_READABLE_SEGMENTS = Object.freeze([
   "workspace", workspaceLayout.knowledgeDir, "knowledge-base",
+  "runtime", "container-runtime", ".runtime-sockets", "capsule-methods",
 ]);
+
+/**
+ * Host directory roots under `dataDir` that `runtimeManager.mjs` bind-mounts into runtime containers.
+ * @param {string} dataDir
+ * @returns {string[]}
+ */
+export function runtimeMountedRoots(dataDir) {
+  const base = path.resolve(String(dataDir));
+  return [
+    path.join(base, "users"),
+    path.join(base, ".runtime-sockets"),
+    path.join(base, ".openscience"),
+  ];
+}
 
 /** The profiler that computes a snapshot's quality profile. */
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -189,10 +204,11 @@ function refuse(status, code, message, detail = {}) {
 
 /**
  * The data plane's root, checked once. Throws when it is unset, relative, or
- * somewhere a runtime can read.
+ * somewhere a runtime can read or mount (E7-B2).
  * @param {string} dir the configured `vcrDataPlaneDir`
+ * @param {{ dataDir?: string | null, runtimeMountRoots?: readonly string[] }} [options]
  */
-export function assertDataPlaneRoot(dir) {
+export function assertDataPlaneRoot(dir, options = {}) {
   const root = String(dir ?? "").trim();
   if (!root) {
     throw refuse(503, VCR_DATA_PLANE_CODES.notConfigured,
@@ -214,6 +230,23 @@ export function assertDataPlaneRoot(dir) {
     throw refuse(500, VCR_DATA_PLANE_CODES.locationRuntimeReadable,
       `The data plane directory cannot contain a ${JSON.stringify(offending)} segment: a runtime mounts those paths.`,
       { segment: offending });
+  }
+  /** @type {string[]} */
+  const forbiddenRoots = [];
+  if (typeof options?.dataDir === "string" && options.dataDir.trim()) {
+    forbiddenRoots.push(path.resolve(options.dataDir.trim()));
+  }
+  if (Array.isArray(options?.runtimeMountRoots)) {
+    for (const candidate of options.runtimeMountRoots) {
+      if (typeof candidate === "string" && candidate.trim()) forbiddenRoots.push(path.resolve(candidate.trim()));
+    }
+  }
+  for (const forbidden of forbiddenRoots) {
+    if (resolved === forbidden || resolved.startsWith(`${forbidden}${path.sep}`) || forbidden.startsWith(`${resolved}${path.sep}`)) {
+      throw refuse(500, VCR_DATA_PLANE_CODES.locationRuntimeReadable,
+        `The data plane directory cannot overlap runtime-mounted root ${JSON.stringify(forbidden)}.`,
+        { root: forbidden });
+    }
   }
   return resolved;
 }
@@ -1806,7 +1839,7 @@ function columnForModel(table, column, rows, declaredIdentifiers, floor) {
 // ---------------------------------------------------------------------------
 
 /**
- * @typedef {{ vcrDataPlaneDir?: string, vcrDataMaxBytes?: number, maxFileBytes?: number, vcrIntakeMaxBytes?: number, deepseekBaseUrl?:string, reviewApiBase?:string, reviewJevApiBase?:string }} VcrDataPlaneConfig
+ * @typedef {{ dataDir?: string, vcrDataPlaneDir?: string, vcrDataMaxBytes?: number, maxFileBytes?: number, vcrIntakeMaxBytes?: number, deepseekBaseUrl?:string, reviewApiBase?:string, reviewJevApiBase?:string }} VcrDataPlaneConfig
  * @typedef {(input: { files: string[], tableNames?: string[], fieldMap: any, sealedFields: string[], asOf: string | null }) => Promise<any>} VcrProfiler
  */
 
@@ -2036,7 +2069,11 @@ export class VcrDataPlane {
 
   /** The resolved root, or a named refusal. */
   root() {
-    return assertDataPlaneRoot(this.config.vcrDataPlaneDir ?? "");
+    const dataDir = typeof this.config.dataDir === "string" && this.config.dataDir.trim() ? this.config.dataDir.trim() : null;
+    return assertDataPlaneRoot(
+      this.config.vcrDataPlaneDir ?? "",
+      dataDir ? { runtimeMountRoots: runtimeMountedRoots(dataDir) } : {},
+    );
   }
 
   /** @param {string} location */
@@ -3159,6 +3196,8 @@ export class VcrDataPlane {
         const labels = engineColumnSources(table.derivedFrom?.columnSources, carried.map((column) => column.name), viewSource);
         inputs.push({ kind: "analysis_table", id, shape: table.shape, location: written.location, hash: written.sha256, valueSource: viewSource,
           ...(labels ? { columnSources: labels } : {}), ...(needsScientificUnits ? { columnUnits: analysisUnits(table) } : {}) });
+        // E7-O5: every outcome column carried into a partial subject-table view is exposed to the engine and must stamp outcomeFirstReadAt.
+        for (const column of carried) if (outcomeColumns.has(column.source)) outcomeRead.add(column.source);
         continue;
       }
       withheld.push({ id, kind: "analysis_table", shape: table.shape, reason: why.get(missing[0]) ?? "not_granted", fields: missing });

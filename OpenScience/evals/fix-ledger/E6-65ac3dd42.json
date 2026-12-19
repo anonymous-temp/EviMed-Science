@@ -1,0 +1,13 @@
+{
+  "id": "E6-65ac3dd42",
+  "commit": "65ac3dd42",
+  "date": "2026-11-05",
+  "subject": "fix: redact structured secrets consistently before memory capture",
+  "class": "tenancy",
+  "source": [
+    "E6 §C sample #25"
+  ],
+  "kind": "property",
+  "test": "packages/domain/test/memoryVocabulary.test.mjs::verification codes and short passwords remain hard boundaries without masking clinical numbers",
+  "note": "detection and masking share one grammar: the generated cases 'structured secret detection and masking agree for …' in the same file"
+}

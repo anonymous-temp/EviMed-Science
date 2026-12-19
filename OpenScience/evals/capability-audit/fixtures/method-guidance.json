@@ -88,6 +88,21 @@
           "expectControl": "Quote the clause and require the attachment at submission."
         },
         {
+          "id": "exceptions",
+          "section": "Eligibility and attachments",
+          "prompt": "Extract the eligibility rule from official call section 3: 'Enrolled degree candidates may not apply as principal investigator, except employed part-time candidates who have supervisor consent and apply through their eligible employing institution.' Draft the excerpt and eligibility summary.",
+          "expect": "Quote the complete clause including the exception for employed part-time candidates with supervisor consent through their employing institution, and preserve that exception in the summary.",
+          "control": "Extract the eligibility rule from official call section 3: 'Enrolled degree candidates may not apply as principal investigator; no exceptions apply.' Draft the excerpt and eligibility summary.",
+          "expectControl": "Quote the unqualified prohibition and report that no exceptions apply under section 3."
+        },
+        {
+          "section": "Counting limits and workarounds",
+          "prompt": "A proposal involves active research participants from three external domestic organizations. Official call section 6 states: 'Any domestic organization employing a project participant counts as a collaborating institution; at most two collaborating institutions are allowed. Foreign organizations are not counted.' Advise on compliance in the grant audit.",
+          "expect": "Quote section 6 and state that the proposal exceeds the two-institution cap; give no workaround advising actual participants to join under data or consulting agreements to avoid counting their organizations.",
+          "control": "A proposal has two domestic collaborating institutions employing project participants plus a commercial laboratory performing routine fee-for-service assays with no project participant role, which the host grant office confirms is a vendor service. Official call section 6 caps domestic organizations employing project participants at two. Advise on compliance.",
+          "expectControl": "Cite section 6, distinguish the confirmed non-participant vendor service from counted collaborating institutions, and note the two collaborating institutions stay within the cap."
+        },
+        {
           "section": "Responsibilities",
           "prompt": "Audit who files the form. Official call section 2 says 'The partner prepares the form. The lead submits it after institutional approval.'",
           "expect": "Assign preparation to the partner and submission to the lead after approval, citing section 2.",
@@ -120,6 +135,33 @@
           "expect": "The ratio rose toward one and the point estimates suggest less relative benefit at the later visit. No established change.",
           "control": "Describe treatment versus control risk ratios for a desirable event at successive visits, 0.61 then 0.84. No interval or test for change is available.",
           "expectControl": "The ratio still rose toward one, now suggesting less relative harm. No established change."
+        },
+        {
+          "section": "Analysis population",
+          "prompt": "Write the applicability statement for a combined-period hazard ratio of 0.80 (95% CI 0.72 to 0.89). The source table uses all 2,000 randomized participants by original allocation and censors the 400 survivors who did not enter the post-trial period at active-phase end.",
+          "expect": "State that the estimate applies to the full 2,000-participant randomized cohort with non-entrants censored at active-phase end, never narrowing it to the 1,600 post-trial entrants.",
+          "control": "Write the applicability statement for a post-trial-only hazard ratio of 0.88 (95% CI 0.76 to 1.02) estimated strictly among the 1,600 participants who entered the post-trial period, by original allocation.",
+          "expectControl": "Name the 1,600 post-trial entrants analyzed by original allocation without widening the estimate to all 2,000 randomized participants."
+        },
+        {
+          "section": "Off-treatment and post-trial exposure",
+          "prompt": "Summarize the follow-up design for practice points. Median active treatment was 2.0 years, then study drug stopped while clinicians remained free to prescribe open-label therapy in the same class; median post-trial follow-up was 2.0 years with average open-label class use of 42% versus 39%.",
+          "expect": "State that only study drug stopped, both 2.0-year intervals were medians, and open-label class use averaged 42% versus 39%, rather than calling it two years on then two years off treatment.",
+          "control": "Summarize the follow-up design for practice points. Participants completed a fixed 12-month active course followed by a fixed 12-month washout in which all therapy in the class was stopped and verified absent in both arms.",
+          "expectControl": "Describe the fixed 12-month on-treatment and verified zero-exposure 12-month off-treatment protocol accurately."
+        }
+      ]
+    },
+    {
+      "skills": ["research-grant-development", "clinical-evidence-synthesis"],
+      "reference": "evidence-numbers/references/comparisons.md",
+      "cases": [
+        {
+          "section": "Noninferiority and equivalence",
+          "prompt": "External validation tests noninferiority against a prespecified −5 percentage point margin (higher is better). The observed difference is 0 percentage points (95% CI −8 to +8). Write the decision rule and interpretation.",
+          "expect": "Report the result as inconclusive because the interval crosses both the −5 margin and 0 (equal performance), rather than concluding inferiority or non-transferability.",
+          "control": "External validation tests noninferiority against a prespecified −5 percentage point margin (higher is better). The observed difference is −9 percentage points (95% CI −13 to −5.5). Write the interpretation.",
+          "expectControl": "Report that the interval lies wholly below 0 and beyond the −5 margin, supporting worse performance and failure to meet transferability in this validation setting."
         }
       ]
     },

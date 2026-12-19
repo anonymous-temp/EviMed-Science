@@ -19,10 +19,18 @@ export const KNOWLEDGE_BASE_DIR = "knowledge-base";
 // One name for the directory: the root prompt below, the delegation prompt the
 // socket builds and this sync all point the model at it.
 export const RUNTIME_KNOWLEDGE_DIR = workspaceLayout.knowledgeDir;
+const KB_SYNC_CACHE_LIMIT = 256;
+/** @type {Map<string, { sourceSig: string, destEntries: Map<string, string>, destCount: number }>} */
+const syncedKnowledgeManifests = new Map();
 
 function positiveLimit(value, fallback) {
   const number = Number(value);
   return Number.isSafeInteger(number) && number > 0 ? number : fallback;
+}
+
+/** @param {string} relative @param {import("node:fs").BigIntStats} info */
+function entryStatToken(relative, info) {
+  return `${relative}\0${info.size}:${info.mtimeNs}:${info.ctimeNs}:${info.ino}:${info.dev}`;
 }
 
 async function knowledgeFiles(project, config) {
@@ -55,12 +63,12 @@ async function knowledgeFiles(project, config) {
           throw new HttpError(413, "knowledge_base_too_large", "Knowledge base contains too many entries.");
         }
         const child = relative ? `${relative}/${entry.name}` : entry.name;
-        const stat = await fs.lstat(path.join(opened.path, entry.name));
+        const stat = await fs.lstat(path.join(opened.path, entry.name), { bigint: true });
         if (stat.isSymbolicLink()) {
           throw new HttpError(403, "knowledge_base_symlink", "Knowledge base must not contain symbolic links.");
         }
         if (stat.isDirectory()) await walk(child);
-        else if (stat.isFile()) files.push({ relative: child, size: stat.size });
+        else if (stat.isFile()) files.push({ relative: child, size: Number(stat.size), token: entryStatToken(child, stat) });
       }
     } finally {
       await opened.handle.close();
@@ -68,7 +76,45 @@ async function knowledgeFiles(project, config) {
   }
 
   await walk();
+  files.sort((left, right) => left.relative.localeCompare(right.relative));
   return files;
+}
+
+/** Scan destination tree through no-follow checks to confirm cached sync still matches on disk.
+ * @param {any} project @param {string} destinationRoot @param {Map<string, string>} expected */
+async function destinationMatchesManifest(project, destinationRoot, expected) {
+  try {
+    await assertNoSymlinkPath(project.workspaceDir, destinationRoot);
+    let count = 0;
+    /** @param {string} relative */
+    const walk = async (relative = "") => {
+      const directory = resolveScopedPath(destinationRoot, relative);
+      const opened = await openScopedDirectoryNoFollow(destinationRoot, directory);
+      try {
+        const entries = await fs.readdir(opened.path, { withFileTypes: true });
+        for (const entry of entries) {
+          const child = relative ? `${relative}/${entry.name}` : entry.name;
+          const stat = await fs.lstat(path.join(opened.path, entry.name), { bigint: true });
+          if (stat.isSymbolicLink()) return false;
+          if (stat.isDirectory()) {
+            if (!(await walk(child))) return false;
+          } else if (stat.isFile()) {
+            count += 1;
+            if (expected.get(child) !== entryStatToken(child, stat)) return false;
+          } else {
+            return false;
+          }
+        }
+        return true;
+      } finally {
+        await opened.handle.close();
+      }
+    };
+    const ok = await walk();
+    return ok && count === expected.size;
+  } catch {
+    return false;
+  }
 }
 
 async function readStableKnowledgeFile(sourceRoot, relative, maxFileBytes) {
@@ -99,7 +145,34 @@ export async function syncKnowledgeBase(project, config) {
   const destinationRoot = resolveScopedPath(project.workspaceDir, RUNTIME_KNOWLEDGE_DIR);
   const sourceRoot = resolveScopedPath(project.baseDir, KNOWLEDGE_BASE_DIR);
   const maxFileBytes = positiveLimit(config.maxFileBytes, 50 * 1024 * 1024);
+  const cacheKey = `${sourceRoot}\0${destinationRoot}`;
 
+  if (files.length === 0) {
+    // Fast path: when knowledge-base is empty and destination does not exist, avoid taking the storage mutation lock.
+    let destPresent = true;
+    try {
+      await assertNoSymlinkPath(project.workspaceDir, destinationRoot, { allowMissingTail: true });
+      await fs.lstat(destinationRoot);
+    } catch (error) {
+      if (error?.code === "ENOENT") destPresent = false;
+      else throw error;
+    }
+    if (!destPresent) {
+      syncedKnowledgeManifests.delete(cacheKey);
+      return { count: 0, paths: [] };
+    }
+  } else {
+    const sourceSig = `${maxFileBytes}\n${files.map((file) => file.token).join("\n")}`;
+    const cached = syncedKnowledgeManifests.get(cacheKey);
+    if (cached && cached.sourceSig === sourceSig && await destinationMatchesManifest(project, destinationRoot, cached.destEntries)) {
+      syncedKnowledgeManifests.delete(cacheKey);
+      syncedKnowledgeManifests.set(cacheKey, cached);
+      return { count: files.length, paths: files.map((file) => file.relative) };
+    }
+  }
+
+  /** @type {Map<string, string>} */
+  const writtenEntries = new Map();
   await withProjectStorageMutation(project, async () => {
     await assertNoSymlinkPath(project.workspaceDir, destinationRoot, { allowMissingTail: true });
     await fs.rm(destinationRoot, { recursive: true, force: true });
@@ -110,8 +183,21 @@ export async function syncKnowledgeBase(project, config) {
       const destination = resolveScopedPath(destinationRoot, file.relative);
       await assertProjectCapacity(project, destination, data.length, config);
       await writeFileAtomicNoFollow(project.workspaceDir, destination, data, { mode: 0o600 });
+      const destStat = await fs.lstat(destination, { bigint: true });
+      writtenEntries.set(file.relative, entryStatToken(file.relative, destStat));
     }
   });
+
+  if (files.length === 0) {
+    syncedKnowledgeManifests.delete(cacheKey);
+  } else {
+    const sourceSig = `${maxFileBytes}\n${files.map((file) => file.token).join("\n")}`;
+    syncedKnowledgeManifests.delete(cacheKey);
+    if (syncedKnowledgeManifests.size >= KB_SYNC_CACHE_LIMIT) {
+      syncedKnowledgeManifests.delete(syncedKnowledgeManifests.keys().next().value);
+    }
+    syncedKnowledgeManifests.set(cacheKey, { sourceSig, destEntries: writtenEntries, destCount: writtenEntries.size });
+  }
 
   return { count: files.length, paths: files.map((file) => file.relative) };
 }
