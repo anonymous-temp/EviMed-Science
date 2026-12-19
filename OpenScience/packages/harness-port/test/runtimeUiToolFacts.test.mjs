@@ -23,33 +23,45 @@ function prng(seed) {
 }
 const CASES = 300;
 
-test('UX-2 property: the facts under a chosen tool are exactly the ones its card has — materials, a minutes range, the first limit — and never its outputs', () => {
+test('UX-2 property (owner 2026-12-19): the facts under a chosen tool include outputs, materials, minutes range, and first limit — omitting absent fields', () => {
   const next = prng(2);
   for (let index = 0; index < CASES; index += 1) {
     const low = 1 + Math.floor(next() * 90);
     const high = low + Math.floor(next() * 120);
+    const hasOutputs = next() < 0.6;
     const entry = {
       materials: next() < 0.5 ? `材料${index}` : '',
       minutes: next() < 0.8 ? [low, high] : null,
       limits: next() < 0.7 ? [`第一条限制${index}`, '第二条限制'] : [],
-      outputs: ['不该出现的产出'],
+      outputs: hasOutputs ? [`产出A${index}`, `产出B${index}`, `产出C${index}`, `第四产出${index}`] : [],
       availability: next() < 0.3 ? { label: '暂时不可用', text: `不可用说明${index}` } : null,
     };
     const lines = toolFactLines(/** @type {any} */ (entry));
+    assert.equal(lines.some((line) => line === `将得到：产出A${index}、产出B${index}、产出C${index}`), hasOutputs, `case ${index}`);
+    assert.ok(!lines.some((line) => line.includes(`第四产出${index}`)), 'at most three outputs');
     assert.equal(lines.some((line) => line === `需要：材料${index}`), Boolean(entry.materials), `case ${index}`);
     assert.equal(lines.includes(`通常需要${low === high ? '约' : ''} ${low === high ? low : `${low}–${high}`} 分钟`), Boolean(entry.minutes), `case ${index}`);
     assert.equal(lines.includes(`第一条限制${index}`), entry.limits.length > 0);
-    assert.ok(!lines.some((line) => line.includes('第二条限制') || line.includes('不该出现的产出')), 'only the first limit; no outputs');
+    assert.ok(!lines.some((line) => line.includes('第二条限制')), 'only the first limit');
     assert.equal(lines[0] === `不可用说明${index}`, Boolean(entry.availability), 'the availability sentence leads the block');
-    assert.ok(lines.length <= 4);
+    assert.ok(lines.length <= 5);
   }
   assert.deepEqual(toolFactLines(null), []);
   assert.equal(toolDurationText([20, 40]), '通常需要 20–40 分钟');
   assert.equal(toolDurationText([5, 3]), '', 'a range that is not a range is not drawn');
 });
 
-test('UX-2 / UX-20: a picker row says its purpose, duration and that it needs material, in one description', () => {
-  assert.equal(toolRowDescription({ summary: '围绕一个临床问题检索并综合证据。', minutes: [20, 40], materials: '需要你的资料' }), '围绕一个临床问题检索并综合证据。 · 约 20–40 分钟 · 需要资料');
+test('UX-2 / UX-20 (owner 2026-12-19): picker row leads with 需先上传 only when structured materialsRequired is true, never from free-text materials', () => {
+  assert.equal(
+    toolRowDescription({ summary: '围绕一个临床问题检索并综合证据。', minutes: [20, 40], materials: '如有研究方案可上传' }),
+    '约 20–40 分钟 · 围绕一个临床问题检索并综合证据。',
+    'free-text materials without materialsRequired: true must not tag the row as needing upload',
+  );
+  assert.equal(
+    toolRowDescription({ summary: '审查一篇论文。', minutes: [20, 120], materials: '先用回形针附上稿件', materialsRequired: true }),
+    '需先上传 · 约 20–120 分钟 · 审查一篇论文。',
+    'structured materialsRequired leads before duration and summary so ellipsis never clips it',
+  );
   assert.equal(toolRowDescription({ summary: '摘要', minutes: null, materials: '' }), '摘要');
 });
 
@@ -63,7 +75,7 @@ test('UX-12 property: the × says what it does — removes on a blank conversati
 });
 
 const CATALOGUE = [
-  { id: 'peer-review', title: '论文审稿', category: '研究设计与数据', brief: 'b', summary: '审查一篇论文。', minutes: [20, 120], materials: '先用回形针附上稿件', limits: ['不判断研究伦理'], outputs: ['审稿意见'], starters: ['审查我上传的论文'],
+  { id: 'peer-review', title: '论文审稿', category: '研究设计与数据', brief: 'b', summary: '审查一篇论文。', minutes: [20, 120], materials: '先用回形针附上稿件', materialsRequired: true, limits: ['不判断研究伦理'], outputs: ['审稿意见'], starters: ['审查我上传的论文'],
     availability: { label: '暂时不可用', text: '这项分析所需的计算服务暂时不可用，可以稍后再试，或直接提问。' } },
   { id: 'research-topic-selection', title: '科研选题', category: '研究设计与数据', brief: 'b', summary: '提出选题。', minutes: [10, 30], materials: '', limits: [], outputs: [], starters: ['给我三个选题'], availability: null },
 ];
@@ -96,16 +108,15 @@ function frame(frameExtra = {}, catalogue = CATALOGUE, { document = null, reques
 const { JSDOM } = createRequire(new URL('../../../apps/web/package.json', import.meta.url))('jsdom');
 const dom = (/** @type {string} */ html) => new JSDOM(`<body>${html}</body>`).window.document;
 
-test('UX-2 / W4-14 original case: a person picks 论文审稿 and the hero says it needs a manuscript, how long it takes and its first limit — not its outputs', () => {
+test('UX-2 / W4-14 (owner 2026-12-19): picking 论文审稿 shows outputs, required material, duration and first limit; empty outputs stay omitted', () => {
   const f = frame();
   f.kit.hub.deliver('capability', { capabilityId: 'peer-review', sessionId: 's' });
   const facts = dom(renderStatic(f.hero.component)).querySelector('[data-evimed-tool-facts]');
   assert.ok(facts, 'the block is under the starters');
   assert.deepEqual([...facts.querySelectorAll('p')].map((line) => line.textContent), [
-    '这项分析所需的计算服务暂时不可用，可以稍后再试，或直接提问。', '需要：先用回形针附上稿件', '通常需要 20–120 分钟', '不判断研究伦理',
+    '这项分析所需的计算服务暂时不可用，可以稍后再试，或直接提问。', '将得到：审稿意见', '需要：先用回形针附上稿件', '通常需要 20–120 分钟', '不判断研究伦理',
   ]);
-  assert.doesNotMatch(facts.textContent ?? '', /审稿意见/);
-  // A tool whose card has no facts has no block.
+  // A tool whose card has empty outputs omits the outputs line.
   f.kit.hub.deliver('capability', { capabilityId: 'research-topic-selection', sessionId: 's' });
   assert.deepEqual([...dom(renderStatic(f.hero.component)).querySelectorAll('[data-evimed-tool-facts] p')].map((line) => line.textContent), ['通常需要 10–30 分钟']);
 });
@@ -190,7 +201,7 @@ test('UX-9 / UX-20 / UX-3: the open picker says why a list is empty, describes e
   }
   const review = rows.find((row) => row.textContent?.includes('论文审稿'));
   assert.match(review?.textContent ?? '', /暂时不可用/, 'the tag is on the tool');
-  assert.match(mounted.document.getElementById(review?.getAttribute('aria-describedby') ?? '')?.textContent ?? '', /约 20–120 分钟 · 需要资料/);
+  assert.match(mounted.document.getElementById(review?.getAttribute('aria-describedby') ?? '')?.textContent ?? '', /需先上传 · 约 20–120 分钟/);
   assert.equal(review?.hasAttribute('disabled'), false, 'a label, never a gate: the row is clickable');
   await mounted.act(() => review.click());
   assert.equal(f.sent.filter(([type]) => type === 'bind-capability').length, 1);
@@ -358,4 +369,14 @@ test('2026-12-12 narrow screens: the picker fits a phone — never wider than th
   assert.match(css, /@media \(max-width:640px\)\{\[data-evimed-workflow-groups\]\{grid-template-columns:minmax\(0,1fr\)/);
   assert.match(css, /@media \(max-width:420px\)\{\[data-evimed-workflow-grid\]\{grid-template-columns:minmax\(0,1fr\)\}\}/);
   assert.match(css, /\[data-evimed-workflow-grid\] > button\{[^}]*min-height:38px/, 'each row keeps a usable touch height');
+});
+
+test('2026-12-19 structured materialsRequired: exactly peer-review, research-grant-development and statistical-analysis require upload first; 文献综述 does not', async () => {
+  const { CAPABILITY_DISPLAY, capabilityListed } = await import('@evimed/domain');
+  const listed = Object.entries(CAPABILITY_DISPLAY).filter(([id]) => capabilityListed(id));
+  const flagged = listed.filter(([, card]) => /** @type {any} */ (card).materialsRequired === true).map(([id]) => id).sort();
+  assert.deepEqual(flagged, ['peer-review', 'research-grant-development', 'statistical-analysis']);
+  const lit = /** @type {any} */ (CAPABILITY_DISPLAY)['clinical-evidence-synthesis'];
+  assert.ok(lit && lit.materialsRequired !== true);
+  assert.doesNotMatch(toolRowDescription({ summary: lit.description, minutes: [20, 40], materials: lit.materials, materialsRequired: lit.materialsRequired === true }), /需先上传|需要资料/);
 });

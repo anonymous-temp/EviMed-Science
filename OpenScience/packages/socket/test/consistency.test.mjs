@@ -351,14 +351,15 @@ test("the user's language is the thinking's and the narration's too, and the ans
   assert.match(rule, /用户的语言看用户这一轮自己写的话：用英文问就用英文答，用中文问就用中文答——这份指引、平台加进来的文字和记忆是中文的/);
   assert.match(rule, /界面语言不决定回答语言；只有用户明确说过的长期语言偏好才能覆盖本条消息的语言，推断出的偏好不能覆盖。/);
   assert.match(rule, /本轮指定答复语言时照办；混写时看提出请求的那句话，代码和引文不算。只发数字或代码时，沿用对话中用户最近使用的语言。/);
-  // What the reply holds, and that how the run worked is not part of it
-  // (owner, 2026-09-24: 「本次任务我按既往习惯核对了…」 is the back office).
-  assert.match(rule, /回答只写对读者有用的：结果、依据、交付物、需要用户决定的事。/);
-  assert.match(rule, /做过哪些检索与核对、参考了哪条记忆或做法、哪些没取到，都不写进回答/);
+  // What the reply holds, and that memory-file narration stays out while
+  // retrieval sources and unavailable outcomes remain reportable (owner 2026-12-19).
+  assert.match(rule, /回答只写对读者有用的：结果、依据、交付物、局限与未取到的信息、需要用户决定的事。/);
+  assert.match(rule, /参考了哪条记忆或做法也不写进回答/);
+  assert.doesNotMatch(rule, /做过哪些检索与核对|哪些没取到，都不写进回答/);
   // What stays out is the platform's vocabulary, not the reader's: a script's
-  // file name and the command that runs it are the delivery (2026-10-12, GA04).
-  assert.match(rule, /平台内部的代号、工具名和错误码是我们自己的说法，不对用户说/);
-  assert.match(rule, /读者用得上的文件名、命令和网址照常写/);
+  // file name, command, and retrieval sources are part of the delivery.
+  assert.match(rule, /平台内部代号与原始错误码不对用户说/);
+  assert.match(rule, /读者用得上的文件名、命令、检索来源和网址照常写/);
   assert.ok(rule.length < 450, `the rule stays short: ${rule.length} characters`);
   // The delegated child reads the same rule, not a copy.
   const child = buildChildGuidanceText({ capsuleActive: false });
@@ -1225,8 +1226,8 @@ test("nothing the model reads about memory asks it to narrate provenance or anno
     assert.ok(text.length > 30, `${where} was not read`);
     for (const [phrase, why] of narration) assert.ok(!text.includes(phrase), `${where} says 「${phrase}」: ${why}`);
   }
-  // The control that stays: the answer carries neither the searches nor the memory that was consulted.
-  assert.match(texts["the root guidance"], /参考了哪条记忆或做法.*都不写进回答/s);
+  // The control that stays: the answer does not narrate which memory or habit was consulted.
+  assert.match(texts["the root guidance"], /参考了哪条记忆或做法.*不写进回答/s);
 });
 
 test("the recall tool passes the number the model asked for, and only a number", async () => {

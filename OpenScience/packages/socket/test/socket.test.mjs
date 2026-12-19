@@ -1216,7 +1216,9 @@ test("what every task is told carries no rule of one kind of work", () => {
   for (const medical of ["去哪里找证据", "引文卫生", "网页只作线索", "可解析的文献", "产物路径", "诊疗建议（剂量", "二甲双胍"]) {
     assert.ok(!root.includes(medical), `the root guidance still says 「${medical}」 to every task`);
   }
-  assert.match(root, /读者用得上的文件名、命令和网址照常写/);
+  assert.match(root, /读者用得上的文件名、命令、检索来源和网址照常写/);
+  assert.doesNotMatch(root, /哪些没取到，都不写进回答/, "unavailable outcomes must stay reportable (principle 4; owner 2026-12-19)");
+  assert.doesNotMatch(root, /综述、比较、展望|没指定时写成文件报告/, "ordinary survey/comparison questions are no longer forced into file reports (owner 2026-12-19)");
   // A short piece of writing is the reply; a file is produced when a file is what was asked for. Measured on a real
   // session: asked for 「写一份本周周报」, the first wording of this text delivered a Word file and a reply that read
   // 「文档已放在上方两张卡片里」, which says nothing where no card is drawn (an IM channel, the dispatch route).
@@ -1225,7 +1227,8 @@ test("what every task is told carries no rule of one kind of work", () => {
   assert.match(root, /在回答里说清结果和要点，不要只说「见文件」/);
   // The evidence method is a skill the model loads when the question calls for it, named once.
   assert.match(root, /先用 `skill` 加载 `open-domain-answer`（循证问答方法）再作答/);
-  assert.match(root, /教科书层面的常识直接、简明地回答，不检索、不列参考文献/, "a plain medical fact stays a zero-tool answer (principle 12)");
+  assert.match(root, /常规医学常识直接、简明地回答/, "a plain medical fact stays a direct answer (principle 2)");
+  assert.doesNotMatch(root, /不检索、不列参考文献/, "model is no longer forbidden from searching when verifying textbook-looking medical questions (owner 2026-12-19)");
   assert.match(root, /涉及急症，第一句先说何时立即就医；不替具体患者做用药或诊疗决定/, "the clinical floor is said where every conversation reads it");
 });
 

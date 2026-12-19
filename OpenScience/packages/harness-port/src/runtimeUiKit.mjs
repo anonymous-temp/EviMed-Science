@@ -66,6 +66,7 @@ export function validFrame(value) {
       limits: (Array.isArray(entry.limits) ? entry.limits : [])
         .filter((/** @type {unknown} */ line) => typeof line === 'string' && line).slice(0, 4).map((/** @type {string} */ line) => line.slice(0, 300)),
       materials: typeof entry.materials === 'string' ? entry.materials.slice(0, 200) : '',
+      materialsRequired: entry.materialsRequired === true,
       // UX-3 (2026-12-11): whether the tool can run here for this account, as the control plane says it for this request. Absent
       // and `null` both read as "not known", which is drawn as nothing — never as available.
       availability: entry.availability && typeof entry.availability.label === 'string' && entry.availability.label

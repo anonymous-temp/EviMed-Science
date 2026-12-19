@@ -48,6 +48,7 @@ export function createCapabilityCatalogue({ agentRegistry = null, capabilityStat
     outputs: (display.outputs ?? []).slice(0, 4),
     limits: (display.knownLimits ?? []).slice(0, 4),
     materials: typeof display.materials === "string" ? display.materials : "",
+    materialsRequired: display.materialsRequired === true,
     // Kept in the catalogue so a session bound to it by id still shows its chip, and left out of the frame's tool list: the
     // 「循证 GEO」 capabilities are opened by their own module (`display.listed`).
     listed: capabilityListed(id),

@@ -79,10 +79,12 @@ test('a general task reads no rule of one kind of work and no tool of a row that
     for (const medical of ['mcp__evimed__literature_search', '网页只作线索', '可解析的文献', '诊疗建议（剂量']) {
       assert.ok(!text.includes(medical), `「${medical}」 reaches every task with ${JSON.stringify(options)}`)
     }
-    // The ordinary paths stay: a short piece is the reply, a file only when one is wanted, and a plain fact needs no tool.
+    // The ordinary paths stay: a short piece is the reply, a file only when one is wanted, and plain knowledge is direct.
     assert.ok(text.includes('成品直接写在回答里'))
     assert.ok(text.includes('才产出文件'))
-    assert.ok(text.includes('教科书层面的常识直接、简明地回答，不检索、不列参考文献'))
+    assert.ok(text.includes('常规医学常识直接、简明地回答'))
+    assert.ok(!text.includes('不检索、不列参考文献'))
+    assert.ok(!text.includes('没指定时写成文件报告'))
     if (!options.runPolicyEnabled) assert.ok(!/evimed_(plan|submit_deliverable|delegate|await)/u.test(text), 'run policy off names none of its tools')
     if (!options.capsuleToolEnabled) assert.ok(!text.includes('evimed_capsule_recall'), 'capsule tools off names none')
     if (!options.openVikingMemory) assert.ok(!text.includes('mcp__openviking__'), 'no OpenViking tool without the native memory')
@@ -91,12 +93,9 @@ test('a general task reads no rule of one kind of work and no tool of a row that
   assert.equal(checked, 2 ** FLAGS.length)
 })
 
-test("the person's form comes first, sound parts are handed over early, and a handed-over file is not regenerated for wording", () => {
+test("sound parts are handed over early, a handed-over file is not regenerated for wording, and survey prompts are not forced into files", () => {
   const text = buildGuidanceText([], { askUserEnabled: true, capsuleActive: false, reviewEnabled: false })
-  const research = text.split('\n').find((line) => line.includes('**调研型问题**'))
-  assert.ok(research, 'the research-question line')
-  assert.ok(research.indexOf('用户指定了形式') >= 0 && research.indexOf('用户指定了形式') < research.indexOf('写成文件报告'),
-    'a form the person asked for (a short answer, a format, a length) is followed before the file default applies')
+  assert.doesNotMatch(text, /\*\*调研型问题\*\*|没指定时写成文件报告/, 'owner 2026-12-19: trimmed forced file-report rule')
   assert.match(text, /能单独使用的部分（表格、计算结果、图）做好就先交/)
   assert.match(text, /已交出的文件只在输入或要求变了时才重写，不为改措辞整份重新生成/)
   // The input boundary is unchanged: no answer to a question never authorizes made-up data.

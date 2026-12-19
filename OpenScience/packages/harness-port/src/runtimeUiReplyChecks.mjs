@@ -67,16 +67,26 @@ export function replyCheckFor(state, node) {
 
 /**
  * What the row says, or null when there is nothing to say: a check still
- * running, one that failed, and one that found every cited sentence
- * supported all draw nothing. A problem is a sentence its source does not
- * support or could not be opened for, or a medicine statement the source
- * contradicts; a pharmacist caution on a medicine the answer names is one
- * too, and is never hidden.
+ * running and one that found every cited sentence supported draw nothing.
+ * A failed check explicitly reports 「引文未完成核对」 so it never looks
+ * identical to a clean passed check (owner ruling 2026-12-19, superseding
+ * the silent-failure rule of 2026-09-23). A problem is a sentence its source
+ * does not support or could not be opened for, or a medicine statement the
+ * source contradicts; a pharmacist caution on a medicine the answer names is
+ * never hidden.
  * @param {any} check
- * @returns {{ text: string, items: { sentence: string, reason: string, evidence: string, source: string, url: string }[], cautions: { title: string, message: string }[] } | null}
+ * @returns {{ kind: 'warn' | 'incomplete', text: string, items: { sentence: string, reason: string, evidence: string, source: string, url: string }[], cautions: { title: string, message: string }[] } | null}
  */
 export function replyCheckSummary(check) {
-  if (!check || check.status !== 'done') return null;
+  if (!check) return null;
+  const cautions = (Array.isArray(check.cautions) ? check.cautions : [])
+    .map((/** @type {any} */ caution) => ({ title: String(caution?.title ?? ''), message: String(caution?.message ?? '') }))
+    .filter((/** @type {{ title: string, message: string }} */ caution) => caution.title || caution.message);
+  if (check.status === 'failed') {
+    const parts = ['引文未完成核对', cautions.length ? `用药提示 ${cautions.length} 条` : null].filter(Boolean);
+    return { kind: 'incomplete', text: parts.join(' · '), items: [], cautions };
+  }
+  if (check.status !== 'done') return null;
   const words = /** @type {Record<string, string>} */ ({
     supported: '来源支持', partial: '来源部分支持', unsupported: '来源不支持', unresolvable: '来源打不开', uncertain: '无法判断',
   });
@@ -93,13 +103,10 @@ export function replyCheckSummary(check) {
         url: /^https:\/\//.test(String(verdict.source?.url ?? '')) ? String(verdict.source.url) : '',
       };
     });
-  const cautions = (Array.isArray(check.cautions) ? check.cautions : [])
-    .map((/** @type {any} */ caution) => ({ title: String(caution?.title ?? ''), message: String(caution?.message ?? '') }))
-    .filter((/** @type {{ title: string, message: string }} */ caution) => caution.title || caution.message);
   if (!items.length && !cautions.length) return null;
   // The re-check is named as one; a pharmacist caution is not a model's judgement and does not borrow the word.
   const parts = [items.length ? `复核：${items.length} 处引用可能不支持所述结论` : null, cautions.length ? `用药提示 ${cautions.length} 条` : null].filter(Boolean);
-  return { text: parts.join(' · '), items, cautions };
+  return { kind: 'warn', text: parts.join(' · '), items, cautions };
 }
 
 /** Whether the settled answer itself is an unexecuted tool-call payload. @param {any} node @returns {boolean} */
@@ -127,11 +134,18 @@ export function apply(ctx, _config, _target = globalThis, _require = undefined, 
   /** @param {{ model: NonNullable<ReturnType<typeof replyCheckSummary>> }} props */
   function ReplyCheckRow({ model }) {
     const [open, setOpen] = react.useState(false);
+    if (model.kind === 'incomplete' && !model.cautions.length) {
+      return h('div', {
+        role: 'status',
+        'data-evimed-reply-check': 'incomplete',
+        style: { ...meta, marginTop: '8px', color: 'var(--dsw-alias-label-secondary)' },
+      }, model.text);
+    }
     const entry = (/** @type {string} */ key, /** @type {any[]} */ ...children) => h('div', { key, style: { margin: '8px 0' } }, ...children);
-    return h('div', { style: { marginTop: '8px' }, 'data-evimed-reply-check': 'warn' },
+    return h('div', { style: { marginTop: '8px' }, 'data-evimed-reply-check': model.kind },
       h('button', {
         type: 'button', 'aria-expanded': open, onClick: () => setOpen(!open),
-        style: { ...textButton, ...text, display: 'inline-flex', alignItems: 'center', gap: '4px', color: tone('warn') },
+        style: { ...textButton, ...text, display: 'inline-flex', alignItems: 'center', gap: '4px', color: model.kind === 'incomplete' ? 'var(--dsw-alias-label-secondary)' : tone('warn') },
       }, model.text,
       h('svg', { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
         style: { transform: open ? 'rotate(90deg)' : 'none' } }, h('path', { d: 'm9 18 6-6-6-6' }))),
