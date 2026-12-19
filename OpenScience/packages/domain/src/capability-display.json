@@ -381,6 +381,7 @@
         "按 CONSORT 审查这篇随机对照试验稿件的报告完整性。"
       ],
       "materials": "需要先把稿件上传到知识库",
+      "materialsRequired": true,
       "estimatedMinutes": {
         "min": 20,
         "max": 120
@@ -403,6 +404,7 @@
         "按国自然面上项目指南，把我的研究方向写成立项依据和研究目标。"
       ],
       "materials": "需要先把申报指南上传到知识库",
+      "materialsRequired": true,
       "estimatedMinutes": {
         "min": 25,
         "max": 90
@@ -448,6 +450,7 @@
         "继续上次的分析，沿用预处理并检查新增数据的影响。"
       ],
       "materials": "上传数据并说明分析问题",
+      "materialsRequired": true,
       "estimatedMinutes": {
         "min": 5,
         "max": 60

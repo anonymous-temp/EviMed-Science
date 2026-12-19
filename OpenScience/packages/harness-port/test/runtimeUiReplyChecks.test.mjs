@@ -35,13 +35,18 @@ test('a check belongs to the answer whose closing message it was read from', () 
   assert.equal(replyCheckFor(null, { data: { finalNode: { seq: 12 } } }), null);
 });
 
-test('only a problem is said: while checking, after a failed check and when everything checked out, nothing', () => {
+test('only findings or an incomplete check are said: while checking and when everything checked out, nothing; a failed check explicitly says 引文未完成核对 (owner 2026-12-19)', () => {
   assert.equal(replyCheckSummary({ status: 'queued' }), null);
   assert.equal(replyCheckSummary({ status: 'running' }), null);
-  assert.equal(replyCheckSummary({ status: 'failed', verdicts: check.verdicts }), null, 'a check that failed is silent');
+  const failed = /** @type {any} */ (replyCheckSummary({ status: 'failed', verdicts: check.verdicts, cautions: [] }));
+  assert.deepEqual(failed, { kind: 'incomplete', text: '引文未完成核对', items: [], cautions: [] }, 'failed check is distinct from clean passed check');
+  const failedWithCaution = /** @type {any} */ (replyCheckSummary({ status: 'failed', verdicts: [], cautions: check.cautions }));
+  assert.equal(failedWithCaution.kind, 'incomplete');
+  assert.equal(failedWithCaution.text, '引文未完成核对 · 用药提示 1 条');
   assert.equal(replyCheckSummary({ status: 'done', verdicts: [check.verdicts[0], check.verdicts[3]], cautions: [] }), null, 'supported and undecided sentences are no problem to report');
   assert.equal(replyCheckSummary({ status: 'done', verdicts: [], cautions: [] }), null);
   const model = /** @type {any} */ (replyCheckSummary(check));
+  assert.equal(model.kind, 'warn');
   assert.equal(model.text, '复核：2 处引用可能不支持所述结论 · 用药提示 1 条');
   assert.deepEqual(model.items.map((/** @type {any} */ item) => item.sentence), ['华法林与布洛芬合用无妨 [2]。', '某药可用于儿童 [3]。']);
   assert.equal(model.items[0].reason, '来源不支持（用药说法与来源相反）：来源说增加出血');
@@ -66,7 +71,12 @@ test('the answer with a problem gets one line after the kernel draws it; the mec
   const f = frame();
   assert.ok(f.ours, 'taken over below the shipped entry');
   assert.equal(f.ours.options.locale, 'chat');
-  f.kit.hub.deliver('reply-check', { sessionId: 's1', checks: [check, { turnSeq: 30, status: 'done', verdicts: [check.verdicts[0]], cautions: [] }, { turnSeq: 31, status: 'running', verdicts: [], cautions: [] }] });
+  f.kit.hub.deliver('reply-check', { sessionId: 's1', checks: [
+    check,
+    { turnSeq: 30, status: 'done', verdicts: [check.verdicts[0]], cautions: [] },
+    { turnSeq: 31, status: 'running', verdicts: [], cautions: [] },
+    { turnSeq: 32, status: 'failed', verdicts: [], cautions: [] },
+  ] });
   const checked = renderStatic(f.ours.component, { node: { kind: 'assistant-step', data: { finalNode: { seq: 12 } } } });
   assert.match(checked, /^<div data-kernel-assistant="12">answer<\/div>/, 'the kernel draws the answer first, as it would without this body');
   assert.match(checked, /data-evimed-reply-check="warn"/);
@@ -74,6 +84,11 @@ test('the answer with a problem gets one line after the kernel draws it; the mec
   assert.doesNotMatch(checked, /⚠/, 'the re-check row never wears the quote check\'s mark');
   assert.match(checked, /aria-expanded="false"/, 'the detail opens on demand');
   assert.doesNotMatch(checked, /依据核对|独立审查|逐句核对|✓/);
+  const failedRow = renderStatic(f.ours.component, { node: { kind: 'assistant-step', data: { finalNode: { seq: 32 } } } });
+  assert.match(failedRow, /data-evimed-reply-check="incomplete"/);
+  assert.match(failedRow, /role="status"/);
+  assert.match(failedRow, /引文未完成核对/);
+  assert.doesNotMatch(failedRow, /⚠|<button/, 'an incomplete check without cautions is a calm status line, never an empty button');
   for (const seq of [30, 31, 99]) {
     assert.equal(renderStatic(f.ours.component, { node: { kind: 'assistant-step', data: { finalNode: { seq } } } }), `<div data-kernel-assistant="${seq}">answer</div>`,
       'all supported, still checking, or never checked: the kernel\'s answer alone');

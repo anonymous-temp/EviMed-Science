@@ -152,7 +152,7 @@ export function toolPageModel(capabilities, id, modules = null) {
     // `geo: true` and `vcr: true` are what draw a module's composer controls,
     // so each is the entry's to claim rather than this function's to assume: a
     // module with neither is only a chip.
-    return { id: key, title: entry.title, category: '', summary: '', outputs: [], limits: [], materials: '', starters: [],
+    return { id: key, title: entry.title, category: '', summary: '', outputs: [], limits: [], materials: '', materialsRequired: false, starters: [],
       geo: entry.geo === true, vcr: entry.vcr === true, module: true };
   }
   const entry = (Array.isArray(capabilities) ? capabilities : []).find((candidate) => candidate && candidate.id === key && !candidate.internal);
@@ -165,6 +165,7 @@ export function toolPageModel(capabilities, id, modules = null) {
     outputs: Array.isArray(entry.outputs) ? entry.outputs : [],
     limits: Array.isArray(entry.limits) ? entry.limits : [],
     materials: typeof entry.materials === 'string' ? entry.materials : '',
+    materialsRequired: entry.materialsRequired === true,
     minutes: Array.isArray(entry.minutes) && entry.minutes.length === 2 ? entry.minutes : null,
     availability: entry.availability && typeof entry.availability.text === 'string' ? entry.availability : null,
     starters: Array.isArray(entry.starters) ? entry.starters : [],
@@ -183,16 +184,21 @@ export function toolDurationText(minutes) {
 }
 
 /**
- * The lines drawn under a chosen tool's starters (W4-14 / UX-2 / UX-3, 2026-12-11): when its engine cannot run now, what
- * it needs, how long it usually takes and its first known limit. A line for a fact the card has, none for one it lacks; each
- * a plain sentence for the reader and none a gate — Send stays enabled.
- * @param {{ materials?: string, minutes?: unknown, limits?: readonly string[], availability?: { text?: string } | null } | null} model
+ * The lines drawn under a chosen tool's starters (W4-14 / UX-2 / UX-3, updated 2026-12-19 per owner ruling):
+ * when its engine cannot run now, what it produces (up to 3 outputs), what it needs, how long it usually takes,
+ * and its first known limit. A line for a fact the card has, none for one it lacks; each a plain sentence for
+ * the reader and none a gate — Send stays enabled.
+ * @param {{ outputs?: readonly string[], materials?: string, minutes?: unknown, limits?: readonly string[], availability?: { text?: string } | null } | null} model
  * @returns {string[]}
  */
 export function toolFactLines(model) {
   if (!model) return [];
   const lines = [];
   if (typeof model.availability?.text === 'string' && model.availability.text) lines.push(model.availability.text);
+  const outputs = Array.isArray(model.outputs)
+    ? model.outputs.filter((entry) => typeof entry === 'string' && entry.trim()).map((entry) => entry.trim()).slice(0, 3)
+    : [];
+  if (outputs.length) lines.push(`将得到：${outputs.join('、')}`);
   if (typeof model.materials === 'string' && model.materials.trim()) lines.push(`需要：${model.materials.trim()}`);
   const duration = toolDurationText(model.minutes);
   if (duration) lines.push(duration);
@@ -202,16 +208,18 @@ export function toolFactLines(model) {
 }
 
 /**
- * What a picker row says beyond the tool's name: its one-line summary, how long it usually takes, and that it needs the
- * researcher's material. Said to a screen reader as the button's description (UX-20).
- * @param {{ summary?: string, minutes?: unknown, materials?: string }} entry @returns {string}
+ * What a picker row says beyond the tool's name (owner 2026-12-19): when a tool genuinely requires uploading
+ * material first (`materialsRequired === true`, structured data — never inferred from free text), lead with
+ * 「需先上传」 before duration and summary so single-line ellipsis never clips the prerequisite. Said to a
+ * screen reader as the button's description (UX-20).
+ * @param {{ summary?: string, minutes?: unknown, materials?: string, materialsRequired?: boolean }} entry @returns {string}
  */
 export function toolRowDescription(entry) {
   const duration = toolDurationText(entry?.minutes);
   return [
-    typeof entry?.summary === 'string' ? entry.summary.trim() : '',
+    entry?.materialsRequired === true ? '需先上传' : '',
     duration ? duration.replace('通常需要', '约') : '',
-    typeof entry?.materials === 'string' && entry.materials.trim() ? '需要资料' : '',
+    typeof entry?.summary === 'string' ? entry.summary.trim() : '',
   ].filter(Boolean).join(' · ');
 }
 

@@ -3124,14 +3124,14 @@ export function loadConfig(overrides = {}) {
     deepseekReasoningEffort: parseReasoningEffort(
       overrides.deepseekReasoningEffort ?? process.env.OPEN_SCIENCE_DEEPSEEK_REASONING_EFFORT ?? "high",
     ),
-    // LLM open-domain routing. On by default: the classifier decides which
-    // specialist, if any, an unrouted question commissions, and any error sends
-    // it to the ordinary conversation line (see specialistClassifier.mjs). Set
-    // OPEN_SCIENCE_LLM_ROUTING_ENABLED=false and only a structured choice routes;
-    // everything else stays in ordinary conversation (safetyMedicineNamed is an
-    // input signal to the classifier, not a standalone router).
+    // Pre-turn LLM open-domain routing classifier. Off by default (owner
+    // decision 2026-12-19): ordinary prompts go straight to native DeepSeek so
+    // the model chooses methods and tools without a pre-turn classifier holding
+    // the turn. Structured selections (tool picker, module bindings) still
+    // route deterministically. Set OPEN_SCIENCE_LLM_ROUTING_ENABLED=true only
+    // to opt into pre-turn classification.
     llmRoutingEnabled:
-      overrides.llmRoutingEnabled ?? boolEnv("OPEN_SCIENCE_LLM_ROUTING_ENABLED", true),
+      overrides.llmRoutingEnabled ?? boolEnv("OPEN_SCIENCE_LLM_ROUTING_ENABLED", false),
     llmRoutingConfidenceThreshold: Number(
       overrides.llmRoutingConfidenceThreshold
         ?? process.env.OPEN_SCIENCE_LLM_ROUTING_CONFIDENCE_THRESHOLD

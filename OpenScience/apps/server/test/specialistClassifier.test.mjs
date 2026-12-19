@@ -342,3 +342,17 @@ test("a request-qualified catalogue reaches J3 and the incumbent with the same s
   const human=JSON.parse(JSON.parse(fetchImpl.calls[0].init.body).messages.at(-1).content);
   assert.equal(human.query,query);assert.deepEqual(human.specialists[0].requiredInputs,[]);
 });
+
+test("owner 2026-12-19: pre-turn LLM routing defaults off so native DeepSeek handles ordinary prompts, while explicit env opt-in still enables it", async () => {
+  const { loadConfig } = await import("../src/config.mjs");
+  const prev = process.env.OPEN_SCIENCE_LLM_ROUTING_ENABLED;
+  try {
+    delete process.env.OPEN_SCIENCE_LLM_ROUTING_ENABLED;
+    assert.equal(loadConfig({}).llmRoutingEnabled, false, "default must be native (classifier off)");
+    process.env.OPEN_SCIENCE_LLM_ROUTING_ENABLED = "true";
+    assert.equal(loadConfig({}).llmRoutingEnabled, true, "explicit env opt-in still enables pre-turn routing");
+  } finally {
+    if (prev === undefined) delete process.env.OPEN_SCIENCE_LLM_ROUTING_ENABLED;
+    else process.env.OPEN_SCIENCE_LLM_ROUTING_ENABLED = prev;
+  }
+});

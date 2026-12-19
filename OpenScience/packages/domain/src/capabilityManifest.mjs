@@ -228,7 +228,7 @@ export function validateCapabilityManifest(value) {
  * The fields a `display:` block may carry, and nothing else: a key this list
  * does not name is a typo that would otherwise render as nothing.
  */
-const DISPLAY_FIELDS = Object.freeze(['title', 'category', 'description', 'listed', 'starterPrompts', 'materials', 'outputs', 'knownLimits'])
+const DISPLAY_FIELDS = Object.freeze(['title', 'category', 'description', 'listed', 'starterPrompts', 'materials', 'materialsRequired', 'outputs', 'knownLimits'])
 
 /**
  * `display:` — what a researcher is shown about the capability: its name,
@@ -294,6 +294,9 @@ function normalizeDisplay(value, issues, estimatedMinutes) {
     return values
   }
   const materials = text('materials', 80, false)
+  if (raw.materialsRequired != null && typeof raw.materialsRequired !== 'boolean') {
+    issues.push({ code: 'capability_invalid', message: 'display.materialsRequired must be true or false.', field: 'display' })
+  }
   if (raw.listed != null && typeof raw.listed !== 'boolean') {
     issues.push({ code: 'capability_invalid', message: 'display.listed must be true or false.', field: 'display' })
   }
@@ -304,6 +307,7 @@ function normalizeDisplay(value, issues, estimatedMinutes) {
     ...(raw.listed === false ? { listed: false } : {}),
     starterPrompts: list('starterPrompts', 1, 4, 160),
     ...(materials ? { materials } : {}),
+    ...(raw.materialsRequired === true ? { materialsRequired: true } : {}),
     estimatedMinutes: estimatedMinutes.length === 2 ? { min: estimatedMinutes[0], max: estimatedMinutes[1] } : null,
     outputs: list('outputs', 1, 4, 60),
     knownLimits: list('knownLimits', 0, 4, 120),
